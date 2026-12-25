@@ -225,6 +225,40 @@ impl Analysis<'_> {
         }
     }
 
+    /// Whether a call of `callee`, which may move a container's elements, leaves each at the
+    /// index it had. Said here of the methods of `std` that only add or take away at the end: no
+    /// clause tells `push` from `swap`, which both kill `self@items` (T-1138).
+    pub(super) fn keeps_order(&self, callee: &Signature) -> bool {
+        let list = self.res.lookup(self.res.prelude, "List");
+        let deque = self.res.lookup(self.res.prelude, "Deque");
+        let Some(owner) = callee.owner else { return false };
+        match callee.name.as_str() {
+            "push" | "extend" | "append" | "resize" | "shrink_to_fit" => list == Some(owner),
+            "push_back" => deque == Some(owner),
+            "reserve" => list == Some(owner) || deque == Some(owner),
+            _ => false,
+        }
+    }
+
+    /// The elements in the storage at `moved` may have changed places: a view of one keeps
+    /// pointing at the memory it did, which is at any index from here on.
+    pub(super) fn forget_order(&mut self, moved: &Place) {
+        for viewed in self.viewed_through(moved, false, 0) {
+            if viewed != *moved {
+                self.forget_order(&viewed);
+            }
+        }
+        for value in self.state.values_mut().chain(&mut self.held) {
+            for origin in value.origins_mut() {
+                origin.target.forget_order(moved);
+                origin.tie.forget_order(moved);
+                if let Some(inside) = &mut origin.payload {
+                    inside.whole.forget_order(moved);
+                }
+            }
+        }
+    }
+
     /// The statics this body views that a kill through a `&mut` parameter may reach. A
     /// caller keeps its arguments apart from each other (D-0094 point 1), but not from a
     /// static the body reads by name, which no signature lists: `grow_and_read(&mut

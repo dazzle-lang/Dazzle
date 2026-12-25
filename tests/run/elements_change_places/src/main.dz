@@ -1,0 +1,111 @@
+// What T-1138 leaves valid (spec §6.7): two elements known apart, across a `push`, in a slice of the
+// whole and in one given, and a view read after a swap or got after it.
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    return xs
+}
+
+fn rows() -> List<List<i32>> {
+    let mut xss = List<List<i32>>()
+    xss.push(made(1))
+    xss.push(made(2))
+    xss.push(made(3))
+    return xss
+}
+
+fn no_swap_another_element_replaced() {
+    let mut xss = rows()
+    let v = xss[0][..]
+    xss[1] = List<i32>()
+    println!("{}", v[0])
+}
+
+fn pushed_which_moves_the_array_and_not_the_order() {
+    let mut xss = rows()
+    let v = xss[0][..]
+    xss.push(made(4))
+    xss[1] = List<i32>()
+    println!("{}", v[0])
+}
+
+fn swapped_and_read() {
+    let mut xss = rows()
+    let v = xss[0][..]
+    xss.swap(0, 1)
+    println!("{}", v[0])
+}
+
+fn a_view_taken_after_the_swap() {
+    let mut xss = rows()
+    xss.swap(0, 1)
+    let v = xss[0][..]
+    xss[1] = List<i32>()
+    println!("{}", v[0])
+}
+
+fn the_inner_list_swapped() {
+    let mut xss = rows()
+    xss[1].push(5)
+    let v = xss[0][..]
+    xss[1].swap(0, 1)
+    xss[1] = List<i32>()
+    println!("{}", v[0])
+}
+
+fn two_elements_of_one_whole_slice() {
+    let mut xss = rows()
+    let s = &mut xss[..]
+    let v = s[0][..]
+    s[1] = List<i32>()
+    println!("{}", v[0])
+}
+
+fn f(s: &mut []List<i32>) kills s[*] {
+    let v = s[0][..]
+    s[1] = List<i32>()
+    println!("{}", v[0])
+}
+
+fn two_elements_of_a_slice_given() {
+    let mut xss = rows()
+    f(&mut xss[1..])
+}
+
+fn neighbours_joined_and_pushed_between() {
+    let mut names = List<String>()
+    names.push(String("a"))
+    names.push(String("b"))
+    for i in 0..names.len() - 1 {
+        let s = &mut names[i]
+        s.push_str(names[i + 1].as_str())
+    }
+    println!("{}", names[0])
+}
+
+fn written_through_a_slice_twice() {
+    let mut xss = List<List<i32>>()
+    let mut a = List<i32>()
+    a.push(1)
+    xss.push(a)
+    xss.push(List<i32>())
+    let s = &mut xss[..]
+    s[0] = List<i32>()
+    s[1] = List<i32>()
+    s[0].push(3)
+    s[1].push(s[0][0])
+    println!("{}", s[1][0])
+}
+
+fn main() {
+    no_swap_another_element_replaced()
+    pushed_which_moves_the_array_and_not_the_order()
+    swapped_and_read()
+    a_view_taken_after_the_swap()
+    the_inner_list_swapped()
+    two_elements_of_one_whole_slice()
+    two_elements_of_a_slice_given()
+    neighbours_joined_and_pushed_between()
+    written_through_a_slice_twice()
+}

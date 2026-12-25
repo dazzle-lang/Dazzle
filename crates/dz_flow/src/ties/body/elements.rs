@@ -143,7 +143,31 @@ impl Analysis<'_> {
                 }
                 elements
             }
-            _ => targets.iter().map(|o| o.field(element.clone())).collect(),
+            ty => {
+                // `s[0]` is the first of a slice, which is any element of what it is a slice of,
+                // unless it is known to start where that does.
+                let slice = matches!(ty, Ty::Slice { .. } | Ty::ConstSlice(_));
+                let at = |o: &Origin| {
+                    let known = !(slice && (o.shifted || o.broad));
+                    let mut e = o.field(if known { element.clone() } else { Step::Elements });
+                    // A slice of a list is of its storage, and the element in it is the list's
+                    // own, `xs[0]`: replacing one ends the views got by either (T-1138).
+                    if slice && o.target.steps.last() == Some(&Step::Storage) {
+                        let mut whole = self.canonical(o.field(Step::Elements)).target;
+                        if whole.steps.last() == Some(&Step::Elements)
+                            && whole != e.target.unkeyed()
+                        {
+                            if known {
+                                whole.steps.pop();
+                                whole.steps.push(element.clone());
+                            }
+                            e.target = whole;
+                        }
+                    }
+                    e
+                };
+                targets.iter().map(at).collect()
+            }
         }
     }
 
@@ -197,7 +221,9 @@ impl Analysis<'_> {
                 }
                 None => vec![origin.clone()],
             };
-            for o in held {
+            for mut o in held {
+                // What it gives may be a slice of any part, `for row in xs.chunks(2)`.
+                o.shifted = true;
                 if !viewed.contains(&o) {
                     viewed.push(o);
                 }
@@ -244,6 +270,7 @@ impl Analysis<'_> {
                     dead: o.dead.clone(),
                     unsaid: None,
                     lender: false,
+                    shifted: false,
                 }
             })
             .collect()

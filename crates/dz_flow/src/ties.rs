@@ -215,6 +215,24 @@ impl Place {
         }
     }
 
+    /// Forget which element of what `killed` is the storage of this is in, or under: after
+    /// `xss.swap(0, 1)` what was `xss[0]` is `xss[1]` (spec §6.7, T-1138).
+    pub fn forget_order(&mut self, killed: &Place) {
+        let Some((Step::Storage, to)) = killed.steps.split_last() else { return };
+        if self.local != killed.local {
+            return;
+        }
+        // Where the two part: `xss` is a value with elements, and its storage is behind a field.
+        let shared = self.steps.iter().zip(to).take_while(|(a, b)| a.may_alias(b)).count();
+        // Two elements known apart: what moves is in the other one.
+        if matches!(to.get(shared), Some(Step::Elements | Step::Element(_))) {
+            return;
+        }
+        if let Some(step) = self.steps.get_mut(shared) {
+            *step = step.clone().anywhere();
+        }
+    }
+
     fn followed_by(&self, steps: &[Step]) -> Self {
         let mut place = self.clone();
         match place.walked() {

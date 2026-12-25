@@ -1276,6 +1276,16 @@ class Gen:
         read = r.choice(reads)
         return out + [f"if {read}.len > 0 {{", f"    see(&{read}[0])", "}"]
 
+    def moved_about(self):
+        """A view into one element, kept while the elements change places and one is replaced (T-1138)."""
+        r = self.r
+        xs, v = self.fresh("x"), self.fresh("v")
+        a, b, c = r.randrange(3), r.randrange(3), r.randrange(3)
+        turn = r.choice([f"{xs}.swap({a}, {b})", f"{xs}.swap({a}, {b})", f"{xs}.reverse()",
+                         f"{xs}.insert_at({b}, some_list(1))", f"{xs}.push(some_list(1))"])
+        return [f"let mut {xs} = some_lists(3)", f"let {v} = {xs}[{a}][..]", turn, f"{xs}[{c}] = some_list(1)",
+                f"if {v}.len > 0 {{", f"    see(&{v}[0])", "}"]
+
     def apart(self):
         a, b = self.fresh("v"), self.fresh("v")
         t = self.r.choice([DN, DD])
@@ -1314,6 +1324,7 @@ class Gen:
             (2, self.defer),
             (2, self.view),
             (1, self.stored),
+            (0.5, self.moved_about),
             (1, self.apart),
             (1, self.set_call),
             (1, lambda: ["{"] + self.body(self.few()) + ["}"]),

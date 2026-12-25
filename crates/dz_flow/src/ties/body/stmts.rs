@@ -482,6 +482,7 @@ impl Analysis<'_> {
                                                 dead: o.dead.clone(),
                                                 unsaid: None,
                                                 lender: false,
+                                                shifted: true,
                                             }
                                         }
                                     })

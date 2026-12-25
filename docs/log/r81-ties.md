@@ -2803,3 +2803,15 @@ of one. A `tie` on the field is that knowledge, and `std` never met the gap beca
 slices and references. T-1124 had just told the authors of bindings to write this very shape, without
 the `tie`, so its page was teaching the hole. It has the `tie` now, and whether one without it should be
 allowed is asked in D-0240.
+
+## Elements that change places (T-1138; 2026-12-24)
+
+`swap` frees nothing, so by its clause a view of what an element owns lives on, which is true, and D-0095
+wanted. What is false after it is the *name*: the view was filed under `xss[0]`. The clause cannot say
+which of `push` and `swap` it is, since both are `kills self@items`, and a new word in the language for it
+would be asked of every author for the sake of an index known at compile time. So every call that kills the
+storage forgets the indices, and `std`'s seven methods that keep them are listed in the compiler.
+
+Looking for what else gives an index the wrong meaning found that a slice did: `s[0]` of `&mut xss[1..]` was
+`xss[0]`. And a write through a slice of a `List` was filed under its storage, where no view of an element
+is, so it ended none, whatever the index.

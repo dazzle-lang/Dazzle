@@ -196,6 +196,15 @@ tests/run/drop_reads_container
   src/main.dz:112:26 it  heap: passed to `BY.insert`
 tests/run/element_eq
   src/main.dz:24:35 String::from  heap: passed to `names[…].eq`
+tests/run/elements_change_places
+  src/main.dz:21:14 List<i32>  heap: assigned to `xss[…]`, which is not a local of this body nor a field of one
+  src/main.dz:29:14 List<i32>  heap: assigned to `xss[…]`, which is not a local of this body nor a field of one
+  src/main.dz:44:14 List<i32>  heap: assigned to `xss[…]`, which is not a local of this body nor a field of one
+  src/main.dz:53:14 List<i32>  heap: assigned to `xss[…]`, which is not a local of this body nor a field of one
+  src/main.dz:61:12 List<i32>  heap: assigned to `s[…]`, which is not a local of this body nor a field of one
+  src/main.dz:67:12 List<i32>  heap: assigned to `s[…]`, which is not a local of this body nor a field of one
+  src/main.dz:94:12 List<i32>  heap: assigned to `s[…]`, which is not a local of this body nor a field of one
+  src/main.dz:95:12 List<i32>  heap: assigned to `s[…]`, which is not a local of this body nor a field of one
 tests/run/elements_guard: regions are off
 tests/run/empty_containers
   src/main.dz:138:15 String  heap: handed on by `take` from `list` (line 139)
@@ -936,4 +945,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-321 programs, 47 importing C++ or fetching with git left out
+322 programs, 47 importing C++ or fetching with git left out

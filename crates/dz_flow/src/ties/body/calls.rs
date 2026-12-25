@@ -41,6 +41,22 @@ impl Analysis<'_> {
         result
     }
 
+    /// Whether a call gives a slice of its receiver that starts at the first element: `xs[..n]` and
+    /// `xs[..]` of a `List`, and `as_slice`, which are `std`'s.
+    fn gives_from_the_first(&self, signature: &Signature, args: &[ExprId]) -> bool {
+        let list = self.res.lookup(self.res.prelude, "List");
+        if signature.owner.is_none() || signature.owner != list {
+            return false;
+        }
+        match signature.name.as_str() {
+            "as_slice" | "as_mut_slice" => true,
+            "cut" | "cut_mut" => args
+                .first()
+                .is_some_and(|a| matches!(self.body.expr(*a).kind, hir::ExprKind::Int(0))),
+            _ => false,
+        }
+    }
+
     pub(super) fn call_inner(
         &mut self,
         callee: &Callee,
@@ -288,6 +304,11 @@ impl Analysis<'_> {
             let mut result =
                 self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &opened, span, reached);
             self.through.clear();
+            if self.gives_from_the_first(&signature, args) {
+                for origin in result.origins_mut() {
+                    origin.shifted = false;
+                }
+            }
             // What an `in self@home` result takes out of a container of views points where
             // it did, not into the container.
             let holders = recv.as_ref().map(|r| self.view_holders(r)).unwrap_or_default();
@@ -827,6 +848,7 @@ impl Analysis<'_> {
                                         dead: None,
                                         unsaid: None,
                                         lender: false,
+                                        shifted: true,
                                     };
                                     if !value.views.contains(&inside) {
                                         value.views.push(inside);
@@ -872,6 +894,7 @@ impl Analysis<'_> {
                                     dead: None,
                                     unsaid,
                                     lender: false,
+                                    shifted: true,
                                 };
                                 if !value.views.contains(&origin) {
                                     value.views.push(origin);
@@ -1362,6 +1385,12 @@ impl Analysis<'_> {
             self.through = lent.iter().copied().filter(|(i, _)| named(*i)).collect();
             self.kill_spelt(kill.clone(), layers, also, span, KillKind::Call);
             self.through = lent;
+            if !self.keeps_order(signature) {
+                self.forget_order(&kill);
+                if let Some(also) = also {
+                    self.forget_order(also);
+                }
+            }
         }
         // Trusted whatever was known of the inputs: the callee's body is held to the tie its
         // signature declares, `in` or elided to its one view input (T-0114).
@@ -1389,6 +1418,10 @@ impl Analysis<'_> {
             }
         }
         self.foreign = outer_foreign;
+        // A slice it gives may start anywhere in what it is `in`.
+        for origin in value.origins_mut() {
+            origin.shifted = true;
+        }
         value.lent(&lenders)
     }
 

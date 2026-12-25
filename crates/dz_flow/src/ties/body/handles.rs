@@ -561,6 +561,7 @@ impl Analysis<'_> {
                     dead: o.dead,
                     unsaid: None,
                     lender: false,
+                    shifted: false,
                 };
                 self.canonical(origin)
             })

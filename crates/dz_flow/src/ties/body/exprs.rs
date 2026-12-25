@@ -269,6 +269,13 @@ impl Analysis<'_> {
                     self.expr(end);
                 }
                 let mut views = self.targets(base, &value);
+                let first = |e: ExprId| matches!(self.body.expr(e).kind, hir::ExprKind::Int(0));
+                let cut = start.is_some_and(|e| !first(e));
+                let of_slice =
+                    matches!(self.body.ty(base).peeled_refs(), Ty::Slice { .. } | Ty::ConstSlice(_));
+                for o in &mut views {
+                    o.shifted = cut || of_slice && o.shifted;
+                }
                 views.extend(self.temporary_holding(id, &value.held_views()));
                 let exact = views.is_empty() && !value.unknown && self.in_object(base);
                 Value { views, unknown: value.unknown, exact, ..Value::default() }

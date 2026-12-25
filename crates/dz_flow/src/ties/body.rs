@@ -454,6 +454,9 @@ struct Origin {
     /// Not somewhere the value points: the view struct with a `drop` it was got from, whose end
     /// ends it, wherever it points ([`guards`], D-0226). Only ever among a value's `views`.
     lender: bool,
+    /// A slice of what is at the target that need not start at its first element, `xs[1..]`, so
+    /// that an index into it says nothing of which element of the target it is (T-1138).
+    shifted: bool,
 }
 
 /// How far a kill reaches. Dropping or moving a place ends every view into it. Writing it,
@@ -484,6 +487,7 @@ impl Origin {
             dead: None,
             unsaid: None,
             lender: false,
+            shifted: false,
         }
     }
 

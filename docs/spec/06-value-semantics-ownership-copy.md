@@ -854,7 +854,11 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   (`xs[0]`, `xs[1]`), or both are the same local that is not `mut`, plus or minus different
   literals (`xs[i]`, `xs[i + 1]`, `xs[i - 1]`). Such a
   local keeps its value until its binding runs again, as a `for` loop's does on the next pass,
-  and from then on an element it indexed is any element. So appending one string of a list to
+  and from then on an element it indexed is any element. A call that kills the container's storage
+  may have moved the elements, as `swap`, `reverse` and a sort do, so a view got before it is of any
+  element after; `std`'s methods that only add at the end, `push`, `extend`, `reserve` and their like,
+  leave the indices known. An index into a slice is of the slice: `s[0]` is any element of `xs` where
+  `s` is `&mut xs[1..]` (T-1138). So appending one string of a list to
   its neighbour compiles, where the same element, or two indices not known apart, is refused:
 
   ```dz

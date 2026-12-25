@@ -4,8 +4,9 @@ The argument that a program the checker accepts never uses a view after the memo
 into has moved or been freed (spec §6.7). It is a proof sketch, not a mechanised proof. It
 says what each rule is for, what the argument assumes, and where it is thinnest, so that a
 rule changed later can be checked against the reason it exists. Writing it found two holes:
-T-0469 (section 6) and T-0470 (section 8), both closed since. It missed one, which was found by
-running programs: T-1136 (section 7, "A view is a value kept in a place"). Everything below holds as the
+T-0469 (section 6) and T-0470 (section 8), both closed since. It missed two, which were found by
+running programs: T-1136 (section 7, "A view is a value kept in a place") and T-1138 (section 7,
+the indices). Everything below holds as the
 rules are written.
 
 Read §6.7 first. This document cites its rules rather than restating them.
@@ -302,7 +303,12 @@ any path since the view was made has been applied to them:
   one non-`mut` local plus two different constants. Such a local keeps its value until its
   binding runs again, at which point every index naming it is forgotten (T-0168).
   Arithmetic wraps (§5.1), so an offset is used only below half the index type's range,
-  where two different constants never meet (T-0390).
+  where two different constants never meet (T-0390). An index names an element only while the
+  elements stay where they are. `swap`, `reverse`, a sort and `insert_at` move them and free none, so
+  their clause, `kills self@items`, is that of `push`, and a view of what was `xs[0]` outlived `xs[1]
+  = …` (T-1138). A call that kills a container's storage now makes every index into it any index, but
+  for the few of `std`'s methods that only add at the end, which `keeps_order` lists: a name on that
+  list is trusted as `std`'s clauses are (A1).
 - **A `#for`'s field is any field** (§13.6). `x[f]` is checked once, for whichever field a copy
   names, so its place is `x` and one step that meets every field of `x`, a named one included: a
   view through `x[f]` may be into any of them, and a kill through it reaches all of them. What is
