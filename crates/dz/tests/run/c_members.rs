@@ -363,3 +363,32 @@ fn a_slice_too_long_for_its_c_length_panics() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A function of a C++ header as a value, one with a slice in place of a pointer and a length
+/// and a class's `static` one among them, calls through its wrapper (spec §15.2, T-1189).
+#[test]
+fn a_cpp_function_is_a_value() {
+    let dir = scratch(
+        "dz_cpp_fn_value",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\nspans = [\"q::sum(xs, n)\"]\n",
+        "fn main() {\n    let sum = c::q::sum\n    let next = c::q::next\n    let made = c::q::V::made\n    let twice = c::q::twice\n    \
+         println!(\"{} {} {}\", sum(&[1, 2, 3]), next(4), twice(made()))\n}\n",
+    );
+    std::fs::write(
+        dir.join("c.h"),
+        "#pragma once\nnamespace q {\n\
+         inline int sum(const int *xs, signed char n) { int t = 0; for (int i = 0; i < n; i++) t += xs[i]; return t; }\n\
+         inline long next(long a) { return a + 1; }\n\
+         struct V { int x; static V made() { return V{ 21 }; } };\n\
+         inline int twice(V v) { return v.x * 2; }\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    if stderr.contains("DZ0703") || c_compiler().is_none() {
+        return; // no libclang, or no C compiler, here
+    }
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "6 5 42");
+    let _ = std::fs::remove_dir_all(&dir);
+}

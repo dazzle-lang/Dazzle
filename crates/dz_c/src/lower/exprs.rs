@@ -200,6 +200,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::FnItem { sym, type_args } => {
                 let (sym, args) = (*sym, type_args.clone());
+                if self.g.c_differs(sym) {
+                    return self.c_value(e, &ty, hir::Callee::Fn { sym, type_args: Vec::new() });
+                }
                 match self.g.fn_name(sym, &args) {
                     Some(f) => {
                         // A function with a pack parameter, as a value, takes the pack's
@@ -228,6 +231,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::MethodItem { owner, owner_args, name, method_args } => {
                 let (owner, oargs, name, margs) =
                     (*owner, owner_args.clone(), name.clone(), method_args.clone());
+                // A C++ class's `static` function is called through its wrapper alone (T-1189).
+                // One with a receiver is no value: only the others are named through the class.
+                if self.g.wrapped(owner).is_some() {
+                    let callee =
+                        hir::Callee::Assoc { owner, type_args: oargs, name, method_args: margs };
+                    return self.c_value(e, &ty, callee);
+                }
                 let f = if margs.is_empty() {
                     let member = BodyOwner::Method { owner, name: name.clone() };
                     self.g.member_name(owner, &oargs, &member, &names::method(&name))

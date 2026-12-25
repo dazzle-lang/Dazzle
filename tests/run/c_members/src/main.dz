@@ -343,6 +343,23 @@ fn lengths() {
     println!("{} {}", mem::mem_dot(all[0..255], all), mem::mem_sum(all[0..0]))
 }
 
+struct Adder {
+    pub sum: fn(&[]i32) -> i32 = mem::mem_sum
+}
+
+fn apply(f: fn(&[]i32) -> i32, xs: &[]i32) -> i32 {
+    return f(xs)
+}
+
+/// A C function as a value takes what a call of it does.
+fn c_fn_values() {
+    let sum = mem::mem_sum
+    let dot = mem::mem_dot
+    let adder = Adder{}
+    println!("{} {}", sum(&[1, 2, 3]), dot(&[1, 2], &[3, 4]))
+    println!("{} {}", adder.sum(&[4, 5]), apply(mem::mem_sum, &[6]))
+}
+
 fn main() {
     named_bare()
     tag_in_a_union()
@@ -352,6 +369,7 @@ fn main() {
     hooks()
     named_numbers()
     lengths()
+    c_fn_values()
     let mut to: [3]f32 = [0, 0, 0]
     let from: f32 = 2.5
     println!("{} {}", mem::mem_at(&mut to, &from), to[2])

@@ -9,15 +9,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     pub(super) fn closure(&mut self, index: usize, env: &[ExprId]) -> Expr {
         let parent: &'g Body = self.body;
         let body = &parent.closures[index];
-        let name = format!("{}__closure{}", self.fn_c_name, self.lifted_count);
-        self.lifted_count += 1;
-        let lowered = lower(self.g, body, &name);
-        self.lifted.push_str(&lowered.def);
-        self.lifted.push('\n');
-        if let Some((_, def)) = lowered.wrapper {
-            self.lifted.push_str(&def);
-            self.lifted.push('\n');
-        }
+        let name = self.lift(body);
         let code = Expr::cast("void (*)(void)", Expr::raw(name));
         let env = if env.is_empty() {
             Expr::raw("NULL")
@@ -45,6 +37,90 @@ impl<'g, 'a> Lower<'g, 'a> {
             Expr::raw(n)
         };
         Expr::Compound("dz_view_fn".into(), vec![code, env])
+    }
+
+    /// A C or C++ function as a value of type `ty`, where the two are not one function type to C:
+    /// a function of Dazzle's that takes what `ty` takes and calls it as any call does, with a
+    /// slice as a pointer and a length and through a C++ wrapper (spec §15.2, T-1189). Written
+    /// before this one, as a closure's body is.
+    pub(super) fn c_value(&mut self, e: ExprId, ty: &Ty, callee: hir::Callee) -> Expr {
+        let Ty::Fn { params, ret, .. } = ty else {
+            return self.unsupported("a C function used as a value");
+        };
+        let span = self.body.expr(e).span;
+        let (value, fallible) = match &**ret {
+            Ty::Fallible(value) => ((**value).clone(), true),
+            other => (other.clone(), false),
+        };
+        let mut exprs: Vec<hir::Expr> = Vec::new();
+        let mut add = |ty: Ty, kind: ExprKind| {
+            exprs.push(hir::Expr { span, ty, kind });
+            ExprId(exprs.len() as u32 - 1)
+        };
+        let mut locals = Vec::new();
+        let mut given = Vec::new();
+        for (i, p) in params.iter().enumerate() {
+            let local = LocalId(i as u32);
+            locals.push(hir::Local {
+                name: format!("a{i}"),
+                ty: p.clone(),
+                mutable: false,
+                span,
+                kind: hir::LocalKind::Param,
+            });
+            let read = add(p.clone(), ExprKind::Local(local));
+            let plain = matches!(p, Ty::Ref { .. }) || self.g.table.copyable(p);
+            given.push(if plain { read } else { add(p.clone(), ExprKind::Move(read)) });
+        }
+        let call = add(value.clone(), ExprKind::Call { callee, args: given });
+        let whole = match &value {
+            Ty::Void => call,
+            _ => add(Ty::Never, ExprKind::Return(Some(call))),
+        };
+        let index = self.body.closures.len() + self.lifted_count;
+        let body = Body {
+            owner: BodyOwner::Closure { parent: Box::new(self.body.owner.clone()), index },
+            file: self.body.file,
+            span,
+            params: (0..params.len() as u32).map(LocalId).collect(),
+            param_defaults: vec![None; params.len()],
+            ret: value,
+            fallible,
+            locals,
+            exprs,
+            stmts: vec![hir::Stmt { span, kind: StmtKind::Expr(whole) }],
+            blocks: vec![hir::Block { span, stmts: vec![hir::StmtId(0)] }],
+            root: hir::BlockId(0),
+            base_init: None,
+            unsafe_blocks: Vec::new(),
+            clones: Vec::new(),
+            method_keys: Vec::new(),
+            arg_orders: Vec::new(),
+            labels: Vec::new(),
+            held: Vec::new(),
+            made: Vec::new(),
+            lifted: Vec::new(),
+            pack_param: None,
+            closures: Vec::new(),
+            captures: 0,
+            closure_kills: None,
+            copies: Default::default(),
+        };
+        Expr::raw(self.lift(&body))
+    }
+
+    /// `body` as a C function of its own, written before this one, and its name.
+    fn lift(&mut self, body: &Body) -> String {
+        let name = format!("{}__closure{}", self.fn_c_name, self.lifted_count);
+        self.lifted_count += 1;
+        let lowered = lower(self.g, body, &name);
+        self.lifted.push_str(&lowered.def);
+        self.lifted.push('\n');
+        if let Some((_, def)) = lowered.wrapper {
+            self.lifted.push_str(&def);
+            self.lifted.push('\n');
+        }
+        name
     }
 
     /// `v`, of type `from`, where a `to` is wanted: a value becomes an optional holding it

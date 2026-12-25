@@ -1706,6 +1706,40 @@ impl<'a> Gen<'a> {
         (args, unused)
     }
 
+    /// Whether the imported function `sym` is another function type to C than its Dazzle one: it
+    /// is C++'s, called through a wrapper; or takes or gives what crosses in another form, a
+    /// slice, a cast pointer, text measured on the way; or an integer C counts another type
+    /// where it is as wide, `long`, `long long` and `char` (spec §15.2, T-1189).
+    fn c_differs(&self, sym: SymbolId) -> bool {
+        use dz_project::cppimport::{CInt, CType, DeclKind};
+        let module = self.res.symbol(sym).module;
+        let Some(foreign) = &self.ws.module(module).foreign else { return false };
+        if self.wrapped(sym).is_some() || self.table.printf_fns.contains(&sym) {
+            return true;
+        }
+        let Some(ItemSig::Fn(sig)) = self.table.get(sym) else { return false };
+        if sig.ret_cast
+            || sig.ret == Ty::ConstStr
+            || sig.params.iter().any(|p| p.span_len.is_some() || p.c_cast.is_some())
+        {
+            return true;
+        }
+        let another = |t: &CType| match t {
+            CType::Int(CInt { bits, signed, varies }) => {
+                *varies || *bits == 64 || *bits == 8 && *signed
+            }
+            CType::Ref { .. } | CType::Array { .. } => true,
+            _ => false,
+        };
+        let name = &self.res.symbol(sym).name;
+        foreign.header.decls.iter().filter(|d| d.name == *name).any(|d| match &d.kind {
+            DeclKind::Fn { params, ret, .. } => {
+                another(ret) || params.iter().any(|p| another(&p.ty))
+            }
+            _ => false,
+        })
+    }
+
     /// `f` as a value of function type `params -> ret`, `fails` saying whether `f` may: where
     /// the type may and `f` cannot, a function returning `f`'s value as a success (spec
     /// §8.1); otherwise [`Self::fn_value`].
