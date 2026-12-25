@@ -175,6 +175,48 @@ fn disk(root: &Path) !-> void {
     }
 }
 
+// What went wrong is said of this call, not of the last that failed, and alike on every system
+// (T-1263).
+fn misused(root: &Path) !-> void {
+    let absent = root / "nope.txt"
+    let other = IoError::Other as u32
+    let refused = IoError::PermissionDenied as u32
+    let path = root / "a name with spaces é 日本 .txt"
+    Directory::create(root) or return
+    let mut buf: [4]u8
+    {
+        let mut f = File::open(&path, .Write) or return
+        println!("nothing there: {}", absent.exists())
+        let n = f.read(buf[..]) or { e ->
+            println!("read of one to write: other {}", e.code == other)
+            0
+        }
+        f.write("abc" as &[]u8) or return
+        println!("{} then {}", n, f.size() or 99)
+    }
+    {
+        let mut f = File::open(&path, .Read) or return
+        println!("nothing there: {}", absent.exists())
+        f.write("x" as &[]u8) or { e -> println!("write of one to read: other {}", e.code == other) }
+        f.seek(0xffff_ffff_ffff_ffff) or { e -> println!("too far: other {}", e.code == other) }
+        println!("still {}", f.read(buf[..]) or 99)
+    }
+    for mode in [FileMode::Read, FileMode::Write, FileMode::Append, FileMode::ReadWrite] {
+        let _ = File::open(root, mode) or { e ->
+            println!("a folder opened: refused {}", e.code == refused)
+            File{}
+        }
+    }
+    File::remove(root) or { e -> println!("a folder removed as a file: refused {}", e.code == refused) }
+    let _ = Path("").modified() or { e ->
+        println!("no name: not found {}", e.code == IoError::NotFound as u32)
+        Duration::from_nanos(0)
+    }
+    Directory::remove(root) or { e -> println!("not empty: other {}", e.code == other) }
+    File::remove(&path) or return
+    Directory::remove(root) or return
+}
+
 fn main() {
     paths()
     let mut name = String("dz_files_scratch_")
@@ -197,5 +239,8 @@ fn main() {
     }
     disk(&root) or { e ->
         println!("disk failed: {} (code {})", e.message, e.code)
+    }
+    misused(&root) or { e ->
+        println!("misused failed: {} (code {})", e.message, e.code)
     }
 }

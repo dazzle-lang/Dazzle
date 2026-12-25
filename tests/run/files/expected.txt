@@ -44,3 +44,17 @@ as_cstr length true
 listing a file: not found true
 cleaned false false
 remove twice: not found true
+nothing there: false
+read of one to write: other true
+0 then 3
+nothing there: false
+write of one to read: other true
+too far: other true
+still 3
+a folder opened: refused true
+a folder opened: refused true
+a folder opened: refused true
+a folder opened: refused true
+a folder removed as a file: refused true
+no name: not found true
+not empty: other true

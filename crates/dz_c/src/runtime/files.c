@@ -30,11 +30,20 @@ static bool dz_io_failed(void) {
         case ENOTDIR: g_last_error = IO_NOT_FOUND; break;
         case EACCES:
         case EPERM:
+        case EISDIR:  // A folder where a file should be: `EACCES` on Windows.
         case EROFS: g_last_error = IO_PERMISSION_DENIED; break;
         case EEXIST: g_last_error = IO_ALREADY_EXISTS; break;
         default: g_last_error = IO_OTHER; break;
     }
     return false;
+}
+
+// The file of a handle, for a call that may fail. `errno` starts at 0: Windows's C libraries leave
+// it as it was when a file not open for reading is read, and the last failure of something else, a
+// file not found, was taken for this one's (T-1263).
+static FILE* dz_as_file(size_t handle) {
+    errno = 0;
+    return (FILE*)(uintptr_t)handle;
 }
 
 #if defined(_WIN32)
@@ -104,8 +113,6 @@ static wchar_t* dz_wpath(dz_str s, const wchar_t* suffix, wchar_t* small, size_t
 #define DZ_WITH_WPATH(path, suffix, var) wchar_t var##_small[260]; wchar_t* var = dz_wpath(path, suffix, var##_small, sizeof var##_small / sizeof var##_small[0])
 #define DZ_WPATH_DONE(var) dz_wpath_done(var, var##_small)
 
-static FILE* dz_as_file(size_t handle) { return (FILE*)(uintptr_t)handle; }
-
 static void dz_seek_end(FILE* f) { (void)_fseeki64(f, 0, SEEK_END); }
 
 size_t dz_native_file_open(dz_str path, uint32_t mode) {
@@ -152,8 +159,6 @@ static void dz_path_done(char* p, char* small) { if (p != small) { free(p); } }
 
 #define DZ_WITH_PATH(path, var) char var##_small[512]; char* var = dz_path(path, var##_small, sizeof var##_small)
 #define DZ_PATH_DONE(var) dz_path_done(var, var##_small)
-
-static FILE* dz_as_file(size_t handle) { return (FILE*)(uintptr_t)handle; }
 
 static void dz_seek_end(FILE* f) { (void)fseeko(f, 0, SEEK_END); }
 
@@ -378,7 +383,10 @@ bool dz_native_file_remove(dz_str path) {
 
 static bool dz_stat_path(dz_str path, struct stat* st) {
     dz_io_ok();
-    if (path.len == 0) { return false; }
+    if (path.len == 0) {
+        errno = ENOENT;
+        return false;
+    }
     DZ_WITH_PATH(path, p);
     const bool found = stat(p, st) == 0;
     DZ_PATH_DONE(p);
