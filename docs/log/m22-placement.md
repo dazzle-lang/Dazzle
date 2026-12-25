@@ -6,6 +6,12 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A base's defaults are its constructor's to run (T-1225; 2026-12-25)
+
+A constructor began at every field's default, the base's with them, and `: Base(…)` built those again over the
+first, once more for each level. The base's fields are now left at zero until it has run. A base with no constructor is
+built by nothing else, so its defaults stay the derived constructor's.
+
 ## An array spread into a call is lent (T-1224; 2026-12-25)
 
 `..names` was the array by value, a move, into a parameter that is a slice and owns nothing: no one dropped it. It is now what `..names[..]`

@@ -48,6 +48,7 @@ tests/run/base_arguments
   src/main.dz:174:13 long  heap: not inside the body's blocks
   src/main.dz:186:13 loud  heap: not inside the body's blocks
   src/main.dz:195:13 loud  heap: not inside the body's blocks
+  src/main.dz:261:13 Over  heap: not kept by `let`
 tests/run/base_assigned
   src/main.dz:90:22 String  heap: assigned to `n`, which is not a local of this body nor a field of one
 tests/run/binary_heap

@@ -212,8 +212,58 @@ fn defaults() {
     println!("{} {}", c.size, c.more())
 }
 
+// The fields a base declares are built by its constructor, and by nothing before it: a default
+// ran once for each level under the one that has it (T-1225).
+struct Low {
+    pub one: Loud = loud(1)
+    pub few: List<String>
+
+    pub Low(n: i32) {
+        few.push(long(n))
+        println!("  low")
+    }
+}
+
+struct Mid : Low {
+    pub two: Loud = loud(2)
+
+    pub Mid(n: i32) : Low(n + 1) {
+        println!("  mid")
+    }
+}
+
+struct High : Mid {
+    pub three: Loud
+    pub four:  Loud = loud(4)
+
+    pub High() : Mid(1) {
+        three = loud(3)
+        println!("  high {}", few.len())
+    }
+}
+
+// Its base has no constructor, so its fields are built here.
+struct Plain {
+    pub one: Loud = loud(1)
+}
+
+struct Over : Plain {
+    pub Over() {
+        println!("  over")
+    }
+}
+
+fn built_once() {
+    println!("built once")
+    let h = High()
+    println!("  {}", h.few[0])
+    println!("no constructor")
+    let _ = Over()
+}
+
 fn main() {
     droppings()
     placed()
     defaults()
+    built_once()
 }

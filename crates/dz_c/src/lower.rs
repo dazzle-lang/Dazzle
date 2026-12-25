@@ -1156,13 +1156,22 @@ impl<'g, 'a> Lower<'g, 'a> {
             // A field the constructor's opening assignments build is built once, from its
             // value: its default does not run first (T-0263, r149).
             let opening = self.ctor_opening(&value_ty);
-            let skip: Vec<usize> = opening.iter().map(|(i, _)| *i).collect();
+            // The base's fields are its constructor's to build, when one is called: their
+            // defaults ran twice, here and there (spec §7.3, T-1225). The inherited fields
+            // come first.
+            let inherited = match (&value_ty, body.base_init) {
+                (Ty::Named { sym, .. }, Some(_)) => {
+                    self.g.table.struct_sig(*sym).map_or(0, |s| s.inherited)
+                }
+                _ => 0,
+            };
+            let skip: Vec<usize> = (0..inherited).chain(opening.iter().map(|(i, _)| *i)).collect();
             // A constructor that takes a placement builds its fields' defaults there too,
             // where its struct is placed (T-0398).
             let placed = self.g.takes_result(&body.owner)
                 && matches!(&value_ty, Ty::Named { sym, .. }
                     if self.g.defaults_take_placement(*sym, &skip));
-            let init = match (&value_ty, opening.is_empty()) {
+            let init = match (&value_ty, skip.is_empty()) {
                 (Ty::Named { sym, args }, _) if placed => Expr::call(
                     self.g.default_except_in(*sym, args, &skip, true),
                     vec![Expr::raw(RESULT_PLACEMENT)],
@@ -1188,7 +1197,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
 
         // `: Base(args)` runs before the body: the base's constructor builds a value whose
-        // fields become the inherited ones, in place of their defaults (spec §7.3).
+        // fields become the inherited ones, which were left at zero (spec §7.3).
         if let (Some(s), Some(init)) = (ctor_self, body.base_init) {
             let target = if matches!(body.local(s).ty, Ty::Ref { .. }) {
                 Expr::raw("self_value")
@@ -1201,12 +1210,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             if let Ty::Named { sym: bsym, args: bargs } = bt.peeled().clone() {
                 let table = self.g.table;
                 if let Some(bsig) = table.struct_sig(bsym) {
-                    let tys = self.g.table.field_types(bsym, &bargs, &bsig.fields);
+                    let tys = table.field_types(bsym, &bargs, &bsig.fields);
                     for (f, ft) in bsig.fields.iter().zip(&tys) {
                         let place = target.clone().field(field_name(f));
-                        if let Some(glue) = self.g.drop_glue(ft) {
-                            self.push(Stmt::Expr(Expr::call(glue, vec![place.clone().addr()])));
-                        }
                         let value = t.clone().field(field_name(f));
                         self.put_in(ft, place, value);
                     }

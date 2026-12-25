@@ -395,7 +395,7 @@ functions, mapped back to Dazzle lines (§16.3). In the table, `Buffer` is a str
 | Dazzle | Generated C |
 |---|---|
 | a struct | a C struct of its fields, a base's first (§7.3); one with `virtual` methods also holds a pointer to its type's table |
-| `Buffer(cap)` | `game_Buffer game_Buffer__new0(uint32_t cap, …)`: it starts from the struct with each field at its default, but for the fields its opening assignments build, runs the body on it and returns it. A type that holds memory takes one more parameter, the placement the value is built in (§14.6) |
+| `Buffer(cap)` | `game_Buffer game_Buffer__new0(uint32_t cap, …)`: it starts from the struct with each field at its default, but for the fields its opening assignments build and those its base's constructor does (§7.3), runs the body on it and returns it. A type that holds memory takes one more parameter, the placement the value is built in (§14.6) |
 | a method, of the struct or of any `impl` | a function taking the receiver by pointer first: `game_Buffer__len(game_Buffer* self)`, `game_Vec2__Mul_f32__mul(game_Vec2* self, float rhs)` |
 | `impl Drop`'s `drop` | `void game_Buffer__drop(game_Buffer* self)`, called only from the type's drop function, `dz_drop__game_Buffer` |
 | dropping a value | a call of its drop function: the type's own `drop`, then its fields, last declared first, then each base's `drop` and fields, nearest base first; an array's elements last to first; a union's or an optional's payload by its tag |
