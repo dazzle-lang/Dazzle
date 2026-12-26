@@ -181,10 +181,7 @@ impl Analysis<'_> {
         }
         // In the order they run, which a call passing some by name may not pass them in
         // (spec §7.2): each is held from when it runs.
-        let order: Vec<usize> = match self.body.arg_order(expression) {
-            Some(o) if o.len() == args.len() => o.iter().map(|&k| k as usize).collect(),
-            _ => (0..args.len()).collect(),
-        };
+        let order = self.body.in_turn(expression, args.len());
         for &k in &order {
             let arg = &args[k];
             let mut value = self.expr(*arg);

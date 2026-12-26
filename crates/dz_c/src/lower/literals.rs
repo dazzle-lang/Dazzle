@@ -188,8 +188,10 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// declaration order. `defaults_follow` where a default left out runs code, which it does
     /// after them all: each is then complete before it (spec §7.3, T-1236).
     fn as_written(&mut self, given: &[ExprId], defaults_follow: bool) -> Vec<Expr> {
-        let mut order: Vec<usize> = (0..given.len()).collect();
-        order.sort_by_key(|&i| self.body.expr(given[i]).span.start);
+        let order: Vec<usize> = match self.run_order(given) {
+            Some(order) => order.into_iter().map(|k| k as usize).collect(),
+            None => (0..given.len()).collect(),
+        };
         let written: Vec<ExprId> = order.iter().map(|&i| given[i]).collect();
         let vals = self.args_before(&written, defaults_follow);
         let vals = self.settle_typed(&written, vals);

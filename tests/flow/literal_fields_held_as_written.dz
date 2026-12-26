@@ -1,0 +1,105 @@
+// Spec §6.7, §7.2 (T-1303): the fields of a struct or union literal run in the order they are written,
+// so one that kills what an earlier one refers to is refused, whatever order the type declares them in,
+// and a reference copied before the kill is fine.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Pair {
+    pub a: i32
+    pub b: i32
+}
+
+struct Full {
+    pub a: i32 = 1
+    pub b: i32 = 2
+    pub c: i32 = 3
+}
+
+struct Base {
+    pub x: i32
+}
+
+struct Derived : Base {
+    pub y: i32
+}
+
+struct Outer {
+    pub inner: Pair
+    pub z:     i32
+}
+
+view struct Window {
+    pub at: &[]i32
+    pub n:  i32
+}
+
+union Shape {
+    Dot { a: i32, b: i32 }
+    Pair
+}
+
+fn grown(list: &mut List<i32>) -> i32 kills list {
+    list.push(1)
+    return list.len() as i32
+}
+
+// `a` is declared first and read last.
+fn read_after(mut list: List<i32>) -> Pair {
+    let r = &list[1]
+    return Pair{ b: grown(&mut list), a: r }
+}
+
+fn read_before(mut list: List<i32>) -> Pair {
+    let r = &list[1]
+    return Pair{ b: r, a: grown(&mut list) }
+}
+
+fn inferred(mut list: List<i32>) -> Pair {
+    let r = &list[1]
+    return .{ b: grown(&mut list), a: r }
+}
+
+fn with_defaults(mut list: List<i32>) -> Full {
+    let r = &list[1]
+    return Full{ c: grown(&mut list), b: r }
+}
+
+fn of_a_base(mut list: List<i32>) -> Derived {
+    let r = &list[1]
+    return Derived{ y: grown(&mut list), x: r }
+}
+
+fn of_a_base_before(mut list: List<i32>) -> Derived {
+    let r = &list[1]
+    return Derived{ y: r, x: grown(&mut list) }
+}
+
+fn within(mut list: List<i32>) -> Outer {
+    let r = &list[1]
+    return Outer{ z: grown(&mut list), inner: Pair{ a: r, b: 1 } }
+}
+
+fn payload(mut list: List<i32>) -> Shape {
+    let r = &list[1]
+    return Shape::Dot{ b: grown(&mut list), a: r }
+}
+
+fn payload_before(mut list: List<i32>) -> Shape {
+    let r = &list[1]
+    return Shape::Dot{ b: r, a: grown(&mut list) }
+}
+
+fn carried(mut list: List<i32>) -> Shape {
+    let r = &list[1]
+    return Shape::Pair{ b: grown(&mut list), a: r }
+}
+
+// The view is made once the list has grown.
+fn made_after(mut list: List<i32>) -> i32 {
+    let w = Window{ n: grown(&mut list), at: list[..] }
+    return w.at[0] + w.n
+}
+
+fn made_before(mut list: List<i32>) -> i32 {
+    let w = Window{ at: list[..], n: grown(&mut list) }
+    return w.at[0] + w.n
+}

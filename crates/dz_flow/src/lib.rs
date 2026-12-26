@@ -848,12 +848,6 @@ impl<'a> Flow<'a> {
         self.value(e)
     }
 
-    /// `parts` in the order the source writes them, which is the order they run in.
-    fn as_written(&self, mut parts: Vec<ExprId>) -> Vec<ExprId> {
-        parts.sort_by_key(|&p| (self.body.expr(p).span.start, p.0));
-        parts
-    }
-
     /// An expression whose *value* is wanted. A value that is not plain data moves here
     /// (D-0106): the checker wrote a `Move` around every such read of a place the function
     /// owns, so what is left is a read written `a.clone()`, a temporary, or a place the
@@ -1075,8 +1069,9 @@ impl<'a> Flow<'a> {
             // walked in that order would see the clone before the move (T-0723).
             hir::ExprKind::StructLit { fields: parts, .. }
             | hir::ExprKind::UnionVariant { payload: parts, .. } => {
-                for f in self.as_written(parts.iter().flatten().copied().collect()) {
-                    self.value(f);
+                let parts: Vec<ExprId> = parts.into_iter().flatten().collect();
+                for k in self.body.in_turn(e, parts.len()) {
+                    self.value(parts[k]);
                 }
                 false
             }
@@ -1328,13 +1323,8 @@ impl<'a> Flow<'a> {
         };
         // In the order they run, which a call passing some by name may not pass them
         // in (spec §7.2).
-        let ran: Vec<(usize, ExprId)> = match self.body.arg_order(e) {
-            Some(order) if order.len() == args.len() => {
-                order.iter().map(|&k| (k as usize, args[k as usize])).collect()
-            }
-            _ => args.into_iter().enumerate().collect(),
-        };
-        for (i, a) in ran {
+        for i in self.body.in_turn(e, args.len()) {
+            let a = args[i];
             self.value(a);
             if freed == Some(i) {
                 self.frees(a, &callee);

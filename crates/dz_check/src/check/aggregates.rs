@@ -200,6 +200,7 @@ impl Body<'_, '_> {
 
         let mut seen: Vec<&str> = Vec::new();
         let mut mixed = false;
+        let mut written: Vec<usize> = Vec::with_capacity(fields.len());
         for f in fields {
             let Some(name) = &f.name else {
                 if !mixed {
@@ -245,8 +246,17 @@ impl Body<'_, '_> {
             self.expect(&want, &c.ty, f.value.span);
             self.own_store(&want, &f.value, c.id);
             if let Some(i) = found {
-                values[i] = Some(c.id);
+                if values[i].replace(c.id).is_none() {
+                    written.push(i);
+                }
             }
+        }
+        // They run as written, and are held as declared (spec §7.2).
+        if !written.is_sorted() {
+            let given: Vec<usize> = (0..values.len()).filter(|&i| values[i].is_some()).collect();
+            let place = |i: &usize| given.iter().position(|g| g == i).unwrap_or(0) as u32;
+            let order = written.iter().map(place).collect();
+            self.hir.mark_arg_order(values.iter().flatten().copied().collect(), order);
         }
 
         // What the value with no name was for is not known, so nothing is said to be missing.

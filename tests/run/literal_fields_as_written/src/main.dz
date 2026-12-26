@@ -1,0 +1,91 @@
+// Spec §7.2: the fields of a literal run in the order they are written, a macro's and a pattern's too
+// (T-1303). Before, a macro's ran in the order the type declares, and so did a pattern's.
+struct Pair {
+    pub a: i32
+    pub b: i32
+}
+
+struct Full {
+    pub a: i32 = 7
+    pub b: i32 = 8
+    pub c: i32 = 9
+}
+
+union Shape {
+    Dot { a: i32, b: i32 }
+    Pair
+}
+
+macro captured_first -> expr {
+    pattern { ( $x: expr ) }
+    expand { Pair{ b: $x, a: say(1) } }
+}
+
+fn say(n: i32) -> i32 {
+    print!("{} ", n)
+    return n
+}
+
+fn grown(list: &mut List<i32>) -> i32 kills list {
+    for i in 0..999 {
+        list.push(i)
+    }
+    return list.len() as i32
+}
+
+fn say_of<T>(_x: &T, n: i32) -> i32 {
+    return say(n)
+}
+
+fn pair_of(a: i32, b: i32) -> i32 {
+    return a * 10 + b
+}
+
+fn a_of(p: Pair) -> i32 {
+    return p.a
+}
+
+fn total(xs: ..i32) -> i32 {
+    let mut n = 0
+    for x in xs {
+        n += x
+    }
+    return n
+}
+
+fn each<..T>(xs: ..T) -> i32 {
+    let n = total(..a_of(Pair{ b: say_of(&xs, 2), a: say_of(&xs, 1) }))
+    return n + total(..pair_of(b: say_of(&xs, 4), a: say_of(&xs, 3)))
+}
+
+fn main() {
+    let p = Pair{ b: say(2), a: say(1) }
+    let q = Full{ c: say(3), a: say(1) }
+    println!("| {} {} {} {} {}", p.a, p.b, q.a, q.b, q.c)
+
+    let m = captured_first!(say(5))
+    println!("| {} {}", m.a, m.b)
+    println!("| {}", each(1, true))
+
+    let shape = Shape::Dot{ b: say(4), a: say(3) }
+    let carried = Shape::Pair{ b: say(6), a: say(5) }
+    print!("| ")
+    for s in [shape, carried] {
+        switch s {
+            case Dot(d) {
+                print!("{} {} ", d.a, d.b)
+            }
+            case Pair(d) {
+                println!("{} {}", d.a, d.b)
+            }
+        }
+    }
+
+    // `r` is read before the list grows, and refused the other way round.
+    let mut list = List<i32>()
+    list.push(10)
+    list.push(20)
+    let r = &list[1]
+    let read = Pair{ b: r, a: grown(&mut list) }
+    println!("{} {}", read.a, read.b)
+}

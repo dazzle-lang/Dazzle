@@ -1,0 +1,40 @@
+// expect: DZ0413
+//
+// A literal a macro makes runs its fields in the order the macro writes them, and is held to it (spec §6.7,
+// §7.2, T-1303). What a macro wrote is all at its invocation, so a place in the file tells no order.
+struct Pair {
+    pub a: i32
+    pub b: i32
+}
+
+macro grown_first -> expr {
+    pattern { ( $list: expr , $r: expr ) }
+    expand { Pair{ b: grown(&mut $list), a: $r } }
+}
+
+macro read_first -> expr {
+    pattern { ( $list: expr , $r: expr ) }
+    expand { Pair{ b: $r, a: grown(&mut $list) } }
+}
+
+fn grown(list: &mut List<i32>) -> i32 kills list {
+    list.push(1)
+    return list.len() as i32
+}
+
+fn by_a_macro(mut list: List<i32>) -> Pair {
+    let r = &list[1]
+    return grown_first!(list, r) // error
+}
+
+fn by_a_macro_before(mut list: List<i32>) -> Pair {
+    let r = &list[1]
+    return read_first!(list, r)
+}
+
+fn main() {
+    let mut list = List<i32>()
+    list.push(1)
+    list.push(2)
+    println!("{}", by_a_macro(list.clone()).a + by_a_macro_before(list).b)
+}

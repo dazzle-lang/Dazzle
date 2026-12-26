@@ -250,7 +250,9 @@ pub struct Body {
     /// call, and the indexes of its arguments in the order they run (spec §7.2). A call
     /// passes its arguments in parameter order, and runs them in the order they are
     /// written: `f(b: x(), a: y())` runs `x()` first, and passes it second. A default left
-    /// out runs after every argument given.
+    /// out runs after every argument given. The same for a struct or union literal, whose
+    /// fields are held as declared and run as written (spec §7.2): the indexes are among the
+    /// values it was given, those left out not counted. Read it by [`Body::in_turn`].
     pub arg_orders: Vec<(ExprId, Vec<u32>)>,
     /// The arguments passed by name, `draw(x: 1)` (spec §7.2), which a call does not say once
     /// it is lowered: what renames a parameter renames it there too.
@@ -373,6 +375,16 @@ impl Body {
     /// passed in ([`Body::arg_orders`]).
     pub fn arg_order(&self, e: ExprId) -> Option<&[u32]> {
         self.arg_orders.iter().find(|(c, _)| *c == e).map(|(_, o)| o.as_slice())
+    }
+
+    /// The indexes of the `len` parts `e` is made of in the order they run, which is the order
+    /// they are written: the arguments of a call, or the values given in a struct or union
+    /// literal (spec §7.2).
+    pub fn in_turn(&self, e: ExprId, len: usize) -> Vec<usize> {
+        match self.arg_order(e) {
+            Some(order) if order.len() == len => order.iter().map(|&k| k as usize).collect(),
+            _ => (0..len).collect(),
+        }
     }
 
     /// Whether a `switch` may run none of its blocks, so that what follows it is also reached
@@ -803,7 +815,8 @@ pub enum ExprKind {
 
     // --- aggregates ---
     /// Fields in declaration order, `None` where the declaration's default applies
-    /// (spec §7.1). Codegen never has to consult the declaration to know the order.
+    /// (spec §7.1). Codegen never has to consult the declaration to know the order. They run
+    /// in the order they are written, [`Body::in_turn`].
     StructLit {
         ty: SymbolId,
         fields: Vec<Option<ExprId>>,
@@ -1196,7 +1209,11 @@ fn copy_tree(b: &mut Body, e: ExprId, types: &dyn Fn(&Ty) -> Ty, read: &[Element
     let kind = remap_children(&node.kind, &mut |c| copy_tree(b, c, types, read));
     node.kind = kind.unwrap_or(ExprKind::Error);
     map_node_types(&mut node, types);
-    push_expr(b, node)
+    let new = push_expr(b, node);
+    if let Some(order) = b.arg_order(e).map(<[u32]>::to_vec) {
+        b.arg_orders.push((new, order));
+    }
+    new
 }
 
 fn push_expr(b: &mut Body, e: Expr) -> ExprId {

@@ -159,7 +159,8 @@ impl BodyBuilder {
     }
 
     /// Record that the arguments `args`, passed in that order, run in the order `order`
-    /// gives (spec §7.2): the call that passes them is found when the body is finished.
+    /// gives (spec §7.2): the call that passes them, or the literal whose fields they are, is
+    /// found when the body is finished.
     pub(crate) fn mark_arg_order(&mut self, args: Vec<ExprId>, order: Vec<u32>) {
         self.arg_orders.push((args, order));
     }
@@ -520,11 +521,15 @@ impl BodyBuilder {
         // Each recorded order, by the call that passes those arguments.
         let mut arg_orders = Vec::new();
         for (args, order) in &self.arg_orders {
-            let call = self
-                .exprs
-                .iter()
-                .position(|x| matches!(&x.kind, hir::ExprKind::Call { args: a, .. } if a == args));
-            if let Some(i) = call {
+            let made_of = |x: &hir::Expr| match &x.kind {
+                hir::ExprKind::Call { args: a, .. } => a == args,
+                hir::ExprKind::StructLit { fields, .. }
+                | hir::ExprKind::UnionVariant { payload: fields, .. } => {
+                    fields.iter().flatten().eq(args)
+                }
+                _ => false,
+            };
+            if let Some(i) = self.exprs.iter().position(made_of) {
                 arg_orders.push((ExprId(i as u32), order.clone()));
             }
         }

@@ -928,8 +928,11 @@ impl Analysis<'_> {
             hir::ExprKind::StructLit { fields, .. }
             | hir::ExprKind::UnionVariant { payload: fields, .. } => {
                 // The struct holds what is moved into it, region and all, and the views in
-                // it: `Pair{ a: &b, b: &c }` is in `b` and `c`.
-                let parts = self.parts_in_turn(fields.into_iter().flatten().collect());
+                // it: `Pair{ a: &b, b: &c }` is in `b` and `c`. Each is held from when it is
+                // written, not from where it is declared (spec §7.2, T-1303).
+                let parts: Vec<ExprId> = fields.into_iter().flatten().collect();
+                let turn = self.body.in_turn(id, parts.len());
+                let parts = self.parts_in_turn(turn.into_iter().map(|k| parts[k]).collect());
                 if !self.live {
                     return Value::default();
                 }

@@ -26,15 +26,22 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.args_as_listed(args, calls_follow)
     }
 
-    /// The order a call's arguments `args` run in, where it is not the order they are passed
-    /// in ([`hir::Body::arg_orders`]): found by the call that passes exactly these.
-    fn run_order(&self, args: &[ExprId]) -> Option<Vec<u32>> {
+    /// The order a call's arguments `args`, or the values given in a literal, run in, where it
+    /// is not the order they are held in ([`hir::Body::arg_orders`]): found by the call or the
+    /// literal made of exactly these.
+    pub(super) fn run_order(&self, args: &[ExprId]) -> Option<Vec<u32>> {
         if args.is_empty() {
             return None;
         }
-        let (_, order) = self.body.arg_orders.iter().find(|(c, _)| {
-            matches!(&self.body.expr(*c).kind, ExprKind::Call { args: a, .. } if a == args)
-        })?;
+        let (_, order) =
+            self.body.arg_orders.iter().find(|(c, _)| match &self.body.expr(*c).kind {
+                ExprKind::Call { args: a, .. } => a == args,
+                ExprKind::StructLit { fields, .. }
+                | ExprKind::UnionVariant { payload: fields, .. } => {
+                    fields.iter().flatten().eq(args)
+                }
+                _ => false,
+            })?;
         (order.len() == args.len()).then(|| order.clone())
     }
 

@@ -1354,6 +1354,9 @@ class Gen:
                     [f"for {w} in {at}..2 {{", f"    see(&{view}[{w}])", "}"],
             lambda: [f"if {view}[{at}].id % 2 == {view}[0].id % 2 {{", "    tap(1)", "}"],
             lambda: [f"let {w} = Slot{{ at: {view}[{at}..] }}", f"see(&{w}.at[0])"],
+            # Run as written, and held in the order declared: `first`, then `second` (T-1303).
+            lambda: [f"let {w} = Both{{ second: {at} as i32, first: {view}[0].id }}", f"tap({w}.first + {w}.second)"],
+            lambda: [f"let {w} = Both{{ second: {view}[0].id, first: {at} as i32 }}", f"tap({w}.first + {w}.second)"],
         ])()
 
     def kept(self):
@@ -1527,6 +1530,11 @@ fn grown_beside_two(xs: &mut List<Loud>, h: [2]&Loud) -> i32 kills xs {
 fn grown_beside_maybe(xs: &mut List<Loud>, h: (&Loud)?) -> i32 kills xs {
     xs = some_list(1)
     return maybe_of(h)
+}
+
+struct Both {
+    pub first: i32
+    pub second: i32
 }
 
 fn put_view(to: &mut &[]Loud, v: &[]Loud) sends v to to {

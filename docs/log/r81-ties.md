@@ -2995,3 +2995,13 @@ first attempt killed the guard's place, and that ended views got through others:
 every value an `Rc` of the type holds. So the guard is a lender, D-0226's, and its end ends the views that carry it and nothing else.
 Two passes of a `parallel` call that read one guard then looked like a read of what the other writes, the value and the guard having the
 same name; no call ends a guard, so they are not counted.
+## The order a literal is written in (T-1303; 2026-12-25)
+
+The first finding of the audit of references and views. A literal's fields are held as the type declares them, so that nothing after the checker
+looks the declaration up, and they run as they are written. The C and the move check each sorted them back by their place in the file; the ties check did
+not, and held `a` while `b` ran where it is `b` that runs first.
+
+The place in the file is no order either. All that a macro writes is at the macro's name, so a captured value written first came after a
+call the macro wrote; two checks that agree with each other and not with the spec are what nothing finds. A call that names its arguments had
+its order recorded by the checker, which is the only part that sees them as written, and a literal's is recorded there too. Copying a
+pattern over a pack dropped the record, for calls as well.
