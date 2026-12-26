@@ -319,7 +319,13 @@ any path since the view was made has been applied to them:
   clause ends at or past a `&mut` that the caller's array, optional or list holds is ended in what
   that refers to (`ended_in_elements`). A `List<&mut List<i32>>` names its memory and its elements'
   alike, so a kill of `t@items` ends both. Neither, where the callee is generic in the element, and
-  so can end nothing in it.
+  so can end nothing in it, unless a bound of it has a method that kills.
+- **A clause says the same to the body and to the caller** (T-1308). One that stops at a view struct is
+  for the struct written over: the caller ends nothing its fields refer to, so the body may end nothing
+  there under it (`is_behind_a_field`), whatever else it kills of the struct. Which clauses the caller
+  counts is one function that both ask, `says_what_is_behind`. A caller that cannot see the body, by a
+  trait, a `virtual` method, a bound or a function type, is told less than the body's own clause
+  says, and takes the struct whole for all that its fields refer to (`is_widened`).
 - **Indices are told apart only when they provably differ**, and only of an array or a container of
   `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
   gives is where its signature says (D-0272). Two literals that differ, or

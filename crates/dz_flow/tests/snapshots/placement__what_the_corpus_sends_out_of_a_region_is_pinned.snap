@@ -242,6 +242,8 @@ tests/run/drop_ledger
   src/main.dz:1302:14 mk  heap: passed to `refilled`
   src/main.dz:1355:21 mk  heap: passed to `many`
   src/main.dz:1355:28 mk  heap: passed to `many`
+tests/run/drop_of_what_holds_views
+  src/main.dz:30:26 views  heap: kept as `List<&i32>?`
 tests/run/drop_reads_container
   src/main.dz:6:27 List<Item>  heap: a static's value
   src/main.dz:9:26 Deque<Item>  heap: a static's value
@@ -1059,4 +1061,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-374 programs, 48 importing C++ or fetching with git left out
+379 programs, 48 importing C++ or fetching with git left out

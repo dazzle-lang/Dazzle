@@ -372,7 +372,7 @@ impl Analysis<'_> {
                             let inside = through
                                 && given
                                 && !crate::ties::points(&self.body.local(target.local).ty);
-                            if inside {
+                            if inside || self.is_written_behind(&target, written) {
                                 let owned = target.followed_by(&[Step::Storage]);
                                 let kind = KillKind::Call;
                                 self.result.kills.push(BodyKill {

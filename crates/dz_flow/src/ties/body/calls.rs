@@ -1619,7 +1619,21 @@ impl Analysis<'_> {
                 self.result.kills.truncate(said);
             }
             self.through = lent;
-            for viewed in self.ended_in_elements(signature, &canonical) {
+            let mut roots = std::iter::once((dz_check::ties::Root::SelfValue, &receiver))
+                .chain(params.iter().enumerate().map(|(i, o)| (dz_check::ties::Root::Param(i), o)));
+            let widened =
+                roots.any(|(r, o)| owner(r, o).is_some() && self.is_widened(signature, r));
+            let named = kill_paths.iter().any(|p| {
+                let origins = match p.root {
+                    dz_check::ties::Root::SelfValue => &receiver,
+                    dz_check::ties::Root::Param(i) => &params[i],
+                    dz_check::ties::Root::Static(_) => return false,
+                };
+                owner(p.root, origins).is_some()
+                    && (signature.input_ty(p.root))
+                        .is_some_and(|t| behind::names_a_field(self.table, t, &p.steps))
+            });
+            for viewed in self.ended_in_elements(signature, &canonical, widened, named) {
                 self.kill_spelt(viewed, 0, None, span, KillKind::Call);
             }
             if !self.keeps_order(signature) {

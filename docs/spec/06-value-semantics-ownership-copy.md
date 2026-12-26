@@ -720,6 +720,21 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   memory of the list and of the lists it refers to. Moving or dropping the view itself, and its own fields, are the function's own
   business. (D-0126)
 
+  **A clause that stops at a view struct says it may be written over**, `w = by` or `w.at = none`, and
+  that ends nothing its fields refer to. What is ended behind a `&mut` in a field is said by a path
+  through that field, whatever keeps the `&mut` there, an optional, a list or an array:
+
+  ```dz error=DZ0415
+  view struct Maybe { pub at: (&mut List<i32>)? }
+
+  fn emptied(w: &mut Maybe) kills w { w.at = none }                                  // fine
+  fn grown(w: &mut Maybe) kills w.at { if let &mut l = w.at { l.reserve(1000) } }    // fine
+  fn hidden(w: &mut Maybe) kills w { if let &mut l = w.at { l.reserve(1000) } }      // error[DZ0415]
+  ```
+
+  Where a caller cannot see which body runs, through a trait, a base's `virtual` method or a function type, a
+  clause that names the view struct whole is taken to end what its fields refer to as well.
+
   So a view struct's `drop` ends nothing that a `&mut` in it refers to (`DZ0415`): it takes no
   `kills`, and whoever drops the value is told nothing. It may write there what owns no memory, and
   read. What takes the list's memory away is a method that says so, which the program calls:

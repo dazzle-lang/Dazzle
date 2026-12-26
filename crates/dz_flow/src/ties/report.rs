@@ -957,7 +957,25 @@ pub fn report(
     // ties that name it, and nothing that names no memory. What the clause already says
     // stays, however wide: it is the most the function may kill (D-0135), a promise the fix
     // adds to and never takes back.
+    // What is behind a `&mut` in a view struct's field is said by a path through the field alone, so
+    // `kills w`, a promise too, neither covers one nor stands for it (T-1308).
+    let of = |p: &Place| super::root_ty(body, table, p.local);
+    let called =
+        |p: &Place| a.kills.iter().any(|k| k.place == *p && k.kind == super::body::KillKind::Call);
+    let behind = |p: &Place| super::body::is_behind_a_field(table, &of(p), &p.steps, called(p));
+    let says_it = |p: &Place| super::body::says_what_is_behind(table, &of(p), &p.steps);
     let promised: Vec<Place> = a.declared.iter().flat_map(|d| ties(&scope, d, &root(d))).collect();
+    let unnamed_behind = |p: &Place| {
+        let missing = |Mismatch::Missing { actual }: &Mismatch| a.actual[*actual] == *p;
+        behind(p) && a.mismatches.iter().any(missing)
+    };
+    let (through, needed): (Vec<Place>, Vec<Place>) =
+        a.actual.iter().cloned().partition(|p| unnamed_behind(p));
+    let through: Vec<Place> = through
+        .iter()
+        .map(|p| super::body::as_a_clause_says(table, &of(p), p))
+        .map(|p| canonical_place(table, res, &root(&p), &p))
+        .collect();
     let needed: Vec<Place> = minimal(
         &a.declared
             .iter()
@@ -969,7 +987,7 @@ pub fn report(
             })
             .cloned()
             .chain(
-                a.actual
+                needed
                     .iter()
                     .filter(|p| {
                         let leaves = ties(&scope, p, &root(p));
@@ -1008,6 +1026,11 @@ pub fn report(
                 out.push(whole);
             } else {
                 out.push(p.clone());
+            }
+        }
+        for p in minimal(&through) {
+            if !out.iter().any(|q| q.covers(&p) && says_it(q)) {
+                out.push(p);
             }
         }
         out

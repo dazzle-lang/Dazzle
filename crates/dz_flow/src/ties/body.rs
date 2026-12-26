@@ -4,6 +4,7 @@
 //! For `&xs[i]` these differ: the target is `xs[*]`, but its address is in `xs@items`.
 //! A later view of the element's owned allocation follows the target, not that address.
 
+mod behind;
 mod calls;
 mod elements;
 mod exprs;
@@ -38,6 +39,7 @@ use crate::drop_points::DropPoints;
 use crate::placement::Staying;
 use crate::thread_reads::{At, InFile, Target};
 
+pub(super) use behind::{as_a_clause_says, is_behind_a_field, says_what_is_behind};
 use lent::Lent;
 
 use super::{static_of, Bindings, Index, Mismatch, ParameterTie, Place, ReturnTie, Step};
@@ -1720,21 +1722,21 @@ fn analyse_assuming(
     // Whoever drops a view struct gives its `drop` nothing: what is behind a reference in one of
     // its fields is still the caller's, who is told nothing of its end (spec §6.7, T-1320).
     let dropped = matches!(body.owner, BodyOwner::Drop(_)).then(|| cx.self_local()).flatten();
-    let actual = super::minimal(
-        &cx.result
-            .kills
-            .iter()
-            .filter(|k| {
-                external.contains(&k.place.local)
-                    || Some(k.place.local) == dropped && ends_lent(body, table, k)
-                    || taken.contains(&k.place.local) && ends_viewed(body, table, k)
-                    || !entry && super::static_of(k.place.local).is_some()
-            })
-            .filter(|k| ends(k))
-            .map(|k| k.place.clone())
-            .collect::<Vec<_>>(),
-    );
-    cx.result.actual = actual;
+    let of = |p: &Place| super::root_ty(body, table, p.local);
+    let actual: Vec<&BodyKill> = (cx.result.kills.iter())
+        .filter(|k| {
+            external.contains(&k.place.local)
+                || Some(k.place.local) == dropped && ends_lent(body, table, k)
+                || taken.contains(&k.place.local) && ends_viewed(body, table, k)
+                || !entry && super::static_of(k.place.local).is_some()
+        })
+        .filter(|k| ends(k))
+        .collect();
+    let behind = actual.iter().filter(|k| {
+        is_behind_a_field(table, &of(&k.place), &k.place.steps, k.kind == KillKind::Call)
+    });
+    let behind = super::minimal(&behind.map(|k| k.place.clone()).collect::<Vec<_>>());
+    cx.result.actual = super::minimal(&actual.iter().map(|k| k.place.clone()).collect::<Vec<_>>());
     // A body the walk did not follow throughout may make kills it did not find, but a kill it
     // did find is one the body makes: what it found is a lower bound, so one the clause
     // leaves out is one the clause must say (T-0456). So every body is held to its clause
@@ -1755,6 +1757,36 @@ fn analyse_assuming(
         };
         let declared = ties(&cx.result.declared);
         cx.result.mismatches = super::compare_ties(&declared, &ties(&cx.result.actual));
+        // What is behind a `&mut` that the caller's value holds is ended by a clause the caller takes to
+        // end it, however wide, `kills w.lists`, and what is behind one in a view struct's field by no
+        // other: `kills w` is for `w` written over (T-1308). Asked of each such kill, which one of
+        // the place whole, `w.p = none`, says as much as otherwise.
+        let through = |p: &&Place| says_what_is_behind(table, &of(p), &p.steps);
+        let through: Vec<Place> = cx.result.declared.iter().filter(through).cloned().collect();
+        let said = |k: &Place| through.iter().any(|d| d.contains(k));
+        let actual = &cx.result.actual;
+        cx.result.mismatches.retain(|Mismatch::Missing { actual: i }| !said(&actual[*i]));
+        if !behind.is_empty() {
+            for Mismatch::Missing { actual: i } in
+                super::compare_ties(&ties(&through), &ties(&behind))
+            {
+                if said(&behind[i]) {
+                    continue;
+                }
+                let missing = cx.result.mismatches.iter();
+                let mut missing =
+                    missing.map(|Mismatch::Missing { actual }| &cx.result.actual[*actual]);
+                if missing.any(|p| p.covers(&behind[i])) {
+                    continue;
+                }
+                let at = cx.result.actual.iter().position(|p| *p == behind[i]);
+                let at = at.unwrap_or_else(|| {
+                    cx.result.actual.push(behind[i].clone());
+                    cx.result.actual.len() - 1
+                });
+                cx.result.mismatches.push(Mismatch::Missing { actual: at });
+            }
+        }
     }
     if cx.assumed.freeing {
         cx.result.shared_kills = cx.shared_kills();

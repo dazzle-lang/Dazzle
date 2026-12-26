@@ -202,7 +202,17 @@ impl Analysis<'_> {
     /// and `ps[*]` all of it. In a `List<&mut List<i32>>`, `t@items` is the list's own memory and
     /// `t[0]`'s, `t[0].push(1)` and `grow_all(&mut t)`, since both have that name. Not where the
     /// callee sees each `&mut` as a `T` ([`Self::sees_a_type_parameter`]), and can end nothing in it.
-    pub(super) fn ended_in_elements(&self, signature: &Signature, killed: &Place) -> Vec<Place> {
+    ///
+    /// So of a view struct's field that holds some, and of the struct whole where the callee is
+    /// `widened`, one that does not see it as what it is (T-1308). One whose clause has `named` such a
+    /// field has said which it ends.
+    pub(super) fn ended_in_elements(
+        &self,
+        signature: &Signature,
+        killed: &Place,
+        widened: bool,
+        named: bool,
+    ) -> Vec<Place> {
         let root = killed.local;
         let mutable = |a: &Ty| dz_check::ties::holds_mutable_view(self.table, a);
         // A static or a loop's iterator stands under a made-up local, and holds none.
@@ -210,10 +220,20 @@ impl Analysis<'_> {
             return Vec::new();
         }
         let root_ty = &self.body.local(root).ty;
-        if !mutable(root_ty.peeled_refs()) || self.sees_a_type_parameter(signature, root_ty) {
+        let mut out: Vec<Place> = Vec::new();
+        // A `T` that may be a view, changed by a bound's method: what it views is what `T` does.
+        let unknown = matches!(root_ty.peeled_refs(), Ty::Param(p) if p.view) && widened;
+        if unknown && killed.steps.is_empty() {
+            let held = self.state.get(&root).map(Value::held_views).unwrap_or_default();
+            let held = held.into_iter().filter(|o| !o.lender && o.target.local != root);
+            out.extend(held.map(|o| o.target));
+            return out;
+        }
+        let held = behind::types_on_the_way(self.table, root_ty, &killed.steps);
+        if !mutable(root_ty.peeled_refs()) || self.sees_a_type_parameter(signature, &held) {
             return Vec::new();
         }
-        let mut out: Vec<Place> = Vec::new();
+        self.behind_fields(killed, widened, named, &mut out);
         if self.is_view_holder(root) {
             // What a parameter was given is the caller's, by whatever name it goes on: `let u = t`.
             // One lent as a `&mut` says so by `t@items`.
@@ -252,7 +272,7 @@ impl Analysis<'_> {
         // A view struct replaced whole, `kills l`, ends nothing its fields refer to: the clause says
         // that by a path through them, which `viewed_through` follows. No path goes into an optional,
         // so there it may be either.
-        if !mutable(&ty) || matches!(ty, Ty::Named { .. }) && !optional {
+        if !mutable(&ty) || matches!(ty, Ty::Named { .. }) && !optional && !widened {
             return out;
         }
         let followed = matches!(ty, Ty::Ref { .. } | Ty::Slice { .. });
@@ -266,31 +286,39 @@ impl Analysis<'_> {
         out
     }
 
-    /// Whether the callee sees each view held in what it is given, of type `held`, as a `T`: a
-    /// function of a `List<T>` or a `&mut []T`, or a method of a generic type or of `std` called on
+    /// Whether the callee sees each view held in what it is given, of one of the types `held`, as a
+    /// `T`: a function of a `List<T>` or a `&mut []T`, or a method of a generic type or of `std` called on
     /// it, `t.push(x)`. A method the program gives to `List<&mut List<i32>>` itself does not.
-    fn sees_a_type_parameter(&self, signature: &Signature, held: &Ty) -> bool {
-        fn unseen(t: &Ty) -> bool {
+    /// Nor one whose bound has a method that changes it (T-1308).
+    fn sees_a_type_parameter(&self, signature: &Signature, held: &[Ty]) -> bool {
+        fn unseen(cx: &Analysis, t: &Ty) -> bool {
             match t.peeled_refs() {
-                Ty::Param(_) => true,
+                Ty::Param(p) => !cx.may_be_changed(p),
                 Ty::Slice { elem: t, .. } | Ty::Array { elem: t, .. } | Ty::Optional(t) => {
-                    unseen(t)
+                    unseen(cx, t)
                 }
-                Ty::Named { args, .. } => !args.is_empty() && args.iter().all(unseen),
+                Ty::Named { args, .. } => !args.is_empty() && args.iter().all(|t| unseen(cx, t)),
                 _ => false,
             }
         }
         let mutable = |a: &Ty| dz_check::ties::holds_mutable_view(self.table, a);
-        let held = held.peeled_refs();
         if let Some(of) = &signature.self_ty {
-            let own = match (of.peeled_refs(), held) {
+            let own = held.iter().any(|held| match (of.peeled_refs(), held.peeled_refs()) {
                 (Ty::Slice { elem, .. }, Ty::Array { elem: e, .. }) => elem == e,
                 (of, held) => of == held,
-            };
+            });
+            // As the implementation says it is of: `List<T>`, and not `List<&mut List<i32>>`.
+            if let Which::Impl(at) = signature.which {
+                return own && unseen(self, &self.table.impls()[at as usize].self_ty);
+            }
             return own
                 && signature.owner.is_some_and(|o| {
-                    self.table.struct_sig(o).is_some()
-                        || self.res.symbol(o).module == self.res.prelude
+                    let ours = self.res.symbol(o).module == self.res.prelude;
+                    let params = self.table.type_params(o);
+                    (ours || self.table.struct_sig(o).is_some() && !params.is_empty())
+                        && params
+                            .iter()
+                            .all(|p| !self.ends_by_a_bound(&p.bounds, &Ty::Param(p.param.clone())))
                 });
         }
         let Some(dz_check::ItemSig::Fn(declared)) = signature.owner.and_then(|f| self.table.get(f))
@@ -299,7 +327,7 @@ impl Analysis<'_> {
         };
         let given = signature.sig.params.iter().zip(&declared.params);
         let mut holding = given.filter(|(p, _)| mutable(p.ty.peeled_refs())).peekable();
-        holding.peek().is_some() && holding.all(|(_, d)| unseen(&d.ty))
+        holding.peek().is_some() && holding.all(|(_, d)| unseen(self, &d.ty))
     }
 
     /// Whether `rest`, a path into a value of type `ty` that holds views, names memory the value

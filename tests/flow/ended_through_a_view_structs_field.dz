@@ -1,0 +1,357 @@
+// Spec §6.7 (T-1308): `kills w`, of a view struct, says `w` may be written over, which ends nothing its
+// fields refer to. A body that frees what a `&mut` in a field refers to says so by a path through the
+// field, whatever keeps the `&mut` there: an optional, a list, an array, a map, another view struct.
+// So `kills w` is refused there, and the caller of one that says `kills w.at` sees its views end. Where
+// the caller cannot see which body runs, a trait's or a function type's, `kills w` may be either.
+// expect: DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0413, DZ0413, DZ0413, DZ0413, DZ0415, DZ0415, DZ0413, DZ0413, DZ0413
+
+view struct Maybe {
+    pub at: (&mut List<i32>)?
+}
+
+view struct Lists {
+    pub all: List<&mut List<i32>>
+}
+
+view struct Slots {
+    pub at: [2](&mut List<i32>)?
+}
+
+view struct Named {
+    pub by: HashMap<i32, &mut List<i32>>
+}
+
+view struct One {
+    pub of: &mut List<i32>
+}
+
+view struct Ones {
+    pub all:  [1]One
+    pub last: One?
+}
+
+view struct Outer {
+    pub inner: Maybe
+}
+
+fn see(n: &i32) {
+    println!("{}", n)
+}
+
+fn grow(x: &mut List<i32>) kills x@items {
+    x.reserve(1000)
+}
+
+// Told of by a clause that says only that it is written over.
+
+fn an_optional(w: &mut Maybe) kills w {
+    if let &mut x = w.at {
+        x.reserve(1000)
+    }
+}
+
+fn an_optional_or(w: &mut Maybe) kills w {
+    let x = w.at or return
+    x.reserve(1000)
+}
+
+fn by_a_call(w: &mut Maybe) kills w {
+    if let &mut x = w.at {
+        grow(x)
+    }
+}
+
+fn a_list(w: &mut Lists) kills w {
+    w.all[0].reserve(1000)
+}
+
+fn a_list_walked(w: &mut Lists) kills w {
+    for x in w.all {
+        x.reserve(1000)
+    }
+}
+
+fn an_array_of_optionals(w: &mut Slots) kills w {
+    if let &mut x = w.at[0] {
+        x.reserve(1000)
+    }
+}
+
+fn a_map(w: &mut Named) kills w {
+    if let &mut x = w.by.get_mut(&1) {
+        x.reserve(1000)
+    }
+}
+
+fn an_optional_view_struct(w: &mut Ones) kills w {
+    if let &mut x = w.last {
+        x.of.reserve(1000)
+    }
+}
+
+fn an_array_of_view_structs(w: &mut Ones) kills w {
+    w.all[0].of.reserve(1000)
+}
+
+fn one_in_another(w: &mut Outer) kills w {
+    if let &mut x = w.inner.at {
+        x.reserve(1000)
+    }
+}
+
+fn an_array_of_them(ws: &mut [1]Maybe) kills ws[*] {
+    if let &mut x = ws[0].at {
+        x.reserve(1000)
+    }
+}
+
+fn written_through(w: &mut Maybe) kills w {
+    if let &mut x = w.at {
+        x = List<i32>()
+    }
+}
+
+fn an_element_written_through(w: &mut Lists) kills w {
+    for &mut x in w.all {
+        x = List<i32>()
+    }
+}
+
+// Writing the field over as well says nothing of what it referred to.
+
+fn and_emptied(w: &mut Maybe) kills w {
+    if let &mut x = w.at {
+        x.reserve(1000)
+    }
+    w.at = none
+}
+
+fn and_replaced(w: &mut One, by: One) kills w sends by to w {
+    grow(w.of)
+    w = by
+}
+
+fn grow_first(all: &mut List<&mut List<i32>>) kills all@items {
+    all[0].reserve(1000)
+}
+
+fn a_list_handed_on(w: &mut Lists) kills w {
+    grow_first(&mut w.all)
+}
+
+// With no clause at all, out of an array of optionals.
+
+fn no_clause(w: &mut Slots) {
+    let x = w.at[1] or return
+    x.reserve(1000)
+}
+
+// The caller's side: what a path through the field says is ended.
+
+fn grown(w: &mut Maybe) kills w.at {
+    if let &mut x = w.at {
+        x.reserve(1000)
+    }
+}
+
+fn first_grown(w: &mut Lists) kills w.all[*]@items {
+    w.all[0].reserve(1000)
+}
+
+fn every_one(w: &mut Ones) kills w.all {
+    w.all[0].of.reserve(1000)
+}
+
+fn used_after_an_optional() {
+    let mut a = [1, 2]
+    let mut xs = List<i32>()
+    xs.push(a[0])
+    let r = &xs[0]
+    let mut w = Maybe{ at: &mut xs }
+    grown(&mut w)
+    see(r)
+}
+
+fn used_after_a_list() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs[0]
+    let mut w = Lists{ all: List<&mut List<i32>>() }
+    w.all.push(&mut xs)
+    first_grown(&mut w)
+    see(r)
+}
+
+fn used_after_view_structs() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs[0]
+    let mut w = Ones{ all: [One{ of: &mut xs }], last: none }
+    every_one(&mut w)
+    see(r)
+}
+
+fn used_after_a_field_handed_on() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs[0]
+    let mut w = Lists{ all: List<&mut List<i32>>() }
+    w.all.push(&mut xs)
+    grow_first(&mut w.all)
+    see(r)
+}
+
+// Where the body that runs is not known.
+
+trait Grow {
+    fn more(&mut self) kills self
+}
+
+impl Grow for One {
+    fn more(&mut self) kills self.of {
+        of.reserve(1000)
+    }
+}
+
+fn by_a_trait(g: &mut Grow) kills g {
+    g.more()
+}
+
+fn by_a_bound<view T: Grow>(g: &mut T) kills g {
+    g.more()
+}
+
+fn by_a_bound_given<view T: Grow>(g: T) {
+    let mut own_it = g
+    own_it.more()
+}
+
+fn grow_one(w: &mut One) kills w.of {
+    w.of.reserve(1000)
+}
+
+fn by_a_function_type(f: fn(w: &mut One) kills w, w: &mut One) kills w {
+    f(&mut w)
+}
+
+fn used_after_a_trait() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs[0]
+    let mut w = One{ of: &mut xs }
+    by_a_trait(&mut w)
+    see(r)
+}
+
+fn used_after_a_bound() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs[0]
+    let mut w = One{ of: &mut xs }
+    by_a_bound(&mut w)
+    see(r)
+}
+
+fn used_after_a_function_value() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs[0]
+    let mut w = One{ of: &mut xs }
+    let f: fn(w: &mut One) kills w = grow_one
+    f(&mut w)
+    see(r)
+}
+
+// What is right.
+
+fn emptied(w: &mut Maybe) kills w {
+    w = Maybe{ at: none }
+}
+
+fn its_field_emptied(w: &mut Maybe) kills w {
+    w.at = none
+}
+
+fn one_emptied(w: &mut Slots) kills w {
+    w.at[0] = none
+}
+
+fn cleared(w: &mut Lists) kills w {
+    w.all.reserve(100)
+    w.all.clear()
+}
+
+fn its_own_memory(w: &mut Lists) kills w.all@items {
+    w.all.reserve(100)
+}
+
+fn put_first(w: &mut Lists, x: &mut List<i32>) kills w sends x to w {
+    w.all[0] = x
+}
+
+fn replaced(w: &mut One, by: One) kills w sends by to w {
+    w = by
+}
+
+fn plain_bytes(w: &mut Slots) {
+    if let &mut x = w.at[0] {
+        x[0] = 7
+    }
+}
+
+fn by_the_whole_field(w: &mut Outer) kills w.inner {
+    if let &mut x = w.inner.at {
+        x.reserve(1000)
+    }
+}
+
+fn written_over_ends_nothing() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let mut ys = List<i32>()
+    ys.push(2)
+    let r = &xs[0]
+    let mut w = Maybe{ at: &mut xs }
+    its_field_emptied(&mut w)
+    emptied(&mut w)
+    let mut s = Slots{ at: [&mut ys, none] }
+    plain_bytes(&mut s)
+    one_emptied(&mut s)
+    see(r)
+}
+
+fn a_list_of_its_own_ends_nothing() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let mut ys = List<i32>()
+    ys.push(2)
+    let r = &xs[0]
+    let mut w = Lists{ all: List<&mut List<i32>>() }
+    w.all.push(&mut xs)
+    its_own_memory(&mut w)
+    put_first(&mut w, &mut ys)
+    cleared(&mut w)
+    see(r)
+}
+
+fn another_put_there() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let mut ys = List<i32>()
+    ys.push(2)
+    let r = &xs[0]
+    let mut w = One{ of: &mut xs }
+    replaced(&mut w, One{ of: &mut ys })
+    see(r)
+}
+
+fn used_again_after_it_grew() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let mut w = Outer{ inner: Maybe{ at: &mut xs } }
+    by_the_whole_field(&mut w)
+    by_the_whole_field(&mut w)
+    see(&xs[0])
+}
+
+fn main() {}

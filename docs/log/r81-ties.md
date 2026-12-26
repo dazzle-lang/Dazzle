@@ -3111,3 +3111,11 @@ A call's result with no `in` is in its one view input, and a tuple of references
 in "unknown". An arm of that case, written for a view struct's constructor with a body (which says `into` for what it keeps, so with none it
 keeps nothing), asked only for no `self` and a body. A generic function has both, and was taken to keep nothing. T-1343 had made the
 arguments right, which is why what each refers to was at hand.
+## A clause and its two readers (T-1308; 2026-12-26)
+
+`kills w` had two readers that disagreed. The body took it to cover every place under `w`, and for an optional or a list the leaf it expands to, `w.ps`, has the name of what the `&mut` in it refers to; the caller takes it
+for `w` written over. Each was right by itself, and no test had a body and its caller with a `&mut` kept in anything but a plain field. Both ask `says_what_is_behind` now, so a clause cannot
+mean less to one than to the other, and what the caller counts the body may lean on, which let two shapes be written that no clause allowed.
+
+Two more readers came out while it was tested. A trait's `kills self` and a function type's `kills w` are met by a body that says `kills self.of`, a path under it, so a caller through either was told of `w` alone. And
+`minimal`, which leaves out a kill that a wider one covers, hid the deeper kill behind `w = by`: covering a place is not saying what is behind it.

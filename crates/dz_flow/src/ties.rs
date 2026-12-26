@@ -1166,6 +1166,13 @@ pub fn ties(scope: &Scope<'_>, place: &Place, root: &Ty) -> Vec<Place> {
     }
     for (i, step) in place.steps.iter().enumerate() {
         ty = match (ty, step) {
+            // Memory is behind a pointer. This is what is behind a reference, made up where that has
+            // the name of the slot the reference is kept in, and a clause names both by that.
+            (Some(t), Step::Storage) if !matches!(t, Ty::Ptr { .. } | Ty::OwnPtr { .. }) => {
+                let slot = Place { local: place.local, steps: place.steps[..i].to_vec() };
+                let named = ties(scope, &slot, root);
+                return if named.is_empty() { vec![place.clone()] } else { named };
+            }
             (Some(t), Step::Field(name)) => match field(scope, &t, name) {
                 // Plain bytes a tie names, a short `String`'s text: memory named whole, so
                 // a kill anywhere in it is a kill of it (T-0156).
