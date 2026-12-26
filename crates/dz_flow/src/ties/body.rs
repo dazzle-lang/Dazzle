@@ -1559,9 +1559,12 @@ fn analyse_assuming(
         for (i, param) in signature.sig.params.iter().enumerate() {
             if super::mutable_input(&param.ty) {
                 external.extend(bindings.params.get(i).into_iter().flatten().map(|p| p.local));
-            } else if !super::points(&param.ty) && super::given_views(&param.ty, table) {
+            } else if !super::points(&param.ty) && super::given_views(&param.ty, table)
+                || lends_mutable(&param.ty, table)
+            {
                 // A view taken by value too: what it views is the caller's, and what is
-                // ended through it is ended for the caller.
+                // ended through it is ended for the caller. And a `&` of an array or a list of
+                // `&mut`, whose own memory it cannot end (T-1306).
                 taken.extend(bindings.params.get(i).into_iter().flatten().map(|p| p.local));
             }
         }
@@ -2697,6 +2700,19 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
     })
 }
 
+/// Whether `ty` lends, by a `&` or a slice that changes nothing itself, something that holds a view
+/// its referent may be changed through: `&[1]&mut List<i32>`. All that is ended through one is
+/// memory such a view refers to.
+pub(super) fn lends_mutable(ty: &Ty, table: &TypeTable) -> bool {
+    match ty {
+        Ty::Ref { mutable: false, inner } => dz_check::ties::holds_mutable_view(table, inner),
+        Ty::Slice { mutable: false, elem } | Ty::ConstSlice(elem) => {
+            dz_check::ties::holds_mutable_view(table, elem)
+        }
+        _ => false,
+    }
+}
+
 /// Whether a kill rooted at a view taken by value ends memory it views rather than its own:
 /// its path goes on through a field that points. The view moved, dropped or rebound whole
 /// does not. A type this cannot look into, a `view` parameter's or a tuple's, may.
@@ -2705,7 +2721,10 @@ fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
         return kill.kind == KillKind::Call;
     }
     let mut ty = super::root_ty(body, table, kill.place.local);
-    for step in &kill.place.steps {
+    if lends_mutable(&ty, table) {
+        return matches!(kill.kind, KillKind::Call | KillKind::Assign | KillKind::Free);
+    }
+    for (i, step) in kill.place.steps.iter().enumerate() {
         ty = match step {
             Step::Field(name) => match super::part_of(table, &ty, name) {
                 Some(field) => {
@@ -2720,8 +2739,14 @@ fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
                 None => return true,
             },
             Step::Elements | Step::Element(_) => match &ty {
+                // What is under an element that points is not the array's (T-1306).
+                Ty::Array { elem, .. } if super::points(elem) => {
+                    let further = i + 1 < kill.place.steps.len();
+                    return further || matches!(**elem, Ty::Ref { .. });
+                }
                 Ty::Array { elem, .. } => (**elem).clone(),
-                Ty::Named { .. } => return false,
+                // What an element of a `List<&mut T>` refers to (`Analysis::ended_in_elements`).
+                Ty::Named { .. } => return kill.place.steps[i + 1..] == [Step::Storage],
                 _ => return true,
             },
             Step::Part(super::Index::Walked) => return table.placed_as_view(&ty),

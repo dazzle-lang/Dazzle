@@ -366,7 +366,7 @@ fn homes_and_sends(scope: &Scope<'_>, out: &mut Vec<Error>) {
             // whatever it is given is refused. A `view` parameter's value counts as owned here:
             // given a view, `@home` says its views point wherever they did in the input, as an
             // element popped from a `List<&str>` points into the text and not the list (T-0313).
-            Ok(_) if holds(scope.table, &scope.sig.ret, false, points, false, 0) => {
+            Ok(_) if holds(scope.table, &scope.sig.ret, false, &points, false, 0) => {
                 out.push(home_misplaced(
                     path,
                     "a view says where it points with `in` and a path without `@home`; `@home` is \
@@ -520,7 +520,32 @@ fn points(t: &Ty) -> bool {
 /// unchecked (spec §6.7). `generic` is what a type parameter counts as, since it may be
 /// given a view or not.
 pub fn holds_view(table: &TypeTable, t: &Ty, generic: bool) -> bool {
-    holds(table, t, generic, points, true, 0)
+    holds(table, t, generic, &points, true, 0)
+}
+
+/// Whether something may be changed through a value of `t`: it holds a `&mut`, a mutable slice, or
+/// a closure, which may have captured one, itself or in what it refers to, `&[1]&mut T`.
+pub fn holds_mutable_view(table: &TypeTable, t: &Ty) -> bool {
+    mutable_within(table, t, &std::cell::RefCell::new(Vec::new()))
+}
+
+/// [`holds_mutable_view`], where the types in `seen` have been looked into.
+fn mutable_within(table: &TypeTable, t: &Ty, seen: &std::cell::RefCell<Vec<Ty>>) -> bool {
+    let changes = |t: &Ty| match t {
+        Ty::Ref { mutable: true, .. }
+        | Ty::Slice { mutable: true, .. }
+        | Ty::Fn { view: true, .. } => true,
+        Ty::Ref { inner: to, .. } | Ty::Slice { elem: to, .. } | Ty::ConstSlice(to) => {
+            let known = seen.borrow().contains(to);
+            if known || seen.borrow().len() > MAX_DEPTH {
+                return !known;
+            }
+            seen.borrow_mut().push((**to).clone());
+            mutable_within(table, to, seen)
+        }
+        _ => false,
+    };
+    holds(table, t, false, &changes, false, 0)
 }
 
 /// Whether an input of type `t` is one a result may be in: a reference, a pointer, a slice
@@ -552,7 +577,7 @@ fn holds(
     table: &TypeTable,
     t: &Ty,
     generic: bool,
-    leaf: fn(&Ty) -> bool,
+    leaf: &dyn Fn(&Ty) -> bool,
     view_params: bool,
     depth: usize,
 ) -> bool {
@@ -672,7 +697,7 @@ pub fn untied_result(scope: &Scope<'_>, f: &dz_ast::FnDecl) -> Option<UntiedResu
             let pointer =
                 matches!(ret, Ty::Optional(i) if matches!(**i, Ty::Str | Ty::Slice { .. }));
             if pointer
-                || !holds(scope.table, ret, false, tied, false, 0)
+                || !holds(scope.table, ret, false, &tied, false, 0)
                 || scope.sig.params.iter().any(|p| holds_view(scope.table, &p.ty, false))
             {
                 return None;
@@ -809,7 +834,7 @@ fn untied_fn_type(
         }
         0 => {
             let tied = |t: &Ty| matches!(t, Ty::Ref { .. } | Ty::Slice { .. } | Ty::Str | Ty::CStr);
-            if !holds(scope.table, &sig.ret, false, tied, false, 0)
+            if !holds(scope.table, &sig.ret, false, &tied, false, 0)
                 || sig.params.iter().any(|p| holds_view(scope.table, &p.ty, true))
             {
                 return None;

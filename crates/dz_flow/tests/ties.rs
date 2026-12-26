@@ -1511,11 +1511,12 @@ fn default_boundary(w: &mut World) kills w { defaulted(w) }
 fn annotated_replace(e: &mut Text in w, w: &mut World) kills e { e = Text{} }
 "#,
     );
-    for name in ["chase", "default_boundary"] {
-        let a = fixture.analysis(name);
-        assert!(!a.incomplete.is_empty(), "{name}: {a:#?}");
-        assert!(a.mismatches.is_empty(), "{name}: {a:#?}");
-    }
+    let a = fixture.analysis("default_boundary");
+    assert!(!a.incomplete.is_empty(), "{a:#?}");
+    assert!(a.mismatches.is_empty(), "{a:#?}");
+    // A walk is followed: `current` is somewhere under `p`, which it does not end (T-1305).
+    let a = fixture.analysis("chase");
+    assert!(a.incomplete.is_empty() && a.mismatches.is_empty(), "{a:#?}");
     // A reference carried through a tuple is followed, so the kill through it is exact:
     // `w.bag@items`, under the clause's `w`.
     let a = fixture.analysis("tuple_boundary");

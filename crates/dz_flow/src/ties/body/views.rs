@@ -197,6 +197,111 @@ impl Analysis<'_> {
         )
     }
 
+    /// What a call that ends `killed` may end in what the `&mut`s there refer to, beyond the place
+    /// itself (T-1306). In a `[1]&mut List<i32>`, `ps[*]@items` is of the list an element refers to,
+    /// and `ps[*]` all of it. In a `List<&mut List<i32>>`, `t@items` is the list's own memory and
+    /// `t[0]`'s, `t[0].push(1)` and `grow_all(&mut t)`, since both have that name. Not where the
+    /// callee sees each `&mut` as a `T` ([`Self::sees_a_type_parameter`]), and can end nothing in it.
+    pub(super) fn ended_in_elements(&self, signature: &Signature, killed: &Place) -> Vec<Place> {
+        let root = killed.local;
+        let mutable = |a: &Ty| dz_check::ties::holds_mutable_view(self.table, a);
+        // A static or a loop's iterator stands under a made-up local, and holds none.
+        if root.index() >= self.body.locals.len() {
+            return Vec::new();
+        }
+        let root_ty = &self.body.local(root).ty;
+        if !mutable(root_ty.peeled_refs()) || self.sees_a_type_parameter(signature, root_ty) {
+            return Vec::new();
+        }
+        let mut out: Vec<Place> = Vec::new();
+        if self.is_view_holder(root) {
+            // What a parameter was given is the caller's, by whatever name it goes on: `let u = t`.
+            // One lent as a `&mut` says so by `t@items`.
+            if self.is_param(root) && !crate::ties::points(root_ty) {
+                out.push(Place::local(root).followed_by(&[Step::Elements, Step::Storage]));
+            }
+            let views = self.state.get(&root).map_or(&[][..], |v| &v.views[..]);
+            for origin in views.iter().filter(|o| !o.lender && o.target.local != root) {
+                if !out.contains(&origin.target) {
+                    out.push(origin.target.clone());
+                }
+            }
+            return out;
+        }
+        let Some(held) = self.state.get(&root) else { return out };
+        // The `&mut` the path ends at or goes on through, in an array's elements or an optional.
+        let mut ty = root_ty.peeled_refs().clone();
+        let mut at = 0;
+        let mut optional = false;
+        loop {
+            while let Ty::Optional(inner) = &ty {
+                optional = true;
+                ty = (**inner).clone();
+            }
+            if matches!(ty, Ty::Ref { .. } | Ty::Slice { .. } | Ty::Tuple(_)) {
+                break;
+            }
+            let Some(step) = killed.steps.get(at) else { break };
+            let Ty::Array { elem, .. } = &ty else { return out };
+            if !matches!(step, Step::Elements | Step::Element(_)) {
+                return out;
+            }
+            ty = (**elem).clone();
+            at += 1;
+        }
+        // A view struct replaced whole, `kills l`, ends nothing its fields refer to: the clause says
+        // that by a path through them, which `viewed_through` follows. No path goes into an optional,
+        // so there it may be either.
+        if !mutable(&ty) || matches!(ty, Ty::Named { .. }) && !optional {
+            return out;
+        }
+        let followed = matches!(ty, Ty::Ref { .. } | Ty::Slice { .. });
+        let rest = if followed { &killed.steps[at..] } else { &[] };
+        for origin in held.held_views() {
+            let viewed = self.canonical(Origin::at(origin.target.followed_by(rest))).target;
+            if !origin.lender && origin.target.local != root && !out.contains(&viewed) {
+                out.push(viewed);
+            }
+        }
+        out
+    }
+
+    /// Whether the callee sees each view held in what it is given, of type `held`, as a `T`: a
+    /// function of a `List<T>` or a `&mut []T`, or a method of a generic type or of `std` called on
+    /// it, `t.push(x)`. A method the program gives to `List<&mut List<i32>>` itself does not.
+    fn sees_a_type_parameter(&self, signature: &Signature, held: &Ty) -> bool {
+        fn unseen(t: &Ty) -> bool {
+            match t.peeled_refs() {
+                Ty::Param(_) => true,
+                Ty::Slice { elem: t, .. } | Ty::Array { elem: t, .. } | Ty::Optional(t) => {
+                    unseen(t)
+                }
+                Ty::Named { args, .. } => !args.is_empty() && args.iter().all(unseen),
+                _ => false,
+            }
+        }
+        let mutable = |a: &Ty| dz_check::ties::holds_mutable_view(self.table, a);
+        let held = held.peeled_refs();
+        if let Some(of) = &signature.self_ty {
+            let own = match (of.peeled_refs(), held) {
+                (Ty::Slice { elem, .. }, Ty::Array { elem: e, .. }) => elem == e,
+                (of, held) => of == held,
+            };
+            return own
+                && signature.owner.is_some_and(|o| {
+                    self.table.struct_sig(o).is_some()
+                        || self.res.symbol(o).module == self.res.prelude
+                });
+        }
+        let Some(dz_check::ItemSig::Fn(declared)) = signature.owner.and_then(|f| self.table.get(f))
+        else {
+            return false;
+        };
+        let given = signature.sig.params.iter().zip(&declared.params);
+        let mut holding = given.filter(|(p, _)| mutable(p.ty.peeled_refs())).peekable();
+        holding.peek().is_some() && holding.all(|(_, d)| unseen(&d.ty))
+    }
+
     /// Where a call ends memory when what it names goes through a view's field: a clause
     /// says `w.items`, and the memory is the list `w` was given, which is what the caller's
     /// other views point into (spec §6.7). Through a `&` or `&mut` field the rest of the

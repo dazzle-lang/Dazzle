@@ -199,8 +199,10 @@ impl Analysis<'_> {
     pub(super) fn viewed_at(&self, ty: &Ty, value: &Value) -> Vec<Origin> {
         let mut at = value.pointed();
         let mut ty = ty;
-        // An element that is a reference, `t[0]`, is read from where the array keeps it.
-        if at.is_empty() && matches!(ty, Ty::Ref { .. }) && self.follows_views() {
+        // An element that is a reference, `t[0]`, is read from where the array keeps it, and one that
+        // is a `&mut []T`, whose elements may be changed through it (T-1306).
+        let kept = matches!(ty, Ty::Ref { .. } | Ty::Slice { mutable: true, .. });
+        if at.is_empty() && kept && self.follows_views() {
             at = self.load(&value.places);
         }
         while let Ty::Ref { inner, .. } = ty {

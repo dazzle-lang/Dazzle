@@ -1,0 +1,251 @@
+// Spec §6.7 (T-1306): what the `&mut`s in a parameter refer to is the caller's, whether the parameter is
+// the array, the slice or the list of them by value or a `&` of one, so a body that frees any of it is
+// refused, and a call that says a list of them is changed ends what they refer to. Writing plain bytes
+// through one, and what a list of them owns itself, end nothing.
+// expect: DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0438, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0413, DZ0415, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Enemy {
+    pub hp: i32
+
+    pub fn hit(&mut self) {
+        hp -= 1
+    }
+}
+
+fn see(n: &i32) {
+    println!("{}", n)
+}
+
+fn grow(x: &mut List<i32>) kills x@items {
+    x.reserve(1000)
+}
+
+fn array_lent(t: &[1]&mut List<i32>) {
+    t[0].reserve(1000)
+}
+
+fn array_lent_and_walked(t: &[1]&mut List<i32>) {
+    for x in t {
+        x.reserve(1000)
+    }
+}
+
+fn slice_of_them(t: &[]&mut List<i32>) {
+    t[0].reserve(1000)
+}
+
+fn list_lent(t: &List<&mut List<i32>>) {
+    t[0].reserve(1000)
+}
+
+fn array_given(t: [1]&mut List<i32>) {
+    t[0].reserve(1000)
+}
+
+fn array_given_and_walked(t: [1]&mut List<i32>) {
+    for x in t {
+        x.reserve(1000)
+    }
+}
+
+fn two_deep(t: &[]&[1]&mut List<i32>) {
+    t[0][0].reserve(1000)
+}
+
+fn by_a_tuple_of_it(t: &[1]&mut List<i32>) {
+    let p = (t[0], 1)
+    p.0.reserve(1000)
+}
+
+fn by_a_call(t: &[1]&mut List<i32>) {
+    grow(t[0])
+}
+
+fn by_a_closure(t: &[1]&mut List<i32>) {
+    let f = fn() { t[0].reserve(1000) }
+    f()
+}
+
+fn slice_in_an_array(t: &[1]&mut []List<i32>) {
+    t[0][0].reserve(1000)
+}
+
+fn slice_by_a_name(t: &[1]&mut []List<i32>) {
+    let y = t[0]
+    y[0].reserve(1000)
+}
+
+fn list_given(t: List<&mut List<i32>>) {
+    t[0].reserve(1000)
+}
+
+fn list_given_by_another_name(t: List<&mut List<i32>>) {
+    let u = t
+    u[0].reserve(1000)
+}
+
+fn taken_out(mut t: List<&mut List<i32>>) {
+    if let x = t.pop() {
+        x.reserve(1000)
+    }
+}
+
+fn first_of(t: &mut List<&mut List<i32>>) kills t@items {
+    t[0].reserve(1000)
+}
+
+fn list_handed_on(mut t: List<&mut List<i32>>) {
+    first_of(&mut t)
+}
+
+fn used_after_the_clause_says() {
+    let mut l = List<i32>()
+    l.push(1)
+    let r = &l[0]
+    let mut t = List<&mut List<i32>>()
+    t.push(&mut l)
+    first_of(&mut t)
+    see(r)
+}
+
+// A clause over elements that are references is of what they refer to.
+fn grow_each(ps: &mut []&mut List<i32>) kills ps[*] {
+    for &mut p in ps {
+        p.reserve(1000)
+    }
+}
+
+fn grow_one(ps: &mut [1]&mut List<i32>) kills ps[*]@items {
+    ps[0].reserve(1000)
+}
+
+fn grow_deep(ps: &mut [1][1]&mut List<i32>) kills ps[*][*]@items {
+    ps[0][0].reserve(1000)
+}
+
+fn grow_if(p: &mut (&mut List<i32>)?) kills p {
+    if let &mut x = p {
+        x.reserve(1000)
+    }
+}
+
+fn passed_on(ps: &mut []&mut List<i32>) {
+    grow_each(ps)
+}
+
+fn used_after_each() {
+    let mut l = List<i32>()
+    l.push(1)
+    let r = &l[0]
+    let mut ps = [&mut l]
+    grow_each(&mut ps)
+    see(r)
+}
+
+fn used_after_a_kept_slice() {
+    let mut l = List<i32>()
+    l.push(1)
+    let r = &l[0]
+    let mut ps = [&mut l]
+    let s = ps[..]
+    grow_each(s)
+    see(r)
+}
+
+fn used_after_one() {
+    let mut l = List<i32>()
+    l.push(1)
+    let r = &l[0]
+    let mut ps = [&mut l]
+    grow_one(&mut ps)
+    see(r)
+}
+
+fn used_after_two_deep() {
+    let mut l = List<i32>()
+    l.push(1)
+    let r = &l[0]
+    let mut ps = [[&mut l]]
+    grow_deep(&mut ps)
+    see(r)
+}
+
+fn used_after_an_optional() {
+    let mut l = List<i32>()
+    l.push(1)
+    let r = &l[0]
+    let mut p: (&mut List<i32>)? = &mut l
+    grow_if(&mut p)
+    see(r)
+}
+
+// What follows is fine.
+
+fn turned_slice<view T>(xs: &mut []T) kills xs[*] {
+    println!("{}", xs.len)
+}
+
+fn others_and_by_name() {
+    let mut l = List<i32>()
+    l.push(1)
+    let mut other = List<i32>()
+    other.push(2)
+    let r = &other[0]
+    let mut ps = [&mut l]
+    grow_each(&mut ps)
+    ps[0].push(3)
+    see(&l[0])
+    see(r)
+    let kept = &l[0]
+    let mut qs = [&mut l]
+    turned_slice(qs[..])
+    see(kept)
+}
+
+fn numbers(a: &[2]&mut Enemy, s: &[]&mut Enemy, l: &List<&mut Enemy>, v: [1]&mut Enemy) {
+    for x in a {
+        x.hit()
+    }
+    s[0].hp = 3
+    l[0].hit()
+    v[0].hp += 1
+}
+
+fn elements(t: &[1]&mut List<i32>, s: &[1]&mut []i32) {
+    t[0][0] = 5
+    let y = s[0]
+    y[0] = 7
+}
+
+fn its_own(mut t: List<&mut List<i32>>) {
+    t.reserve(100)
+    t.clear()
+}
+
+fn turned<view T>(t: &mut List<T>) kills t@items {
+    t.reverse()
+}
+
+fn what_a_list_owns() {
+    let mut l = List<i32>()
+    l.push(1)
+    let r = &l[0]
+    let mut t = List<&mut List<i32>>()
+    t.push(&mut l)
+    turned(&mut t)
+    t.clear()
+    see(r)
+    its_own(t)
+    see(r)
+}
+
+fn main() {
+    used_after_the_clause_says()
+    what_a_list_owns()
+    used_after_each()
+    used_after_a_kept_slice()
+    used_after_one()
+    used_after_two_deep()
+    used_after_an_optional()
+    others_and_by_name()
+}

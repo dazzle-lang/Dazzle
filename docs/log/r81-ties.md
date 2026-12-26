@@ -3024,6 +3024,7 @@ into "the check cannot follow this". A place had a name for "anywhere under" sin
 
 Widening after a number of passes was enough for a list. For a tree it was not: two branches make 2, 4, 8 places, and a loop inside the walk, over a node's
 children, goes on from each of them before the outer loop's fourth pass is done. So it is also by how many there are, and the wide place replaces what it stands for.
+
 ## A reference read out of an array (T-1350; 2026-12-25)
 
 An array index gave the slot, `a[*]`, and what the slot keeps was thrown away when the element was a reference, on the ground that an element's own
@@ -3072,3 +3073,10 @@ it on a write to the local and not on a call that takes `&mut self`, and `t.swap
 
 Every argument was held as if it were lent, since what may be read later is what a call's kills are checked against. The C has a temporary for each argument that the next could change, so a
 number is read once and in its turn, and the check now drops what it knew of its place there. An operator's right side is a `&Self`, whatever it is written as, so the parameter's type decides and not the argument's.
+## Behind a `&` of references (T-1306; 2026-12-26)
+
+A body answers for its `&mut` parameters and for the views it is given by value. A `&[1]&mut List<i32>` is neither: it changes nothing itself, and lends something that does.
+
+The hard one is a list of them. What `t[0]` refers to in a `List<&mut List<i32>>` parameter is called `t`, so growing it is `t@items`, which is also the list's own memory. Calling it
+`t[*]` instead told them apart, but a function that says `kills t@items` for it is valid today, and would have to be written again. Who the callee is tells most of it: `push` sees a `T`,
+and can end nothing in one. Any other call is taken to end both.

@@ -23,7 +23,18 @@ impl Analysis<'_> {
     /// `HashMap::copy` and the member-wise copies as it trusts std's clauses (§6.7). A copy
     /// that is a proposed site carries its own region (T-0140).
     pub(super) fn passed(&mut self, e: ExprId, value: Value) -> Value {
-        let value = self.only_views_are_lent(e, value);
+        let mut value = self.only_views_are_lent(e, value);
+        // A `&mut` read out of what a parameter holds, `t[0]` or `t.0`: no state says what it was
+        // given, so what it refers to is named by where it is kept (T-1306).
+        let ty = self.body.ty(e);
+        if crate::ties::mutable_input(ty)
+            && self.follows_views()
+            && value.points_nowhere()
+            && !value.exact
+            && value.places.iter().any(|o| self.is_param(o.target.local))
+        {
+            value.views.extend(self.viewed_at(ty, &value));
+        }
         if self.regions.is_some() && self.is_copy(e) {
             self.region_site(e, value.without_owned())
         } else if self.homes.is_some() && self.is_copy(e) {

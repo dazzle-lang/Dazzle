@@ -1595,6 +1595,9 @@ impl Analysis<'_> {
                 self.result.kills.truncate(said);
             }
             self.through = lent;
+            for viewed in self.ended_in_elements(signature, &canonical) {
+                self.kill_spelt(viewed, 0, None, span, KillKind::Call);
+            }
             if !self.keeps_order(signature) {
                 self.forget_order(&kill);
                 if let Some(also) = also {

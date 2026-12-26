@@ -313,6 +313,13 @@ any path since the view was made has been applied to them:
   A walk, `cur = c.next`, goes on from a longer path at each pass. It is widened (`widen`, T-1305) to
   anywhere under the tie of the place it went on from, which every kill that ended the longer path
   ends too, and through which a kill is one of the whole tie.
+- **A parameter's kills are looked for wherever it leads.** The body answers for what is ended at a
+  `&mut` parameter, through a view taken by value, and through a `&` or a slice that lends a `&mut`,
+  at any depth (`lends_mutable`, T-1306), which cannot end memory of its own. What a call's
+  clause ends at or past a `&mut` that the caller's array, optional or list holds is ended in what
+  that refers to (`ended_in_elements`). A `List<&mut List<i32>>` names its memory and its elements'
+  alike, so a kill of `t@items` ends both. Neither, where the callee is generic in the element, and
+  so can end nothing in it.
 - **Indices are told apart only when they provably differ**, and only of an array or a container of
   `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
   gives is where its signature says (D-0272). Two literals that differ, or

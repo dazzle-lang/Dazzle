@@ -1139,6 +1139,13 @@ pub fn report(
                      and no `kills` clause can name what is ended through it. Take it as \
                      `&mut`, `{taken}: &mut …`, and name it in the clause (spec §6.7)"
             )
+        } else if super::body::lends_mutable(&super::local_ty(body, table, place.local), table) {
+            let lent = body.local(place.local).name.clone();
+            format!(
+                "`{lent}` is lent to be read, and what the `&mut`s in it refer to is the \
+                     caller's: no `kills` clause can name what is ended through it. Take what \
+                     is changed as a `&mut` of its own, and name it in the clause (spec §6.7)"
+            )
         } else if a.declared.iter().any(|d| d.local == place.local && d.names_a_part()) {
             "the clause names one type's part, and this kill is not shown to be in \
                  that type's: kill that type's part itself, or name every part with a \

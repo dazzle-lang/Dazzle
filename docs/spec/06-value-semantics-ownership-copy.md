@@ -714,7 +714,10 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   the caller's list, which its other views point into. Through a view taken by value, no
   clause can name anything (`DZ0564`), so a body may end nothing through one, neither by a
   copy of it nor from an optional (`DZ0415`): take it as `&mut`, `w: &mut Write`, and say what
-  dies. Moving or dropping the view itself, and its own fields, are the function's own
+  dies. The same holds of what the `&mut`s in a `&[1]&mut List<i32>`, a `&[]&mut T` or a
+  `&List<&mut T>` refer to: take the `&mut` itself. In a `&mut []&mut List<i32>`, `ps[*]`
+  is the lists, not the array's own bytes, and in a `&mut List<&mut List<i32>>`, `t@items` is the
+  memory of the list and of the lists it refers to. Moving or dropping the view itself, and its own fields, are the function's own
   business. (D-0126)
 
   So a view struct's `drop` ends nothing that a `&mut` in it refers to (`DZ0415`): it takes no

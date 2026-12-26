@@ -32,10 +32,6 @@ slice as in a list. A pass reads what the iterator's closure reads, and what an 
 A parameter that holds references in another type, `t: &[1]&mut List<i32>`, `t: &List<&mut List<i32>>` indexed, `t: (&mut List<i32>, i32)`, may be
 grown through with no `kills`: that is T-1306, and not the loop's.
 
-## Not run yet
-
-`dz_flow`'s tests, `dz_driver`'s `errors`, clippy and the random programs, on this state.
-
 ## Where the code is
 
 | What | Where |
