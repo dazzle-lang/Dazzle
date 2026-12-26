@@ -1,0 +1,152 @@
+// A function gives back a reference to a view it was given (spec §6.7, T-1140): a slice, a text, a view
+// struct, a list of views, a `view T`. What is written through it is kept in the caller's, what is read
+// through it is what is there, and what the view is of may be read and copied out past the reference.
+
+view struct Cursor {
+    pub text: &[]i32
+    pub at:   usize = 0
+
+    pub fn seek(&mut self, to: usize) -> &mut Cursor in self {
+        at = to
+        return &mut self
+    }
+
+    pub fn over(&mut self, s: &[]i32) -> &mut Cursor in self sends s to self {
+        text = s
+        at = 0
+        return &mut self
+    }
+
+    pub fn slot(&mut self) -> &mut &[]i32 in self.text {
+        return &mut text
+    }
+
+    pub fn first(&self) -> &i32 in self.text {
+        return &text[at]
+    }
+}
+
+view struct Rows {
+    pub all: List<&[]i32>
+    pub log: List<i32> = List<i32>()
+
+    pub fn row(&mut self, i: usize) -> &mut &[]i32 in self.all@items {
+        return &mut all[i]
+    }
+
+    pub fn me(&mut self) -> &mut Rows in self {
+        return &mut self
+    }
+}
+
+fn same(p: &mut &[]i32) -> &mut &[]i32 in p {
+    return p
+}
+
+fn look(p: &&[]i32) -> &&[]i32 in p {
+    return p
+}
+
+fn any<view T>(p: &mut T) -> &mut T in p {
+    return p
+}
+
+fn longer(a: &mut &[]i32, b: &mut &[]i32) -> &mut &[]i32 in (a, b) {
+    if a.len > b.len {
+        return a
+    }
+    return b
+}
+
+fn full(p: &mut &[]i32) -> (&mut &[]i32)? in p {
+    if p.len == 0 {
+        return none
+    }
+    return p
+}
+
+fn advance(p: &mut &str) -> &mut &str in p {
+    p = p.cut_bytes(1, p.byte_len)
+    return p
+}
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    for i in 0..n {
+        xs.push(n * 10 + i)
+    }
+    return xs
+}
+
+fn main() {
+    let a = made(3)
+    let b = made(5)
+
+    let mut v: &[]i32 = a[..]
+    let q = same(&mut v)
+    println!("{} {}", q[0], look(&v)[1])
+    q = b[..]
+    println!("{} {}", v.len, v[4])
+
+    let mut w: &[]i32 = a[..]
+    let r = longer(&mut v, &mut w)
+    r = r[1..3]
+    println!("{} {}", v.len, w.len)
+
+    if let e = full(&mut w) {
+        e = e[2..]
+    }
+    println!("{} {}", w.len, w[0])
+
+    let mut t = "abcd"
+    println!("{} {}", advance(advance(&mut t)), t)
+
+    let mut c = Cursor{ text: a[..] }
+    println!("{}", c.seek(1).first())
+    c.seek(2).at -= 1
+    println!("{} {}", c.at, c.over(b[..]).seek(3).first())
+    let s = c.slot()
+    s = a[1..]
+    c.seek(0)
+    println!("{}", c.first())
+
+    let g = any(&mut c)
+    g.at = 1
+    println!("{}", c.first())
+
+    // One made where it is used, which what it is of outlives.
+    println!("{}", Cursor{ text: a[..] }.over(b[..]).seek(2).first())
+    let mut kept: &[]i32 = []
+    {
+        kept = Cursor{ text: a[..] }.over(b[1..]).seek(2).text
+    }
+    println!("{} {}", kept.len, kept[0])
+
+    // What the view is of outlives the view, so what is copied out does too.
+    let mut out: &[]i32 = []
+    {
+        let mut inner: &[]i32 = b[..]
+        let of = same(&mut inner)
+        out = of[3..]
+    }
+    println!("{} {}", out.len, out[0])
+
+    let mut rows = Rows{ all: List<&[]i32>() }
+    rows.all.push(a[..])
+    rows.all.push(b[..])
+    let one = rows.row(1)
+    one = one[4..]
+    println!("{} {}", rows.all[1].len, rows.all[1][0])
+
+    // What is given to it by the reference is placed as long as it lives.
+    let mut held = Rows{ all: List<&[]i32>() }
+    {
+        let mut log = List<i32>()
+        for i in 0..100 {
+            log.push(i)
+        }
+        held.me().log = log
+    }
+    let more = made(100)
+    println!("{} {} {}", held.log[0], held.log[99], more[0])
+}

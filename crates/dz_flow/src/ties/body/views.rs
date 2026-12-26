@@ -179,6 +179,7 @@ impl Analysis<'_> {
         // there: since T-0460 a view at a place is its own bytes, and stopping at the list
         // would let a push through the field leave an element of it alive.
         let mut rest = &normalized.steps[1..];
+        let field_ty_whole = field_ty.clone();
         let mut at = field_ty;
         // A view struct in the field, or one in a tuple, an optional or a container there: what is held is
         // what its own fields view, so the steps up to one of those name nothing in it. Kept, they made
@@ -200,6 +201,9 @@ impl Analysis<'_> {
             }
             rest = &rest[1..];
         }
+        // A result that refers to a view may refer to the one the field keeps, `-> &mut &[]T in p.text`,
+        // as one `in p` may to `p` ([`Self::in_what_it_views`], T-1140).
+        let own = self.follows_views() && self.may_refer_into(&signature.sig.ret, &field_ty_whole);
         // What a raw pointer refers to is its storage, which is the place it was made from.
         if matches!(at, Ty::Ptr { .. }) && rest.first() == Some(&Step::Storage) {
             rest = &rest[1..];
@@ -220,6 +224,9 @@ impl Analysis<'_> {
         }
         if broad {
             out = out.iter().flat_map(Origin::anywhere_in).collect();
+        }
+        for origin in input.places.iter().filter(|_| own) {
+            out.push(origin.field(Step::Field(name.clone())).broadened());
         }
         Some(out)
     }

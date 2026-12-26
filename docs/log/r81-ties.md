@@ -3149,3 +3149,9 @@ An audit wrote sixteen programs of the kind people write, and broke each in ten 
 was the same thing seen from one side only. A clause that ends a value whole was compared with arguments above it and not with those in it. A view in a list in an
 element was held to what holds the element and not to the list. A place has a chain above it, any link of which ends what is below, and the walk keeps two of them, the
 target and the tie, chosen where the view is made. So each construct has to choose well. That is the reason to go over to one path that has every step in it.
+
+## A reference to a view, handed on (T-1140; 2026-12-26)
+
+The body refused what every caller had been ready for since T-1136: a result whose type refers to a view was taken to be at the view's place as well as in what it views. The rule
+that refused it was older, from when a caller did not. Writing the programs to be refused before the rule was changed found that the same thing said through a field, `in p.text`, had been
+accepted all along and followed nowhere, so a store through it was lost. A task that says "refuses valid code and is not unsound" is about the program in it, and not about its neighbours.

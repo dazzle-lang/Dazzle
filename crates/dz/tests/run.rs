@@ -1031,6 +1031,7 @@ const WARNING_CLEAN: &[&str] = &[
     "tied_pointer_is_a_view",
     "view_stored_through_a_reference",
     "view_stored_through_a_loop_s_name",
+    "reference_to_a_view_handed_on",
     "reference_to_a_view_in_a_field",
     "mut_in_a_tuple",
     "empty_slice",

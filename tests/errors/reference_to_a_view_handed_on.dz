@@ -1,0 +1,274 @@
+// Spec §6.7, T-1140: a function may give back a reference to a view it was given, and its caller
+// takes it to be of the view's own place and of what the view views: what is viewed ends, the view
+// itself ends, or a view that dies is written through the reference. The last
+// ones are those a function may not give back, a view taken by value being its own copy.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0421, DZ0421, DZ0414, DZ0414, DZ0414, DZ0414
+// says: `p: &…`
+
+view struct Peek {
+    pub at:   usize = 0
+    pub text: &[]i32
+
+    pub fn me(&mut self) -> &mut Peek in self {
+        return &mut self
+    }
+
+    pub fn over(&mut self, s: &[]i32) -> &mut Peek in self sends s to self {
+        text = s
+        return &mut self
+    }
+
+    pub fn slot(&mut self) -> &mut &[]i32 in self.text {
+        return &mut text
+    }
+
+    pub fn shown(&self) -> &&[]i32 in self.text {
+        return &text
+    }
+}
+
+view struct Rows {
+    pub all: List<&[]i32>
+
+    pub fn row(&self) -> &&[]i32 in self.all@items {
+        return &all[0]
+    }
+}
+
+view struct Writer {
+    pub to: &mut []i32
+
+    pub fn shown(&self) -> &&[]i32 in self.to {
+        return &to
+    }
+}
+
+fn same(p: &mut &[]i32) -> &mut &[]i32 in p {
+    return p
+}
+
+fn look(p: &&[]i32) -> &&[]i32 in p {
+    return p
+}
+
+fn any<view T>(p: &mut T) -> &mut T in p {
+    return p
+}
+
+fn made(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    for i in 0..n {
+        xs.push(n + i)
+    }
+    return xs
+}
+
+// What the view is of ends.
+
+fn what_it_views_grows() {
+    let mut a = made(5)
+    let mut v: &[]i32 = a[..]
+    let q = same(&mut v)
+    a.push(1)
+    println!("{}", q[0])
+}
+
+fn what_a_struct_views_grows() {
+    let mut a = made(5)
+    let mut p = Peek{ text: a[..] }
+    let q = p.me()
+    a.push(1)
+    println!("{}", q.text[0])
+}
+
+fn what_a_generic_one_views_goes() {
+    let a = made(5)
+    let v: &[]i32 = a[..]
+    let q = look(&v)
+    let b = a
+    println!("{} {}", q[0], b.len())
+}
+
+// The view itself goes, and what it is of lives on.
+
+fn the_view_goes() {
+    let a = made(5)
+    let mut o: (&&[]i32)? = none
+    {
+        let v: &[]i32 = a[1..]
+        o = look(&v)
+    }
+    if let q = o {
+        println!("{}", q[0])
+    }
+}
+
+fn the_struct_goes() {
+    let a = made(5)
+    let mut o: (&mut Peek)? = none
+    {
+        let mut p = Peek{ text: a[..] }
+        o = p.me()
+    }
+    if let q = o {
+        println!("{}", q.text[0])
+    }
+}
+
+fn a_field_goes_with_its_struct() {
+    let a = made(5)
+    let mut o: (&&[]i32)? = none
+    {
+        let p = Peek{ text: a[..] }
+        o = p.shown()
+    }
+    if let q = o {
+        println!("{}", q[0])
+    }
+}
+
+fn a_field_of_another_type_goes() {
+    let mut a = made(5)
+    let mut o: (&&[]i32)? = none
+    {
+        let w = Writer{ to: a[..] }
+        o = w.shown()
+    }
+    if let q = o {
+        println!("{}", q[0])
+    }
+}
+
+fn the_list_that_keeps_it_grows() {
+    let a = made(5)
+    let mut rows = Rows{ all: List<&[]i32>() }
+    rows.all.push(a[..])
+    let q = rows.row()
+    rows.all.push(a[1..])
+    println!("{}", q[0])
+}
+
+// A view that dies is written through what was given back.
+
+fn written_through() {
+    let a = made(5)
+    let mut v: &[]i32 = a[..]
+    {
+        let w = made(6)
+        let q = same(&mut v)
+        q = w[..]
+    }
+    println!("{}", v[0])
+}
+
+fn written_through_two() {
+    let a = made(5)
+    let mut v: &[]i32 = a[..]
+    {
+        let w = made(6)
+        let q = any(same(&mut v))
+        q = w[..]
+    }
+    println!("{}", v[0])
+}
+
+fn written_in_a_struct() {
+    let a = made(5)
+    let mut p = Peek{ text: a[..] }
+    {
+        let w = made(6)
+        p.me().text = w[..]
+    }
+    println!("{}", p.text[0])
+}
+
+fn the_struct_written_over() {
+    let a = made(5)
+    let mut p = Peek{ text: a[..] }
+    {
+        let w = made(6)
+        let q = any(&mut p)
+        q = Peek{ text: w[..] }
+    }
+    println!("{}", p.text[0])
+}
+
+fn written_by_its_field() {
+    let a = made(5)
+    let mut p = Peek{ text: a[..] }
+    {
+        let w = made(6)
+        let q = p.slot()
+        q = w[..]
+    }
+    println!("{}", p.text[0])
+}
+
+fn pushed_to_a_list() {
+    let mut rows = List<&[]i32>()
+    {
+        let w = made(6)
+        any(&mut rows).push(w[..])
+    }
+    println!("{}", rows[0][0])
+}
+
+// One made where it is used keeps what is stored in it, and goes with its block.
+
+fn a_temporary_goes() {
+    let a = made(5)
+    let mut o: (&mut Peek)? = none
+    {
+        o = Peek{ text: a[..] }.over(a[1..]).me()
+    }
+    if let q = o {
+        println!("{}", q.text[0])
+    }
+}
+
+fn stored_in_a_temporary() {
+    let a = made(5)
+    let mut v: &[]i32 = a[..]
+    {
+        let w = made(6)
+        v = Peek{ text: a[..] }.over(w[..]).text
+    }
+    println!("{}", v[0])
+}
+
+fn written_to_the_callers(p: &mut &[]i32) {
+    let w = made(6)
+    let q = same(p)
+    q = w[..]
+}
+
+fn written_with_another(p: &mut &[]i32, v: &[]i32) {
+    let q = same(p)
+    q = v
+}
+
+fn given_back_with_another(p: &mut &[]i32, v: &[]i32) -> &mut &[]i32 in p {
+    let q = same(p)
+    q = v
+    return p
+}
+
+// What may not be given back.
+
+fn its_own_copy(p: &[]i32) -> &&[]i32 in p {
+    return &p
+}
+
+fn its_own_struct(p: Peek) -> &Peek in p {
+    return &p
+}
+
+fn a_number_of_its(p: &Peek) -> &usize in p {
+    return &p.at
+}
+
+fn of_another(p: &mut &[]i32, q: &mut &[]i32) -> &mut &[]i32 in p {
+    return q
+}
+
+fn main() {}

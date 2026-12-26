@@ -1285,14 +1285,29 @@ let mut it = xs.iter()
 let a = first(&mut it)          // in `xs`, not `it`; dies when `xs` grows
 ```
 
-Here `Peek` is a view struct with a plain field `at`. Such a result may not be the struct's own
-storage, a field holding no view or the struct itself behind a reference, since a caller ties
-it to what the struct views. Naming the field in `in` ties it to the struct instead (`DZ0414`
-otherwise). A result of a `view` parameter's type, or of a projection of a `view type`
+Here `Peek` is a view struct with a plain field `at`. Such a result may not be a field holding no
+view, since a caller ties it to what the struct views. Naming the field in `in` ties it to the
+struct instead (`DZ0414` otherwise). A result of a `view` parameter's type, or of a projection of a `view type`
 (`T::Item`), holds a view by the same rule, and is tied as one. Text and slices are views by
 this rule too: `&str`, `&[]T`, and an optional of either (§5.3). `view` is a keyword only
 before `struct`, `type` and a type parameter, so `let view = camera.view_matrix()` still means
 what it says.
+
+**A reference to a view may be handed on** (T-1140), where the function was given it by reference:
+
+```dz
+fn longer(a: &mut &[]i32, b: &mut &[]i32) -> &mut &[]i32 in (a, b) {
+    if a.len > b.len { return a }
+    return b
+}
+```
+
+So may one to a view struct, `-> &mut Cursor in self`, to a list of views, or to a field that is a
+view, `in self.text`. The result's type refers to a view, so a caller takes the result to be at the
+view's own place and in what it views, both. It ends when the memory the view is of does or when
+the view itself does, and a view written through it is one written to the caller's (`DZ0413`). A
+view taken by value is the function's own copy, so a reference to it may not be returned
+(`DZ0414`): take the view by reference, or return the view.
 
 ### What stays allowed, and what stays unchecked
 

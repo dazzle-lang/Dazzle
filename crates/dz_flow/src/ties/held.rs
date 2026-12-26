@@ -21,7 +21,7 @@ use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, Local, LocalId, LocalKind, Stm
 use dz_resolve::Resolution;
 use dz_span::SourceMap;
 
-use super::body::sliced_args;
+use super::body::{call_signature, sliced_args};
 use crate::drop_points::takes_iterator;
 
 /// `body`, with a local for each temporary it takes a view of. Borrowed where there is none,
@@ -221,6 +221,7 @@ fn used_where_made(
         ty.is_some_and(|t| !matches!(t, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::CStr))
     };
     let walked: Vec<ExprId> = walked.collect();
+    let lent = views_lent(body, table, res);
     for used in used.chain(walked.iter().copied()).chain(sliced) {
         let makes = body.is_clone(used)
             || matches!(
@@ -253,7 +254,8 @@ fn used_where_made(
             )
             && (table.needs_drop(body.ty(used))
                 || !table.placed_as_view(body.ty(used))
-                || walked.contains(&used) && of_refs(used))
+                || walked.contains(&used) && of_refs(used)
+                || lent.contains(&used))
             && !held.iter().any(|(_, value)| *value == used)
             && !out.contains(&used)
         {
@@ -261,6 +263,32 @@ fn used_where_made(
         }
     }
     out
+}
+
+/// The view structs a method is called on where they are made, whose place what it gives back may refer
+/// to, or which it stores a view in: `Cursor{ … }.over(s).seek(2)` (T-1140).
+fn views_lent(body: &Body, table: &TypeTable, res: &Resolution) -> Vec<ExprId> {
+    let lent = |(i, e): (usize, &dz_hir::Expr)| {
+        let ExprKind::Call { callee, args, .. } = &e.kind else { return None };
+        let (Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. }) = callee else {
+            return None;
+        };
+        let Ty::Named { sym, .. } = body.ty(*recv) else { return None };
+        if !table.is_view_struct(*sym) {
+            return None;
+        }
+        let mut ret = &e.ty;
+        while let Ty::Optional(inner) | Ty::Fallible(inner) = ret {
+            ret = inner;
+        }
+        let refers = matches!(ret, Ty::Ref { inner, .. } if table.placed_as_view(inner));
+        let stores = || {
+            call_signature(body, callee, args, ExprId(i as u32), table, res)
+                .is_none_or(|s| !s.sig.sends.is_empty())
+        };
+        (refers || stores()).then_some(*recv)
+    };
+    body.exprs.iter().enumerate().filter_map(lent).collect()
 }
 
 /// What a message calls a temporary too long to show.

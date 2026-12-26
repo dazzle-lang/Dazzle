@@ -15,6 +15,9 @@ const CONTENTS: u32 = u32::MAX / 4;
 /// How many references deep [`Analysis::led_to`] follows, past any type a program writes.
 const DEEPEST: usize = 16;
 
+/// How many types [`Analysis::keeps_one`] looks into: one that holds itself of a larger type has no end.
+const MOST: usize = 256;
+
 impl Analysis<'_> {
     /// Whether this walk is the one that says what is used after it ended, and not the regions'
     /// or the homes', which follow memory alone.
@@ -239,6 +242,93 @@ impl Analysis<'_> {
             held.splice(0..0, origin.anywhere_in());
         }
         Some(held)
+    }
+
+    /// Whether a result of type `ret` may refer to a view that a value of type `ty` keeps in itself, or in
+    /// memory it owns: `&mut &[]T` to the field `text` it is `in`, and not an item of the slice there,
+    /// which is where the slice is of (T-1140).
+    pub(super) fn may_refer_into(&self, ret: &Ty, ty: &Ty) -> bool {
+        let mut to = Vec::new();
+        self.referents(ret, &mut to, &mut Vec::new());
+        to.iter().any(|t| self.keeps_one(ty, t, &mut Vec::new()))
+    }
+
+    /// The types of the views that a value of `ty` refers to where they are kept, `Ty::Error` for one
+    /// its type does not say.
+    fn referents(&self, ty: &Ty, out: &mut Vec<Ty>, inside: &mut Vec<Ty>) {
+        match ty {
+            Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::Slice { elem: inner, .. } => {
+                let any = matches!(&**inner, Ty::Named { sym, .. }
+                    if matches!(self.table.get(*sym), Some(ItemSig::Trait(_))));
+                if any {
+                    out.push(Ty::Error);
+                } else if self.is_view(inner) {
+                    out.push((**inner).clone());
+                }
+                self.referents(inner, out, inside);
+            }
+            Ty::ConstSlice(inner)
+            | Ty::Optional(inner)
+            | Ty::Fallible(inner)
+            | Ty::Array { elem: inner, .. } => self.referents(inner, out, inside),
+            Ty::Tuple(parts) => parts.iter().for_each(|t| self.referents(t, out, inside)),
+            Ty::Fn { view: true, .. } => out.push(Ty::Error),
+            Ty::Named { sym, args } => {
+                if inside.len() > DEEPEST || inside.contains(ty) {
+                    return;
+                }
+                inside.push(ty.clone());
+                args.iter().for_each(|t| self.referents(t, out, inside));
+                if let Some(s) =
+                    self.table.struct_sig(*sym).filter(|_| self.table.is_view_struct(*sym))
+                {
+                    let fields = self.table.field_types(*sym, args, &s.fields);
+                    fields.iter().for_each(|t| self.referents(t, out, inside));
+                }
+                inside.pop();
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether a value of `ty` keeps a view of type `view`, itself or in what it owns, and not in what a
+    /// view in it refers to. A `&mut []T` is one of `&[]T`, which a `&&[]T` to it reads. `seen` is each
+    /// type looked into so far, once each.
+    fn keeps_one(&self, ty: &Ty, view: &Ty, seen: &mut Vec<Ty>) -> bool {
+        if dz_hir::ty::assignable(view, ty) || seen.len() > MOST {
+            return true;
+        }
+        let unknown = |t: &Ty| matches!(t, Ty::Param(_) | Ty::Assoc(_) | Ty::Each(_));
+        match ty {
+            t if unknown(t) => self.table.placed_as_view(t),
+            Ty::Optional(t)
+            | Ty::Fallible(t)
+            | Ty::Array { elem: t, .. }
+            | Ty::OwnPtr { inner: t, .. } => self.keeps_one(t, view, seen),
+            Ty::Tuple(parts) => parts.iter().any(|t| self.keeps_one(t, view, seen)),
+            Ty::Named { sym, args } => {
+                if seen.contains(ty) {
+                    return false;
+                }
+                // As its base, or as one of the program's `T`.
+                let based = matches!(view, Ty::Named { sym: want, .. }
+                    if want == sym || self.table.with_bases(*sym).contains(want));
+                if based || unknown(view) {
+                    return true;
+                }
+                seen.push(ty.clone());
+                // A container keeps what it is given behind pointers of its own.
+                !self.table.is_view_struct(*sym)
+                    && args.iter().any(|t| self.keeps_one(t, view, seen))
+                    || self.table.with_bases(*sym).into_iter().any(|owner| {
+                        let Some(s) = self.table.struct_sig(owner) else { return false };
+                        let own = self.table.args_as(*sym, args, owner);
+                        let fields = self.table.field_types(owner, &own, &s.fields);
+                        fields.iter().any(|t| self.keeps_one(t, view, seen))
+                    })
+            }
+            _ => unknown(view) && self.is_view(ty),
+        }
     }
 
     /// Whether what `local` holds refers to a view it may write: not a list of `&T`, whose elements

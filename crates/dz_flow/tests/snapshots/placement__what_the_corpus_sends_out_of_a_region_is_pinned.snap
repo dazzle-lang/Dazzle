@@ -747,6 +747,8 @@ tests/run/reference_handed_out
   src/main.dz:71:16 List<i32>  heap: passed to `table.push`
   src/main.dz:74:16 List<i32>  heap: passed to `table.push`
   src/main.dz:75:16 List<i32>  heap: assigned to `table[…]`, which is not a local of this body nor a field of one
+tests/run/reference_to_a_view_handed_on
+  src/main.dz:144:23 List<i32>  heap: stored in `held.me().log` (line 148)
 tests/run/references_in_containers
   src/main.dz:247:16 String  heap: assigned to `texts[…]`, which is not a local of this body nor a field of one
   src/main.dz:249:13 String  heap: assigned to `first`, which is not a local of this body nor a field of one

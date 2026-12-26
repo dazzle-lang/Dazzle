@@ -1,0 +1,9 @@
+[module]
+name    = "reference_to_a_view_handed_on"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

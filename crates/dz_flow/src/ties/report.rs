@@ -736,7 +736,24 @@ pub fn report(
         let under = r.expected.iter().find(|e| {
             e.covers(&r.actual) && !e.names_a_part() && (r.anywhere || show(e) == actual)
         });
-        let (message, help) = if let Some(e) = under {
+        // A view taken by value, `p: &[]T`, whose place is this function's own (T-1140).
+        let copied = r.actual.steps.is_empty()
+            && r.expected.contains(&r.actual)
+            && super::static_of(r.actual.local).is_none()
+            && {
+                let l = body.local(r.actual.local);
+                l.name != "self" && !matches!(l.ty, Ty::Ref { .. }) && table.placed_as_view(&l.ty)
+            };
+        let (message, help) = if copied {
+            (
+                format!("this refers to `{actual}` itself, which goes as the function returns"),
+                format!(
+                    "`{actual}` is a view taken by value, and `in {actual}` is in what it views: \
+                     take it by reference, `{actual}: &…`, to hand on a reference to it, or \
+                     return the view (spec §6.7)"
+                ),
+            )
+        } else if let Some(e) = under {
             let e = show(e);
             (
                 format!(

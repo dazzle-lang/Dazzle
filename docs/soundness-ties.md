@@ -434,6 +434,21 @@ took the place itself, which is where the struct is and not what it views. What 
 **A field's own views** (T-1354). A result `in self@a` is in what the field was given only if nothing can have been written to the struct since: a local that is not `mut`, of a type none of whose fields leads to
 views that can be changed (`stays_as_made`). A constructor's body is held to its `into` clauses (`DZ0414`), so what each names is what the field has.
 
+**A reference to a view is at two places** (T-1140). `-> &mut &[]T in p` says the result is in what `p` views, and it is also `p`'s own place: a store through it is
+kept there, and the place may end first. The caller has always added the place where the result's type refers to a view (`in_what_it_views`), so the body may return it, for `in p`
+of a parameter that is a reference. Four things hold that up:
+- *The two ask one question.* The body returns the view's place only where `leads_to_views` holds of the result's type, which is when the caller adds it. A method of a trait is
+  called by what the trait declares, `-> Item`, which does not say so, and there the place is refused as before (`callers_know_of_the_place`).
+- *A by-value view has no place that lasts.* `p: &[]T` is a copy, and `&p` is refused.
+- *A path through a view field has a place too.* `in p.text`, `in self@a` and `in self.rows@items` were taken to be in what the field views and nowhere else. Where the result's
+  type may refer to a view the field keeps (`may_refer_into`: a type it can be read as, in the field or in what the field owns), the field's place is added, whole. Too many types
+  say yes to that and none that should says no: it compares as an assignment does, so a `&&[]T` to a `&mut []T` counts.
+- *A view struct made where it is used has a place too*, `Cursor{ … }.over(s).seek(2)`, where a method called on it gives back a reference to a view or stores one (`views_lent`,
+  `ties/held.rs`). With none, what `sends` put there was lost.
+
+A write through the result adds to what the place holds and takes nothing out, since the result is in more than one place, so a view put back through it does not make the
+reading valid again.
+
 **Why T-1136 was missed here.** This section said that the set of origins of a view includes every
 place it could point into, and gave the reasons for joins, loops and indices. It never asked where
 the set comes from when the view is *read through a reference*. The walk took it from the reference,

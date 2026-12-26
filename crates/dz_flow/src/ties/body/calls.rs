@@ -637,24 +637,43 @@ impl Analysis<'_> {
         sym.map_or(ModuleId(0), |s| self.res.symbol(s).module)
     }
 
-    /// Whether `p` is a view struct's own storage, as distinct from what it views (D-0093,
-    /// option A of r95): a field holding no view, or the struct itself behind a reference
-    /// that `returned` is. A result elided to a view struct, or `in` it whole, is in what it
-    /// views, so it may be neither.
+    /// Whether `p` is a view's own storage, as distinct from what it views (D-0093, option A of
+    /// r95): a field holding no view, or the view itself behind a reference that `returned` is. A
+    /// result elided to a view struct, or `in` it whole, is in what it views, so it may be neither.
+    ///
+    /// But a view behind a reference may be handed on, `-> &mut &[]T in p` (T-1140): it is the
+    /// caller's, and where the result's type refers to a view every caller takes it that the result
+    /// may be at the view's own place ([`Self::in_what_it_views`]).
     pub(super) fn own_storage(&self, p: &Place, returned: &Ty) -> bool {
         let ty = &crate::ties::local_ty(self.body, self.table, p.local);
         if !self.table.placed_as_view(ty.peeled()) {
             return false;
         }
         match p.steps.first() {
+            // `self` is lent too, though its type does not say so.
             None => matches!(
                 returned,
-                Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } if self.table.placed_as_view(inner)
+                Ty::Ref { inner, .. } | Ty::Ptr { inner, .. }
+                    if self.table.placed_as_view(inner)
+                        && !((matches!(ty, Ty::Ref { .. }) || self.self_local() == Some(p.local))
+                            && self.callers_know_of_the_place())
             ),
             Some(Step::Field(name)) => crate::ties::field_of(self.table, ty, name)
                 .is_some_and(|f| !dz_check::ties::holds_view(self.table, &f, true)),
             Some(_) => false,
         }
+    }
+
+    /// Whether the result's type refers to a view for every caller of this body: one that calls a
+    /// trait's method, whose result is `Item` there, does not know that it does.
+    fn callers_know_of_the_place(&self) -> bool {
+        let refers = |ret: &Ty| self.leads_to_views(ret, false);
+        let BodyOwner::ImplMethod { imp, name } = &self.body.owner else {
+            return refers(&self.body.ret);
+        };
+        let of = self.table.impls()[*imp as usize].trait_ref.trait_sym;
+        let declared = self.table.methods_sig(of).and_then(|t| t.methods.get(name));
+        refers(&self.body.ret) && declared.is_some_and(|d| refers(&d.ret))
     }
 
     /// An array given where a slice is wanted, `evens(&mut xs)`, is the place the slice points
