@@ -2981,3 +2981,9 @@ list was the caller's. The walk that says what leaves a function has it from the
 Following a `sends self to self.out` at the call for the first time ended a view it should not, in a parser that keeps a text and a list
 of words. What a struct views is one set with no field names in it, so a kill of `self.out@items` was one of the text as well. The types
 tell them apart: a `List` cannot be in a `String`.
+
+## A temporary's `drop` (T-1322; 2026-12-26)
+
+`drop_reads` was asked of locals only. A temporary is one too in the walk, `made`, but its end was a bare kill. It has to be asked in
+three places: as the statement ends, as a branch of its own ends, and as a jump leaves the statement with the temporary alive, which
+is where the C drops it too.

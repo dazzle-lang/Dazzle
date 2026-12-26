@@ -1,0 +1,9 @@
+[module]
+name    = "temporary_with_a_drop"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

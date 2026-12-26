@@ -860,8 +860,8 @@ struct Analysis<'a> {
     /// array as long as `s` may be read.
     held_scope: usize,
     /// The temporaries the statement being walked has made ([`hir::Body::made`]), which die as
-    /// it ends.
-    made: Vec<LocalId>,
+    /// it ends, after those of the statements around it, each with how many scopes were open.
+    made: Vec<(LocalId, usize)>,
     /// Whether what is being walked is a C block of its own inside its statement, where a
     /// temporary with no drop ends too ([`Self::on_its_own`]).
     own_block: bool,

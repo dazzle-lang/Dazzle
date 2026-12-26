@@ -125,23 +125,26 @@ impl Analysis<'_> {
     pub(super) fn deferred(&mut self, stmt: StmtId) {
         self.scopes.push(Vec::new());
         self.stmt(stmt);
+        let span = self.body.stmt(stmt).span;
         for exit in self.scopes.pop().unwrap_or_default().into_iter().rev() {
-            if let Exit::Drop(local) = exit {
-                let span = self.body.stmt(stmt).span;
-                self.local_dropped(local, span, &mut Value::default());
-                self.kill(Place::local(local), span, KillKind::Drop);
+            match exit {
+                Exit::Drop(local) => {
+                    self.drop_reads(local, self.body.local(local).span);
+                    self.local_dropped(local, span, &mut Value::default());
+                    self.kill(Place::local(local), span, KillKind::Drop);
+                }
+                Exit::Defer(_) => {}
             }
         }
     }
 
     pub(super) fn stmt(&mut self, id: StmtId) -> Value {
         let outer = std::mem::replace(&mut self.held_scope, self.scopes.len().saturating_sub(1));
-        let made = std::mem::take(&mut self.made);
+        let made = self.made.len();
         let own_block = std::mem::replace(&mut self.own_block, false);
         let mut value = self.stmt_inner(id);
         self.held_scope = outer;
-        self.made_end(self.body.stmt(id).span, &mut value);
-        self.made = made;
+        self.made_end(made, self.body.stmt(id).span, &mut value);
         self.own_block = own_block;
         if self.live {
             // What each pass of a loop runs is where the pass begins ([`Self::loop_body`]).
@@ -748,6 +751,7 @@ impl Analysis<'_> {
         // Capture jumps after exited scopes drop. Taking the work prevents defers
         // from running twice as the enclosing structured blocks return.
         for index in (depth..self.scopes.len()).rev() {
+            self.made_left(index + 1);
             let exits = std::mem::take(&mut self.scopes[index]);
             for exit in exits.into_iter().rev() {
                 match exit {

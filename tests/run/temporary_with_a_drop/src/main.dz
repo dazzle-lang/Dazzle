@@ -1,0 +1,45 @@
+// A temporary with a `drop` is done with as its statement ends (spec §6.5, §6.7, T-1322): what it
+// views may be written in the next one, or in the same one before it is made, or after a block of
+// its own ended it.
+
+view struct Says {
+    pub text: &str
+
+    pub fn len(&self) -> usize {
+        return text.len()
+    }
+}
+
+impl Drop for Says {
+    fn drop(&mut self) {
+        println!("done with {}", text)
+    }
+}
+
+fn grow(t: &mut String) -> usize kills t {
+    t.push_str("+ a tail long enough to move what was there before")
+    return t.len()
+}
+
+fn sum(a: usize, b: usize) -> usize {
+    return a + b
+}
+
+fn main() {
+    let mut t = String("one")
+    let n = Says{ text: t.as_str() }.len()
+    let _ = grow(&mut t)
+    println!("{}", n)
+
+    let mut u = String("two")
+    println!("{}", sum(grow(&mut u), Says{ text: u.as_str() }.len()))
+
+    let mut v = String("three")
+    println!("{}", sum({ Says{ text: v.as_str() }.len() }, grow(&mut v)))
+
+    let mut w = String("four")
+    while (Says{ text: w.as_str() }).len() < 10 {
+        let _ = grow(&mut w)
+    }
+    println!("{}", w.len())
+}

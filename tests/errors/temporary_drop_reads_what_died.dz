@@ -1,0 +1,65 @@
+// Spec §6.5, §6.7, T-1322: a temporary is dropped as its statement ends, and its `drop` may read
+// what it views, so nothing in the rest of the statement may end that, whichever way it is left.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct Says {
+    pub text: &str
+
+    pub fn len(&self) -> usize {
+        return text.len()
+    }
+}
+
+impl Drop for Says {
+    fn drop(&mut self) {
+        println!("{}", text)
+    }
+}
+
+fn grow(t: &mut String) -> usize kills t {
+    t.push_str("a tail that is long enough to move what was there before it")
+    return t.len()
+}
+
+fn grow_or_none(t: &mut String) -> usize? kills t {
+    t.push_str("a tail that is long enough to move what was there before it")
+    return none
+}
+
+fn sum(a: usize, b: usize) -> usize {
+    return a + b
+}
+
+fn in_an_operator(t: &mut String) -> usize kills t {
+    let n = Says{ text: t.as_str() }.len() + grow(t)
+    return n
+}
+
+fn returned(t: &mut String) -> usize kills t {
+    return Says{ text: t.as_str() }.len() + grow(t)
+}
+
+fn in_a_loop_head(t: &mut String) kills t {
+    for _ in 0..(Says{ text: t.as_str() }).len() {
+        let _ = grow(t)
+        break
+    }
+}
+
+fn left_by_an_or(t: &mut String) -> usize kills t {
+    let n = sum(Says{ text: t.as_str() }.len(), grow_or_none(t) or return 0)
+    return n
+}
+
+fn printed(t: &mut String) kills t {
+    println!("{} {}", Says{ text: t.as_str() }.len(), grow(t))
+}
+
+fn in_a_switch(t: &mut String) kills t {
+    switch (Says{ text: t.as_str() }).len() {
+        case 1 {}
+        default { let _ = grow(t) }
+    }
+}
+
+fn main() {}

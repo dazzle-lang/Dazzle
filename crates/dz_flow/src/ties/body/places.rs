@@ -71,7 +71,7 @@ impl Analysis<'_> {
             value.views.append(&mut value.places);
         }
         if self.own_block || self.table.needs_drop(&self.body.local(local).ty) {
-            self.made.push(local);
+            self.made.push((local, self.scopes.len()));
         } else if let Some(scope) = self.scopes.get_mut(self.held_scope) {
             // Nothing drops it, so only its storage ends, with its block.
             if !scope.contains(&Exit::Drop(local)) {
@@ -85,10 +85,10 @@ impl Analysis<'_> {
     /// end with them, before the rest of the statement reads the value. A view of one is dead
     /// there, and said so there: what reads it next may be an operator, which names no place.
     pub(super) fn on_its_own(&mut self, e: ExprId) -> Value {
-        let outer = (std::mem::take(&mut self.made), std::mem::replace(&mut self.own_block, true));
+        let outer = (self.made.len(), std::mem::replace(&mut self.own_block, true));
         let mut value = self.expr(e);
         let span = self.body.expr(e).span;
-        self.made_end(span, &mut value);
+        self.made_end(outer.0, span, &mut value);
         // A part copied out, `{ make().ready }`, is where the temporary was, and no view of it.
         let ty = self.body.ty(e);
         let viewing = crate::ties::points(ty) || crate::ties::contains_views(ty, self.table);
@@ -103,14 +103,18 @@ impl Analysis<'_> {
         if self.table.plain(ty) && !viewing {
             value.owned.clear();
         }
-        (self.made, self.own_block) = outer;
+        self.own_block = outer.1;
         value
     }
 
-    /// The temporaries of the statement that ends at `span` are dropped, the last made first,
-    /// with the views into them, those `value` hands on included.
-    pub(super) fn made_end(&mut self, span: Span, value: &mut Value) {
-        for local in std::mem::take(&mut self.made).into_iter().rev() {
+    /// The temporaries of the statement that ends at `span`, those after the first `before`, are
+    /// dropped, the last made first, with the views into them, those `value` hands on included.
+    /// One with a `drop` reads what it views there, as a local does (T-1322).
+    pub(super) fn made_end(&mut self, before: usize, span: Span, value: &mut Value) {
+        for (local, _) in self.made.split_off(before).into_iter().rev() {
+            if self.live {
+                self.drop_reads(local, self.body.local(local).span);
+            }
             let at = Place::local(local);
             self.kill(at.clone(), span, KillKind::Drop);
             self.state.remove(&local);
@@ -118,6 +122,15 @@ impl Analysis<'_> {
                 if origin.dead.is_none() && origin.ended_by(&at, Reach::All) {
                     origin.dead = Some(BodyKill { place: at.clone(), span, kind: KillKind::Drop });
                 }
+            }
+        }
+    }
+
+    /// A jump leaves the statements that made these in a scope `depth` deep, and drops them there.
+    pub(super) fn made_left(&mut self, depth: usize) {
+        for (local, at) in self.made.clone().into_iter().rev() {
+            if at == depth {
+                self.drop_reads(local, self.body.local(local).span);
             }
         }
     }

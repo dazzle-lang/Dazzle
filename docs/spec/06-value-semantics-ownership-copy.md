@@ -370,6 +370,8 @@ statement is over is `DZ0413`, as for a view of anything that has died (§6.7). 
 What a branch makes ends with the branch: a temporary in a block's value, on the right of `or`,
 `&&` or `||`, or in a `while` condition is dropped as that is done, before what is around it goes
 on, so its value may not be a view of one: `show(name or make().as_str())` is `DZ0413`. A
+view struct with a `drop` may read what it views then, so the statement that makes one ends none of
+that after it: `Says{ text: t.as_str() }.len() + grow(&mut t)` is `DZ0413` (§6.7). A
 temporary with no drop, `pair()` in `let x = pair().first()`, has only its storage to lose, and
 lasts to the end of its block.
 
