@@ -31,6 +31,10 @@ pub(super) struct Walk {
     pub lenders: Vec<Origin>,
     /// The regions, or the homes, of what an element is taken out of.
     pub taken: Vec<usize>,
+    /// [`Analysis::walks_one_thing`], of what it runs over.
+    pub one_thing: bool,
+    /// [`Analysis::walked_within`].
+    pub within: Option<LocalId>,
 }
 
 /// A name of a loop as a pass begins.
@@ -43,6 +47,78 @@ struct Named {
 }
 
 impl Analysis<'_> {
+    /// Whether what a loop over a value of type `ty` walks is one thing, whose items are its own: a slice or a
+    /// reference, or an iterator with one field that refers to anything, `HashMapValuesMut`'s `&mut` to its
+    /// map. What an item owns is then neither that thing nor anything it is in, so what is freed through
+    /// the item leaves the walk as it was (spec §6.7, T-1148). Two such fields may refer to a list and to
+    /// a list in it, and one that holds a `&mut` may give what that refers to.
+    pub(super) fn walks_one_thing(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Ref { inner: of, .. } | Ty::Slice { elem: of, .. } | Ty::Array { elem: of, .. } => {
+                self.lends_nothing(of)
+            }
+            Ty::Named { sym, args } if self.table.is_view_struct(*sym) => {
+                let Some(s) = self.table.struct_sig(*sym) else { return false };
+                let mut fields = self.table.field_types(*sym, args, &s.fields);
+                fields.retain(|f| self.refers(f));
+                matches!(fields.as_slice(), [one] if one != ty && self.walks_one_thing(one))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a value of type `t` is a reference or a pointer, or holds one that is no business of its own.
+    fn refers(&self, t: &Ty) -> bool {
+        crate::ties::points(t)
+            || matches!(t, Ty::OwnPtr { .. })
+            || crate::ties::contains_views(t, self.table)
+            || self.holds_views(t)
+    }
+
+    /// Whether nothing can be freed through what a value of type `t` holds and does not own. A container
+    /// of `&str`s and `String`s is asked for each: a `String` owns what it points to.
+    fn lends_nothing(&self, t: &Ty) -> bool {
+        match t {
+            _ if !self.refers(t) => true,
+            Ty::Named { sym, args } if self.table.view_by_args(*sym, args) => {
+                args.iter().all(|a| self.lends_nothing(a))
+            }
+            _ => !views::lends_mutably(self.table, t, &mut Vec::new()),
+        }
+    }
+
+    /// The local `&mut` that what the loop over `subject` walks is in: `g` of `g`, `g.cells` and
+    /// `g.values_mut()`. Of a method, only of the library's own, which gives what is in its receiver.
+    pub(super) fn walked_within(&self, subject: ExprId) -> Option<LocalId> {
+        match &self.body.expr(subject).kind {
+            hir::ExprKind::Call { callee: Callee::Method { recv, owner, .. }, args } => {
+                let known = args.is_empty() && self.res.symbol(*owner).module == self.res.prelude;
+                self.written_through(*recv).filter(|_| known)
+            }
+            _ => self.written_through(subject),
+        }
+    }
+
+    /// What a kill of what `self.through` own cannot end, wherever under a value each may be: the references
+    /// themselves, and the walks they are items of, with the name each such walk is within in its turn.
+    pub(super) fn owners_of_the_killed(&self) -> Vec<LocalId> {
+        let mut out: Vec<LocalId> = self.through.iter().map(|(_, l)| *l).collect();
+        let mut i = 0;
+        while let Some(&name) = out.get(i) {
+            i += 1;
+            for (frame, l) in self.loops.iter().enumerate().filter(|(_, l)| l.owned.contains(&name))
+            {
+                let walk = LocalId((self.body.locals.len() + frame) as u32);
+                for more in std::iter::once(walk).chain(l.within) {
+                    if !out.contains(&more) {
+                        out.push(more);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Each name of `walk` as a pass begins. Asked again at each pass: the body may have killed
     /// what an element refers to, or put another view in its place.
     fn names_of_pass(&self, walk: &Walk, kept: &Value) -> Vec<Named> {
@@ -219,7 +295,16 @@ impl Analysis<'_> {
         let scope_entry = self.scopes.clone();
         let mut header = entry.clone();
         let mut held_header = held_entry;
-        self.loops.push(Loop { label, scope_depth: self.scopes.len(), ..Loop::default() });
+        let one_thing = walk.as_ref().filter(|w| w.one_thing);
+        self.loops.push(Loop {
+            label,
+            scope_depth: self.scopes.len(),
+            owned: one_thing
+                .map(|w| w.names.iter().flatten().copied().collect())
+                .unwrap_or_default(),
+            within: one_thing.and_then(|w| w.within),
+            ..Loop::default()
+        });
         let frame = self.loops.len() - 1;
         let mut exit = entry;
         let mut held_exit = held_header.clone();

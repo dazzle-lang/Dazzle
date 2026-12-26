@@ -164,9 +164,11 @@ impl Analysis<'_> {
         let statics = self.statics_a_parameter_may_be(&killed.place);
         // What is written through a reference is owned by what it refers to, which cannot own
         // itself: where the reference may be anywhere under a value, and the kill is of that
-        // value whole, it ends every other view there and not it (spec §6.7, T-1229).
+        // value whole, it ends every other view there and not it (spec §6.7, T-1229). Nor the loop
+        // that it is the name of (T-1148).
+        let owners = self.owners_of_the_killed();
         let itself = |local: Option<&LocalId>| {
-            reach == Reach::Owned && local.is_some_and(|l| self.through.iter().any(|(_, t)| t == l))
+            reach == Reach::Owned && local.is_some_and(|l| owners.contains(l))
         };
         let held = self.held.iter_mut().map(|v| (None, v));
         for (local, value) in self.state.iter_mut().map(|(l, v)| (Some(l), v)).chain(held) {

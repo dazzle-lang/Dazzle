@@ -3131,3 +3131,8 @@ audits kept a list one reference down, where the two agree. T-1308 made it worse
 Refusing valid code was taken for harmless and filed for later. Trying the shape a program would have, a view struct over a grid's rows, showed that calling its method twice was
 refused. Two rules did it, one for containers of slices and one for a slice in a field, and both ended the whole of what the slice is of because it was once not known what a path
 names there. The first try accepted one bad program, `x[*]@items` of a list of lists of lists, which the generator of T-1361 caught before any test did.
+
+## A loop whose items grow (T-1148; 2026-12-26)
+
+An iterator's item is known to be somewhere under the map and no more, so growing it ended all of the map. The task asked for a rule about an `Item` that is a type parameter, which would have left a program's own
+iterators out. What is needed is only that ownership is a tree, and that is said of the iterator's fields and not of its item. One program written to be refused was accepted, and was valid: it kept a slice of the item before.

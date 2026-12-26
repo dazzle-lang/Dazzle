@@ -609,6 +609,10 @@ impl Analysis<'_> {
                     static_subject,
                     lenders,
                     taken,
+                    one_thing: !of_refs
+                        && !temporary
+                        && self.walks_one_thing(self.body.ty(subject)),
+                    within: self.walked_within(subject),
                 };
                 // Each ends with the pass, but for one that stands for the temporary: what is in it
                 // lasts as long as the loop. One taken by value whose `drop` gives something back

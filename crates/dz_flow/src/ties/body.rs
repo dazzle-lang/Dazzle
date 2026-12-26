@@ -852,6 +852,10 @@ struct Loop {
     scope_depth: usize,
     breaks: Vec<(State, Vec<Value>)>,
     continues: Vec<(State, Vec<Value>)>,
+    /// The names whose items own nothing the walk goes on over ([`Analysis::walks_one_thing`]).
+    owned: Vec<LocalId>,
+    /// The name of an outer loop that what this one runs over is in: `g` of `for &mut l in g.values_mut()`.
+    within: Option<LocalId>,
 }
 
 /// What a scope does when it ends, kept in the order it was declared and run in reverse:

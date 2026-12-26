@@ -1,0 +1,107 @@
+// Spec §6.7, T-1148: growing what a loop's item owns leaves the loop, and nothing else under the map. An iterator that
+// refers to two things may give an item that owns the other, and items that are references may own each other.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Node {
+    pub kids: HashMap<i32, Node>
+    pub list: List<Node>
+    pub nums: List<i32>
+}
+
+fn node() -> Node {
+    return Node{ kids: HashMap<i32, Node>(), list: List<Node>(), nums: List<i32>() }
+}
+
+view struct Pair {
+    pub a: &mut List<Node>
+    pub b: &mut List<Node>
+    pub i: usize = 0
+}
+
+impl Iterate for Pair {
+    type Item = &mut Node
+
+    fn valid(&self) -> bool {
+        return i < b.len()
+    }
+
+    fn get(&mut self) -> &mut Node in self@* {
+        return &mut a[i]
+    }
+
+    fn advance(&mut self) {
+        i += 1
+    }
+}
+
+fn a_view_from_before() {
+    let mut a = node()
+    a.kids.insert(1, node())
+    let v = (a.kids.get(&1) or unreachable).nums[..]
+    for &mut n in a.kids.values_mut() {
+        n.nums.push(1)
+    }
+    println!("{}", v.len)
+}
+
+fn a_view_of_the_item() {
+    let mut a = node()
+    a.kids.insert(1, node())
+    for &mut n in a.kids.values_mut() {
+        let v = n.nums[..]
+        n.nums.push(1)
+        println!("{}", v.len)
+    }
+}
+
+fn the_map_itself() {
+    let mut a = node()
+    a.kids.insert(1, node())
+    for &mut n in a.kids.values_mut() {
+        n.nums.push(1)
+        a.kids.insert(2, node())
+    }
+}
+
+fn the_inner_map() {
+    let mut a = node()
+    a.kids.insert(1, node())
+    for &mut g in a.kids.values_mut() {
+        for &mut n in g.kids.values_mut() {
+            n.nums.push(1)
+            g.kids.clear()
+        }
+    }
+}
+
+fn an_iterator_of_two() {
+    let mut a = List<Node>()
+    a.push(node())
+    a[0].list.push(node())
+    for &mut n in (Pair{ a: &mut a, b: &mut a[0].list }) {
+        n.list = List<Node>()
+    }
+}
+
+fn references() {
+    let mut a = node()
+    a.list.push(node())
+    let mut refs = List<&mut Node>()
+    refs.push(&mut a)
+    refs.push(&mut a.list[0])
+    for n in refs {
+        n.list = List<Node>()
+    }
+}
+
+fn another_item() {
+    let mut a = node()
+    a.kids.insert(1, node())
+    for &mut x in a.kids.values_mut() {
+        let v = x.nums[..]
+        for &mut y in a.kids.values_mut() {
+            y.nums.push(1)
+        }
+        println!("{}", v.len)
+    }
+}

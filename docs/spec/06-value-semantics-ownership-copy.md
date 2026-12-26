@@ -1126,6 +1126,10 @@ over a map of slices, puts a view of `b` in `m`, so `m` may not be read once `b`
 a body that frees what an element refers to ends the loop's next pass, `DZ0413`, unless it leaves by `break`; so does one that frees what the closure of `m.filter(f)`
 reads. A name over `[&mut a, &mut b]` refers to `a`, then to `b`, and not to the array: `x.push(1)` ends the views into both (T-1304).
 
+**What a loop's item owns may grow**: `for &mut l in m.values_mut() { l.push(1) }`. The item is in what the loop walks, and so owns
+neither that nor anything it is in, and the loop goes on, as does one around it: `for _, &mut g in m { for _, &mut l in g { l.push(1) } }`. It holds for a slice and
+for an iterator that refers to one thing, which lends no `&mut` of its own. Any other view under `m` is ended. (T-1148)
+
 A loop may walk down what it refers to, `if let &x = c.next { cur = x }` with `cur` a `(&Node)?`, or keep what is still to be seen in a `List<&Node>`. From the walk's
 start in `a`, such a reference is somewhere in `a`, as one `in a@*` is: what frees any of `a` ends it, and what frees through a `&mut` one kills `a` (T-1305).
 

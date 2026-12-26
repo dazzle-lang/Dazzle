@@ -1,0 +1,9 @@
+[module]
+name    = "map_values_that_grow"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

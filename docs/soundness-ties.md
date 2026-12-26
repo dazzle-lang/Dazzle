@@ -332,6 +332,9 @@ any path since the view was made has been applied to them:
   a view struct, as the body does.
 - **What a slice is of is followed by the clause only where the types agree** (T-1362). `rows[*]@items`, `rows` a slice of `l`, is `l[*]@items`. A tie does
   not say which part of its target a slice covers, so the elements at the target must be of the slice's type; if they are not, all of the target ends.
+- **A kill through a loop's name leaves that loop's iterator** (T-1148), which rests on ownership being a tree: the item is in the one thing the iterator refers to, so what the item
+  owns does not own that thing. It needs that the iterator refers to one thing (two may be a list and a list in it), that the thing lends no `&mut` (items of a `List<&mut T>` may own each other),
+  and that `get` gives what is `in self`, which its trait's clause says. An iterator with a raw pointer in it is not spared.
 - **Indices are told apart only when they provably differ**, and only of an array or a container of
   `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
   gives is where its signature says (D-0272). Two literals that differ, or

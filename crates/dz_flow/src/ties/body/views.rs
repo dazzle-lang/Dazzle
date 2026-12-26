@@ -933,7 +933,7 @@ impl Analysis<'_> {
 
 /// Whether something may be freed through what a value of `ty` holds: a `&mut` or a raw pointer in
 /// it, a closure's captures, or what is not known. `inside` is what is being asked of already.
-fn lends_mutably(table: &TypeTable, ty: &Ty, inside: &mut Vec<Ty>) -> bool {
+pub(super) fn lends_mutably(table: &TypeTable, ty: &Ty, inside: &mut Vec<Ty>) -> bool {
     match ty {
         Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::CStr => false,
         Ty::Ref { mutable, inner } => *mutable || lends_mutably(table, inner, inside),

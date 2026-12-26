@@ -1,0 +1,81 @@
+// A loop over what a map holds may grow each item: what an item owns is not what the loop walks, nor anything that is
+// in (spec §6.7, T-1148).
+
+struct Unit {
+    pub name: String
+    pub log:  List<i32>
+}
+
+fn grow(l: &mut List<i32>) kills l@items {
+    l.push(100)
+}
+
+fn lists() {
+    let mut m = HashMap<i32, List<i32>>()
+    for i in 0..3 {
+        m.insert(i, List<i32>())
+    }
+    for &mut l in m.values_mut() {
+        l.push(1)
+        grow(l)
+    }
+    for k, &mut l in m {
+        l.push(k)
+    }
+    let mut sum = 0
+    for &l in m.values() {
+        for x in l {
+            sum += x
+        }
+    }
+    println!("{} in {}", sum, m.len())
+}
+
+fn words() {
+    let mut m = HashMap<&str, String>()
+    m.insert("a", String("1"))
+    for _, &mut s in m {
+        s.push_str("2")
+    }
+    println!("{}", m.get(&"a") or unreachable)
+}
+
+fn units() {
+    let mut m = SlotMap<Unit>()
+    let k = m.insert(Unit{ name: String("tank"), log: List<i32>() })
+    for _, &mut u in m {
+        u.log.push(3)
+        u.name.push_str("!")
+        u.log = List<i32>()
+        u.log.push(4)
+    }
+    if let &u = m.get(k) {
+        println!("{} {}", u.name, u.log[0])
+    }
+}
+
+fn nested() {
+    let mut m = HashMap<i32, HashMap<i32, List<i32>>>()
+    for i in 0..2 {
+        let mut inner = HashMap<i32, List<i32>>()
+        inner.insert(i, List<i32>())
+        m.insert(i, inner)
+    }
+    for _, &mut g in m {
+        for _, &mut l in g {
+            l.push(5)
+        }
+        for &mut l in g.values_mut() {
+            l.push(6)
+        }
+        g.insert(7, List<i32>())
+    }
+    println!("{}", m.len())
+}
+
+fn main() {
+    lists()
+    words()
+    units()
+    nested()
+}
