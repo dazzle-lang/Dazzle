@@ -792,6 +792,17 @@ if let &mut t = self.texture {
 }                              // dropped here, if that was the last owner
 ```
 
+**And no longer than that.** What is got through one, a reference, a slice or a `&str` into the value,
+ends with the block, even where the handle is still there, since writing over a handle needs no clause
+and nothing would say it (`DZ0413`). Use it inside, take the `or` in the block that uses it, or copy
+out what is needed:
+
+```dz sketch
+let mut name = ""
+if let &t = self.texture { name = t.name.as_str() }
+println!("{}", name)           // error[DZ0413]: used after the `Rc<Texture>` that kept it alive ended
+```
+
 That costs one count up and one down per `or` or `if let`. The counts are plain integers in
 a program that runs nothing at the same time, and atomics in one that does. There is no
 `Arc<T>`: an `Rc` crosses into parallel code itself, with atomic counts, and is checked by

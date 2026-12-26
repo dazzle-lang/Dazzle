@@ -546,9 +546,12 @@ impl Analysis<'_> {
     /// What the call of a `parallel` block is given was got from view structs, which it reads as
     /// long as it runs: no other call may end one then.
     pub(super) fn lenders_read_in_parallel(&mut self, values: &[(Span, Vec<Origin>)]) {
+        let body = self.body;
+        let unnamed = |l: LocalId| body.locals.get(l.index()).is_some_and(|l| l.name == "_guard");
         let Some((_, accesses)) = &mut self.parallel else { return };
         for (at, lenders) in values {
-            for o in lenders {
+            // What an `if let` or an `or` took is held by the block around, and no call ends it.
+            for o in lenders.iter().filter(|o| !unnamed(o.target.local)) {
                 accesses.push(Access {
                     place: Some(o.target.clone()),
                     shared: None,

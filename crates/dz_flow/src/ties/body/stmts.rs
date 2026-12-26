@@ -109,6 +109,7 @@ impl Analysis<'_> {
                         }
                     }
                 }
+                Exit::Guard(guard) => self.guard_ends(guard, span, value),
                 // A diverging edge still executes its defers, so liveness is restored for
                 // this statement alone.
                 Exit::Defer(stmt) => {
@@ -133,6 +134,7 @@ impl Analysis<'_> {
                     self.local_dropped(local, span, &mut Value::default());
                     self.kill(Place::local(local), span, KillKind::Drop);
                 }
+                Exit::Guard(guard) => self.guard_ends(guard, span, &mut Value::default()),
                 Exit::Defer(_) => {}
             }
         }
@@ -761,6 +763,10 @@ impl Analysis<'_> {
                         self.local_dropped(local, span, &mut Value::default());
                         self.kill(Place::local(local), span, KillKind::Drop);
                         self.state.remove(&local);
+                    }
+                    Exit::Guard(guard) => {
+                        let span = self.body.local(guard).span;
+                        self.guard_ends(guard, span, &mut Value::default());
                     }
                     Exit::Defer(stmt) => self.deferred(stmt),
                 }

@@ -85,6 +85,35 @@ fn got_from_ended(body: &Body, u: &InvalidUse, lender: &str, killed: &str) -> Di
     ))
 }
 
+/// A use of what is in an `Rc`'s value, after the block of the `if let` or `or` that took a strong
+/// `Rc` of its own to reach it (spec §14.5, T-1323).
+fn got_from_an_rc(body: &Body, u: &InvalidUse, rc: &str) -> Diagnostic {
+    let label = if u.next_pass {
+        "the loop's next pass uses it, which nothing holds any more"
+    } else if u.by_drop {
+        "its `drop` may use what nothing holds any more"
+    } else if u.killed.kind == KillKind::Drop && u.killed.span == u.span {
+        "handed on from here, where nothing holds the value any more"
+    } else {
+        "nothing holds the value any more"
+    };
+    Diagnostic::error(
+        codes::USE_AFTER_KILL,
+        format!("used after the `{rc}` that kept it alive ended"),
+    )
+    .at(body.file, u.span, label)
+    .with_secondary(
+        body.file,
+        body.local(u.tie.local).span,
+        format!("reaching the value here takes a strong `{rc}`, held until the block ends"),
+    )
+    .with_help(
+        "`if let` and `or` hold an `Rc`'s value only while their block runs, and after it any `Rc` \
+         of it may go: use this inside that block, take the `or` in the block that uses it, or \
+         copy out what is needed (spec §14.5)",
+    )
+}
+
 /// Report what [`super::analyse_body`] found in `body`. `map` is only for laying out the
 /// tie a fix declares, and `hir` only for what a help says of a function `body` calls: the
 /// findings themselves come from `body` and signatures alone.
@@ -310,7 +339,14 @@ pub fn report(
         }
         // Still where it was, but given back: the view struct it was got from has a `drop`.
         if u.guard {
-            diags.push(got_from_ended(body, u, &tie, &killed));
+            let held = body.locals.get(u.tie.local.index()).map(|l| &l.ty);
+            let rc = held.filter(|_| u.tie.steps.is_empty() && super::is_guard(body, u.tie.local));
+            diags.push(match rc {
+                Some(ty @ Ty::Named { sym, .. }) if Some(*sym) == rc_sym => {
+                    got_from_an_rc(body, u, &dz_check::type_name_in_file(res, file, ty))
+                }
+                _ => got_from_ended(body, u, &tie, &killed),
+            });
             continue;
         }
         let how = match u.killed.kind {
@@ -747,6 +783,21 @@ pub fn report(
     // then on, which the caller learns only from `sends` (T-0313).
     for (from, to, at) in &a.view_escapes {
         let (f, t) = (&body.local(*from).name, &body.local(*to).name);
+        if super::is_guard(body, *from) {
+            diags.push(
+                Diagnostic::error(
+                    codes::USE_AFTER_KILL,
+                    format!("`{t}` is handed a view of what is reached here, which may go once this block ends"),
+                )
+                .at(file, *at, format!("`{t}` views it from here, and the caller keeps it"))
+                .with_secondary(file, body.local(*from).span, "reached here")
+                .with_help(
+                    "`if let` and `or` hold an `Rc`'s value only while their block runs, and after it \
+                     any `Rc` of it may go: hand on a copy, or the `Rc` itself (spec §14.5)",
+                ),
+            );
+            continue;
+        }
         diags.push(
             Diagnostic::error(
                 codes::USE_AFTER_KILL,

@@ -1,0 +1,6 @@
+6
+the node with a long name, 2
+the node with a long name, 1
+the node with a long name, 2
+2 the node with a long name, 2
+9

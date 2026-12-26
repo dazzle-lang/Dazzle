@@ -1,0 +1,82 @@
+// Spec §14.5, T-1323: `if let` and `or` hold an `Rc`'s value while their block runs, and no longer,
+// so nothing got through one is used after it.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Node {
+    pub v:    i32
+    pub list: List<i32>
+
+    pub fn first(&self) -> &i32 in self@* {
+        return &list[0]
+    }
+}
+
+fn after_an_if(r: &mut Rc<Node>) {
+    let mut v: &[]i32 = &[1]
+    if let &n = r {
+        v = n.list[..]
+    }
+    r = null
+    println!("{}", v[0])
+}
+
+fn as_a_blocks_value(r: &mut Rc<Node>) {
+    let v = {
+        let n = r or return
+        &n.v
+    }
+    r = null
+    println!("{}", v)
+}
+
+fn as_an_ifs_value(r: &mut Rc<Node>) {
+    let v = if let &n = r { n.first() } else { return }
+    r = null
+    println!("{}", v)
+}
+
+fn on_the_next_pass(r: &mut Rc<Node>) {
+    let mut v: &[]i32 = &[1]
+    for i in 0..2 {
+        println!("{}", v[0])
+        let n = r or return
+        v = n.list[..]
+        r = Rc<Node>(Node{ v: i, list: List<i32>() })
+    }
+}
+
+fn of_a_weak(w: &Weak<Node>) {
+    let v = {
+        let n = w or return
+        &n.v
+    }
+    println!("{}", v)
+}
+
+fn kept_in_a_list(r: &mut Rc<Node>) {
+    let mut kept = List<&i32>()
+    if let &n = r {
+        kept.push(&n.v)
+    }
+    r = null
+    println!("{}", kept[0])
+}
+
+fn kept_in_the_callers_list(r: &Rc<Node>, kept: &mut List<&i32>) kills kept@items {
+    if let &n = r {
+        kept.push(&n.v)
+    }
+}
+
+fn in_an_optional(r: &mut Rc<Node>) {
+    let mut o: (&i32)? = none
+    if let &n = r {
+        o = n.list.first()
+    }
+    r = null
+    if let x = o {
+        println!("{}", x)
+    }
+}
+
+fn main() {}

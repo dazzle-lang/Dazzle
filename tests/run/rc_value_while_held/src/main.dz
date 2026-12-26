@@ -1,0 +1,60 @@
+// What is got through an `Rc` lasts as long as the block that reached it (spec §14.5, T-1323): the
+// handle may be let go meanwhile, blocks nest, and what is copied out or cloned lives on.
+
+struct Node {
+    pub v:    i32
+    pub name: String
+    pub next: Rc<Node> = null
+}
+
+fn node(v: i32, next: Rc<Node>) -> Rc<Node> in next@home {
+    return Rc<Node>(Node{ v: v, name: format!("the node with a long name, {}", v), next: next })
+}
+
+fn total(n: &Node) -> i32 {
+    let v = &n.v
+    if let &next = n.next {
+        return v + total(&next)
+    }
+    return v
+}
+
+fn main() {
+    let mut head = node(1, node(2, node(3, null)))
+    if let &n = head {
+        println!("{}", total(&n))
+    }
+
+    // Two in one block, the first used after a block that ended inside it.
+    let first = head or return
+    let name = first.name.as_str()
+    if let &second = first.next {
+        let inner = second.name.as_str()
+        head = null
+        println!("{}", inner)
+    }
+    println!("{}", name)
+
+    // The `or` of an expression holds it for the block around.
+    let longest = (first.next or return).name.as_str()
+    println!("{}", longest)
+
+    let copied = if let &n = first.next { n.v } else { 0 }
+    let cloned = {
+        let n = first.next or return
+        n.name.clone()
+    }
+    println!("{} {}", copied, cloned)
+
+    let mut at = node(4, node(5, null))
+    let mut sum = 0
+    loop {
+        let next = {
+            let n = at or break
+            sum += n.v
+            n.next.clone()
+        }
+        at = next
+    }
+    println!("{}", sum)
+}

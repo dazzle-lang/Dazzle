@@ -577,6 +577,23 @@ impl Analysis<'_> {
         (!places.is_empty()).then_some(places)
     }
 
+    /// The block of the `if let` or `or` that took `guard`, a strong `Rc` of its own, ends at `span`,
+    /// handing on `value`. It may have been the last one, so nothing got through it may be used
+    /// after, even where the `Rc` it was taken of is still there: that one may be written over
+    /// with nothing said, being no owner the ties check follows (spec §14.5, T-1323).
+    pub(super) fn guard_ends(&mut self, guard: LocalId, span: Span, value: &mut Value) {
+        let place = Place::local(guard);
+        let held = self.held.iter_mut();
+        for value in self.state.values_mut().chain(held).chain(std::iter::once(value)) {
+            for origin in value.origins_mut() {
+                if origin.lender && origin.dead.is_none() && origin.tie == place {
+                    let place = place.clone();
+                    origin.dead = Some(BodyKill { place, span, kind: KillKind::Drop });
+                }
+            }
+        }
+    }
+
     /// A kill of `place`, or a loss of track, while guards on `Rc`s are watched: a guard
     /// whose handle the kill may replace, or every one for a loss of track, must stay.
     ///

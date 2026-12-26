@@ -378,6 +378,11 @@ any path since the view was made has been applied to them:
   - *Which one it is.* An element may change places with no kill (`swap` kills nothing, T-0456),
     so one in a list, an array or behind an index is the whole list, ended by any of them ending.
 
+**An `Rc`'s guard is a lender too** (T-1323). That writing over an `Rc` is no kill rests on every view of its
+value being held by the strong `Rc` that `if let` or `or` took. So each view got through one carries it, and ends as
+its block does (`Exit::Guard`): at the end, and on every jump out. It is ended by nothing else, being no place a
+program can name. The value's own place, one for every `Rc` of a type that may share it, is not ended by it.
+
 **An iterator is a view of what it walks, and its items are references into that** (T-1143). A `for` over
 `m.values_mut()` asks what the iterator views. The answer used to stop at the last view, so for a map of slices it
 was what the slices view, and a store through the loop's `&mut x` was kept there and not in `m`. Where a name of the

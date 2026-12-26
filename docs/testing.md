@@ -103,6 +103,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/through_a_reference_in_a_view` | " | owned values and views put behind a `&mut` that a view struct keeps, by a field, a method and a struct of two; its pair is `tests/errors/view_given_through_its_own_reference.dz` (T-1321) |
 | `tests/run/gathered_references` | " | references gathered from what one parameter views into another: a slice, a list, an iterator, a method of a view struct with a `&mut` field, and one that hands on its own (T-1321) |
 | `tests/run/temporary_with_a_drop` | " | what a temporary with a `drop` views, written in the next statement or before it is made; its pair is `tests/errors/temporary_drop_reads_what_died.dz` (T-1322) |
+| `tests/run/rc_value_while_held` | " | what is got through an `Rc`, used in the block that reached it, nested, and after the handle went; its pair is `tests/errors/rc_value_after_its_block.dz` (T-1323) |
 | `tests/run/for_over_a_made_array` | " | a `for` by reference over an array literal or a call's result drops it (T-0642) |
 | `tests/run/void_ends_in_a_value` | " | a `void` or `!-> void` function whose last statement is a call with a value (T-0637) |
 | `tests/run/null_defaults` | " | a `null` default for a `Box` or an `Rc` parameter, left out by a call (T-0636) |

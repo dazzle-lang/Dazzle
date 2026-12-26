@@ -835,6 +835,8 @@ struct Loop {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Exit {
     Drop(LocalId),
+    /// The strong `Rc` an `if let` or an `or` took, which holds the value until its block ends.
+    Guard(LocalId),
     Defer(StmtId),
 }
 

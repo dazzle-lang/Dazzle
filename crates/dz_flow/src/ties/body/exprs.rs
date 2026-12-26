@@ -845,6 +845,12 @@ impl Analysis<'_> {
                         views.push(o);
                     }
                     target.views = views;
+                    // The guard is a strong `Rc` of its own, and the last one maybe when its
+                    // block ends: so does what was got through it (spec §14.5, T-1323).
+                    let lent = Origin { lender: true, ..Origin::at(Place::local(guard)) };
+                    target = target.lent(&[lent]);
+                    let ends = Exit::Guard(guard);
+                    self.scopes.last_mut().unwrap().push(ends);
                 }
                 target
             }

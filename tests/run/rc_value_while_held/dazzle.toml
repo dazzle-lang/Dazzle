@@ -1,0 +1,9 @@
+[module]
+name    = "rc_value_while_held"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

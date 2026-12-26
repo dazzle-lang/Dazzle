@@ -2987,3 +2987,11 @@ tell them apart: a `List` cannot be in a `String`.
 `drop_reads` was asked of locals only. A temporary is one too in the walk, `made`, but its end was a bare kill. It has to be asked in
 three places: as the statement ends, as a branch of its own ends, and as a jump leaves the statement with the temporary alive, which
 is where the C drops it too.
+
+## A view and the `Rc` that held it (T-1323; 2026-12-26)
+
+That writing over an `Rc` is no kill rests on every view of its value being held by a guard. The guard ended and the views did not. The
+first attempt killed the guard's place, and that ended views got through others: the first guard of a type is also the name of
+every value an `Rc` of the type holds. So the guard is a lender, D-0226's, and its end ends the views that carry it and nothing else.
+Two passes of a `parallel` call that read one guard then looked like a read of what the other writes, the value and the guard having the
+same name; no call ends a guard, so they are not counted.
