@@ -1176,6 +1176,7 @@ impl Analysis<'_> {
             value.vouched = !signature.sig.is_unsafe && signature.sig.has_body;
             // Given only literals, it views exactly nothing that dies.
             value.exact = true;
+            value.given = self.given_by_ties(signature, &params);
         }
         // What a constructor is given of a `view T` it may keep in a field of `T`, and nothing
         // holds it to saying so: the value is in all of it (spec §6.7, T-1231).

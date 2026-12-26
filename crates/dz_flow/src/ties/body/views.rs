@@ -41,6 +41,73 @@ impl Analysis<'_> {
         (known && self.keeps_views(local)).then_some(held)
     }
 
+    /// Those of `held`, what the view struct at `origin` views, that its field `name` does (T-1354).
+    /// All of them where that is not known.
+    pub(super) fn of_field(&self, origin: &Origin, name: &str, held: Vec<Origin>) -> Vec<Origin> {
+        let local = origin.target.local;
+        match self.state.get(&local) {
+            Some(value) if origin.target.steps.is_empty() && self.stays_as_made(local) => {
+                only_given(&value.given, name, held)
+            }
+            _ => held,
+        }
+    }
+
+    /// Whether `local` is a view struct whose fields view what they did when it was made: none may
+    /// be written since, nor a view one of them leads to.
+    pub(super) fn stays_as_made(&self, local: LocalId) -> bool {
+        let Some(local) = self.body.locals.get(local.0 as usize) else { return false };
+        matches!(&local.ty, Ty::Named { sym, .. } if self.table.is_view_struct(*sym))
+            && !local.mutable
+            && !self.leads_to_views(&local.ty, true)
+    }
+
+    /// What each field of the view struct literal `id` is given to view, of the `parts` that fill
+    /// its fields in turn ([`Value::given`]).
+    pub(super) fn given_to_fields(
+        &self,
+        id: ExprId,
+        parts: &[(ExprId, Value)],
+    ) -> Vec<(String, Vec<Origin>)> {
+        let hir::ExprKind::StructLit { ty, fields } = &self.body.expr(id).kind else {
+            return Vec::new();
+        };
+        if !self.follows_views() || !self.table.is_view_struct(*ty) {
+            return Vec::new();
+        }
+        let Some(s) = self.table.struct_sig(*ty) else { return Vec::new() };
+        let written = s.fields.iter().zip(fields).filter(|(_, e)| e.is_some());
+        written
+            .zip(parts)
+            .map(|((f, _), (_, value))| (f.name.clone(), value.held_views()))
+            .filter(|(_, views)| !views.is_empty())
+            .collect()
+    }
+
+    /// What each field of a view struct is given to view by its constructor, of `params`, each
+    /// where an argument is: the body is held to keeping one in the tie its `into` names (D-0155).
+    pub(super) fn given_by_ties(
+        &self,
+        signature: &Signature,
+        params: &[Vec<Origin>],
+    ) -> Vec<(String, Vec<Origin>)> {
+        let Ty::Named { sym, .. } = &signature.sig.ret else { return Vec::new() };
+        if !self.follows_views() || !self.table.is_view_struct(*sym) {
+            return Vec::new();
+        }
+        let Some(s) = self.table.struct_sig(*sym) else { return Vec::new() };
+        let mut out: Vec<(String, Vec<Origin>)> = Vec::new();
+        for f in s.fields.iter().filter(|f| f.tie.is_some()) {
+            let into = signature.sig.params.iter().zip(params);
+            let into = into.filter(|(p, _)| p.into.as_ref().map(|i| &i.name) == f.tie.as_ref());
+            let views: Vec<Origin> = into.flat_map(|(_, at)| at.iter().cloned()).collect();
+            if !views.is_empty() {
+                out.push((f.name.clone(), views));
+            }
+        }
+        out
+    }
+
     /// What a result `in` a path through a view struct's view field points into (spec
     /// §6.7, D-0093): `tie @items = m_slice` on a `view struct` and `-> &T in self@items`
     /// name what `m_slice` views, so the result is in what the receiver holds, and outlives
@@ -77,12 +144,13 @@ impl Analysis<'_> {
             return None;
         }
         // A temporary has no place, only the views it holds; a local's are in the state.
-        // The struct's views are kept whole, which is its one tie (D-0093, point 3).
+        // What they are of each field is known where the struct was made here (D-0155, T-1354);
+        // elsewhere they are kept whole.
         let held = if input.places.is_empty() {
             if input.points_nowhere() {
                 return None;
             }
-            input.views.clone()
+            only_given(&input.given, name, input.views.clone())
         } else {
             let mut held = Vec::new();
             for origin in &input.places {
@@ -103,7 +171,7 @@ impl Analysis<'_> {
                 if value.views.iter().any(|v| !v.lender && v.target == origin.target) {
                     return None;
                 }
-                held.extend(value.views.iter().cloned());
+                held.extend(self.of_field(origin, name, value.views.clone()));
             }
             held
         };
@@ -655,6 +723,25 @@ impl Analysis<'_> {
         mark_met(&mut views, &inputs);
         let exact = !lost && views.iter().all(|o: &Origin| o.lender);
         Value { owned, views, unknown: lost, exact, ..Value::default() }
+    }
+}
+
+/// Those of `held` that `given` does not say are another field's than `name`, and all of them where
+/// that would leave none.
+fn only_given(given: &[(String, Vec<Origin>)], name: &str, held: Vec<Origin>) -> Vec<Origin> {
+    let same = |a: &Origin, b: &Origin| a.target == b.target && a.tie == b.tie;
+    let in_field = |o: &Origin, mine: bool| {
+        given.iter().any(|(f, of)| (f == name) == mine && of.iter().any(|g| same(g, o)))
+    };
+    let of: Vec<Origin> = held
+        .iter()
+        .filter(|o| o.lender || in_field(o, true) || !in_field(o, false))
+        .cloned()
+        .collect();
+    if of.iter().any(|o| !o.lender) {
+        of
+    } else {
+        held
     }
 }
 

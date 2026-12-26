@@ -627,6 +627,10 @@ struct Value {
     /// literal, `none`, a `const`, or an aggregate built of such parts. An empty value
     /// without it, of a type that holds views, is one the walk lost track of (T-0275).
     exact: bool,
+    /// For a view struct made whole here, by a literal or by a constructor's `into`s: what each
+    /// field that views something was given (T-1354). They are all among `views`, which is what is
+    /// ended and read; this only says which of them a field's are. Empty where it is not known.
+    given: Vec<(String, Vec<Origin>)>,
 }
 
 impl Value {
@@ -1956,6 +1960,10 @@ fn merge_value(to: &mut Value, from: &Value) {
         to.parts = from.parts.clone();
     } else {
         merge_held(&mut to.parts, &from.parts);
+    }
+    // One made in two ways has fields given two things: which, each `views` no longer says.
+    if to.given != from.given {
+        to.given.clear();
     }
 }
 

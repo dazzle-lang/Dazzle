@@ -406,6 +406,9 @@ is what the slot keeps. So is `&a[0]`, since there is no reference to a referenc
 **A view struct stands for what it views wherever it is** (T-1352). A result of a method, `in self` or `in self.v`, is in what is kept at the receiver's place. For a field or an element the walk
 took the place itself, which is where the struct is and not what it views. What is kept in a parameter is what the caller put there, named by the parameter's place, and what this body did, and a read gives both.
 
+**A field's own views** (T-1354). A result `in self@a` is in what the field was given only if nothing can have been written to the struct since: a local that is not `mut`, of a type none of whose fields leads to
+views that can be changed (`stays_as_made`). A constructor's body is held to its `into` clauses (`DZ0414`), so what each names is what the field has.
+
 **Why T-1136 was missed here.** This section said that the set of origins of a view includes every
 place it could point into, and gave the reasons for joins, loops and indices. It never asked where
 the set comes from when the view is *read through a reference*. The walk took it from the reference,

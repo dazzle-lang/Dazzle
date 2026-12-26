@@ -3061,3 +3061,9 @@ refused as a read of what it held.
 
 T-0313 said that a `List<&str>` frees its array and reads nothing, and asked it of a container alone: anything else that needs a drop was taken to read all it views. A tuple has no drop
 but those of its parts, so it is asked of the parts, and the question ends at a `drop` somebody wrote. A view struct may hold a list of itself; one met again inside itself adds nothing to the answer.
+
+## Views told apart by field (T-1354; 2026-12-26)
+
+What a value views is a set, and D-0155 lets a signature name one field of a view struct. The set had to be split without a second kind of value to keep in step with the first, so what each
+field was given is a note beside it, which may only be missing and never be wrong: any write, merge or read out of a `mut` local loses it, and then the whole set answers as before. The first version lost
+it on a write to the local and not on a call that takes `&mut self`, and `t.swap()  let u = t` got the wrong list; asking whether the local can change at all is shorter and has no such gap.

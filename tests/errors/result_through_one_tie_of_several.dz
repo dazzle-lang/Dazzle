@@ -1,0 +1,120 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// A result through one tie of a view struct is in what that tie's fields were given (spec §6.7, D-0155, T-1354), and
+// only while the struct is as it was made: what may have been written since is in any of what the struct views.
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+view struct Two {
+    pub a: &[]i32
+    pub b: &[]i32
+    tie @a = a
+    tie @b = b
+
+    pub fn first(&self) -> &i32 in self@a {
+        return &a[0]
+    }
+
+    pub fn second(&self) -> &i32 in self@b {
+        return &b[0]
+    }
+
+    pub fn either(&self) -> &i32 in self {
+        return &b[0]
+    }
+
+    pub fn swap(&mut self) kills self {
+        let x = a
+        a = b
+        b = x
+    }
+}
+
+view struct Made {
+    pub v: &[]i32
+    pub w: &[]i32
+    tie @v = v
+    tie @w = w
+
+    pub Made(l: &[]i32 into @v, m: &[]i32 into @w) {
+        v = l
+        w = m
+    }
+
+    pub fn first(&self) -> &i32 in self@v {
+        return &v[0]
+    }
+
+    pub fn second(&self) -> &i32 in self@w {
+        return &w[0]
+    }
+}
+
+fn its_own_tie() {
+    let l = nums(3)
+    let mut m = nums(4)
+    let t = Two{ a: l[..], b: m[..] }
+    let r = t.second()
+    m.reserve(1000)
+    println!("{}", r)
+}
+
+fn its_own_tie_made() {
+    let l = nums(3)
+    let mut m = nums(4)
+    let t = Made(l[..], m[..])
+    let r = t.second()
+    m.reserve(1000)
+    println!("{}", r)
+}
+
+fn the_whole_struct() {
+    let l = nums(3)
+    let mut m = nums(4)
+    let t = Two{ a: l[..], b: m[..] }
+    let r = t.either()
+    m.reserve(1000)
+    println!("{}", r)
+}
+
+fn changed_since() {
+    let l = nums(3)
+    let mut m = nums(4)
+    let mut t = Two{ a: l[..], b: m[..] }
+    t.swap()
+    let r = t.first()
+    m.reserve(1000)
+    println!("{}", r)
+}
+
+fn changed_and_copied() {
+    let l = nums(3)
+    let mut m = nums(4)
+    let mut t = Two{ a: l[..], b: m[..] }
+    t.swap()
+    let u = t
+    let r = u.first()
+    m.reserve(1000)
+    println!("{}", r)
+}
+
+fn one_of_two() {
+    let l = nums(3)
+    let mut m = nums(4)
+    let t = if l.len() > 5 { Two{ a: l[..], b: m[..] } } else { Two{ a: m[..], b: l[..] } }
+    let r = t.first()
+    m.reserve(1000)
+    println!("{}", r)
+}
+
+fn main() {
+    its_own_tie()
+    its_own_tie_made()
+    the_whole_struct()
+    changed_since()
+    changed_and_copied()
+    one_of_two()
+}

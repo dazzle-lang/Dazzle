@@ -1,0 +1,67 @@
+// A result through one tie of a view struct outlives what the other ties name (spec §6.7, D-0155, T-1354).
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+view struct Two {
+    pub a: &[]i32
+    pub b: &[]i32
+    tie @a = a
+    tie @b = b
+
+    pub fn first(&self) -> &i32 in self@a {
+        return &a[0]
+    }
+
+    pub fn second(&self) -> &i32 in self@b {
+        return &b[0]
+    }
+
+    pub fn either(&self) -> &i32 in self {
+        return &b[0]
+    }
+
+    pub fn swap(&mut self) kills self {
+        let x = a
+        a = b
+        b = x
+    }
+}
+
+view struct Made {
+    pub v: &[]i32
+    pub w: &[]i32
+    tie @v = v
+    tie @w = w
+
+    pub Made(l: &[]i32 into @v, m: &[]i32 into @w) {
+        v = l
+        w = m
+    }
+
+    pub fn first(&self) -> &i32 in self@v {
+        return &v[0]
+    }
+
+    pub fn second(&self) -> &i32 in self@w {
+        return &w[0]
+    }
+}
+
+fn main() {
+    let l = nums(3)
+    let mut m = nums(4)
+    let t = Two{ a: l[1..], b: m[..] }
+    let made = Made(l[1..], m[..])
+    let copied = t
+    let a = t.first()
+    let b = made.first()
+    let c = copied.first()
+    let d = Two{ a: l[1..], b: m[..] }.first()
+    println!("{} {}", t.second(), made.second())
+    m.reserve(1000)
+    println!("{} {} {} {}", a, b, c, d)
+}

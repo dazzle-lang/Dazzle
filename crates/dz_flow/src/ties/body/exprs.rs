@@ -103,6 +103,9 @@ impl Analysis<'_> {
         let mut value = match node.kind {
             hir::ExprKind::Local(local) => {
                 let mut value = self.state.get(&local).cloned().unwrap_or_default();
+                if !value.given.is_empty() && !self.stays_as_made(local) {
+                    value.given.clear();
+                }
                 self.pass_read(local, &value, node.span);
                 if let Some(places) = self.elements.get(&local) {
                     value.places = places.clone();
@@ -972,7 +975,9 @@ impl Analysis<'_> {
                 }
                 // A literal whose omitted fields' defaults allocate is a site of its own,
                 // as a call is: the defaults are built in its placement (T-0398).
-                let value = self.aggregate(&node.ty, parts, node.span);
+                let given = self.given_to_fields(id, &parts);
+                let mut value = self.aggregate(&node.ty, parts, node.span);
+                value.given = given;
                 self.region_site(id, value)
             }
             hir::ExprKind::Tuple(parts) => {

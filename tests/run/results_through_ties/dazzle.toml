@@ -1,0 +1,9 @@
+[module]
+name    = "results_through_ties"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -262,8 +262,8 @@ impl Analysis<'_> {
                             o.target.steps.is_empty() && Some(o.target.local) == self.self_local();
                         self.bound.get(&field.name).filter(|_| own).cloned()
                     };
-                    let mut held =
-                        self.kept_in(o).or_else(bound).unwrap_or_else(|| vec![field_place.clone()]);
+                    let kept = self.kept_in(o).map(|held| self.of_field(o, &field.name, held));
+                    let mut held = kept.or_else(bound).unwrap_or_else(|| vec![field_place.clone()]);
                     // And what this body stored in it since.
                     held.extend(self.contents(o.target.local));
                     for h in held {
@@ -302,6 +302,7 @@ impl Analysis<'_> {
             vouched: false,
             owned: value.owned,
             exact,
+            given: Vec::new(),
         }
         .lent(&lenders)
     }
