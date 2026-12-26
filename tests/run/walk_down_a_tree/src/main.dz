@@ -1,0 +1,126 @@
+// Spec §6.7 (T-1305): walks down lists and trees by a local that refers to where they are.
+struct Link {
+    pub v:    i32
+    pub next: Box<Link> = null
+}
+
+struct Node {
+    pub v:     i32
+    pub left:  List<Node> = List<Node>()
+    pub right: List<Node> = List<Node>()
+}
+
+fn chain(n: i32) -> Link {
+    let mut a = Link{ v: 0 }
+    for i in 1..n {
+        a = Link{ v: i, next: Box(a) }
+    }
+    return a
+}
+
+fn insert(root: &mut Node, key: i32) kills root {
+    let mut cur: (&mut Node)? = root
+    loop {
+        let c = cur or break
+        let side = if key < c.v {
+            &mut c.left
+        } else {
+            &mut c.right
+        }
+        if side.len() == 0 {
+            side.push(Node{ v: key })
+            return
+        }
+        cur = &mut side[0]
+    }
+}
+
+fn find(root: &Node, key: i32) -> (&Node)? in root@* {
+    let mut cur: (&Node)? = root
+    loop {
+        let c = cur or break
+        if c.v == key {
+            return c
+        }
+        if key < c.v {
+            cur = if c.left.len() > 0 {
+                &c.left[0]
+            } else {
+                none
+            }
+        } else {
+            cur = if c.right.len() > 0 {
+                &c.right[0]
+            } else {
+                none
+            }
+        }
+    }
+    return none
+}
+
+fn main() {
+    let mut a = chain(6)
+    let mut s = 0
+    let mut cur: (&Link)? = &a
+    loop {
+        let c = cur or break
+        s += c.v
+        if let &x = c.next {
+            cur = x
+        } else {
+            cur = none
+        }
+    }
+    println!("{}", s)
+
+    let mut w: (&mut Link)? = &mut a
+    loop {
+        let c = w or break
+        c.v *= 2
+        if let &mut x = c.next {
+            w = x
+        } else {
+            c.next = Box(Link{ v: 100 })
+            break
+        }
+    }
+    let mut end: (&Link)? = &a
+    loop {
+        let c = end or break
+        print!("{} ", c.v)
+        if let &x = c.next {
+            end = x
+        } else {
+            end = none
+        }
+    }
+    println!("")
+
+    let mut root = Node{ v: 50 }
+    for k in [30, 70, 20, 40, 60, 80, 65] {
+        insert(&mut root, k)
+    }
+    if let n = find(&root, 60) {
+        println!("{} {} {}", n.v, n.left.len(), n.right[0].v)
+    }
+    println!("{}", find(&root, 61) == none)
+
+    let mut stack = List<&Node>()
+    stack.push(&root)
+    let mut deepest = 0
+    loop {
+        let n = stack.pop() or break
+        for &k in n.right {
+            stack.push(k)
+        }
+        for &k in n.left {
+            stack.push(k)
+        }
+        print!("{} ", n.v)
+        if stack.len() > deepest {
+            deepest = stack.len()
+        }
+    }
+    println!("{}", deepest)
+}

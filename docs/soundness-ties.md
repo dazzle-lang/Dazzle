@@ -310,6 +310,9 @@ any path since the view was made has been applied to them:
   that copies a view its element holds, or copies through one, reads it there. An iterator that
   `get`s the next element by a closure, or that is the program's own, reads all that it leads to
   (`steps_over_views`); one of `std`'s over a container does not read the views in it.
+  A walk, `cur = c.next`, goes on from a longer path at each pass. It is widened (`widen`, T-1305) to
+  anywhere under the tie of the place it went on from, which every kill that ended the longer path
+  ends too, and through which a kill is one of the whole tie.
 - **Indices are told apart only when they provably differ**, and only of an array or a container of
   `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
   gives is where its signature says (D-0272). Two literals that differ, or

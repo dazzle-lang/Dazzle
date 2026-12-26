@@ -566,6 +566,21 @@ impl Origin {
         Self { broad: self.broad || !self.lender, ..self.clone() }
     }
 
+    /// Whether this is a place further on from where `from` is, or that place's payload, so that
+    /// `from`'s tie, under which all of it is, can stand for it ([`widen`]).
+    fn goes_on_from(&self, from: &Origin) -> bool {
+        let under = |place: &Place, at: &Place| {
+            place.local == at.local && place.steps.starts_with(&at.steps)
+        };
+        let whole = self.payload.as_ref().map(|p| &p.whole);
+        under(&from.target, &from.tie)
+            && under(&self.target, &from.target)
+            && under(&self.tie, &from.tie)
+            && whole.is_none_or(|w| under(w, &from.tie) || under(&from.tie, w))
+            && !from.tie.names_a_part()
+            && (self.target.steps.len() > from.target.steps.len() || from.anywhere())
+    }
+
     /// A reference to the payload of the union or optional at this place.
     fn payload(&self) -> Self {
         if self.lender {
@@ -1941,6 +1956,42 @@ fn merge_value(to: &mut Value, from: &Value) {
         to.parts = from.parts.clone();
     } else {
         merge_held(&mut to.parts, &from.parts);
+    }
+}
+
+/// A walk down a list or a tree, `cur = c.next`, makes a longer path at each pass, `a.next.next`,
+/// and none of them is the last. What `next` has that `before` had not, and that goes on from one
+/// that it had, becomes anywhere under that one's tie, as a result `in a@*` is (spec §6.7,
+/// T-1305). It is ended by all that ended what it was: a kill that covers a place under the tie
+/// covers the tie, or is under it. The places it stands for are dropped, since a loop inside this
+/// one would go on from each of them.
+fn widen(next: &mut Value, before: &Value) {
+    let grown = [(&mut next.places, &before.places), (&mut next.views, &before.views)];
+    for (origins, had) in grown {
+        let mut wide: Vec<Origin> = Vec::new();
+        for o in origins.iter().filter(|o| !o.lender && !had.contains(o)) {
+            let from = had.iter().filter(|b| !b.lender && o.goes_on_from(b));
+            let Some(b) = from.min_by_key(|b| b.tie.steps.len()) else { continue };
+            let (place, payload) = (b.tie.clone(), None);
+            let o = Origin { tie: place.clone(), broad: true, shifted: true, payload, ..o.clone() };
+            let o = Origin { target: place, ..o };
+            if !wide.contains(&o) {
+                wide.push(o);
+            }
+        }
+        origins.retain(|o| {
+            let stands = |w: &&mut Origin| {
+                let alike = w.dead == o.dead && w.unsaid == o.unsaid;
+                alike && !o.lender && o.goes_on_from(w) && o.target.steps.len() > w.tie.steps.len()
+            };
+            let Some(w) = wide.iter_mut().find(stands) else { return !wide.contains(o) };
+            w.twice |= o.twice;
+            false
+        });
+        origins.extend(wide);
+    }
+    for (i, part) in next.parts.iter_mut().enumerate() {
+        widen(part, before.parts.get(i).unwrap_or(&Value::default()));
     }
 }
 

@@ -1,0 +1,175 @@
+// Spec §6.7 (T-1305): a walk down a list or a tree goes on from a longer path at each pass. The check takes
+// it as anywhere under where it began, so whatever ends a place there ends the walk's reference.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0415, DZ0414
+
+struct Link {
+    pub v:    i32
+    pub next: Box<Link> = null
+}
+
+struct Node {
+    pub v:     i32
+    pub left:  List<Node> = List<Node>()
+    pub right: List<Node> = List<Node>()
+}
+
+fn see(n: &i32) {
+    println!("{}", n)
+}
+
+fn cut_on_the_way(mut a: Link) {
+    let mut cur: (&Link)? = &a
+    loop {
+        let c = cur or break // error
+        if let &x = c.next { // error
+            cur = x // error
+        } else {
+            cur = none
+        }
+        a.next = null
+        see(&c.v)
+    }
+}
+
+fn cut_after(mut a: Link) {
+    let mut cur: (&Link)? = &a
+    let mut n = 0
+    loop {
+        let c = cur or break
+        n += 1
+        if n == 5 {
+            break
+        }
+        if let &x = c.next {
+            cur = x
+        } else {
+            cur = none
+        }
+    }
+    if let &mut x = a.next {
+        x.next = null
+    }
+    if let c = cur { // error
+        see(&c.v)
+    }
+}
+
+fn grown_after(mut a: Node) {
+    let mut cur: (&Node)? = &a
+    loop {
+        let c = cur or break
+        if c.left.len() == 0 {
+            break
+        }
+        cur = &c.left[0]
+    }
+    a.left.push(Node{ v: 1 })
+    if let c = cur { // error
+        see(&c.v)
+    }
+}
+
+fn dropped_under_a_stack(mut a: Node) {
+    let mut stack = List<&Node>()
+    stack.push(&a)
+    loop {
+        let n = stack.pop() or break // error
+        for &k in n.left { // error
+            stack.push(k) // error
+        }
+        for &k in n.right {
+            stack.push(k)
+        }
+        see(&n.v)
+        a.right.clear()
+    }
+}
+
+fn unsaid(t: &mut Link, key: i32) {
+    let mut cur: (&mut Link)? = t
+    loop {
+        let c = cur or break
+        if c.v == key {
+            c.next = null // error
+            return
+        }
+        if let &mut x = c.next {
+            cur = x
+        } else {
+            return
+        }
+    }
+}
+
+fn of_another(a: &Link, b: &Link) -> &Link in b@* {
+    let mut cur: (&Link)? = a
+    loop {
+        let c = cur or break
+        if let &x = c.next {
+            cur = x
+        } else {
+            return c // error
+        }
+    }
+    return b
+}
+
+fn sum(a: &Link) -> i32 {
+    let mut s = 0
+    let mut cur: (&Link)? = a
+    loop {
+        let c = cur or break
+        s += c.v
+        if let &x = c.next {
+            cur = x
+        } else {
+            cur = none
+        }
+    }
+    return s
+}
+
+fn last(a: &Link) -> &Link in a@* {
+    let mut cur: (&Link)? = a
+    loop {
+        let c = cur or break
+        if let &x = c.next {
+            cur = x
+        } else {
+            return c
+        }
+    }
+    return a
+}
+
+fn cut(t: &mut Link, key: i32) kills t {
+    let mut cur: (&mut Link)? = t
+    loop {
+        let c = cur or break
+        if c.v == key {
+            c.next = null
+            return
+        }
+        if let &mut x = c.next {
+            cur = x
+        } else {
+            return
+        }
+    }
+}
+
+fn another_tree(a: Node, mut b: Node) {
+    let mut stack = List<&Node>()
+    stack.push(&a)
+    loop {
+        let n = stack.pop() or break
+        for &k in n.left {
+            stack.push(k)
+        }
+        for &k in n.right {
+            stack.push(k)
+        }
+        see(&n.v)
+        b.right.clear()
+    }
+}

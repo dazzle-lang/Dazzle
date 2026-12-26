@@ -1104,6 +1104,9 @@ over a map of slices, puts a view of `b` in `m`, so `m` may not be read once `b`
 a body that frees what an element refers to ends the loop's next pass, `DZ0413`, unless it leaves by `break`; so does one that frees what the closure of `m.filter(f)`
 reads. A name over `[&mut a, &mut b]` refers to `a`, then to `b`, and not to the array: `x.push(1)` ends the views into both (T-1304).
 
+A loop may walk down what it refers to, `if let &x = c.next { cur = x }` with `cur` a `(&Node)?`, or keep what is still to be seen in a `List<&Node>`. From the walk's
+start in `a`, such a reference is somewhere in `a`, as one `in a@*` is: what frees any of `a` ends it, and what frees through a `&mut` one kills `a` (T-1305).
+
 A method called through a reference kept in a struct, a tuple or an array acts on what that refers to: with `h.k` a `&mut t`, `h.k.at()`
 gives a view of `t`, which ends when `t` is written and outlives `h` (T-1151). Writing over what such a field refers to, `w.items = List<Trail>()`,
 is a kill of all that it owned, and `kills w.items` says so (T-1152).

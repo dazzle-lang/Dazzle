@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// The passes after which a path that still grows is taken as anywhere under where it began, and
+/// the places a value may name after which it is so from the second pass on ([`widen`]).
+const WIDENED_AFTER: usize = 4;
+const WIDENED_OVER: usize = 12;
+
 /// What a `for` runs over, and what it takes each pass's names from.
 pub(super) struct Walk {
     /// The subject's, where a pass that goes on over memory the body killed is reported.
@@ -261,6 +266,23 @@ impl Analysis<'_> {
             for (state, held) in &self.loops[frame].breaks {
                 merge_state(&mut exit, state);
                 merge_held(&mut held_exit, held);
+            }
+            // A walk that few passes settle keeps the places it met apart, unless it met many: a
+            // tree with four branches makes four times as many at each.
+            if iteration > 0 {
+                let grown = |value: &Value| {
+                    iteration >= WIDENED_AFTER || value.origins().len() > WIDENED_OVER
+                };
+                for (local, value) in next.iter_mut().filter(|(_, v)| grown(v)) {
+                    if let Some(before) = header.get(local) {
+                        widen(value, before);
+                    }
+                }
+                for (value, before) in held_next.iter_mut().zip(&held_header) {
+                    if grown(value) {
+                        widen(value, before);
+                    }
+                }
             }
             let mut bounded = false;
             for value in next.values_mut().chain(&mut held_next) {

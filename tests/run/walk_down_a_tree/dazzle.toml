@@ -1,0 +1,9 @@
+[module]
+name    = "walk_down_a_tree"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

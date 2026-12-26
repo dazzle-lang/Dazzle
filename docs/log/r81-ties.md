@@ -3016,3 +3016,11 @@ The other half was older. A name over `[&mut a, &mut b]` was given the array's e
 T-1136 had it right for references to views, and only for those.
 
 A tuple taken apart hides a third way: in `for a, n in [(&l[0], 1)]`, `a` is a copy of the number, so it views nothing, and each pass reads the reference to make it.
+
+## A walk down a tree (T-1305; 2026-12-26)
+
+The check runs a loop until the state is the same, and a walk's never is. The bound of 64 places was put there for that, and turned the most ordinary loop over a tree
+into "the check cannot follow this". A place had a name for "anywhere under" since T-0324, for what a call returns; a path that is still growing after a few passes is given it.
+
+Widening after a number of passes was enough for a list. For a tree it was not: two branches make 2, 4, 8 places, and a loop inside the walk, over a node's
+children, goes on from each of them before the outer loop's fourth pass is done. So it is also by how many there are, and the wide place replaces what it stands for.
