@@ -348,6 +348,12 @@ impl Body<'_, '_> {
                 self.mk(e, Ty::Tuple(tys), hir::ExprKind::Tuple(parts))
             }
             ExprKind::Ref { mutable, expr } => {
+                // `&[]` where a slice is wanted is the empty slice `[]` is there, and views nothing.
+                if let ExprKind::ArrayLit(elems) = &expr.kind {
+                    if elems.is_empty() && self.wants_slice(expected, *mutable) {
+                        return self.array_literal(elems, e, expected);
+                    }
+                }
                 // What the reference is wanted to point at is the operand's context, so
                 // `map.get(&7)` on a `HashMap<u8, …>` settles the literal as a `u8` (§2.5).
                 let wanted = match expected {
@@ -356,7 +362,7 @@ impl Body<'_, '_> {
                     }
                     // `&[1, 2]` where a `&[]u32` is wanted is two `u32`s, as `[1, 2]` is
                     // there: the literal reads its element type from the slice (T-0764).
-                    // `&[]` refers to an array of none, which is not what `[]` is there.
+                    // `&[]` for a `&mut []T` refers to an array of none, so it is told of its `mut`.
                     Some(want) if matches!(expr.kind, ExprKind::ArrayLit(_)) => {
                         match self.subst(want) {
                             Ty::Slice { elem, .. } if matches!(&expr.kind, ExprKind::ArrayLit(xs) if xs.is_empty()) => {

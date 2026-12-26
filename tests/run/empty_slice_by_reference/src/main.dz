@@ -1,0 +1,105 @@
+// `&[]` where a slice is wanted is the empty slice that `[]` is (spec §5.3, T-1324): it views nothing,
+// so it may be put anywhere, behind a `&mut` or over a view that has died.
+
+view struct H {
+    pub s: &[]i32
+    pub n: i32
+}
+
+view struct Two {
+    pub h: H
+    pub m: i32
+}
+
+view struct Look {
+    pub text: &str
+    pub n:    i32
+}
+
+view struct Opt {
+    pub o: (&i32)?
+    pub n: i32
+}
+
+fn through(h: &mut H) {
+    h.s = &[]
+}
+
+fn deep(h: &mut Two) {
+    h.h.s = &[]
+}
+
+fn part(h: &mut (&[]i32, i32)) {
+    h.0 = &[]
+}
+
+fn whole(h: &mut &[]i32) {
+    h = &[]
+}
+
+fn pushed(h: &mut List<&[]i32>) kills h@items {
+    h.push(&[])
+}
+
+fn at(h: &mut List<&[]i32>) {
+    h[0] = &[]
+}
+
+fn given() -> const &[]i32 {
+    return &[]
+}
+
+fn maybe() -> (&[]i32)? {
+    return &[]
+}
+
+fn unset(h: &mut Opt) kills h.o {
+    h.o = none
+}
+
+fn main() {
+    let mut l = List<i32>()
+    l.push(1)
+    let mut h = H{ s: l[..], n: 1 }
+    l.push(2)
+    h.s = &[]
+    println!("{}", h.s.len())
+    let mut two = Two{ h: H{ s: l[..], n: 1 }, m: 1 }
+    l.push(2)
+    two.h.s = &[]
+    println!("{}", two.h.s.len())
+    let mut t = (h.s, 1)
+    t.0 = l[..]
+    l.push(3)
+    t.0 = &[]
+    println!("{}", t.0.len())
+    let mut o = Opt{ o: &l[0], n: 1 }
+    l.push(4)
+    o.o = none
+    println!("{}", o.o == none)
+    let mut s = format!("a{}", 1)
+    let mut look = Look{ text: s.as_str(), n: 1 }
+    s.push_str("b")
+    look.text = "c"
+    println!("{}", look.text)
+    {
+        let near = [1, 2]
+        h.s = near[..]
+        h.s = &[]
+    }
+    through(&mut h)
+    println!("{}", h.s.len())
+    deep(&mut two)
+    part(&mut t)
+    let mut w: &[]i32 = l[..]
+    whole(&mut w)
+    let mut many = List<&[]i32>()
+    pushed(&mut many)
+    at(&mut many)
+    unset(&mut o)
+    println!("{} {} {} {}", t.0.len(), w.len(), many[0].len(), two.h.s.len())
+    println!("{}", given().len())
+    if let m = maybe() {
+        println!("some {}", m.len())
+    }
+}

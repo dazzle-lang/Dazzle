@@ -35553,10 +35553,8 @@ body fn referenced_literals -> usize
               int 1: u16
               int 65535: u16
         call levels: usize
-          ref: &[0]u8
-            array: [0]u8
-          ref: &[0]f32
-            array: [0]f32
+          array: &[]u8
+          array: &[]f32
           ref: &[2]u16
             array: [2]u16
               int 3: u16

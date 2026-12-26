@@ -403,7 +403,11 @@ impl Analysis<'_> {
             // with that local's, whole.
             kept
         } else {
-            if carries {
+            // One that is only written, `t.0 = v`, is not read for what it held (T-1324): but a
+            // `&mut` there is, to find what it refers to.
+            let through =
+                matches!(ty, Ty::Ref { mutable: true, .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. });
+            if carries && (through || !self.written_only.contains(&id)) {
                 self.unchecked(
                     self.body.expr(id).span,
                     "tuple field provenance is not modeled yet",

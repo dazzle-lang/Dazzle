@@ -3050,3 +3050,10 @@ slices and references kept in one, which are read whole, and none a view struct 
 
 T-1340 and T-1350 made a container of references hold the references; `(&T)?` was in neither. The backend had two copies of one question, whether `if let &x` binds an address, and only the one
 for a local asked whether what is held is a reference. They are one function now.
+
+## An empty slice written `&[]` (T-1324; 2026-12-26)
+
+`h.s = &[]` was refused by the ties check, which was right of what it was given: a reference to a temporary array. D-0228 had made
+`[]` a slice of nothing in the checker and left `&[]` alone. The fix is there, the same literal for both, so nothing in the check
+has to know that an array of none needs no memory. The other half was a tuple's part behind a reference, where writing one was
+refused as a read of what it held.

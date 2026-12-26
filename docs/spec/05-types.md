@@ -486,7 +486,8 @@ Three rules, each of which keeps the literal readable rather than clever:
   outlives the call. This is not lifetime analysis; it is one rule about one certain mistake.
 - **`[]` where a slice is wanted is an empty slice**, `return []` from a function that gives a
   `&[]T` included. There is no array behind it, so nothing it could outlive: it may be stored,
-  returned and kept anywhere. `&[]` is still a reference to an array of none. (D-0228)
+  returned and kept anywhere. `&[]` is the same there, and `&mut []` where a `&mut []T` is wanted;
+  where no slice is, it is a reference to an array of none. (D-0228)
 
 The element type comes from the annotation when there is one, so `[4]f32 = [1, 2, 3, 4]`
 gives four `f32`s rather than four `i32`s converted (there are no implicit conversions,

@@ -1,0 +1,57 @@
+// `&[]` where a slice is wanted views nothing (spec §5.3, T-1324). A slice of an array that holds
+// something does, and what is written over in one field says nothing of a dead view in another. A part
+// of a caller's tuple may be written as a field may, and what is put there is held to the same.
+// expect: DZ0413, DZ0413, DZ0413, DZ0436, DZ0421, DZ0413, DZ0413, DZ0413
+
+view struct One {
+    pub s: &[]i32
+}
+
+view struct Two {
+    pub s: &[]i32
+    pub t: &str
+}
+
+fn a_number(h: &mut One) {
+    h.s = &[1]
+}
+
+fn through(s: &mut &[]i32) {
+    s = &[1, 2]
+}
+
+fn part(t: &mut (&[]i32, i32)) {
+    t.0 = &[1, 2]
+}
+
+fn part_through(t: &mut (&mut One, i32)) {
+    t.0.s = &[]
+}
+
+fn unsaid(t: &mut (&[]i32, i32), x: &[]i32) {
+    t.0 = x
+}
+
+fn said(t: &mut (&[]i32, i32), x: &[]i32) sends x to t {
+    t.0 = x
+}
+
+fn main() {
+    let mut l = List<i32>()
+    l.push(1)
+    let mut one = One{ s: l[..] }
+    l.push(2)
+    println!("{}", one.s.len())
+
+    let mut text = String("a")
+    let mut two = Two{ s: &[], t: text.as_str() }
+    text.push_str("b")
+    two.s = &[]
+    println!("{}", two.t)
+
+    let none_yet: &[]i32 = []
+    let mut pair = (none_yet, 1)
+    said(&mut pair, l[..])
+    l.push(3)
+    println!("{}", pair.0.len())
+}

@@ -457,6 +457,16 @@ impl Body<'_, '_> {
         Some((sym, index))
     }
 
+    /// Whether `&[]`, or `&mut []` if `mutable`, is wanted as a slice, and so is one of nothing.
+    pub(super) fn wants_slice(&self, expected: Option<&Ty>, mutable: bool) -> bool {
+        let want = expected.map(|t| self.subst(t));
+        match want.as_ref().and_then(slice_wanted) {
+            Some(Ty::Slice { mutable: written, .. }) => mutable || !written,
+            Some(_) => !mutable,
+            None => false,
+        }
+    }
+
     /// `[1, 2, 3]` (spec §5.3).
     ///
     /// The element type comes from the annotation when there is one — including from a
@@ -473,17 +483,8 @@ impl Body<'_, '_> {
         let want = expected.map(|t| self.subst(t));
         // `[]` where a slice is wanted is a slice of nothing, not of an array that is about to
         // go: it views no memory, so it may be kept and returned (spec §5.3, D-0228).
-        if elems.is_empty() {
-            let slice = match &want {
-                Some(Ty::Optional(inner)) => Some(&**inner),
-                t => t.as_ref(),
-            };
-            if let Some(Ty::Slice { elem, .. } | Ty::ConstSlice(elem)) = slice {
-                if !elem.is_wildcard() {
-                    let ty = slice.expect("matched above").clone();
-                    return self.mk(e, ty, hir::ExprKind::ArrayLit(Vec::new()));
-                }
-            }
+        if let (true, Some(ty)) = (elems.is_empty(), want.as_ref().and_then(slice_wanted)) {
+            return self.mk(e, ty.clone(), hir::ExprKind::ArrayLit(Vec::new()));
         }
         if let (true, Some(t)) = (elems.is_empty(), &want) {
             if self.no_empty_array(t, e) {
@@ -837,5 +838,14 @@ impl Body<'_, '_> {
         }
         let bits = bits.unwrap_or_else(|| self.hir.expr(e.span, backing, hir::ExprKind::Int(0)).id);
         self.mk(e, flags.clone(), hir::ExprKind::Cast { operand: bits, explicit: false })
+    }
+}
+
+/// The slice type that `want` is, or is an optional of, where its element is known.
+fn slice_wanted(want: &Ty) -> Option<&Ty> {
+    let slice = if let Ty::Optional(inner) = want { &**inner } else { want };
+    match slice {
+        Ty::Slice { elem, .. } | Ty::ConstSlice(elem) if !elem.is_wildcard() => Some(slice),
+        _ => None,
     }
 }
