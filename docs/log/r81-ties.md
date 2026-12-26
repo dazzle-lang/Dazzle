@@ -3030,3 +3030,9 @@ An array index gave the slot, `a[*]`, and what the slot keeps was thrown away wh
 places say where it is. They do for an `i32`. For a reference they say where the *reference* is, which is what `f.r` and `l[0]` of a `List<&T>` had been
 right about for a month: a field reads what is kept, and a list's index is a call. The array's own index and `&` of a part were the two spellings left. `&a[0]`
 of a reference has the reference's own type, so a `let` of one had nothing to say that a load was missing.
+
+## A tie respelt is a tie lost (T-1351; 2026-12-25)
+
+`canonical` gives a place one spelling, so that `xs@items[*]` and `xs[*]` meet. It respells ties too, and there the two are not the same: a kill of `xs@items` ends what is tied
+to `xs@items`, or to a step inside it, and `xs[*]` is neither. Only an element got through a slice had such a tie, and only a read of a field that kept one respelt it. The list's own
+index had always given `xs@items`, and so does a slice's now, so there is nothing to respell.

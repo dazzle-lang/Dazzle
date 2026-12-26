@@ -1,0 +1,103 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// Spec §6.7, T-1351: a reference to an element of a slice of a list is in the list's storage, and still is once
+// it has been kept in a view struct or a tuple and read back.
+
+struct Entry {
+    pub name: String
+}
+
+view struct P {
+    pub v: &i32
+
+    pub fn at(&self) -> &i32 in self.v {
+        return v
+    }
+}
+
+view struct Of {
+    pub e: &Entry
+}
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i)
+    }
+    return l
+}
+
+fn grown(x: &i32, l: &mut List<i32>) kills l {
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn a_field() {
+    let mut l = nums(3)
+    let v = l[..]
+    let o = P{ v: &v[0] }
+    let z = o.v
+    l.reserve(1000)
+    println!("{}", z)
+}
+
+fn written_over() {
+    let mut l = nums(3)
+    let v = l[..]
+    let o = P{ v: &v[0] }
+    let z = o.v
+    l = nums(900)
+    println!("{}", z)
+}
+
+fn a_part() {
+    let mut l = nums(3)
+    let v = l[..]
+    let o = (&v[0], 1)
+    let z = o.0
+    l.reserve(1000)
+    println!("{}", z)
+}
+
+fn beside_what_kills_it() {
+    let mut l = nums(3)
+    let v = l[..]
+    let o = P{ v: &v[0] }
+    grown(o.v, &mut l)
+}
+
+fn by_a_method() {
+    let mut l = nums(3)
+    let v = l[..]
+    let o = P{ v: &v[0] }
+    let z = o.at()
+    l.reserve(1000)
+    println!("{}", z)
+}
+
+fn cut_at_once() {
+    let mut l = nums(3)
+    let o = P{ v: &l[..][0] }
+    let z = o.v
+    l.reserve(1000)
+    println!("{}", z)
+}
+
+fn what_owns_text() {
+    let mut es = List<Entry>()
+    es.push(Entry{ name: String("a name much too long to be kept in place") })
+    let v = es[..]
+    let o = Of{ e: &v[0] }
+    let e = o.e
+    es.clear()
+    println!("{}", e.name)
+}
+
+fn main() {
+    a_field()
+    written_over()
+    a_part()
+    beside_what_kills_it()
+    by_a_method()
+    cut_at_once()
+    what_owns_text()
+}

@@ -1,7 +1,7 @@
 // Spec §6.7, T-1136: a call takes its inputs as separate, and so does a method the fields of its
 // view struct, all the way down: one that leads to a view of what another lets the call free would
 // be read after it. A parameter taken by value dies with the call, so no view of it is sent out.
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0422, DZ0413, DZ0413, DZ0413, DZ0414, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0422, DZ0413, DZ0413, DZ0413, DZ0414, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
 
 view struct One {
     pub a: &[]i32

@@ -153,6 +153,10 @@ impl Analysis<'_> {
                     // A slice of a list is of its storage, and the element in it is the list's
                     // own, `xs[0]`: replacing one ends the views got by either (T-1138).
                     if slice && o.target.steps.last() == Some(&Step::Storage) {
+                        // It lives as long as the storage, which is said as it is through the
+                        // list's own `[]`: `xs@items[*]` is spelt `xs[*]` where a field that keeps
+                        // it is read, which a push does not end (T-1351).
+                        e.tie = o.tie.clone();
                         let mut whole = self.canonical(o.field(Step::Elements)).target;
                         if whole.steps.last() == Some(&Step::Elements)
                             && whole != e.target.unkeyed()
