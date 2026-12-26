@@ -2,7 +2,7 @@
 id: T-1149
 title: A view put in a container that a view struct keeps cannot be read back
 milestone: M22
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2026-12-25
@@ -24,6 +24,9 @@ fn main() {
 `insert` may free what the map owned, `self@items`, and here that is taken for what the struct's views point into, `a`. It
 kills nothing of `a`. A map in a local is accepted. A list and a slot map in the struct are
 refused the same way. It was so before T-1136.
+
+**Done** by the fixes of 2026-12-25 and 26 to what a view struct keeps; `tests/run/list_kept_in_a_view_struct` has it. The
+program above prints 7.
 
 ## Where the code is
 

@@ -20,10 +20,15 @@ python tools/track.py check                      # headers, ids, milestones, §-
 
 ## Now
 
-**High priority (2026-12-24): triage what a game finds**, T-0995. A large game is being
-written in Dazzle, and all it finds wrong or in the way is in
-`docs/audit-game-2026-12-24.md`: 43 entries so far. GAME-15 is fixed (T-0996). GAME-28 is
-critical: a struct's bound is not checked, so safe code moves an `Rc` to another thread.
+**What the audits of 2026-12-22 to 2026-12-26 found is fixed**, but for the bugs still open in the
+[backlog](../tasks.md), none of them safe code that is accepted and wrong. The audits are
+`docs/audit-2026-12-22.md` and `docs/audit-2026-12-23.md`, of the compiler and the library,
+`docs/audit-game-2026-12-24.md`, of what a large game found, and four since then, on ownership, C
+libraries, valid programs, and references and views, whose findings are tasks T-1136 to T-1360.
+`tools/fuzz_mix.py`, `fuzz_std.py`, `fuzz_layout.py`, `fuzz_ties.py` and `fuzz_views.py` write programs
+at random and look for more: run them on a change to the checker, the ties or the code generated.
+
+**Next**: T-1148, a loop over a map's values that grows them is refused, then the questions left for the user.
 
 **0.5 is released (2026-12-17, `v0.5.0`, at r296)**, the user's call: the web, the
 roguelike, safe code that was wrong and the spec's findings done, every bug open that day

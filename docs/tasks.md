@@ -9,10 +9,15 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 ## Now
 
-**High priority (2026-12-24): triage what a game finds**, T-0995. A large game is being
-written in Dazzle, and all it finds wrong or in the way is in
-`docs/audit-game-2026-12-24.md`: 43 entries so far. GAME-15 is fixed (T-0996). GAME-28 is
-critical: a struct's bound is not checked, so safe code moves an `Rc` to another thread.
+**What the audits of 2026-12-22 to 2026-12-26 found is fixed**, but for the bugs still open in the
+[backlog](../tasks.md), none of them safe code that is accepted and wrong. The audits are
+`docs/audit-2026-12-22.md` and `docs/audit-2026-12-23.md`, of the compiler and the library,
+`docs/audit-game-2026-12-24.md`, of what a large game found, and four since then, on ownership, C
+libraries, valid programs, and references and views, whose findings are tasks T-1136 to T-1360.
+`tools/fuzz_mix.py`, `fuzz_std.py`, `fuzz_layout.py`, `fuzz_ties.py` and `fuzz_views.py` write programs
+at random and look for more: run them on a change to the checker, the ties or the code generated.
+
+**Next**: T-1148, a loop over a map's values that grows them is refused, then the questions left for the user.
 
 **0.5 is released (2026-12-17, `v0.5.0`, at r296)**, the user's call: the web, the
 roguelike, safe code that was wrong and the spec's findings done, every bug open that day
@@ -543,7 +548,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (13 open)
+## M22 — Placement finished (12 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -553,7 +558,6 @@ milestones' open tasks come after.
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-1140](tasks/T-1140-no-in-lets-function-return-reference.md)** No in lets a function return a reference to a view it was given · bug, checker
 - **[T-1148](tasks/T-1148-push-to-the-lists-in-a-map-in-a-loop.md)** A for over a map's values may push to the lists it gives · bug, checker
-- **[T-1149](tasks/T-1149-views-put-in-a-map-kept-in-a-view-struct.md)** A view put in a container that a view struct keeps cannot be read back · bug, checker
 - **[T-1170](tasks/T-1170-default-of-a-type-parameter-on-the-heap.md)** The default of a type parameter, `let x: T`, goes on the heap, and `#[no_heap]` refuses it · bug, placement
 - **[T-1196](tasks/T-1196-cast-to-a-headers-typedef-vouches-once.md)** A cast to a header's function pointer typedef vouches for it once · feature, interop
 - **[T-1241](tasks/T-1241-hook-put-back-without-same-thread.md)** A hook read from a C global and put back asks for `same_thread` · feature, interop
