@@ -3067,3 +3067,8 @@ but those of its parts, so it is asked of the parts, and the question ends at a 
 What a value views is a set, and D-0155 lets a signature name one field of a view struct. The set had to be split without a second kind of value to keep in step with the first, so what each
 field was given is a note beside it, which may only be missing and never be wrong: any write, merge or read out of a `mut` local loses it, and then the whole set answers as before. The first version lost
 it on a write to the local and not on a call that takes `&mut self`, and `t.swap()  let u = t` got the wrong list; asking whether the local can change at all is shorter and has no such gap.
+
+## Arguments held over the next (T-1355; 2026-12-26)
+
+Every argument was held as if it were lent, since what may be read later is what a call's kills are checked against. The C has a temporary for each argument that the next could change, so a
+number is read once and in its turn, and the check now drops what it knew of its place there. An operator's right side is a `&Self`, whatever it is written as, so the parameter's type decides and not the argument's.

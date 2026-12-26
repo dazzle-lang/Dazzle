@@ -1,0 +1,72 @@
+// Arguments are evaluated in the order they are written, and one taken by value that owns nothing is copied there, so
+// the next may end where it was read from (spec §6.7, T-1355).
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+struct At {
+    pub x: i32
+    pub y: i32
+}
+
+struct Scale {
+    pub k: i32
+
+    pub fn on(&self, a: i32, b: i32) -> i32 {
+        return a * 100 + b * k
+    }
+}
+
+fn add(l: &mut List<i32>) -> i32 kills l {
+    l.reserve(1000)
+    l[0] = 90
+    l[2] = 90
+    return 1
+}
+
+fn grow(l: &mut List<At>) -> i32 kills l {
+    l.reserve(1000)
+    l[0].x = 90
+    return 1
+}
+
+fn plain(a: i32, b: i32) -> i32 {
+    return a * 100 + b
+}
+
+fn at(v: At, b: i32) -> i32 {
+    return v.x * 100 + v.y * 10 + b
+}
+
+fn pair(t: (i32, i32), b: i32) -> i32 {
+    return t.0 * 100 + t.1 * 10 + b
+}
+
+fn main() {
+    let mut a = nums(3)
+    println!("{}", plain(a[2], add(&mut a)))
+
+    let mut b = nums(3)
+    let r = &b[2]
+    println!("{}", plain(r, add(&mut b)))
+
+    let mut c = nums(3)
+    println!("{}", Scale{ k: 1 }.on(c[2], add(&mut c)))
+
+    let mut d = List<At>()
+    d.push(At{ x: 3, y: 4 })
+    println!("{}", at(d[0], grow(&mut d)))
+
+    let mut e = List<(i32, i32)>()
+    e.push((2, 3))
+    println!("{}", pair(e[0], { e.reserve(1000)
+        e[0] = (8, 8)
+        1 }))
+
+    let f: fn(i32, i32) -> i32 = plain
+    let mut g = nums(3)
+    println!("{}", f(g[2], add(&mut g)))
+}

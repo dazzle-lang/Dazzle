@@ -1,0 +1,9 @@
+[module]
+name    = "argument_copied_before_the_next"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

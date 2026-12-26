@@ -1,0 +1,55 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
+// An argument that is copied as it is evaluated is not in the caller's memory while the next ones run (spec §6.7,
+// T-1355). One that is lent is, whether its parameter is a `&` or it views what the next one ends, and so is
+// an argument that is read only when its turn comes.
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+fn add(l: &mut List<i32>) -> i32 kills l {
+    l.reserve(1000)
+    return 1
+}
+
+fn lent(a: &i32, b: i32) -> i32 {
+    return a + b
+}
+
+fn whole(a: &[]i32, b: i32) -> i32 {
+    return a[0] + b
+}
+
+fn plain(a: i32, b: i32) -> i32 {
+    return a + b
+}
+
+fn a_reference() {
+    let mut l = nums(3)
+    println!("{}", lent(&l[2], add(&mut l)))
+}
+
+fn a_slice() {
+    let mut l = nums(3)
+    println!("{}", whole(l[..], add(&mut l)))
+}
+
+fn read_after() {
+    let mut l = nums(3)
+    let r = &l[2]
+    println!("{}", plain(add(&mut l), r))
+}
+
+fn printed() {
+    let mut l = nums(3)
+    println!("{} {}", l[2], add(&mut l))
+}
+
+fn main() {
+    a_reference()
+    a_slice()
+    read_after()
+    printed()
+}

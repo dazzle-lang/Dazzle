@@ -182,9 +182,16 @@ impl Analysis<'_> {
         // In the order they run, which a call passing some by name may not pass them in
         // (spec §7.2): each is held from when it runs.
         let order = self.body.in_turn(expression, args.len());
-        for &k in &order {
+        for (at, &k) in order.iter().enumerate() {
             let arg = &args[k];
             let mut value = self.expr(*arg);
+            // So is a number or other plain data passed by value: `f(l[2], add(&mut l))` reads
+            // `l[2]` before `add` runs, whatever `add` does to `l` (T-1355).
+            if at + 1 < order.len() && self.copied_as_it_runs(callee, args, k, expression) {
+                self.read(&value, self.body.expr(*arg).span);
+                value.places.clear();
+                value.views.clear();
+            }
             // A clone is copied as its argument runs (spec §6.3, D-0106): what a later
             // argument kills of the place it read is no longer its, so `f(s.clone(), s)` is
             // a copy and then a move.
@@ -541,6 +548,30 @@ impl Analysis<'_> {
         let ret = self.body.ty(expression);
         let carries = crate::ties::points(ret) || crate::ties::contains_views(ret, self.table);
         Value { unknown: carries, ..Value::default() }
+    }
+
+    /// Whether argument `k` is copied out of its place where it runs, and never read there again:
+    /// plain data that holds no view, for a parameter that takes it by value. One lent, as an
+    /// operator's `rhs: &Self` is, is read by the callee.
+    fn copied_as_it_runs(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        k: usize,
+        expression: ExprId,
+    ) -> bool {
+        let ty = self.body.ty(args[k]);
+        if !self.follows_views()
+            || crate::ties::points(ty)
+            || crate::ties::contains_views(ty, self.table)
+            || !self.table.plain(ty)
+            || matches!(self.parallel, Some((at, _)) if at == expression)
+        {
+            return false;
+        }
+        let signature = self.signature_at(callee, args, expression);
+        let takes = signature.as_ref().and_then(|s| s.sig.params.get(k)).map(|p| &p.ty);
+        takes.is_some_and(|t| !crate::ties::points(t))
     }
 
     /// [`call_signature`] of the call `expression`, worked out once: a call is asked for it
