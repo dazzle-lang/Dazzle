@@ -3090,3 +3090,8 @@ and can end nothing in one. Any other call is taken to end both.
 
 Three of the messages the audit met told the reader to write what the language refuses or what changes nothing. A help is a claim about a program, so each was tried as written: the `fn` with its `sends`, and
 `in (a, b)`, are in the tests as the valid neighbours.
+
+## A slice out of an array parameter (T-1359; 2026-12-26)
+
+T-1352 gave a read out of a parameter both what the caller put there and what the body did, and looked for the first only where there was some of the second. A view struct read so stands for its place, which names the parameter, so
+nothing was lost; a slice is read through what it views, which was an empty set, and an empty set is a view of nothing that dies.

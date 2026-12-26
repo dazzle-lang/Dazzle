@@ -283,10 +283,13 @@ impl Analysis<'_> {
                     }
                 }
                 // Out of a parameter, one this body stored there, or one the caller did (T-1352).
+                // A slice or a text is read through what it views, and not through its place, so
+                // the caller's is named where this body stored none too (T-1359).
                 if self.follows_views() && self.is_view(&node.ty) {
+                    let read_through = matches!(node.ty, Ty::Slice { .. } | Ty::Str | Ty::CStr);
                     for o in places.iter().filter(|o| self.is_param(o.target.local)) {
                         let stored = self.contents(o.target.local);
-                        if !stored.is_empty() {
+                        if !stored.is_empty() || read_through && views.is_empty() {
                             views.push(o.clone());
                             views.extend(stored);
                         }

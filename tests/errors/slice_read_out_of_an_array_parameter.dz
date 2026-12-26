@@ -1,0 +1,61 @@
+// expect: DZ0421, DZ0421, DZ0421, DZ0421, DZ0414, DZ0413
+// A slice kept in an array that a function is given views what the caller's does, and an element got through it is in
+// that: keeping it takes a `sends`, returning it an `in`, and what the caller ends ends it (spec §6.7, T-1359).
+
+fn kept(h: [2]&[]i32, o: &mut List<&i32>) kills o {
+    o.push(&h[1][0])
+}
+
+fn kept_by_reference(h: &[2]&[]i32, o: &mut List<&i32>) kills o {
+    o.push(&h[1][0])
+}
+
+fn kept_from_a_name(h: [2]&[]i32, o: &mut List<&i32>) kills o {
+    let x = h[1]
+    o.push(&x[0])
+}
+
+fn kept_from_a_part(h: ([2]&[]i32, i32), o: &mut List<&i32>) kills o {
+    o.push(&h.0[1][0])
+}
+
+fn returned(h: [2]&[]i32, z: &i32) -> &i32 in z {
+    if h.len > 5 {
+        return z
+    }
+    return &h[1][0]
+}
+
+fn said(h: [2]&[]i32, o: &mut List<&i32>) kills o sends h to o {
+    o.push(&h[1][0])
+}
+
+fn given(h: [2]&[]i32) -> &i32 in h {
+    let x = h[0]
+    return &x[0]
+}
+
+fn total(h: &[2]&[]i32) -> i32 {
+    let mut n = 0
+    for &row in h {
+        n += row[0]
+    }
+    return n + h[0][0] + h[1].len() as i32
+}
+
+fn main() {
+    let z = 1
+    let mut l = List<i32>()
+    l.push(5)
+    let mut o = List<&i32>()
+    kept([l[..], l[..]], &mut o)
+    kept_by_reference(&[l[..], l[..]], &mut o)
+    kept_from_a_name([l[..], l[..]], &mut o)
+    kept_from_a_part(([l[..], l[..]], 1), &mut o)
+    println!("{} {}", returned([l[..], l[..]], &z), total(&[l[..], l[..]]))
+    let mut p = List<&i32>()
+    said([l[..], l[..]], &mut p)
+    println!("{} {}", p[0], given([l[..], l[..]]))
+    l.reserve(1000)
+    println!("{}", p[0])
+}
