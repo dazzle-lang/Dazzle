@@ -3099,3 +3099,8 @@ nothing was lost; a slice is read through what it views, which was an empty set,
 
 `cl` 19.50 carries the null of a map just made past the call that sets it, once the map's functions are inlined into one another across files (`/O2 /GL` with `__forceinline`). The random programs met it. The
 same C and flags are right with toolsets 14.44 and 14.38, and with gcc and clang. It is filed with the smallest program and what avoids it; which of those a build passes is the owner's call.
+
+## A generator of views (T-1357; 2026-12-26)
+
+The generators before it make programs that are likely right and look for a wrong output. These are all wrong, by the way they are made, so the answer is known without running them, and a check of one takes
+milliseconds. It found one more hole on its first run, T-1359. Those that are right, 17 closures that read a number, are listed by name, since a generator that is sure of too much hides a refusal that is not needed.

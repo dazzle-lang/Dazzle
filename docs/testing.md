@@ -42,6 +42,8 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/ecs_side_by_side` | " | M19's criterion on the ECS benchmark's own library (`tests/bench_programs/ecs/libs/ecs`, T-0301): two systems in one `parallel` block, one writing `Position` and one `Health`, both reading `Velocity`, each handing back a count, ten times, over entities that have only some of the components. Under ThreadSanitizer |
 | `tests/errors/override_*` | `dz_driver/tests/errors.rs` | r203 (T-0238): an `override` whose `kills`, result `in`, `sends` or result `in x@home` says more than the method it overrides (DZ0909), each a program that was accepted and read freed memory through a `&Base`. An override that promises less, and callers relying on it, is `tests/flow/override_narrower_than_base.dz`; the pair in the workspaces is `Pantry`/`Larder` (typed) and `WidePantry` (typeerrors) |
 | `tests/errors/default_*_kills_a_static.dz`, `default_that_kills_no_static.dz` | `dz_driver/tests/errors.rs` | a field's, a payload's, a parameter's and a trait method's default, and a constructor that needs no argument, which may kill no static; and what each may do still (D-0270, T-1222) |
+| `tests/errors/{reference_kept_in_an_array_read_out,element_of_a_slice_kept_in_a_view_struct,method_of_a_view_struct_in_a_container}.dz` | `dz_driver/tests/errors.rs` | a view read out of what keeps it, by an index, a `&`, a field or a method, ends with what it is of (T-1350, T-1351, T-1352); what may outlive its holder is `tests/run/{references_kept_in_an_array,methods_of_kept_view_structs}` |
+| `tests/errors/{drop_of_a_value_that_holds_a_reader,result_through_one_tie_of_several,argument_lent_over_the_next,list_kept_in_a_view_struct_changed}.dz` | `dz_driver/tests/errors.rs` | the other side of four refusals that were not needed (T-1353, T-1354, T-1355, T-1358), which are `tests/run/{drop_of_what_holds_views,results_through_ties,argument_copied_before_the_next,list_kept_in_a_view_struct}` |
 | `tests/errors/box_elements_outlived.dz` | `dz_driver/tests/errors.rs` | what ends a reference into the value of a `Box` an index reached; what does not is `tests/run/box_elements` (T-1228) |
 | `tests/errors/reference_handed_out_ends_others.dz` | `dz_driver/tests/errors.rs` | what a change through a reference a function handed out ends, whose place is not known; that it does not end the reference itself is `tests/run/reference_handed_out` (T-1229) |
 | `tests/errors/append_of_views_ends.dz` | `dz_driver/tests/errors.rs` | what a list given views by `append` holds: what they are views of, not the emptied list, which `tests/run/append_through_a_guard` shows (T-1230) |
@@ -447,6 +449,16 @@ not always a refusal for nothing: the sanitizers alone see only memory that was 
 checking build (above) catches a view read after `clear()` or `pop`, which keep the array,
 but a view read after a union changed variant, or of a long `String`'s text after the
 `String` moved, still runs clean while it reads what the program no longer holds.
+
+**`tools/fuzz_views.py`** (T-1357) keeps a view in everything that can hold one, a tuple, an array, an optional, a view struct,
+a closure, each container, and these in each other, carries it through a call, a loop, a copy or a method, and frees what it is of. All of
+its programs must be refused but the 17 it names. Run it after a change to what a value views; a check takes milliseconds.
+
+```bash
+cargo build --release -p dz
+python3 tools/fuzz_views.py --count=300 --seed=7     # as many at random
+python3 tools/fuzz_views.py --count=0                # all of them
+```
 
 ## Fuzzing the threads checks
 
