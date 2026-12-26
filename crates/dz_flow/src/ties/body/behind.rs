@@ -31,7 +31,7 @@ fn holder(table: &TypeTable, ty: &Ty) -> bool {
 }
 
 /// What an element of `ty` is, a reference where it keeps one.
-fn element_of(table: &TypeTable, ty: &Ty) -> Option<Ty> {
+pub(super) fn element_of(table: &TypeTable, ty: &Ty) -> Option<Ty> {
     match ty {
         Ty::Array { elem, .. } | Ty::Slice { elem, .. } => Some((**elem).clone()),
         t => dz_check::ties::path_element(table, t).map(|e| match t {
@@ -42,6 +42,23 @@ fn element_of(table: &TypeTable, ty: &Ty) -> Option<Ty> {
             _ => e,
         }),
     }
+}
+
+/// The type of the place `steps` name in a value of type `root`, through fields and elements. `None` for a
+/// container's own memory, which is of no type.
+pub(super) fn type_at(table: &TypeTable, root: &Ty, steps: &[Step]) -> Option<Ty> {
+    let mut ty = root.peeled_refs().clone();
+    for step in steps {
+        while let Ty::Optional(inner) = ty.peeled_refs() {
+            ty = (**inner).clone();
+        }
+        ty = match step {
+            Step::Field(name) => crate::ties::part_of(table, &ty, name)?,
+            Step::Elements | Step::Element(_) => element_of(table, ty.peeled_refs())?,
+            _ => return None,
+        };
+    }
+    Some(ty)
 }
 
 fn walk(table: &TypeTable, root: &Ty, steps: &[Step]) -> Walk {
@@ -242,8 +259,9 @@ impl Analysis<'_> {
     /// `x` are of, and what those own. A body may end all that its clause covers, so a caller takes all of
     /// it to be ended; but not what the fields of a view struct the clause stops at refer to, which it
     /// has to go through (T-1308), nor what a list in a field holds where the clause has `named` the
-    /// list's memory by that field, `w.all@items` ([`names_a_field`]).
-    pub(super) fn ended_through(&self, killed: &Place, named: bool, out: &mut Vec<Place>) {
+    /// list's memory by that field, `w.all@items` ([`names_a_field`]). False where the types do not
+    /// say how the path goes on.
+    pub(super) fn ended_through(&self, killed: &Place, named: bool, out: &mut Vec<Place>) -> bool {
         let mut ty = self.body.local(killed.local).ty.peeled_refs().clone();
         let mut at = vec![Origin::at(Place::local(killed.local))];
         let mut moved = false;
@@ -253,18 +271,20 @@ impl Analysis<'_> {
         let steps = &killed.steps;
         for (i, step) in steps.iter().enumerate() {
             if !self.follow(&mut at, &mut ty, &mut moved) {
-                return;
+                return false;
             }
             let next = match step {
                 Step::Field(_) if matches!(steps[i + 1..], [Step::Storage]) => None,
                 Step::Storage => None,
                 Step::Part(_) => continue,
                 Step::Field(name) => {
-                    let Some(next) = crate::ties::part_of(self.table, &ty, name) else { return };
+                    let Some(next) = crate::ties::part_of(self.table, &ty, name) else {
+                        return false;
+                    };
                     Some(next)
                 }
                 Step::Elements | Step::Element(_) => {
-                    let Some(next) = element_of(self.table, &ty) else { return };
+                    let Some(next) = element_of(self.table, &ty) else { return false };
                     Some(next)
                 }
             };
@@ -274,18 +294,21 @@ impl Analysis<'_> {
                     kept = holder(self.table, &ty);
                     ty = next;
                 }
-                // Its own memory, and not the rest of it. What its elements refer to goes with them, as
-                // with `clear`.
+                // Its own memory, and not the rest of it, where a field names it. Elsewhere a list of
+                // `&mut List`s has one name for its memory and its elements', so one that a reference led
+                // to is ended whole: `kills x[*]@items`, `x` a `&mut List<&mut List<List<i32>>>`. What the
+                // elements refer to goes with them, as with `clear`.
                 None => {
+                    let own = walk(self.table, &self.body.local(killed.local).ty, steps);
+                    let rest = if own.field { &steps[i..] } else { &[] };
                     if moved {
                         at.iter().filter(|o| !o.lender).for_each(|o| {
-                            self.end_at(killed.local, o.target.followed_by(&steps[i..]), out);
+                            self.end_at(killed.local, o.target.followed_by(rest), out);
                         });
                     }
                     moved = false;
-                    let own = walk(self.table, &self.body.local(killed.local).ty, steps);
                     if named && own.field && own.own.is_some() {
-                        return;
+                        return true;
                     }
                     break;
                 }
@@ -293,6 +316,7 @@ impl Analysis<'_> {
         }
         kept |= within || matches!(ty, Ty::Optional(_));
         self.all_under(killed.local, at, ty, (moved, !kept), 0, out);
+        true
     }
 
     /// `at`, places of type `ty`, as where the value there is: past an optional, and past each `&mut`

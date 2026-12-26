@@ -1,0 +1,9 @@
+[module]
+name    = "lists_behind_slices"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,56 @@
+// A call that grows a list behind a slice moves no item of the list the slice is of, so the slice, and what
+// is got through it afresh, may still be used (spec §6.7, T-1362).
+
+view struct Rows {
+    pub all: List<&mut []List<i32>>
+}
+
+view struct Table {
+    pub rows: &mut []List<i32>
+
+    pub fn add(&mut self, i: usize, n: i32) kills self.rows[*]@items {
+        rows[i].push(n)
+    }
+}
+
+fn row(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    l.push(n)
+    return l
+}
+
+fn grow_first(x: &mut List<&mut []List<i32>>) kills x[*][*]@items {
+    x[0][0].reserve(1000)
+}
+
+fn grow_in(r: &mut Rows) kills r.all[*][*]@items {
+    r.all[0][0].reserve(1000)
+}
+
+fn main() {
+    let mut other = row(8)
+    let kept = &other[0]
+    let mut rows = List<List<i32>>()
+    rows.push(row(7))
+    rows.push(row(9))
+
+    let part = rows[..]
+    let mut slices = List<&mut []List<i32>>()
+    slices.push(part)
+    grow_first(&mut slices)
+    println!("{} {} {}", slices[0][0][0], part[1][0], kept)
+
+    let mut r = Rows{ all: List<&mut []List<i32>>() }
+    r.all.push(rows[..])
+    grow_in(&mut r)
+    println!("{} {} {}", r.all[0][0][0], rows[1][0], kept)
+
+    let mut t = Table{ rows: rows[..] }
+    t.add(0, 1)
+    t.add(1, 2)
+    let mut a = [row(3), row(4)]
+    let mut u = Table{ rows: a[..] }
+    u.add(0, 5)
+    u.add(1, 6)
+    println!("{} {} {} {}", t.rows[0][1], rows[1][1], u.rows[0][1], a[1][1])
+}

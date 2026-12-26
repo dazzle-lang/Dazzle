@@ -1,0 +1,101 @@
+// Spec §6.7, T-1362: a method that grows the lists a slice is of ends what points into those lists, whichever
+// part of the list the slice covers, and nothing of the slice itself, so the last function is accepted.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct Table {
+    pub rows: &mut []List<i32>
+
+    pub fn grow(&mut self) kills self.rows[*]@items {
+        rows[0].reserve(1000)
+    }
+}
+
+view struct Two {
+    pub a: &mut []List<i32>
+    pub b: &mut []List<i32>
+
+    pub fn grow(&mut self) kills self.b[*]@items {
+        b[0].reserve(1000)
+    }
+}
+
+view struct Deep {
+    pub rows: &mut []List<List<i32>>
+
+    pub fn grow(&mut self) kills self.rows[*]@items {
+        rows[0].reserve(1000)
+    }
+}
+
+fn row(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    l.push(n)
+    return l
+}
+
+fn rows() -> List<List<i32>> {
+    let mut l = List<List<i32>>()
+    l.push(row(1))
+    l.push(row(2))
+    return l
+}
+
+fn part_of_it() {
+    let mut l = rows()
+    let r = &l[1][0]
+    let mut t = Table{ rows: l[1..] }
+    t.grow()
+    println!("{}", r)
+}
+
+fn at_a_variable() {
+    let mut l = rows()
+    let i: usize = 0
+    let r = &l[i][0]
+    let mut t = Table{ rows: l[..] }
+    t.grow()
+    println!("{}", r)
+}
+
+fn rows_of_an_array() {
+    let mut l = [row(1), row(2)]
+    let r = &l[0][0]
+    let mut t = Table{ rows: l[..] }
+    t.grow()
+    println!("{}", r)
+}
+
+fn of_two() {
+    let mut l = rows()
+    let mut m = rows()
+    let r = &m[0][0]
+    let mut t = Two{ a: l[..], b: m[..] }
+    t.grow()
+    println!("{}", r)
+}
+
+fn a_row_that_moves() {
+    let mut l = List<List<List<i32>>>()
+    l.push(rows())
+    let r = &l[0][0]
+    let mut t = Deep{ rows: l[..] }
+    t.grow()
+    println!("{}", r[0])
+}
+
+fn through_the_slice() {
+    let mut l = rows()
+    let mut t = Table{ rows: l[..] }
+    let r = &t.rows[0][0]
+    t.grow()
+    println!("{}", r)
+}
+
+fn twice() {
+    let mut l = rows()
+    let r = &l[1]
+    let mut t = Table{ rows: l[..] }
+    t.grow()
+    t.grow()
+    println!("{} {} {}", t.rows[0][0], r[0], l[0][0])
+}

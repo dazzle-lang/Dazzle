@@ -330,6 +330,8 @@ any path since the view was made has been applied to them:
   places, and a place under `x` goes through every reference there, so the caller walks the same path in its own state,
   through what each `&mut` and slice there refers to, and ends everything under where it stops (`ended_through`). It stops at
   a view struct, as the body does.
+- **What a slice is of is followed by the clause only where the types agree** (T-1362). `rows[*]@items`, `rows` a slice of `l`, is `l[*]@items`. A tie does
+  not say which part of its target a slice covers, so the elements at the target must be of the slice's type; if they are not, all of the target ends.
 - **Indices are told apart only when they provably differ**, and only of an array or a container of
   `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
   gives is where its signature says (D-0272). Two literals that differ, or

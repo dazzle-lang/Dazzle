@@ -234,12 +234,19 @@ impl Analysis<'_> {
             return Vec::new();
         }
         self.behind_fields(killed, widened, named, &mut out);
-        self.ended_through(killed, named, &mut out);
+        let followed = self.ended_through(killed, named, &mut out);
         if self.is_view_holder(root) {
             // What a parameter was given is the caller's, by whatever name it goes on: `let u = t`.
             // One lent as a `&mut` says so by `t@items`.
             if self.is_param(root) && !crate::ties::points(root_ty) {
                 out.push(Place::local(root).followed_by(&[Step::Elements, Step::Storage]));
+            }
+            // A path that goes on into what it holds ends what is there, and not all that is viewed:
+            // `kills x[*][*]@items` moves no item of the list a slice in `x` is of (T-1362).
+            if followed
+                && killed.steps.iter().any(|s| matches!(s, Step::Elements | Step::Element(_)))
+            {
+                return out;
             }
             let views = self.state.get(&root).map_or(&[][..], |v| &v.views[..]);
             for origin in views.iter().filter(|o| !o.lender && o.target.local != root) {
@@ -359,7 +366,7 @@ impl Analysis<'_> {
     /// says `w.items`, and the memory is the list `w` was given, which is what the caller's
     /// other views point into (spec §6.7). Through a `&` or `&mut` field the rest of the
     /// path follows into it; through a slice or a view held as a value, the whole variable
-    /// it views ends, since what the rest would name in it is not known. With `exact`, what the
+    /// it views ends, where what the rest would name in it is not known. With `exact`, what the
     /// rest names there all the same: the element of the list the slice is of.
     pub(super) fn viewed_through(&self, place: &Place, exact: bool, depth: usize) -> Vec<Place> {
         let Some(held) = self.state.get(&place.local) else { return Vec::new() };
@@ -423,7 +430,11 @@ impl Analysis<'_> {
                                         let at = Origin::at(viewed.followed_by(rest));
                                         viewed = self.canonical(at).target;
                                     }
-                                    None => viewed = Place::local(local),
+                                    None => {
+                                        viewed = self
+                                            .in_what_a_slice_is_of(&field, rest, origin)
+                                            .unwrap_or_else(|| Place::local(local));
+                                    }
                                 }
                                 found.push(viewed);
                             }
@@ -466,6 +477,36 @@ impl Analysis<'_> {
             };
         }
         Vec::new()
+    }
+
+    /// Where `rest`, a path into a value of type `field`, goes in what `origin` is a view of, where the value is
+    /// a slice, or slices kept in containers: `rows[*]@items`, `rows` a slice of `l`, is `l[*]@items`, and
+    /// moves no row of `l` (T-1362). `None` where the elements there are not of the slice's type, as
+    /// what a program's own type keeps under one tie may not be.
+    fn in_what_a_slice_is_of(&self, field: &Ty, rest: &[Step], origin: &Origin) -> Option<Place> {
+        let element = |s: &Step| matches!(s, Step::Elements | Step::Element(_));
+        let mut ty = field.clone();
+        let mut rest = rest;
+        loop {
+            ty = match ty {
+                Ty::Optional(inner) => (*inner).clone(),
+                Ty::Slice { elem, .. } => {
+                    let first = rest.first().filter(|s| element(s))?;
+                    let at = |steps: &[Step]| {
+                        self.canonical(Origin::at(origin.target.followed_by(steps))).target
+                    };
+                    let one = at(std::slice::from_ref(first));
+                    let root = crate::ties::root_ty(self.body, self.table, one.local);
+                    let there = behind::type_at(self.table, &root, &one.steps)?;
+                    return (there == *elem).then(|| at(rest));
+                }
+                t => {
+                    rest.first().filter(|s| element(s))?;
+                    rest = &rest[1..];
+                    behind::element_of(self.table, &t)?
+                }
+            };
+        }
     }
 
     /// Whether `origin` is in a `String` or a `List`, whose memory holds its elements and nothing

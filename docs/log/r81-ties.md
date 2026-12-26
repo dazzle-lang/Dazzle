@@ -3125,3 +3125,9 @@ Two more readers came out while it was tested. A trait's `kills self` and a func
 A body is held to its clause by places, and `x[*][*]@items` is under `x` whatever is in between. A caller ended what one reference led to. Every test and both
 audits kept a list one reference down, where the two agree. T-1308 made it worse by accepting `kills xs` of a slice, and the suite's one failure, a test of what
 `dz fix` writes, was how it was seen. What found the rest was writing every shape three and four deep, which took less time than reading the code for them.
+
+## A slice whose elements grow (T-1362; 2026-12-26)
+
+Refusing valid code was taken for harmless and filed for later. Trying the shape a program would have, a view struct over a grid's rows, showed that calling its method twice was
+refused. Two rules did it, one for containers of slices and one for a slice in a field, and both ended the whole of what the slice is of because it was once not known what a path
+names there. The first try accepted one bad program, `x[*]@items` of a list of lists of lists, which the generator of T-1361 caught before any test did.
