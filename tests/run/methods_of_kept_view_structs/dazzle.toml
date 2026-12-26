@@ -1,0 +1,9 @@
+[module]
+name    = "methods_of_kept_view_structs"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

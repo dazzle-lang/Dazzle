@@ -200,6 +200,12 @@ impl Analysis<'_> {
                         .filter(|l| self.is_view_holder(*l))
                         .collect();
                     views = self.held_views(&holders);
+                    // Or, out of a parameter, where what this body put in it does (T-1352).
+                    if self.follows_views() && self.is_view(&node.ty) {
+                        for l in holders.iter().filter(|l| self.is_param(**l)) {
+                            views.extend(self.contents(*l));
+                        }
+                    }
                 }
                 // And out of an array of views, by a reference to one: `for &x in [s.as_str()]`.
                 let through = matches!(self.body.expr(inner).kind, hir::ExprKind::Local(l)
@@ -260,6 +266,16 @@ impl Analysis<'_> {
                 for held in places.iter().filter_map(|o| self.kept_in(o)).flatten() {
                     if !views.contains(&held) {
                         views.push(held);
+                    }
+                }
+                // Out of a parameter, one this body stored there, or one the caller did (T-1352).
+                if self.follows_views() && self.is_view(&node.ty) {
+                    for o in places.iter().filter(|o| self.is_param(o.target.local)) {
+                        let stored = self.contents(o.target.local);
+                        if !stored.is_empty() {
+                            views.push(o.clone());
+                            views.extend(stored);
+                        }
                     }
                 }
                 // An array made where it is indexed, `[s.as_str(), "c"][0]`, is in no place, and

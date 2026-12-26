@@ -223,11 +223,16 @@ impl Analysis<'_> {
         at
     }
 
-    /// Where a result in the input at `origin` may be, as [`Self::what_it_views`] says, for a
-    /// result of type `ret`. One that refers to a view itself, `-> &mut &[]T in p` or a view struct
+    /// Where a result in the input at `origin`, of type `ty`, may be, as [`Self::what_it_views`]
+    /// says, for a result of type `ret`. One that refers to a view itself, `-> &mut &[]T in p` or a view struct
     /// made of `p`, may refer to the view's own place too.
-    pub(super) fn in_what_it_views(&self, origin: &Origin, ret: &Ty) -> Option<Vec<Origin>> {
-        let mut held = self.what_it_views(origin)?;
+    pub(super) fn in_what_it_views(
+        &self,
+        origin: &Origin,
+        ty: &Ty,
+        ret: &Ty,
+    ) -> Option<Vec<Origin>> {
+        let mut held = self.what_it_views(origin, ty)?;
         if self.follows_views() && self.leads_to_views(ret, false) {
             held.insert(0, origin.broadened());
         }

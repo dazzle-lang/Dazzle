@@ -210,7 +210,7 @@ impl Analysis<'_> {
         // (spec §6.7, T-0580).
         let mut of_static = false;
         for origin in value.places.iter().chain(&value.pointed()) {
-            let held = match self.what_it_views(origin) {
+            let held = match self.what_it_views(origin, self.body.ty(subject)) {
                 Some(mut held) => {
                     if refers {
                         held.insert(0, origin.clone());

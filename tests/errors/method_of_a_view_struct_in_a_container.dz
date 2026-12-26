@@ -1,0 +1,160 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// Spec §6.7, D-0093, T-1352: what a method of a view struct gives is in what the struct views, wherever the struct
+// is kept: in an array, a list, a map, another view struct, or what a parameter refers to.
+
+view struct P {
+    pub v: &i32
+
+    pub fn at(&self) -> &i32 in self.v {
+        return v
+    }
+
+    pub fn whole(&self) -> &i32 in self {
+        return v
+    }
+}
+
+view struct Q {
+    pub p: P
+}
+
+view struct S {
+    pub s: &[]i32
+
+    pub fn first(&self) -> &i32 in self.s {
+        return &s[0]
+    }
+}
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i)
+    }
+    return l
+}
+
+fn grown(x: &i32, l: &mut List<i32>) kills l {
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn in_an_array() {
+    let mut l = nums(3)
+    let h = [P{ v: &l[0] }]
+    let x = h[0].at()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn in_an_array_in_self() {
+    let mut l = nums(3)
+    let h = [P{ v: &l[0] }]
+    let x = h[0].whole()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn of_a_slice() {
+    let mut l = nums(3)
+    let h = [S{ s: l[..] }]
+    let x = h[0].first()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn in_a_field() {
+    let mut l = nums(3)
+    let h = Q{ p: P{ v: &l[0] } }
+    let x = h.p.at()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn either_of_two() {
+    let l = nums(3)
+    let mut m = nums(3)
+    let h = [P{ v: &l[0] }, P{ v: &m[0] }]
+    let x = h[1].at()
+    m.reserve(1000)
+    println!("{}", x)
+}
+
+fn in_a_list_given_on() {
+    let mut l = nums(3)
+    let mut h = List<P>()
+    h.push(P{ v: &l[0] })
+    grown(h[0].at(), &mut l)
+}
+
+fn in_a_list_stored_on() {
+    let mut l = nums(3)
+    let mut h = List<P>()
+    h.push(P{ v: &l[0] })
+    let mut o = List<&i32>()
+    o.push(h[0].at())
+    l.reserve(1000)
+    println!("{}", o[0])
+}
+
+fn in_a_map() {
+    let mut l = nums(3)
+    let mut h = HashMap<i32, P>()
+    h.insert(1, P{ v: &l[0] })
+    if let &p = h.get(&1) {
+        grown(p.at(), &mut l)
+    }
+}
+
+fn in_a_loop() {
+    let mut l = nums(3)
+    let mut h = List<P>()
+    h.push(P{ v: &l[0] })
+    for &p in h {
+        grown(p.at(), &mut l)
+        break
+    }
+}
+
+// Put in a parameter by this body, so that no local holds it.
+fn in_a_parameter(ps: &mut List<P>, l: &mut List<i32>) kills ps, l sends l to ps {
+    ps.push(P{ v: &l[0] })
+    let x = ps[0].at()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn copied_out_of_a_parameter(ps: &mut List<P>, l: &mut List<i32>) kills ps, l sends l to ps {
+    ps.push(P{ v: &l[0] })
+    let p = ps[0]
+    let x = p.at()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn referred_to_in_a_parameter(ps: &mut List<P>, l: &mut List<i32>) kills ps, l sends l to ps {
+    ps.push(P{ v: &l[0] })
+    let p = &ps[0]
+    let x = p.at()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn written_in_a_parameter(p: &mut S, l: &mut List<i32>) kills p, l sends l to p {
+    p.s = l[..]
+    let x = p.first()
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn main() {
+    in_an_array()
+    in_an_array_in_self()
+    of_a_slice()
+    in_a_field()
+    either_of_two()
+    in_a_list_given_on()
+    in_a_list_stored_on()
+    in_a_map()
+    in_a_loop()
+}

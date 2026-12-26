@@ -3036,3 +3036,12 @@ of a reference has the reference's own type, so a `let` of one had nothing to sa
 `canonical` gives a place one spelling, so that `xs@items[*]` and `xs[*]` meet. It respells ties too, and there the two are not the same: a kill of `xs@items` ends what is tied
 to `xs@items`, or to a step inside it, and `xs[*]` is neither. Only an element got through a slice had such a tie, and only a read of a field that kept one respelt it. The list's own
 index had always given `xs@items`, and so does a slice's now, so there is nothing to respell.
+
+## A view struct that is not a whole local (T-1352; 2026-12-25)
+
+D-0093 says that a view struct stands for what it views. Both functions that ask what one views, for `in self` and for `in self.v`, answered for a local alone and gave up on a path,
+from when nothing kept what is stored in a part apart. "Gave up" meant that the place stood for itself, and a result in `h[0]` ends with `h`: too soon and too late at once. What is kept in a place has been known by
+the place since T-1136, so both ask for it there.
+
+A parameter keeps what its caller stored, which has no name here but the parameter's place, and what this body stored, which has (`contents`). A read of the parameter gives both. The tests of T-1136 had
+slices and references kept in one, which are read whole, and none a view struct whose method was called.

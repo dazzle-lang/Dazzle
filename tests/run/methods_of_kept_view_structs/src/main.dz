@@ -1,0 +1,67 @@
+// Spec §6.7, D-0093, T-1352: what a method of a view struct gives outlives the struct, wherever the struct was
+// kept, while what the struct views lives.
+
+view struct P {
+    pub v: &i32
+
+    pub fn at(&self) -> &i32 in self.v {
+        return v
+    }
+
+    pub fn whole(&self) -> &i32 in self {
+        return v
+    }
+}
+
+view struct Q {
+    pub p: P
+}
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i)
+    }
+    return l
+}
+
+fn first(ps: &List<P>) -> &i32 in ps@* {
+    return ps[0].at()
+}
+
+// What a parameter kept before the call is not in `l`, and what this put in it is.
+fn put(ps: &mut List<P>, l: &List<i32>) kills ps sends l to ps {
+    ps.push(P{ v: &l[2] })
+    let x = ps[0].at()
+    println!("{} {}", x, ps[1].at())
+}
+
+fn main() {
+    let l = nums(5)
+
+    let mut ps = List<P>()
+    ps.push(P{ v: &l[1] })
+    put(&mut ps, &l)
+    println!("{}", first(&ps))
+    let of_list = ps[1].at()
+    ps.clear()
+
+    let of_array = {
+        let a = [P{ v: &l[3] }]
+        a[0].at()
+    }
+    let of_field = {
+        let q = Q{ p: P{ v: &l[4] } }
+        q.p.whole()
+    }
+
+    let mut m = HashMap<i32, P>()
+    m.insert(1, P{ v: &l[0] })
+    let mut out = List<&i32>()
+    if let &p = m.get(&1) {
+        out.push(p.at())
+    }
+    m.clear()
+
+    println!("{} {} {} {}", of_list, of_array, of_field, out[0])
+}

@@ -5,10 +5,15 @@ use super::*;
 impl Analysis<'_> {
     /// What an origin denoting a view struct itself stands for, as a result's input (D-0093,
     /// option A of r95): what the struct views. `None` for an origin that is not a view
-    /// struct local, or whose views are not known; it stands for itself then.
-    pub(super) fn what_it_views(&self, origin: &Origin) -> Option<Vec<Origin>> {
-        if origin.lender || !origin.target.steps.is_empty() {
+    /// struct local, or whose views are not known; it stands for itself then. `ty` is the type of
+    /// what the origin denotes: a view struct that is an element or a field, `ps[0]`, `q.p`, views
+    /// some of what the local it is in does (T-1352).
+    pub(super) fn what_it_views(&self, origin: &Origin, ty: &Ty) -> Option<Vec<Origin>> {
+        if origin.lender {
             return None;
+        }
+        if !origin.target.steps.is_empty() {
+            return self.table.placed_as_view(ty.peeled()).then(|| self.kept_in(origin)).flatten();
         }
         let local = origin.target.local;
         if !self.table.placed_as_view(crate::ties::local_ty(self.body, self.table, local).peeled())
@@ -81,8 +86,11 @@ impl Analysis<'_> {
         } else {
             let mut held = Vec::new();
             for origin in &input.places {
+                // An element or a field of a local, `ps[0].at()`, `q.p.at()`: what it views is among
+                // what the local holds (T-1352).
                 if !origin.target.steps.is_empty() {
-                    return None;
+                    held.extend(self.kept_in(origin)?);
+                    continue;
                 }
                 let value = self.state.get(&origin.target.local)?;
                 if value.unknown || value.points_nowhere() {

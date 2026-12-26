@@ -403,6 +403,9 @@ reference was always looked through; a field, a part and an element that is one 
 **An element that is a reference is what it refers to** (T-1350). `a[0]`, with `a` an array of references, names the slot, and as a value it
 is what the slot keeps. So is `&a[0]`, since there is no reference to a reference. Both gave the slot, whose kill is the array's end and not that of the memory.
 
+**A view struct stands for what it views wherever it is** (T-1352). A result of a method, `in self` or `in self.v`, is in what is kept at the receiver's place. For a field or an element the walk
+took the place itself, which is where the struct is and not what it views. What is kept in a parameter is what the caller put there, named by the parameter's place, and what this body did, and a read gives both.
+
 **Why T-1136 was missed here.** This section said that the set of origins of a view includes every
 place it could point into, and gave the reasons for joins, loops and indices. It never asked where
 the set comes from when the view is *read through a reference*. The walk took it from the reference,

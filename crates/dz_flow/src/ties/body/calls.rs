@@ -881,14 +881,16 @@ impl Analysis<'_> {
                                 let whole = path.is_none_or(|p| {
                                     signature.known.one(&scope, p).is_ok_and(|n| n.steps.is_empty())
                                 });
-                                if let Some(held) = whole
-                                    .then(|| {
+                                if let Some(held) = root
+                                    .and_then(|r| signature.input_ty(r))
+                                    .filter(|_| whole)
+                                    .and_then(|ty| {
                                         self.in_what_it_views(
                                             &Origin::at(place.clone()),
+                                            ty,
                                             &signature.sig.ret,
                                         )
                                     })
-                                    .flatten()
                                 {
                                     for origin in held {
                                         let origin = origin.broadened();
@@ -1004,10 +1006,11 @@ impl Analysis<'_> {
                                 // the text `v` points into, not only with `v`. A view
                                 // struct stands for what it views alone (D-0093).
                                 let mut all = Vec::new();
+                                let ty = signature.input_ty(root);
                                 for origin in input {
-                                    if let Some(held) =
-                                        self.in_what_it_views(origin, &signature.sig.ret)
-                                    {
+                                    if let Some(held) = ty.and_then(|t| {
+                                        self.in_what_it_views(origin, t, &signature.sig.ret)
+                                    }) {
                                         all.extend(held.iter().map(Origin::broadened));
                                         continue;
                                     }
@@ -1059,7 +1062,7 @@ impl Analysis<'_> {
                                 }
                                 for origin in &params[i] {
                                     let held = self
-                                        .in_what_it_views(origin, &signature.sig.ret)
+                                        .in_what_it_views(origin, &p.ty, &signature.sig.ret)
                                         .unwrap_or_else(|| vec![origin.clone()]);
                                     for o in held {
                                         if !value.views.contains(&o) {
@@ -1082,13 +1085,16 @@ impl Analysis<'_> {
                                     dz_check::ties::Root::Param(i) => &params[i],
                                     dz_check::ties::Root::Static(_) => continue,
                                 };
+                                let ty = signature.input_ty(root);
                                 for origin in input {
                                     // In the input somewhere, as `in self` says of a result
                                     // with one root (the arm above): any kill inside it ends
                                     // the result, `xs.clear()` ending `xs.filter(keep)`
                                     // (T-0448).
-                                    let held = self
-                                        .in_what_it_views(origin, &signature.sig.ret)
+                                    let held = ty
+                                        .and_then(|t| {
+                                            self.in_what_it_views(origin, t, &signature.sig.ret)
+                                        })
                                         .unwrap_or_else(|| vec![origin.broadened()]);
                                     for o in held {
                                         if !value.views.contains(&o) {
@@ -1177,8 +1183,11 @@ impl Analysis<'_> {
             let Some(arg) = args.get(i) else { continue };
             value.unknown |= arg.unknown;
             for origin in params.get(i).into_iter().flatten() {
-                let mut held =
-                    self.kept_in(origin).or_else(|| self.what_it_views(origin)).unwrap_or_default();
+                let ty = &signature.sig.params[i].ty;
+                let mut held = self
+                    .kept_in(origin)
+                    .or_else(|| self.what_it_views(origin, ty))
+                    .unwrap_or_default();
                 // One that refers to a view may write it where it is kept, too (T-1136).
                 let leads = self.follows_views() && self.leads_to_views(&signature.sig.ret, false);
                 if held.is_empty() || leads {
@@ -1198,6 +1207,29 @@ impl Analysis<'_> {
             for origin in led.iter().filter(|o| !o.lender).map(Origin::broadened) {
                 if !value.views.contains(&origin) {
                     value.views.push(origin);
+                }
+            }
+        }
+        // What this body stored in a parameter, `ps.push(P{ v: &l[0] })`, is in no local's views, so
+        // a view read out of the parameter by a method may be one of it (T-1352).
+        if self.follows_views() && !value.points_nowhere() && self.is_view(&signature.sig.ret) {
+            let named = signature.sig.ret_ties.iter();
+            let named = named.filter_map(|p| signature.known.one(&scope, p).ok()).map(|p| p.root);
+            for root in named.chain(result_roots(signature, &scope)) {
+                let input = match root {
+                    dz_check::ties::Root::SelfValue => &receiver,
+                    dz_check::ties::Root::Param(i) => &params[i],
+                    dz_check::ties::Root::Static(_) => continue,
+                };
+                if !signature.input_ty(root).is_some_and(|t| self.is_view(t.peeled_refs())) {
+                    continue;
+                }
+                for o in input.iter().filter(|o| !o.lender && self.is_param(o.target.local)) {
+                    for held in self.contents(o.target.local).iter().map(Origin::broadened) {
+                        if !value.views.contains(&held) {
+                            value.views.push(held);
+                        }
+                    }
                 }
             }
         }

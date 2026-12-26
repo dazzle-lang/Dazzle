@@ -2061,6 +2061,15 @@ pub(crate) struct Signature {
 }
 
 impl Signature {
+    /// The type of the input `root`, `None` for a static, which is none.
+    fn input_ty(&self, root: dz_check::ties::Root) -> Option<&Ty> {
+        match root {
+            dz_check::ties::Root::SelfValue => self.self_ty.as_ref(),
+            dz_check::ties::Root::Param(i) => self.sig.params.get(i).map(|p| &p.ty),
+            dz_check::ties::Root::Static(_) => None,
+        }
+    }
+
     /// [`super::call_effects`]. A result that is a view only through a plain `T` needs no
     /// exemption since T-0109: no plain `T` is a view (D-0093, point 8).
     pub(super) fn effects(
