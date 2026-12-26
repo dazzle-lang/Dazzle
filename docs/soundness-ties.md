@@ -326,6 +326,10 @@ any path since the view was made has been applied to them:
   counts is one function that both ask, `says_what_is_behind`. A caller that cannot see the body, by a
   trait, a `virtual` method, a bound or a function type, is told less than the body's own clause
   says, and takes the struct whole for all that its fields refer to (`is_widened`).
+- **A caller ends all that the clause covers, however many references down** (T-1361). A body is held to its clause by
+  places, and a place under `x` goes through every reference there, so the caller walks the same path in its own state,
+  through what each `&mut` and slice there refers to, and ends everything under where it stops (`ended_through`). It stops at
+  a view struct, as the body does.
 - **Indices are told apart only when they provably differ**, and only of an array or a container of
   `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
   gives is where its signature says (D-0272). Two literals that differ, or

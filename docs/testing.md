@@ -452,6 +452,14 @@ checking build (above) catches a view read after `clear()` or `pop`, which keep 
 but a view read after a union changed variant, or of a long `String`'s text after the
 `String` moved, still runs clean while it reads what the program no longer holds.
 
+**`tools/fuzz_nest.py`** (T-1361) puts a list in containers, `&mut`s, slices and view structs in each other, three deep or `--depth`, with every
+`kills` clause that names a part of it, a body that grows the list and a caller that holds a reference into it: each must be refused. With
+`--valid`, the caller holds one into another list, and none may be. Run it after a change to what a clause ends:
+
+```bash
+python3 tools/fuzz_nest.py --depth=4
+```
+
 **`tools/fuzz_views.py`** (T-1357) keeps a view in everything that can hold one, a tuple, an array, an optional, a view struct,
 a closure, each container, and these in each other, carries it through a call, a loop, a copy or a method, and frees what it is of. All of
 its programs must be refused but the 17 it names. Run it after a change to what a value views; a check takes milliseconds.

@@ -732,6 +732,10 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   fn hidden(w: &mut Maybe) kills w { if let &mut l = w.at { l.reserve(1000) } }      // error[DZ0415]
   ```
 
+  **Any other clause ends all that is under the path it names**, through every `&mut` and slice on the way and below: `kills x`, `x`
+  a `&mut List<&mut []List<i32>>`, ends the lists that the slices in `x` are of, and what those lists own, wherever the caller keeps
+  them. A slice owns nothing, so `kills xs` of one names no memory, and `kills xs[*]` is what its elements own.
+
   Where a caller cannot see which body runs, through a trait, a base's `virtual` method or a function type, a
   clause that names the view struct whole is taken to end what its fields refer to as well.
 

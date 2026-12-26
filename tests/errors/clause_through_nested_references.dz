@@ -1,0 +1,87 @@
+// Spec §6.7, T-1361: a clause covers what is under the path it names, through every `&mut` and slice on the
+// way and below, and a caller takes all of it to be ended. It followed one, so a list kept two references
+// down was freed with nothing said. The last function names a slice whole, which names no memory.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0415
+
+view struct Holds {
+    pub at: List<&mut []List<i32>>
+}
+
+fn numbers() -> List<i32> {
+    let mut l = List<i32>()
+    l.push(7)
+    return l
+}
+
+fn slices(x: &mut List<&mut []List<i32>>) kills x {
+    x[0][0].reserve(1000)
+}
+
+fn elements(x: &mut List<&mut []List<i32>>) kills x[*] {
+    x[0][0].reserve(1000)
+}
+
+fn exactly(x: &mut List<&mut []List<i32>>) kills x[*][*]@items {
+    x[0][0].reserve(1000)
+}
+
+fn array_of_lists(x: &mut [1]List<&mut List<i32>>) kills x[*] {
+    x[0][0].reserve(1000)
+}
+
+fn slices_of_slices(x: &mut []&mut []List<i32>) kills x[*] {
+    x[0][0].reserve(1000)
+}
+
+fn field(h: &mut Holds) kills h.at {
+    h.at[0][0].reserve(1000)
+}
+
+// What the caller is told, its own caller is.
+fn hands_on(x: &mut List<&mut []List<i32>>) kills x {
+    elements(x)
+}
+
+fn whole(x: &mut []List<i32>) kills x {
+    x[0].reserve(1000)
+}
+
+fn main() {
+    let mut l = [numbers()]
+    let mut kept = List<&mut []List<i32>>()
+    kept.push(l[..])
+    let a = &l[0][0]
+    slices(&mut kept)
+    println!("{}", a)
+    let b = &l[0][0]
+    elements(&mut kept)
+    println!("{}", b)
+    let c = &l[0][0]
+    exactly(&mut kept)
+    println!("{}", c)
+    let d = &l[0][0]
+    hands_on(&mut kept)
+    println!("{}", d)
+
+    let mut n = numbers()
+    let mut refs = List<&mut List<i32>>()
+    refs.push(&mut n)
+    let mut one = [refs]
+    let e = &n[0]
+    array_of_lists(&mut one)
+    println!("{}", e)
+
+    let mut m = [numbers()]
+    let mut two = [m[..]]
+    let f = &m[0][0]
+    slices_of_slices(two[..])
+    println!("{}", f)
+
+    let mut p = [numbers()]
+    let mut h = Holds{ at: List<&mut []List<i32>>() }
+    h.at.push(p[..])
+    let g = &p[0][0]
+    field(&mut h)
+    println!("{}", g)
+    whole(p[..])
+}

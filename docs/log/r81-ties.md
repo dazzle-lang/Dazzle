@@ -3119,3 +3119,9 @@ mean less to one than to the other, and what the caller counts the body may lean
 
 Two more readers came out while it was tested. A trait's `kills self` and a function type's `kills w` are met by a body that says `kills self.of`, a path under it, so a caller through either was told of `w` alone. And
 `minimal`, which leaves out a kill that a wider one covers, hid the deeper kill behind `w = by`: covering a place is not saying what is behind it.
+
+## A clause covers more than one reference (T-1361; 2026-12-26)
+
+A body is held to its clause by places, and `x[*][*]@items` is under `x` whatever is in between. A caller ended what one reference led to. Every test and both
+audits kept a list one reference down, where the two agree. T-1308 made it worse by accepting `kills xs` of a slice, and the suite's one failure, a test of what
+`dz fix` writes, was how it was seen. What found the rest was writing every shape three and four deep, which took less time than reading the code for them.

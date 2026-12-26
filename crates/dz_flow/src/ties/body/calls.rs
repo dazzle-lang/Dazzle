@@ -1633,7 +1633,8 @@ impl Analysis<'_> {
                     && (signature.input_ty(p.root))
                         .is_some_and(|t| behind::names_a_field(self.table, t, &p.steps))
             });
-            for viewed in self.ended_in_elements(signature, &canonical, widened, named) {
+            let viewed = self.ended_in_elements(signature, &canonical, widened, named);
+            for viewed in viewed.into_iter().filter(|_| !plain) {
                 self.kill_spelt(viewed, 0, None, span, KillKind::Call);
             }
             if !self.keeps_order(signature) {

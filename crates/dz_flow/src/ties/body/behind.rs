@@ -30,6 +30,20 @@ fn holder(table: &TypeTable, ty: &Ty) -> bool {
     matches!(ty, Ty::Named { sym, args } if table.view_by_args(*sym, args))
 }
 
+/// What an element of `ty` is, a reference where it keeps one.
+fn element_of(table: &TypeTable, ty: &Ty) -> Option<Ty> {
+    match ty {
+        Ty::Array { elem, .. } | Ty::Slice { elem, .. } => Some((**elem).clone()),
+        t => dz_check::ties::path_element(table, t).map(|e| match t {
+            // What a list's index gives is said without the reference an element is.
+            Ty::Named { args, .. } => {
+                args.iter().find(|a| *a.peeled_refs() == e).unwrap_or(&e).clone()
+            }
+            _ => e,
+        }),
+    }
+}
+
 fn walk(table: &TypeTable, root: &Ty, steps: &[Step]) -> Walk {
     let ty = root.peeled_refs().clone();
     let mut at = Walk {
@@ -81,16 +95,7 @@ fn walk(table: &TypeTable, root: &Ty, steps: &[Step]) -> Walk {
                 next
             }
             Step::Elements | Step::Element(_) => {
-                let next = match &at.ty {
-                    Ty::Array { elem, .. } | Ty::Slice { elem, .. } => Some((**elem).clone()),
-                    t => dz_check::ties::path_element(table, t).map(|e| match t {
-                        // What a list's index gives is said without the reference an element is.
-                        Ty::Named { args, .. } => {
-                            args.iter().find(|a| *a.peeled_refs() == e).unwrap_or(&e).clone()
-                        }
-                        _ => e,
-                    }),
-                };
+                let next = element_of(table, &at.ty);
                 let Some(next) = next else { return at };
                 next
             }
@@ -140,11 +145,19 @@ pub(super) fn names_a_field(table: &TypeTable, root: &Ty, steps: &[Step]) -> boo
 /// `&mut`s under it refer to ([`Analysis::ended_in_elements`], [`Analysis::viewed_through`]). Not one
 /// that stops at a view struct, nor one that names a container's own memory.
 pub(in crate::ties) fn says_what_is_behind(table: &TypeTable, root: &Ty, steps: &[Step]) -> bool {
+    // A slice owns nothing, so `kills xs` of one names no memory: `kills xs[*]` does (T-1342).
+    if steps.is_empty() && matches!(root.peeled_refs(), Ty::Slice { .. }) {
+        return false;
+    }
     let at = walk(table, root, steps);
     if at.through || at.field {
         return at.own.is_none();
     }
-    let whole = matches!(at.ty, Ty::Named { .. }) && !at.kept && !holder(table, &at.ty);
+    // A view struct behind a `&mut`, `x[*]` of a `&mut [1]&mut W`, is one the clause stops at too (T-1361).
+    let lent = matches!(&at.ty, Ty::Ref { inner, .. }
+        if matches!(&**inner, Ty::Named { sym, .. } if table.is_view_struct(*sym)));
+    let named = matches!(at.ty, Ty::Named { .. }) && !holder(table, &at.ty);
+    let whole = (lent || named) && !at.kept;
     holder(table, &at.types[0]) || !whole && dz_check::ties::holds_mutable_view(table, &at.ty)
 }
 
@@ -221,6 +234,160 @@ impl Analysis<'_> {
             }
             _ if field => out.push(place.followed_by(&[Step::Storage])),
             _ => {}
+        }
+    }
+
+    /// The places a call that ends `killed` ends through the `&mut`s on the way there and under it, at any
+    /// depth: `kills x[*]`, `x` a `&mut List<&mut []List<i32>>`, ends the lists that the slices kept in
+    /// `x` are of, and what those own. A body may end all that its clause covers, so a caller takes all of
+    /// it to be ended; but not what the fields of a view struct the clause stops at refer to, which it
+    /// has to go through (T-1308), nor what a list in a field holds where the clause has `named` the
+    /// list's memory by that field, `w.all@items` ([`names_a_field`]).
+    pub(super) fn ended_through(&self, killed: &Place, named: bool, out: &mut Vec<Place>) {
+        let mut ty = self.body.local(killed.local).ty.peeled_refs().clone();
+        let mut at = vec![Origin::at(Place::local(killed.local))];
+        let mut moved = false;
+        // As `says_what_is_behind` has it: a view struct in a container is covered with what it holds.
+        let within = holder(self.table, &ty);
+        let mut kept = false;
+        let steps = &killed.steps;
+        for (i, step) in steps.iter().enumerate() {
+            if !self.follow(&mut at, &mut ty, &mut moved) {
+                return;
+            }
+            let next = match step {
+                Step::Field(_) if matches!(steps[i + 1..], [Step::Storage]) => None,
+                Step::Storage => None,
+                Step::Part(_) => continue,
+                Step::Field(name) => {
+                    let Some(next) = crate::ties::part_of(self.table, &ty, name) else { return };
+                    Some(next)
+                }
+                Step::Elements | Step::Element(_) => {
+                    let Some(next) = element_of(self.table, &ty) else { return };
+                    Some(next)
+                }
+            };
+            match next {
+                Some(next) => {
+                    at = self.steps_on(&at, step);
+                    kept = holder(self.table, &ty);
+                    ty = next;
+                }
+                // Its own memory, and not the rest of it. What its elements refer to goes with them, as
+                // with `clear`.
+                None => {
+                    if moved {
+                        at.iter().filter(|o| !o.lender).for_each(|o| {
+                            self.end_at(killed.local, o.target.followed_by(&steps[i..]), out);
+                        });
+                    }
+                    moved = false;
+                    let own = walk(self.table, &self.body.local(killed.local).ty, steps);
+                    if named && own.field && own.own.is_some() {
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+        kept |= within || matches!(ty, Ty::Optional(_));
+        self.all_under(killed.local, at, ty, (moved, !kept), 0, out);
+    }
+
+    /// `at`, places of type `ty`, as where the value there is: past an optional, and past each `&mut`
+    /// to what it refers to, which has `moved` it. False where only a `&` leads on.
+    fn follow(&self, at: &mut Vec<Origin>, ty: &mut Ty, moved: &mut bool) -> bool {
+        loop {
+            match &*ty {
+                Ty::Optional(inner) => *ty = (**inner).clone(),
+                Ty::Ref { mutable, inner } => {
+                    if !mutable {
+                        return false;
+                    }
+                    *at = self.led_to_a(at, inner);
+                    *moved = true;
+                    *ty = (**inner).clone();
+                }
+                Ty::Slice { mutable, elem } => {
+                    *at = self.led_to_a(at, elem);
+                    *moved = true;
+                    return *mutable;
+                }
+                _ => return true,
+            }
+        }
+    }
+
+    /// Where a `&mut` to a `wanted` kept at the places `at` leads. A view struct's fields are not told
+    /// apart by what they view, so what can hold no `wanted` is left out: a `&mut List<&str>` does not
+    /// lead into a `String` that another field is a view of.
+    fn led_to_a(&self, at: &[Origin], wanted: &Ty) -> Vec<Origin> {
+        let mut led = self.load(at);
+        led.retain(|o| !self.never_in(wanted, o));
+        led
+    }
+
+    fn steps_on(&self, at: &[Origin], step: &Step) -> Vec<Origin> {
+        at.iter()
+            .filter(|o| !o.lender)
+            .map(|o| self.canonical(Origin::at(o.target.followed_by(std::slice::from_ref(step)))))
+            .collect()
+    }
+
+    /// Puts `place` in `out`, unless it is the parameter `of`, or in it: the clause names that, and
+    /// whoever gave it takes the same walk.
+    fn end_at(&self, of: LocalId, place: Place, out: &mut Vec<Place>) {
+        let place = self.canonical(Origin::at(place)).target;
+        let own = place.local == of && (self.is_param(of) || place.steps.is_empty());
+        if !own && !out.contains(&place) {
+            out.push(place);
+        }
+    }
+
+    /// Everything at the places `at`, of type `ty`, and behind the `&mut`s kept there: the places
+    /// themselves where a reference has `moved` them, and with `stops`, not into a view struct here.
+    fn all_under(
+        &self,
+        of: LocalId,
+        mut at: Vec<Origin>,
+        mut ty: Ty,
+        (mut moved, stops): (bool, bool),
+        depth: usize,
+        out: &mut Vec<Place>,
+    ) {
+        if depth > 8 || !self.follow(&mut at, &mut ty, &mut moved) {
+            return;
+        }
+        if moved {
+            at.iter().filter(|o| !o.lender).for_each(|o| self.end_at(of, o.target.clone(), out));
+        }
+        if let Ty::Tuple(parts) = &ty {
+            for (i, part) in parts.iter().enumerate() {
+                let at = self.steps_on(&at, &Step::Field(i.to_string()));
+                self.all_under(of, at, part.clone(), (moved, false), depth + 1, out);
+            }
+            return;
+        }
+        if let Ty::Named { sym, args } = &ty {
+            let fields = self.table.struct_sig(*sym).filter(|_| self.table.is_view_struct(*sym));
+            if let Some(s) = fields.filter(|_| !stops) {
+                let types = self.table.field_types(*sym, args, &s.fields);
+                for (f, t) in s.fields.iter().zip(types) {
+                    if dz_check::ties::holds_mutable_view(self.table, &t) {
+                        let at = self.steps_on(&at, &Step::Field(f.name.clone()));
+                        self.all_under(of, at, t, (moved, false), depth + 1, out);
+                    }
+                }
+                return;
+            }
+        }
+        let contains = matches!(ty, Ty::Array { .. } | Ty::Slice { .. }) || holder(self.table, &ty);
+        let goes_on =
+            matches!(ty, Ty::Slice { .. }) || dz_check::ties::holds_mutable_view(self.table, &ty);
+        if let Some(elem) = element_of(self.table, &ty).filter(|_| contains && goes_on) {
+            let at = self.steps_on(&at, &Step::Elements);
+            self.all_under(of, at, elem, (moved, false), depth + 1, out);
         }
     }
 

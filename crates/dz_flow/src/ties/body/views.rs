@@ -234,6 +234,7 @@ impl Analysis<'_> {
             return Vec::new();
         }
         self.behind_fields(killed, widened, named, &mut out);
+        self.ended_through(killed, named, &mut out);
         if self.is_view_holder(root) {
             // What a parameter was given is the caller's, by whatever name it goes on: `let u = t`.
             // One lent as a `&mut` says so by `t@items`.
@@ -469,7 +470,7 @@ impl Analysis<'_> {
 
     /// Whether `origin` is in a `String` or a `List`, whose memory holds its elements and nothing
     /// else, and none of that is a `to` or a part of one. An arena, say, holds anything.
-    fn never_in(&self, to: &Ty, origin: &Origin) -> bool {
+    pub(super) fn never_in(&self, to: &Ty, origin: &Origin) -> bool {
         let known = |t: &Ty, names: &[&str]| match t {
             Ty::Named { sym, .. } => {
                 names.iter().any(|n| self.res.lookup(self.res.prelude, n) == Some(*sym))
