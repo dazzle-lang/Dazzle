@@ -56,10 +56,14 @@ jobs:
       - name: Name the build
         shell: bash
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "DZ_RELEASE=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "DZ_RELEASE=$version+${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          elif [ "$version" = "${GITHUB_REF_NAME#v}" ]; then
+            echo "DZ_RELEASE=$version" >> "$GITHUB_ENV"
           else
-            echo "DZ_RELEASE=0.5.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+            echo "::error::The tag is $GITHUB_REF_NAME and Cargo.toml says $version"
+            exit 1
           fi
 
       - name: Build dz

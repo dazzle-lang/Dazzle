@@ -256,11 +256,13 @@ fn dz_main() -> ExitCode {
         Some("agent") => cmd_agent(&args[1..]),
         Some("--version" | "-V") => {
             // A release build is named by its tag (`0.5.0`), set by the release workflow,
-            // so a bug report says which build it came from. Any other is the crate's version
-            // and the commit it was built from, which `build.rs` asks git for.
+            // so a bug report says which build it came from. Any other is the crate's version,
+            // the next release's with `-dev`, and the commit it was built from and its day,
+            // which `build.rs` asks git for: `0.6.0-dev+2511047 (2026-12-26)`.
             let version = option_env!("DZ_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION"));
-            match (option_env!("DZ_RELEASE"), option_env!("DZ_COMMIT")) {
-                (None, Some(commit)) => println!("dz {version}+{commit}"),
+            let built = option_env!("DZ_COMMIT").zip(option_env!("DZ_COMMIT_DATE"));
+            match (option_env!("DZ_RELEASE"), built) {
+                (None, Some((commit, date))) => println!("dz {version}+{commit} ({date})"),
                 _ => println!("dz {version}"),
             }
             ExitCode::SUCCESS

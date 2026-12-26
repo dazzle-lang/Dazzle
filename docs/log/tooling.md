@@ -5176,3 +5176,7 @@ these without optimising, which is all that makes them slow; `--release` is for 
 
 `ecs_frames` was over its clang pin, 13404 KiB. It peaks at about 14.1 or 14.7 MiB from run to run, with the compiler of `bffcbcdc` as with this one (22 runs each), as its cl pin, a range,
 already said. The clang pin is a range now too. Not measured on Linux or macOS.
+
+## The version between releases (T-1364; 2026-12-26)
+
+A build of `master` says the next release's number with `-dev`, its commit and the commit's day. No count of commits, as Zig has: a shallow clone cannot count them, and the day says as much.

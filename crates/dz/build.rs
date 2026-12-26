@@ -29,16 +29,17 @@ fn main() {
     table.push_str("];\n");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("embedded.rs");
     std::fs::write(out, table).unwrap();
-    if let Some(commit) = commit(&root) {
+    if let Some((commit, date)) = commit(&root) {
         println!("cargo:rustc-env=DZ_COMMIT={commit}");
+        println!("cargo:rustc-env=DZ_COMMIT_DATE={date}");
     }
 }
 
-/// The first seven digits of the commit `root` is a checkout of. `None` without git, or for
+/// The first seven digits of the commit `root` is a checkout of, and its day. `None` without git, or for
 /// sources that are not a checkout, whose folder may be inside another project's. Always seven,
 /// where git's own short form is as long as the repository it is asked in needs, so two builds
 /// of one commit say the same.
-fn commit(root: &Path) -> Option<String> {
+fn commit(root: &Path) -> Option<(String, String)> {
     let git = |args: &[&str]| {
         let out = std::process::Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
@@ -53,7 +54,8 @@ fn commit(root: &Path) -> Option<String> {
             println!("cargo:rerun-if-changed={}", path.display());
         }
     }
-    git(&["rev-parse", "HEAD"])?.get(..7).map(str::to_owned)
+    let hash = git(&["rev-parse", "HEAD"])?.get(..7)?.to_owned();
+    Some((hash, git(&["show", "-s", "--format=%cs", "HEAD"])?))
 }
 
 /// Every source file under `folder`, in name order, and a rerun when any of them, or a

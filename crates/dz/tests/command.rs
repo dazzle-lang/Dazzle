@@ -174,8 +174,8 @@ fn one_file_runs_and_leaves_nothing_beside_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A build that is not a release names its commit (T-1009), where there is one to name: seven
-/// digits, whatever the repository. The tests are built with it, from the same sources.
+/// A build that is not a release names its commit and the commit's day (T-1009, T-1364), where
+/// there is one to name: seven digits, whatever the repository. The tests are built with it, from the same sources.
 #[test]
 fn the_version_names_the_commit() {
     let out = dz(&["--version"], &std::env::temp_dir());
@@ -185,8 +185,12 @@ fn the_version_names_the_commit() {
         return;
     }
     match version.split_once('+') {
-        Some((version, commit)) => {
+        Some((version, built)) => {
             assert_eq!(version, env!("CARGO_PKG_VERSION"));
+            let (commit, day) = built.split_once(' ').unwrap_or_else(|| panic!("{said}"));
+            let shape: String =
+                day.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+            assert_eq!(shape, "(0000-00-00)", "{said}");
             assert!(commit.len() == 7 && commit.bytes().all(|b| b.is_ascii_hexdigit()), "{said}");
         }
         None => assert_eq!(version, env!("CARGO_PKG_VERSION")),

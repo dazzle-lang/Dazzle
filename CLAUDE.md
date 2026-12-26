@@ -29,7 +29,7 @@ was pulled forward; what 0.3, 0.4 and 0.5 were is in the `## Now` section of
 `docs/tasks/README.md`. **The next release is 0.6**, whose plan the user has not set yet: it
 starts with what 0.5 moved to it (the user's call, 2026-12-17), in `docs/roadmap.md`: the
 profiler in the language, `#for` over a type's fields and two speed tasks (`As<T>` and static
-and shared libraries are done). The code's version stays 0.5.0 until the user asks for the next
+and shared libraries are done). On `master` the code's version is `0.6.0-dev` until the user asks for the
 release. **`docs/tasks.md` is the backlog** — what is next, and every open task by
 milestone. Spec §19 is the roadmap.
 
@@ -126,7 +126,12 @@ is a tag, `v0.5.N`, built and published by `.github/workflows/release.yml`, with
 `docs/releases/<tag>.md`, when there is one, as its notes; tag one only when the user asks
 for a release.
 
-**Do not bump the version number** past 0.5: the next version is the user's call. The spec
+**Between releases `Cargo.toml` says the next one with `-dev`** (T-1364, the user's call,
+2026-12-26), so a `dz` built from `master` says `0.6.0-dev+2511047 (2026-12-26)`, and never that
+it is the release before. A release's commit takes the `-dev` off, which the workflow checks
+against the tag, and the commit after it sets the next, `0.7.0-dev`.
+
+**Do not bump the version number** otherwise: the next version is the user's call. The spec
 is *revised*, not versioned: `r1`, `r2`, … in §21. If a change feels big enough to deserve a
 version bump, it deserves a revision row and nothing more.
 
