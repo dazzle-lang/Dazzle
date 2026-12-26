@@ -179,22 +179,44 @@ impl Analysis<'_> {
         // there: since T-0460 a view at a place is its own bytes, and stopping at the list
         // would let a push through the field leave an element of it alive.
         let mut rest = &normalized.steps[1..];
-        // What a raw pointer refers to is its storage, which is the place it was made from.
-        if matches!(field_ty, Ty::Ptr { .. }) && rest.first() == Some(&Step::Storage) {
+        let mut at = field_ty;
+        // A view struct in the field, or one in a tuple, an optional or a container there: what is held is
+        // what its own fields view, so the steps up to one of those name nothing in it. Kept, they made
+        // `xs.items@items` of `self.cur.items@items`, a place that nothing ends (T-1363).
+        loop {
+            while let Ty::Optional(inner) = at {
+                at = (*inner).clone();
+            }
+            if matches!(at, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. } | Ty::Str) {
+                break;
+            }
+            let Some(step @ (Step::Field(_) | Step::Elements | Step::Element(_))) = rest.first()
+            else {
+                break;
+            };
+            match super::behind::type_at(self.table, &at, std::slice::from_ref(step)) {
+                Some(next) if dz_check::ties::holds_view(self.table, &next, true) => at = next,
+                _ => break,
+            }
             rest = &rest[1..];
         }
-        Some(
-            held.into_iter()
-                .map(|o| {
-                    let o = rest.iter().fold(o, |o, step| o.field(step.clone()));
-                    if broad {
-                        o.broadened()
-                    } else {
-                        o
-                    }
-                })
-                .collect(),
-        )
+        // What a raw pointer refers to is its storage, which is the place it was made from.
+        if matches!(at, Ty::Ptr { .. }) && rest.first() == Some(&Step::Storage) {
+            rest = &rest[1..];
+        }
+        let mut out: Vec<Origin> = Vec::new();
+        for o in held {
+            let o = rest.iter().fold(o, |o, step| o.field(step.clone()));
+            // Through a reference to a view struct, the path goes on into what that one views.
+            for target in self.viewed_through(&o.target, true, 0) {
+                out.push(Origin { target, ..o.clone() });
+            }
+            out.push(o);
+        }
+        if broad {
+            out = out.iter().map(Origin::broadened).collect();
+        }
+        Some(out)
     }
 
     /// What a call that ends `killed` may end in what the `&mut`s there refer to, beyond the place

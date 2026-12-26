@@ -1,0 +1,71 @@
+// Spec §6.7, T-1363: a method reaches through a view struct kept in another, and what it gives is of the list that one views.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct Cursor {
+    pub items: &List<i32>
+    pub at:    usize = 0
+
+    pub fn peek(&self) -> &i32 in self.items@items {
+        return &items[at]
+    }
+}
+
+view struct Reader {
+    pub cur: Cursor
+
+    pub fn first(&self) -> &i32 in self.cur.items@items {
+        return &cur.items[0]
+    }
+
+    pub fn peek(&self) -> &i32 in self.cur.items@items {
+        return cur.peek()
+    }
+
+    pub fn all(&self) -> &[]i32 in self.cur.items@items {
+        return cur.items[..]
+    }
+}
+
+view struct Outer {
+    pub reader: Reader
+
+    pub fn first(&self) -> &i32 in self.reader.cur.items@items {
+        return &reader.cur.items[0]
+    }
+}
+
+fn by_a_field() {
+    let mut xs = List<i32>()
+    xs.push(42)
+    let r = Reader{ cur: Cursor{ items: &xs } }
+    let n = r.first()
+    xs.push(1)
+    println!("{}", n)
+}
+
+fn by_its_own_method() {
+    let mut xs = List<i32>()
+    xs.push(42)
+    let r = Reader{ cur: Cursor{ items: &xs } }
+    let n = r.peek()
+    xs.push(1)
+    println!("{}", n)
+}
+
+fn a_slice() {
+    let mut xs = List<i32>()
+    xs.push(42)
+    let r = Reader{ cur: Cursor{ items: &xs } }
+    let n = r.all()
+    xs.push(1)
+    println!("{}", n.len)
+}
+
+fn two_deep() {
+    let mut xs = List<i32>()
+    xs.push(42)
+    let o = Outer{ reader: Reader{ cur: Cursor{ items: &xs } } }
+    let n = o.first()
+    xs.push(1)
+    println!("{}", n)
+}

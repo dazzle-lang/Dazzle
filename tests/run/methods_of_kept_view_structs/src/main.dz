@@ -36,7 +36,33 @@ fn put(ps: &mut List<P>, l: &List<i32>) kills ps sends l to ps {
     println!("{} {}", x, ps[1].at())
 }
 
+view struct Cursor {
+    pub items: &List<i32>
+}
+
+view struct Reader {
+    pub cur: Cursor
+
+    pub fn first(&self) -> &i32 in self.cur.items@items {
+        return &cur.items[0]
+    }
+}
+
+// What a method gives through a view struct in a view struct is of the list, and of no other (T-1363).
+fn through_two() {
+    let mut l = nums(3)
+    let mut other = nums(3)
+    let r = Reader{ cur: Cursor{ items: &l } }
+    let n = r.first()
+    other.push(9)
+    println!("{}", n)
+    l[0] = 7
+    l.push(9)
+    println!("{}", r.first())
+}
+
 fn main() {
+    through_two()
     let l = nums(5)
 
     let mut ps = List<P>()

@@ -3136,3 +3136,9 @@ names there. The first try accepted one bad program, `x[*]@items` of a list of l
 
 An iterator's item is known to be somewhere under the map and no more, so growing it ended all of the map. The task asked for a rule about an `Item` that is a type parameter, which would have left a program's own
 iterators out. What is needed is only that ownership is a tree, and that is said of the iterator's fields and not of its item. One program written to be refused was accepted, and was valid: it kept a slice of the item before.
+
+## A view struct in a view struct (T-1363; 2026-12-26)
+
+A review by someone new to the project wrote a lexer over a cursor and read freed memory with it, an hour after 2,750 nested programs were all refused.
+Those nest containers and slices, and not one of the generators kept a view struct in another. So a count of refused programs says only what the generator can write,
+and `fuzz_held.py` was written with the fix. A clause's path that names nothing is the danger: it is no error, and no kill ends it.
