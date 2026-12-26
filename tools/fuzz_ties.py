@@ -801,9 +801,9 @@ def write_project(path, cases):
     if path.exists():
         shutil.rmtree(path)
     (path / "src").mkdir(parents=True)
-    (path / "dazzle.toml").write_text(MANIFEST)
+    (path / "dazzle.toml").write_text(MANIFEST, encoding="utf-8")
     text = program(cases)
-    (path / "src" / "main.dz").write_text(text)
+    (path / "src" / "main.dz").write_text(text, encoding="utf-8")
     starts = {}
     for n, line in enumerate(text.splitlines(), 1):
         m = re.match(r"fn case_(\d+)\(\)", line)
@@ -918,7 +918,7 @@ def main():
 
     def save(kind, k, lines, note):
         f = findings / f"{kind}-{args.seed}-{k}.dz"
-        f.write_text(f"// {kind}: {note}\n" + standalone(lines))
+        f.write_text(f"// {kind}: {note}\n" + standalone(lines), encoding="utf-8")
         return f
 
     for first in range(0, args.cases, args.batch):
