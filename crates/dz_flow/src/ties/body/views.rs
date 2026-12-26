@@ -302,6 +302,30 @@ impl Analysis<'_> {
         holding.peek().is_some() && holding.all(|(_, d)| unseen(&d.ty))
     }
 
+    /// Whether `rest`, a path into a value of type `ty` that holds views, names memory the value
+    /// itself owns, as a `List<&str>`'s `@items` is: ending it ends none of what the views in it
+    /// point into, which a `push` to a list that a view struct keeps leaves as it was (T-1358).
+    fn is_own_memory(&self, ty: &Ty, rest: &[Step]) -> bool {
+        let Ty::Named { sym, args } = ty else { return false };
+        if !self.table.view_by_args(*sym, args) {
+            return false;
+        }
+        // Nothing is freed through a view that is no `&mut`, whatever of the container ends.
+        if !lends_mutably(self.table, ty, &mut Vec::new()) {
+            return true;
+        }
+        match rest {
+            [Step::Storage] => true,
+            [Step::Field(name), Step::Storage] => crate::ties::part_of(self.table, ty, name)
+                .is_some_and(|f| {
+                    !matches!(f, Ty::Ref { .. })
+                        && !self.table.placed_as_view(&f)
+                        && !matches!(f, Ty::Param(_) | Ty::Assoc(_))
+                }),
+            _ => false,
+        }
+    }
+
     /// Where a call ends memory when what it names goes through a view's field: a clause
     /// says `w.items`, and the memory is the list `w` was given, which is what the caller's
     /// other views point into (spec §6.7). Through a `&` or `&mut` field the rest of the
@@ -327,7 +351,13 @@ impl Analysis<'_> {
                         || matches!(field, Ty::Slice { .. } | Ty::Str)
                         || self.table.placed_as_view(&field)
                         || self.holds_views(&field);
-                    if view && points {
+                    if points && self.is_own_memory(&field, &place.steps[i + 1..]) {
+                        return Vec::new();
+                    }
+                    // A field of a view struct kept in another is followed as one of its own.
+                    let inner = matches!(&field, Ty::Named { sym, .. } if self.table.is_view_struct(*sym))
+                        && matches!(place.steps.get(i + 1), Some(Step::Field(_)));
+                    if view && points && !inner {
                         let rest = &place.steps[i + 1..];
                         // What a reference field refers to; a slice is filed under its
                         // list's storage and its elements elsewhere, so has no one type.
@@ -828,6 +858,33 @@ impl Analysis<'_> {
         mark_met(&mut views, &inputs);
         let exact = !lost && views.iter().all(|o: &Origin| o.lender);
         Value { owned, views, unknown: lost, exact, ..Value::default() }
+    }
+}
+
+/// Whether something may be freed through what a value of `ty` holds: a `&mut` or a raw pointer in
+/// it, a closure's captures, or what is not known. `inside` is what is being asked of already.
+fn lends_mutably(table: &TypeTable, ty: &Ty, inside: &mut Vec<Ty>) -> bool {
+    match ty {
+        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::CStr => false,
+        Ty::Ref { mutable, inner } => *mutable || lends_mutably(table, inner, inside),
+        Ty::Slice { mutable, elem } => *mutable || lends_mutably(table, elem, inside),
+        Ty::Array { elem, .. } | Ty::Optional(elem) => lends_mutably(table, elem, inside),
+        Ty::Tuple(parts) => parts.iter().any(|t| lends_mutably(table, t, inside)),
+        // A container keeps its elements behind pointers of its own, so its arguments say.
+        Ty::Named { sym, args } if table.view_by_args(*sym, args) => {
+            args.iter().any(|t| lends_mutably(table, t, inside))
+        }
+        Ty::Named { sym, args } if table.struct_sig(*sym).is_some() => {
+            if inside.contains(ty) {
+                return false;
+            }
+            inside.push(ty.clone());
+            let fields = table.struct_sig(*sym).map(|s| table.field_types(*sym, args, &s.fields));
+            let lends = fields.into_iter().flatten().any(|t| lends_mutably(table, &t, inside));
+            inside.pop();
+            lends
+        }
+        _ => true,
     }
 }
 

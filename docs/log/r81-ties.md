@@ -3080,3 +3080,8 @@ A body answers for its `&mut` parameters and for the views it is given by value.
 The hard one is a list of them. What `t[0]` refers to in a `List<&mut List<i32>>` parameter is called `t`, so growing it is `t@items`, which is also the list's own memory. Calling it
 `t[*]` instead told them apart, but a function that says `kills t@items` for it is valid today, and would have to be written again. Who the callee is tells most of it: `push` sees a `T`,
 and can end nothing in one. Any other call is taken to end both.
+
+## A container a view struct keeps by value (T-1358; 2026-12-26)
+
+`viewed_through` goes from the field a clause names to what the field views, and asked only whether the field's type is "placed as a view", which a `List<&T>` is. For a `&mut List<T>` the memory is on the other side of the field; for a
+`List<&T>` it is on this side, and the views are inside it. Only what may be freed through an element is still followed, and that takes a `&mut` somewhere in the element's type.

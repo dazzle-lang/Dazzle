@@ -1,0 +1,9 @@
+[module]
+name    = "list_kept_in_a_view_struct"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

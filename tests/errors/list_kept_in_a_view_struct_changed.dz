@@ -1,0 +1,88 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// Changing a container that a view struct keeps ends what is in the container's own memory, and, where the views in
+// it are `&mut`, what may be freed through them (spec §6.7, T-1358).
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+view struct Slices {
+    pub xs: List<&[]i32>
+}
+
+view struct Lists {
+    pub ls: List<&mut List<i32>>
+}
+
+view struct Named {
+    pub m: HashMap<i32, &mut List<i32>>
+}
+
+view struct One {
+    pub r: &mut List<i32>
+}
+
+view struct Nested {
+    pub one: One
+    pub s: &i32
+}
+
+fn its_own_element() {
+    let a = nums(3)
+    let mut s = Slices{ xs: List<&[]i32>() }
+    s.xs.push(a[..])
+    let r = &s.xs[0]
+    s.xs.reserve(1000)
+    println!("{}", r[0])
+}
+
+fn what_it_views() {
+    let mut a = nums(3)
+    let mut s = Slices{ xs: List<&[]i32>() }
+    s.xs.push(a[..])
+    a.reserve(1000)
+    println!("{}", s.xs[0][0])
+}
+
+fn through_an_element() {
+    let mut a = nums(3)
+    let mut s = Lists{ ls: List<&mut List<i32>>() }
+    s.ls.push(&mut a)
+    let e = &s.ls[0][0]
+    s.ls[0].reserve(1000)
+    println!("{}", e)
+}
+
+fn grow(n: &mut Named) kills n.m {
+    if let &mut x = n.m.get_mut(&1) {
+        x.reserve(1000)
+    }
+}
+
+fn through_a_map() {
+    let mut a = nums(3)
+    let e = &a[0]
+    let mut n = Named{ m: HashMap<i32, &mut List<i32>>() }
+    n.m.insert(1, &mut a)
+    grow(&mut n)
+    println!("{}", e)
+}
+
+fn through_a_field_of_a_field() {
+    let z = 1
+    let mut a = nums(3)
+    let e = &a[0]
+    let mut n = Nested{ one: One{ r: &mut a }, s: &z }
+    n.one.r.reserve(1000)
+    println!("{}", e)
+}
+
+fn main() {
+    its_own_element()
+    what_it_views()
+    through_an_element()
+    through_a_map()
+    through_a_field_of_a_field()
+}

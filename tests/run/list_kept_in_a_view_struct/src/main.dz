@@ -1,0 +1,42 @@
+// A list or a map that a view struct keeps is filled a view at a time: a `push` moves the views and ends nothing they are
+// of (spec §6.7, T-1358).
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+view struct Slices {
+    pub xs: List<&[]i32>
+    pub all: &[]i32
+}
+
+view struct Nested {
+    pub s: Slices
+    pub k: i32 = 0
+}
+
+view struct Named {
+    pub m: HashMap<i32, &i32>
+}
+
+fn main() {
+    let a = nums(3)
+    let b = nums(5)
+    let mut s = Slices{ xs: List<&[]i32>(), all: a[..] }
+    s.xs.push(a[..])
+    s.xs.push(b[3..])
+    s.xs.push(s.all[2..])
+    println!("{} {} {} {}", s.xs[0][1], s.xs[1][0], s.xs[2][0], s.xs.len())
+
+    let mut n = Nested{ s: s }
+    n.s.xs.push(b[4..])
+    n.s.xs.push(a[1..])
+    println!("{} {} {}", n.s.xs.len(), n.s.xs[3][0], n.s.xs[4][0])
+
+    let mut m = Named{ m: HashMap<i32, &i32>() }
+    m.m.insert(1, &a[1])
+    m.m.insert(2, &b[4])
+    println!("{} {}", m.m.get(&1) or return, m.m.get(&2) or return)
+}

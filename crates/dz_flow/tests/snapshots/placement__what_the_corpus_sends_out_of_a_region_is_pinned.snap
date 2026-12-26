@@ -344,6 +344,8 @@ tests/run/files
   src/main.dz:164:9 List<Path>  heap: not kept by `let`
 tests/run/formatting
   src/main.dz:146:27 String  heap: passed to `address.eq`
+tests/run/gathered_references
+  src/main.dz:60:17 List<i32>  heap: lent as `&mut` once stored (line 75)
 tests/run/generic_arrays
   src/main.dz:80:22 String  heap: stored in `m` on every pass of a loop
   src/main.dz:80:72 String  heap: stored in `m` on every pass of a loop
@@ -1055,4 +1057,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-371 programs, 48 importing C++ or fetching with git left out
+373 programs, 48 importing C++ or fetching with git left out
