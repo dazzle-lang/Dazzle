@@ -2,7 +2,7 @@
 id: T-1307
 title: A release build with MSVC 19.50 reads a null pointer in a map just made
 milestone: M22
-status: open
+status: done
 kind: bug
 area: codegen
 filed: 2026-12-26
@@ -74,14 +74,17 @@ Measured (2026-12-26, `bench_ab --cc cl`, the same `dz` on both sides, median of
 
 From Git Bash a flag that starts with `/` is rewritten to a path and never reaches `cl`: set it from a `.cmd`, or with `MSYS_NO_PATHCONV=1`.
 
-## What is left
+## What was done
 
-The owner's call: `/d2SSAOptimizer-` for a release build with 19.50 alone, or a warning that names an older toolset, or nothing. And to report it to
-Microsoft, with the C (`dz c`), which has not been done.
+An optimised build with toolset 14.50 or 14.51 passes `/d2SSAOptimizer-` (the owner's call, 2026-12-26: a program that is right before one that is fast). Leaving `/GL` out costs up to three times.
+CI has 14.52, which is not known to be wrong and gets no flag: the test builds the program above with whatever toolset is there, so it fails where one needs it.
+
+Not reported to Microsoft: that is the owner's to do. The C is what `dz c` writes for the program above.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
+| the cure | `msvc_cure` in `crates/dz/src/toolchain.rs`; `a_map_just_made_is_read_right_by_cl_in_a_release_build` in `crates/dz/tests/run/emitted.rs` |
 | the flags | `Optimize`, `lto` in `crates/dz/src/toolchain.rs`; `/DDZ_OPTIMIZE` in `crates/dz/src/cbuild.rs` |
 | the C | `HashMap::place`, `free_slot`, `grow_to` in `crates/dz_project/src/std/collections/hash_map.dz`; `DZ_INLINE` in `dz_rt.h` |

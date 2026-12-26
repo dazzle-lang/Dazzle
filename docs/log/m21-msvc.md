@@ -243,3 +243,8 @@ warned under `cl /W4` (C4244). The value is cast to the enum's C type.
 
 `cl` stops at 123 blocks inside each other (C1061). It is written in §16.5 and not checked: how many C blocks a construct
 opens is the generator's to know.
+
+## A pointer that toolset 14.50 loses (T-1307; 2026-12-26)
+
+Its optimiser reads a map's control pointer from before the call that sets it. Of what stops it, `/d2SSAOptimizer-` costs least that is right: `/Oi-` broke another program.
+It is tied to the toolset's number, read from the folder `cl.exe` is in, so a later one pays nothing until a test says it must.

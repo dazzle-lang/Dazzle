@@ -580,6 +580,25 @@ fn msvc_tool() -> Option<&'static find_msvc_tools::Tool> {
     TOOL.get_or_init(|| find_msvc_tools::find_tool(std::env::consts::ARCH, "cl.exe")).as_ref()
 }
 
+/// The flag that keeps an optimised build right with the toolsets that need it, 14.50 and 14.51:
+/// theirs reads a pointer from before a call that sets it, a null one in a map just made, with
+/// `/O2 /GL` (T-1307). It costs a program 8% to 20%, where leaving `/GL` out costs up to three times.
+/// Microsoft does not document it. 14.44 and older are right without it.
+pub fn msvc_cure(cc: &str) -> Option<&'static str> {
+    let named = msvc_toolset(Path::new(cc));
+    #[cfg(windows)]
+    let named = named.or_else(|| msvc_toolset(msvc_tool()?.path()));
+    matches!(named?, (14, 50 | 51)).then_some("/d2SSAOptimizer-")
+}
+
+/// The toolset a `cl.exe` is of, by the folder it is installed in:
+/// `VC/Tools/MSVC/14.50.35717/bin/Hostx64/x64/cl.exe` is of 14.50.
+fn msvc_toolset(cl: &Path) -> Option<(u32, u32)> {
+    let mut parts = cl.iter().skip_while(|p| !p.eq_ignore_ascii_case("MSVC")).skip(1);
+    let mut version = parts.next()?.to_str()?.split('.');
+    Some((version.next()?.parse().ok()?, version.next()?.parse().ok()?))
+}
+
 /// The native Windows toolset is the fallback when no GNU-style driver is installed.
 pub fn native_compiler() -> Option<String> {
     #[cfg(windows)]
@@ -630,6 +649,15 @@ pub fn json_dependencies(text: &str) -> Option<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_toolsets_that_lose_a_pointer_are_cured() {
+        let cl = |v: &str| format!("C:/VS/VC/Tools/MSVC/{v}/bin/Hostx64/x64/cl.exe");
+        assert_eq!(msvc_cure(&cl("14.50.35717")), Some("/d2SSAOptimizer-"));
+        assert_eq!(msvc_cure(&cl("14.44.35207")), None);
+        assert_eq!(msvc_cure(&cl("14.52.37025")), None);
+        assert_eq!(msvc_toolset(Path::new("cl")), None);
+    }
 
     #[test]
     fn a_build_runs_in_the_environment_of_cl_where_either_compiler_is_it() {

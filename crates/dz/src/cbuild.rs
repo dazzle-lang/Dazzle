@@ -1653,6 +1653,7 @@ fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
             opt = crate::toolchain::optimisation(cc, optimize);
             if optimize != Optimize::Debug {
                 opt.push("/DDZ_OPTIMIZE".into());
+                opt.extend(crate::toolchain::msvc_cure(cc).map(str::to_owned));
             }
         }
         Optimize::Debug => {

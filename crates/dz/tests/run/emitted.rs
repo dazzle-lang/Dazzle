@@ -13,6 +13,69 @@ fn msvc_command(cl: &str) -> Command {
     Command::new(cl)
 }
 
+/// A release build by `cl` reads the control bytes of a map just made after the call that makes
+/// them (T-1307). Toolsets 14.50 and 14.51 read them from before it, a null pointer, without what
+/// `toolchain::msvc_cure` passes; a newer one that dies here needs it too.
+#[cfg(windows)]
+#[test]
+fn a_map_just_made_is_read_right_by_cl_in_a_release_build() {
+    if find_msvc_tools::find_tool(std::env::consts::ARCH, "cl.exe").is_none() {
+        eprintln!("skipping: no Visual Studio");
+        return;
+    }
+    let manifest = "[module]\nname = \"lost\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    let dir = scratch("dz_cl_lost_pointer", manifest, LOST_POINTER);
+    let out = Command::new(dz())
+        .args(["run", dir.to_str().unwrap(), "--release", "--cc", "cl"])
+        .env("DZ_CFLAGS", "/WX")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "1,1 end", "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(windows)]
+const LOST_POINTER: &str = r#"struct Loud {
+    pub id:   i32 = 777
+    pub text: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {}
+}
+
+fn made(n: i32) -> Loud {
+    return Loud{ id: n, text: format!("the text of number {}, long enough for the heap", n) }
+}
+
+fn counts() -> HashMap<i32, i32> {
+    let mut m: HashMap<i32, i32> = HashMap()
+    return m
+}
+
+fn louds() -> HashMap<i32, Loud> {
+    let mut m = HashMap<i32, Loud>()
+    return m
+}
+
+fn one_if(b: bool) -> i32 {
+    return if b { 1 } else { 0 }
+}
+
+fn go(_p: Loud) {
+    let mut m = louds()
+    m = HashMap()
+    m.insert(3, made(2))
+    print!("{},{} ", one_if([1, (counts().get(&0) or 2)] != [1, 1]), 1)
+}
+
+fn main() {
+    go(made(1))
+    println!("end")
+}
+"#;
+
 /// `for i in a..` counts up to its type's largest value and panics at the step past it,
 /// where there is no next number: it does not wrap to `MIN` or `0` (spec §10.4, T-0051).
 /// Signed and unsigned, debug and release.
