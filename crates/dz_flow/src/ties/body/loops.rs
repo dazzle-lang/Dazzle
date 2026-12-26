@@ -2,7 +2,157 @@
 
 use super::*;
 
+/// What a `for` runs over, and what it takes each pass's names from.
+pub(super) struct Walk {
+    /// The subject's, where a pass that goes on over memory the body killed is reported.
+    pub span: Span,
+    pub stmt: StmtId,
+    /// Where the elements are, which each pass reads.
+    pub iterator: Value,
+    /// The subject itself, where a pass reads a view kept in what it refers to: the closure of a
+    /// `filter` reads the slice it captured by reference (T-1304).
+    pub over: Value,
+    pub names: Vec<Option<LocalId>>,
+    pub element: Vec<Origin>,
+    /// Whether the elements are those of an array or slice of views, a reference among them.
+    pub of_refs: bool,
+    /// What each name is taken from, where the loop walks an array or a slice.
+    pub parts: Vec<Option<Ty>>,
+    /// The array was made for the loop, so `element` is what its elements refer to.
+    pub in_no_place: bool,
+    /// The loop drops what it runs over, which no place holds.
+    pub temporary: bool,
+    pub static_subject: bool,
+    pub lenders: Vec<Origin>,
+    /// The regions, or the homes, of what an element is taken out of.
+    pub taken: Vec<usize>,
+}
+
+/// A name of a loop as a pass begins.
+struct Named {
+    local: LocalId,
+    value: Value,
+    /// The views its element holds that the pass reads to take it: the one it copies, or the one
+    /// it copies through, `for a, n in [(&x, 1)]`, whose `a` is a copy of `x`.
+    read: Option<Value>,
+}
+
 impl Analysis<'_> {
+    /// Each name of `walk` as a pass begins. Asked again at each pass: the body may have killed
+    /// what an element refers to, or put another view in its place.
+    fn names_of_pass(&self, walk: &Walk, kept: &Value) -> Vec<Named> {
+        let element = match kept.parts.get(2) {
+            Some(here) if walk.in_no_place && walk.of_refs => &here.views,
+            _ => &walk.element,
+        };
+        let names = walk.names.iter().copied().enumerate().filter_map(|(i, l)| Some((i, l?)));
+        let through = |part: &Ty, ty: &Ty| matches!(part, Ty::Ref { inner, .. } if **inner == *ty);
+        names
+            .map(|(i, local)| {
+                // A view struct or a `view T` element is in the same memory as a
+                // reference to one would be (D-0093).
+                let ty = &self.body.local(local).ty;
+                let views = crate::ties::points(ty) || self.holds_views(ty);
+                // The views the element holds that the name copies, or copies through, where the
+                // container or the array keeps a view.
+                let kept_by = |is_copy: &dyn Fn(&Ty) -> bool| {
+                    let holders = self.copied_from_holders(element, i, walk.names.len(), is_copy);
+                    if !holders.is_empty() {
+                        return Some(self.held_views(&holders));
+                    }
+                    let part = walk.parts.get(i)?.as_ref()?;
+                    if !walk.of_refs || !is_copy(part) {
+                        return None;
+                    }
+                    let mut views = match walk.in_no_place {
+                        true => element.clone(),
+                        false => self.load(element),
+                    };
+                    views.retain(|o| !o.lender);
+                    Some(views)
+                };
+                let (mut copied, mut copied_through) = (None, None);
+                if self.follows_views() && !walk.temporary {
+                    copied = kept_by(&|part| part == ty);
+                    if copied.is_none() {
+                        copied_through = kept_by(&|part| through(part, ty));
+                    }
+                }
+                let mut value = if !views {
+                    Value::default()
+                } else if walk.temporary {
+                    // Into the temporary, which nothing else names: the binding stands
+                    // for it, so a view of it kept past the pass, returned say, is one
+                    // of a local that dies (spec §6.5).
+                    Value { views: vec![Origin::at(Place::local(local))], ..Value::default() }
+                } else if let Some(copied) = &copied {
+                    // An element copied out of a container of views, `for w in words`
+                    // binding a `&str`: it points where the container's views do, not
+                    // into its array (T-0313).
+                    Value { views: copied.clone(), ..Value::default() }
+                } else if let Some(from) = &copied_through {
+                    Value { views: self.load(from), ..Value::default() }
+                } else {
+                    // An element of a static table, a literal array or static
+                    // text's words: nothing that dies. Not a temporary container's,
+                    // which dies with the loop.
+                    let exact = walk.static_subject && element.is_empty();
+                    Value { views: element.clone(), exact, ..Value::default() }
+                };
+                if views {
+                    value = value.lent(&walk.lenders);
+                }
+                if crate::storing::owns(self.table, ty) {
+                    value.owned = walk.taken.clone();
+                }
+                let read = copied.or(copied_through);
+                let read = read.map(|views| Value { views, ..Value::default() });
+                Named { local, value, read }
+            })
+            .collect()
+    }
+
+    /// Whether an iterator of type `ty` may read, to find the next element, a view kept in what
+    /// it refers to. One of `std`'s does by a closure it was given: `values_mut` over a map of
+    /// slices moves on without reading one, so a body may put another in place of each.
+    pub(super) fn steps_over_views(&self, ty: &Ty) -> bool {
+        match ty.peeled_refs() {
+            Ty::Fn { view, .. } => *view,
+            Ty::Named { sym, args } if self.res.symbol(*sym).module == self.res.prelude => {
+                args.iter().any(|a| self.steps_over_views(a))
+                    || self.table.struct_sig(*sym).is_some_and(|s| {
+                        s.fields.iter().any(|f| matches!(f.ty, Ty::Fn { view: true, .. }))
+                    })
+            }
+            ty @ Ty::Named { .. } => self.leads_to_views(ty, false),
+            _ => false,
+        }
+    }
+
+    /// What a `for` reads as a pass begins: where its elements are, the views they hold where a
+    /// name copies one, and what its iterator reads to find the next.
+    /// A dead one is said here, at the loop, and not again where the body uses the name.
+    fn pass_reads(&mut self, walk: &Walk, kept: &Value, names: &mut [Named]) {
+        let found = self.result.invalid_uses.len();
+        self.read(kept.parts.first().unwrap_or(kept), walk.span);
+        if self.follows_views() {
+            for name in names {
+                let Some(read) = &name.read else { continue };
+                self.read(read, walk.span);
+                name.value.origins_mut().into_iter().for_each(|o| o.dead = None);
+            }
+            if let Some(over) = kept.parts.get(1) {
+                let mut from = over.held_views();
+                from.extend(over.places.iter().cloned());
+                let led = self.led_to(&from);
+                self.read(&Value { views: led, ..Value::default() }, walk.span);
+            }
+        }
+        for u in &mut self.result.invalid_uses[found..] {
+            u.next_pass = true;
+        }
+    }
+
     pub(super) fn branches(&mut self, blocks: &[Option<BlockId>]) -> Value {
         let entry = self.state.clone();
         let held_entry = self.held.clone();
@@ -46,12 +196,17 @@ impl Analysis<'_> {
         cond: Option<ExprId>,
         body: BlockId,
         label: Option<u32>,
-        fresh: &[(LocalId, Value)],
-        iterator: Option<(Span, Value, StmtId)>,
+        walk: Option<Walk>,
     ) {
-        let iterator_key = iterator.as_ref().map(|(_, value, _)| {
+        // Kept in the state, so that what the body kills is dead at the next pass.
+        let iterator_key = walk.as_ref().map(|w| {
             let key = LocalId((self.body.locals.len() + self.loops.len()) as u32);
-            self.state.insert(key, value.clone());
+            let mut elements = Value::default();
+            if w.in_no_place && w.of_refs {
+                elements.views = w.element.clone();
+            }
+            let parts = vec![w.iterator.clone(), w.over.clone(), elements];
+            self.state.insert(key, Value { parts, ..Value::default() });
             key
         });
         let entry = self.state.clone();
@@ -74,21 +229,18 @@ impl Analysis<'_> {
             if let Some(cond) = cond {
                 self.on_its_own(cond);
             }
-            if let (Some(key), Some((span, _, stmt))) = (iterator_key, &iterator) {
-                if let Some(value) = self.state.get(&key).cloned() {
-                    let found = self.result.invalid_uses.len();
-                    self.read(&value, *span);
-                    for u in &mut self.result.invalid_uses[found..] {
-                        u.next_pass = true;
-                    }
-                }
-                self.stmt_writes(*stmt, &mut Value::default());
+            let mut names = Vec::new();
+            if let (Some(key), Some(walk)) = (iterator_key, &walk) {
+                let kept = self.state.get(&key).cloned().unwrap_or_default();
+                names = self.names_of_pass(walk, &kept);
+                self.pass_reads(walk, &kept, &mut names);
+                self.stmt_writes(walk.stmt, &mut Value::default());
             }
             let condition_exit = self.state.clone();
             let condition_live = self.live;
             let condition_held = self.held.clone();
-            for (local, value) in fresh {
-                self.bind(*local, value.clone());
+            for name in names {
+                self.bind(name.local, name.value);
             }
             if self.live {
                 self.block(body);

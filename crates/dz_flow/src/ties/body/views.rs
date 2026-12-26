@@ -454,9 +454,20 @@ impl Analysis<'_> {
         }
     }
 
-    /// The containers of views whose elements `element` names, where a binding of `ty` is a
-    /// copy of one: `ty` is what the container was given, `&str` from a `List<&str>`.
-    pub(super) fn copied_from_holders(&self, element: &[Origin], ty: &Ty) -> Vec<LocalId> {
+    /// The containers of views whose elements `element` names, where a binding is a copy of one:
+    /// `is_copy` says so of what the container was given, `&str` in a `List<&str>`, or of part
+    /// `i` of it where the loop has `names` of them, `for &x, n in pairs`.
+    pub(super) fn copied_from_holders(
+        &self,
+        element: &[Origin],
+        i: usize,
+        names: usize,
+        is_copy: &dyn Fn(&Ty) -> bool,
+    ) -> Vec<LocalId> {
+        let given = |a: &Ty| {
+            is_copy(a)
+                || matches!(a, Ty::Tuple(parts) if names > 1 && parts.get(i).is_some_and(is_copy))
+        };
         let mut out = Vec::new();
         for origin in element {
             let l = origin.target.local;
@@ -464,7 +475,7 @@ impl Analysis<'_> {
                 continue;
             }
             if let Ty::Named { args, .. } = self.body.local(l).ty.peeled_refs() {
-                if args.iter().any(|a| a == ty) {
+                if args.iter().any(given) {
                     out.push(l);
                 }
             }

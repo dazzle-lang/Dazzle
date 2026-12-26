@@ -1406,6 +1406,46 @@ class Gen:
         # Often with the end after the use, which is right: such a program must run.
         both = [end, use] if r.random() < 0.35 else [use, end]
         return out + both
+    def over_references(self):
+        """A loop over references, whose body may free what they refer to (T-1304)."""
+        r = self.r
+        xs, ys, o, w = self.fresh("x"), self.fresh("x"), self.fresh("o"), self.fresh("w")
+        head = [f"let mut {xs} = some_list(3)", f"let mut {ys} = some_list(3)"]
+        names, seen, whole = w, f"see({w})", False
+        kind = r.randrange(9)
+        if kind == 0:
+            over = f"[&{xs}[0], &{ys}[1], &{xs}[2]]"
+        elif kind == 1:
+            head.append(f"let {o} = [&{xs}[0], &{ys}[1]]")
+            over = r.choice([o, f"{o}[..]"])
+        elif kind == 2:
+            head += [f"let mut {o} = List<&Loud>()", f"{o}.push(&{xs}[0])", f"{o}.push(&{ys}[1])"]
+            over = o
+        elif kind == 3:
+            head += [f"let mut {o} = List<&[]Loud>()", f"{o}.push({xs}[..])", f"{o}.push({ys}[1..])"]
+            over, seen = r.choice([o, f"{o}.iter()"]), f"see_all({w})"
+        elif kind == 4:
+            names, over, seen = f"&{w}, _", f"[({xs}[..], 1), ({ys}[..], 2)]", f"see(&{w}[0])"
+        elif kind == 5:
+            over, whole = f"[&mut {xs}, &mut {ys}]", True
+        elif kind == 6:
+            head += [f"let mut {o} = List<&mut List<Loud>>()", f"{o}.push(&mut {xs})", f"{o}.push(&mut {ys})"]
+            over, whole = o, True
+        elif kind == 7:
+            head.append(f"let {o} = {ys}[..]")
+            over, seen = f"[1, 2, 3][..].filter(fn(e) {{ return e > 1 || see(&{o}[0]) > 0 }})", f"tap({w})"
+        else:
+            over, seen = f"[Slot{{ at: {xs}[..] }}, Slot{{ at: {ys}[1..] }}]", f"see(&{w}.at[0])"
+        frees = r.choice([f"let _ = grown(&mut {xs}, 0)", f"let _ = replaced(&mut {ys}, 0)", "tap(0)"])
+        if whole:
+            frees = r.choice([f"let _ = grown({w}, 0)", f"{w}.push(mk())", f"see(&{w}[0])"])
+            seen = f"tap({w}.len() as i32)"
+        body = [seen, frees] + r.choice([[], [], ["break"], [f"see(&{ys}[0])"]])
+        kept = r.random() < 0.3
+        if kept:
+            head.append(f"let {w}_0 = &{r.choice([xs, ys])}[0]")
+        return head + [f"for {names} in {over} {{"] + [f"    {line}" for line in body] + ["}"] + \
+            [f"see({w}_0)" if kept else f"see(&{xs}[0])"]
 
     def moved_about(self):
         """A view into one element, kept while the elements change places and one is replaced (T-1138)."""
@@ -1458,6 +1498,7 @@ class Gen:
             (0.5, self.moved_about),
             (1.5, self.one_expression),
             (1, self.kept),
+            (1, self.over_references),
             (1, self.apart),
             (1, self.set_call),
             (1, lambda: ["{"] + self.body(self.few()) + ["}"]),

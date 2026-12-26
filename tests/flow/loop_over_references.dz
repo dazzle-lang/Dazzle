@@ -1,0 +1,264 @@
+// Spec §6.7 (T-1304): each pass of a loop takes its names from the elements as they are then. A body that
+// ends what an element refers to ends the loop's next pass, whatever holds the references; and what is
+// freed through a name is what the element refers to, not the array.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Actor {
+    pub hp: i32
+
+    pub fn hit(&mut self) {
+        hp -= 1
+    }
+}
+
+view struct Window {
+    pub at: &[]i32
+}
+
+view struct Lens {
+    pub names: &[]&[]i32
+    pub i:     usize = 0
+}
+
+impl Iterate for Lens {
+    type Item = i32
+
+    fn valid(&self) -> bool {
+        return i < names.len
+    }
+
+    fn get(&mut self) -> i32 {
+        return names[i][0]
+    }
+
+    fn advance(&mut self) {
+        i += 1
+    }
+}
+
+fn grow(list: &mut List<i32>) kills list {
+    list.push(1)
+}
+
+fn see(n: &i32) {
+    println!("{}", n)
+}
+
+fn a_new_array(mut l: List<i32>) {
+    for x in [&l[0], &l[1]] { // error
+        see(x)
+        grow(&mut l)
+    }
+}
+
+fn an_array(mut l: List<i32>) {
+    let refs = [&l[0], &l[1]]
+    for x in refs { // error
+        see(x)
+        grow(&mut l)
+    }
+}
+
+fn a_slice_of_it(mut l: List<i32>) {
+    let refs = [&l[0], &l[1]]
+    for x in refs[..] { // error
+        see(x)
+        grow(&mut l)
+    }
+}
+
+fn a_list(mut l: List<i32>) {
+    let mut refs = List<&i32>()
+    refs.push(&l[0])
+    for x in refs { // error
+        see(x)
+        grow(&mut l)
+    }
+}
+
+fn a_list_of_slices(mut l: List<i32>) {
+    let mut parts = List<&[]i32>()
+    parts.push(l[..])
+    for x in parts.iter() { // error
+        see(&x[0])
+        grow(&mut l)
+    }
+}
+
+fn tuples(mut l: List<i32>) {
+    for &x, n in [(&l[0], 1), (&l[1], 2)] { // error
+        see(x)
+        see(&n)
+        grow(&mut l)
+    }
+}
+
+// `a` is a copy of the number, which each pass takes through the reference.
+fn copied_through(mut l: List<i32>) {
+    for a, n in [(&l[0], 1), (&l[1], 2)] { // error
+        see(&a)
+        see(&n)
+        grow(&mut l)
+    }
+}
+
+fn counted(mut l: List<i32>) {
+    for i, x in [(&l[0], 1), (&l[1], 2)].indexed() { // error
+        println!("{} {}", i, x.0)
+        grow(&mut l)
+    }
+}
+
+fn an_array_behind_a_reference(mut a: List<i32>) {
+    let first = &a[0]
+    let lists = [&mut a]
+    let all = &lists
+    for x in all {
+        x.push(1)
+    }
+    see(first) // error
+}
+
+fn a_list_of_tuples(mut l: List<i32>) {
+    let mut pairs = List<(&i32, i32)>()
+    pairs.push((&l[0], 1))
+    for x in pairs { // error
+        see(x.0)
+        grow(&mut l)
+    }
+}
+
+fn optionals(mut l: List<i32>) {
+    let refs: [2](&i32)? = [&l[0], &l[1]]
+    for x in refs { // error
+        if let y = x {
+            see(y)
+        }
+        grow(&mut l)
+    }
+}
+
+fn view_structs(mut l: List<i32>) {
+    let mut windows = List<Window>()
+    windows.push(Window{ at: l[..] })
+    for x in windows { // error
+        see(&x.at[0])
+        grow(&mut l)
+    }
+}
+
+// The closure is run again by each pass, and reads `v`.
+fn a_filter(mut l: List<i32>, m: &List<i32>) {
+    let v = l[..]
+    for x in m.filter(fn(e) { return e > v[0] }) { // error
+        see(&x)
+        grow(&mut l)
+    }
+}
+
+fn an_iterator_of_the_program(mut l: List<i32>) {
+    let names = [l[..], l[1..]]
+    for n in (Lens{ names: names[..] }) { // error
+        see(&n)
+        grow(&mut l)
+    }
+}
+
+fn freed_through_the_name(mut a: List<i32>, mut b: List<i32>) {
+    let first = &a[0]
+    for x in [&mut a, &mut b] {
+        grow(x)
+    }
+    see(first) // error
+}
+
+fn freed_through_an_array(mut a: List<i32>) {
+    let first = &a[0]
+    let lists = [&mut a]
+    for _, x in lists.indexed() {
+        x.push(1)
+    }
+    see(first) // error
+}
+
+fn freed_through_a_slice(mut a: List<i32>) {
+    let first = &a[0]
+    let lists = [&mut a]
+    for x in lists[..] {
+        x.push(1)
+    }
+    see(first) // error
+}
+
+// An element the body wrote is what the next pass takes.
+fn an_element_replaced(l: List<i32>, mut m: List<i32>) {
+    let mut refs = [l[..], l[..]]
+    for x in refs { // error
+        see(&x[0])
+        refs[1] = m[..]
+        grow(&mut m)
+    }
+}
+
+fn another_list(l: List<i32>, mut m: List<i32>) {
+    for x in [&l[0], &l[1]] {
+        see(x)
+        grow(&mut m)
+    }
+}
+
+fn a_copy_kept(mut l: List<i32>) {
+    let mut last = 0
+    for a, n in [(&l[0], 1), (&l[1], 2)] {
+        last = a
+        if n == 1 {
+            grow(&mut l)
+            break
+        }
+    }
+    see(&last)
+}
+
+fn left_at_once(mut l: List<i32>) {
+    for x in [&l[0], &l[1]] {
+        see(x)
+        grow(&mut l)
+        break
+    }
+}
+
+fn each_grown(mut a: List<i32>, mut b: List<i32>) {
+    for x in [&mut a, &mut b] {
+        x.push(1)
+        see(&x[0])
+    }
+    see(&a[0])
+}
+
+// A push through one of them leaves the list of references as it was.
+fn each_of_a_list_grown(mut a: List<i32>, mut b: List<i32>) {
+    let mut lists = List<&mut List<i32>>()
+    lists.push(&mut a)
+    lists.push(&mut b)
+    for x in lists {
+        x.push(1)
+    }
+    lists[0].push(2)
+    lists[1].push(2)
+    see(&a[0])
+}
+
+fn each_hit(mut a: Actor, mut b: Actor) {
+    for x in [&mut a, &mut b] {
+        x.hit()
+    }
+    see(&a.hp)
+}
+
+fn a_filter_and_another_list(l: List<i32>, mut m: List<i32>) {
+    let v = l[..]
+    for x in l.filter(fn(e) { return e > v[0] }) {
+        see(&x)
+        grow(&mut m)
+    }
+}

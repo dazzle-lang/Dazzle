@@ -1,0 +1,9 @@
+[module]
+name    = "loop_over_references"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

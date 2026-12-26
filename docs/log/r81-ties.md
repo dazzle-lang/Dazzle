@@ -3005,3 +3005,14 @@ The place in the file is no order either. All that a macro writes is at the macr
 call the macro wrote; two checks that agree with each other and not with the spec are what nothing finds. A call that names its arguments had
 its order recorded by the checker, which is the only part that sees them as written, and a literal's is recorded there too. Copying a
 pattern over a pack dropped the record, for calls as well.
+
+## What a pass begins with (T-1304; 2026-12-25)
+
+A loop's names were given their views once, before the loop, and bound to the same at each pass. For a list of numbers that is right: the element is
+in the list, a kill of the list ends the iterator, and the iterator is read by each pass. For a list of references the element is a place whose *content* the name copies,
+and the body had killed that content, in the state, where nobody looked again. The names are worked out as each pass begins now, by the same rules.
+
+The other half was older. A name over `[&mut a, &mut b]` was given the array's element as its place, so `x.push(1)` ended views into the array, which had none.
+T-1136 had it right for references to views, and only for those.
+
+A tuple taken apart hides a third way: in `for a, n in [(&l[0], 1)]`, `a` is a copy of the number, so it views nothing, and each pass reads the reference to make it.

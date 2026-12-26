@@ -1,0 +1,80 @@
+// Spec §6.7 (T-1304): loops over references, in an array, a slice, a list, a tuple and a view struct, whose
+// bodies write, grow and read what each element refers to.
+struct Actor {
+    pub name: String
+    pub hp:   i32
+
+    pub fn hit(&mut self, by: i32) {
+        hp -= by
+    }
+}
+
+view struct Held {
+    pub list: &mut List<i32>
+}
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i)
+    }
+    return l
+}
+
+fn grow(list: &mut List<i32>) kills list {
+    for _ in 0..100 {
+        list.push(7)
+    }
+}
+
+fn main() {
+    let mut a = nums(3)
+    let mut b = nums(4)
+    for x in [&mut a, &mut b] {
+        grow(x)
+        x[0] += 1
+    }
+    println!("{} {} {} {}", a.len(), a[0], b.len(), b[0])
+
+    let mut lists = List<&mut List<i32>>()
+    lists.push(&mut a)
+    lists.push(&mut b)
+    for _ in 0..2 {
+        for x in lists {
+            grow(x)
+        }
+    }
+    println!("{} {}", a.len(), b.len())
+
+    for x in [Held{ list: &mut a }, Held{ list: &mut b }] {
+        x.list.clear()
+        x.list.push(5)
+    }
+    println!("{} {} {}", a.len(), b.len(), b[0])
+
+    let mut c = nums(5)
+    let mut other = nums(1)
+    let refs = [&c[1], &c[3]]
+    for x in refs[..] {
+        grow(&mut other)
+        print!("{} ", x)
+    }
+    for &x, by in [(&c[2], 10), (&c[4], 20)] {
+        print!("{} ", x + by)
+    }
+    let least = c[2..]
+    for x in c.filter(fn(e) { return e >= least[0] }) {
+        grow(&mut other)
+        print!("{} ", x)
+    }
+    c.clear()
+    println!("{} {}", c.len(), other.len())
+
+    let mut hero = Actor{ name: String("a hero with a long name"), hp: 9 }
+    let mut ogre = Actor{ name: String("ogre"), hp: 20 }
+    for i, x in [&mut hero, &mut ogre].indexed() {
+        x.hit(i as i32 + 1)
+        x.name.push_str("!")
+    }
+    println!("{} {} {} {}", hero.name, hero.hp, ogre.name, ogre.hp)
+}

@@ -305,7 +305,11 @@ any path since the view was made has been applied to them:
   nothing changes. A loop that does not settle within 32 passes, or whose provenance exceeds
   64 places, is marked incomplete, and incomplete safe code is refused (`DZ0436`) rather
   than accepted. A `for`'s own iterator is read again at the head of each pass, so a body
-  that kills what it iterates is caught on the next pass.
+  that kills what it iterates is caught on the next pass. So are its names (T-1304,
+  `names_of_pass`): what each views is worked out from the state the pass begins in, and a name
+  that copies a view its element holds, or copies through one, reads it there. An iterator that
+  `get`s the next element by a closure, or that is the program's own, reads all that it leads to
+  (`steps_over_views`); one of `std`'s over a container does not read the views in it.
 - **Indices are told apart only when they provably differ**, and only of an array or a container of
   `std`, which gives the element it is asked for: a program's own `Index` is a function, and what it
   gives is where its signature says (D-0272). Two literals that differ, or

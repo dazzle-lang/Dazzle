@@ -398,9 +398,9 @@ impl Analysis<'_> {
                 return self.passed(e, value);
             }
             hir::StmtKind::While { cond, body, label, .. } => {
-                self.loop_body(Some(cond), body, label.map(|l| l.id), &[], None);
+                self.loop_body(Some(cond), body, label.map(|l| l.id), None);
             }
-            hir::StmtKind::For { bindings, subject, body, label, parallel, .. } => {
+            hir::StmtKind::For { bindings, subject, body, label, parallel, shape } => {
                 let span = self.body.stmt(id).span;
                 // A container is walked through the `iter()` its loop calls, whose result
                 // is a struct holding a view. Its elements are the container's `[*]`
@@ -414,8 +414,13 @@ impl Analysis<'_> {
                 // The regions, or the homes, of what the loop takes its elements out of: each
                 // is where the array was (T-1068).
                 let mut taken = Vec::new();
-                // The type of the elements of an array of references to views.
-                let mut of_refs: Option<Ty> = None;
+                // Whether the elements are those of an array or slice of views, and the array is
+                // in no place, so that what its elements refer to is all there is.
+                let mut of_refs = false;
+                let mut parts = Vec::new();
+                let mut in_no_place = false;
+                // What the loop runs over, read again by each pass.
+                let mut over = Value::default();
                 // The guards its elements are got from, the loop's own iterator among them.
                 let mut lenders;
                 let one = match bindings.as_slice() {
@@ -457,21 +462,35 @@ impl Analysis<'_> {
                         self.own_block = outer;
                         taken = value.all_owned();
                         lenders = self.lenders_of_elements(subject, &value, one);
+                        let array = matches!(self.body.ty(subject), Ty::Array { .. });
+                        in_no_place = array && value.places.is_empty();
+                        if self.follows_views() && self.steps_over_views(self.body.ty(subject)) {
+                            over = value.clone();
+                        }
                         // `for &mut h in rows` over an array lends its own elements, which
                         // are written there, not what they view.
-                        // So does one over an array of references to views, `[&mut s, &mut t]`:
-                        // what is written through one is kept in `s`, not where `s` points
-                        // (T-1136).
-                        let lent = match self.body.ty(subject) {
-                            Ty::Array { elem, .. } => {
-                                if self.follows_views() && self.leads_to_views(elem, false) {
-                                    of_refs = Some((**elem).clone());
-                                }
-                                of_refs.is_some()
-                                    || bindings.iter().flatten().any(|l| {
-                                        let ty = &self.body.local(*l).ty;
-                                        matches!(ty, Ty::Ref { mutable: true, .. })
-                                    })
+                        // So does one over an array of references, `[&mut s, &mut t]`: a name
+                        // refers to `s`, and not to the array, so what is written or freed
+                        // through it is `s`'s (T-1136, T-1304).
+                        let lent = match self.body.ty(subject).peeled_refs() {
+                            Ty::Array { elem, .. }
+                            | Ty::Slice { elem, .. }
+                            | Ty::ConstSlice(elem) => {
+                                of_refs = self.follows_views()
+                                    && crate::ties::contains_views(elem, self.table);
+                                parts = match (&shape, &**elem) {
+                                    (hir::ForShape::Indexed, one) => vec![None, Some(one.clone())],
+                                    (_, Ty::Tuple(each)) if bindings.len() > 1 => {
+                                        each.iter().cloned().map(Some).collect()
+                                    }
+                                    (_, one) => vec![Some(one.clone())],
+                                };
+                                of_refs
+                                    || array
+                                        && bindings.iter().flatten().any(|l| {
+                                            let ty = &self.body.local(*l).ty;
+                                            matches!(ty, Ty::Ref { mutable: true, .. })
+                                        })
                             }
                             _ => false,
                         };
@@ -576,61 +595,21 @@ impl Analysis<'_> {
                     }
                 };
                 let iterator = iterator.lent(&lenders);
-                // What each name is copied from, where the elements are such references: it refers
-                // to what the element does, and one that refers to the element, `&p`, to the array.
-                let part = |i: usize| match of_refs.as_ref()? {
-                    Ty::Tuple(parts) if bindings.len() > 1 => parts.get(i),
-                    whole => Some(whole),
+                let walk = super::loops::Walk {
+                    span: self.body.expr(subject).span,
+                    stmt: id,
+                    iterator,
+                    over,
+                    names: bindings.clone(),
+                    element: element.clone(),
+                    of_refs,
+                    parts,
+                    in_no_place,
+                    temporary,
+                    static_subject,
+                    lenders,
+                    taken,
                 };
-                let fresh = bindings
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .filter_map(|(i, local)| Some((i, local?)))
-                    .map(|(i, local)| {
-                        // A view struct or a `view T` element is in the same memory as a
-                        // reference to one would be (D-0093).
-                        let ty = &self.body.local(local).ty;
-                        let mut value =
-                            if temporary && (crate::ties::points(ty) || self.holds_views(ty)) {
-                                // Into the temporary, which nothing else names: the binding stands
-                                // for it, so a view of it kept past the pass, returned say, is one
-                                // of a local that dies (spec §6.5).
-                                Value {
-                                    views: vec![Origin::at(Place::local(local))],
-                                    ..Value::default()
-                                }
-                            } else if crate::ties::points(ty) || self.holds_views(ty) {
-                                // An element of a static table, a literal array or static
-                                // text's words: nothing that dies. Not a temporary container's,
-                                // which dies with the loop.
-                                let exact = static_subject && element.is_empty();
-                                // An element copied out of a container of views, `for w in words`
-                                // binding a `&str`: it points where the container's views do, not
-                                // into its array (T-0313).
-                                let copied = self.copied_from_holders(&element, ty);
-                                if !copied.is_empty() {
-                                    let views = self.held_views(&copied);
-                                    Value { views, ..Value::default() }
-                                } else if part(i) == Some(ty) {
-                                    let mut views = self.load(&element);
-                                    views.retain(|o| !o.lender);
-                                    Value { views, ..Value::default() }
-                                } else {
-                                    Value { views: element.clone(), exact, ..Value::default() }
-                                }
-                            } else {
-                                Value::default()
-                            };
-                        if crate::ties::points(ty) || self.holds_views(ty) {
-                            value = value.lent(&lenders);
-                        }
-                        if crate::storing::owns(self.table, ty) {
-                            value.owned = taken.clone();
-                        }
-                        (local, value)
-                    })
-                    .collect::<Vec<_>>();
                 // Each ends with the pass, but for one that stands for the temporary: what is in it
                 // lasts as long as the loop. One taken by value whose `drop` gives something back
                 // is dropped with the pass, wherever it came from (D-0226).
@@ -700,13 +679,7 @@ impl Analysis<'_> {
                         reads: Vec::new(),
                     });
                 }
-                self.loop_body(
-                    None,
-                    body,
-                    label.map(|l| l.id),
-                    &fresh,
-                    Some((self.body.expr(subject).span, iterator, id)),
-                );
+                self.loop_body(None, body, label.map(|l| l.id), Some(walk));
                 if parallel {
                     let mut frame = self.passes.pop().expect("pushed above");
                     let reads = std::mem::take(&mut frame.reads);
