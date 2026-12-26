@@ -548,7 +548,8 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// `error_messages_freed` fails in bodies with a value whose `drop` takes what it holds, where
 /// an error's message is all that keeps its place (T-1094). `through_a_reference_in_a_view` puts
 /// values behind a `&mut` that a view struct keeps, and only the ties say whose that is (T-1321);
-/// `gathered_references` puts references there.
+/// `gathered_references` puts references there. `views_wrapped_by_a_generic` gives a function two
+/// references into one list, for a list that is in both, which the check takes to keep that list.
 const CHECK_REFUSES: &[&str] = &[
     "taken_from_regions",
     "drop_ledger",
@@ -558,6 +559,7 @@ const CHECK_REFUSES: &[&str] = &[
     "error_messages_freed",
     "through_a_reference_in_a_view",
     "gathered_references",
+    "views_wrapped_by_a_generic",
 ];
 
 /// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose

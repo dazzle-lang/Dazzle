@@ -1,0 +1,87 @@
+// Spec §6.7, T-1325: `in a@home` says that the result is in `a` whatever `T` is, and a `view T` given a
+// tuple, an array or an optional of references is in what they refer to, as one given a reference is.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct Wrap<view T> {
+    pub v: T
+}
+
+struct Maker {
+    pub n: i32
+
+    pub fn wrap<view T>(&self, a: T) -> Wrap<T> in a {
+        return Wrap<T>{ v: a }
+    }
+}
+
+fn wrap<view T>(a: T) -> Wrap<T> in a@home {
+    return Wrap<T>{ v: a }
+}
+
+fn listed<view T>(a: T) -> List<T> in a@home {
+    let mut l = List<T>()
+    l.push(a)
+    return l
+}
+
+fn beside<view T>(a: T) -> (T, i32) in a@home {
+    return (a, 1)
+}
+
+fn maybe<view T>(a: T) -> T? in a@home {
+    return a
+}
+
+fn numbers() -> List<i32> {
+    let mut l = List<i32>()
+    l.push(1)
+    return l
+}
+
+fn of_its_own(_l: &List<i32>) -> Wrap<(&i32, i32)> in _l {
+    let m = numbers()
+    return wrap((&m[0], 1))
+}
+
+fn main() {
+    let mut l = numbers()
+    let a = wrap((&l[0], 1))
+    l.push(2)
+    println!("{}", a.v.0)
+
+    let b = wrap([&l[0]])
+    l.push(2)
+    println!("{}", b.v[0])
+
+    let o: (&i32)? = &l[0]
+    let c = wrap(o)
+    l.push(2)
+    println!("{}", c.v or return)
+
+    let d = listed(((&l[0], 1), 2))
+    l.push(2)
+    println!("{}", d[0].0.0)
+
+    let e = beside((&l[0], 1))
+    l.push(2)
+    println!("{}", e.0.0)
+
+    if let f = maybe([&l[0]]) {
+        l.push(2)
+        println!("{}", f[0])
+    }
+
+    let g = wrap(wrap((&l[0], 1)))
+    l.push(2)
+    println!("{}", g.v.v.0)
+
+    let mut kept = List<&i32>()
+    kept.push(&l[0])
+    let h = wrap(kept)
+    l.push(2)
+    println!("{}", h.v[0])
+
+    let i = Maker{ n: 1 }.wrap((&l[0], 1))
+    l.push(2)
+    println!("{}", i.v.0)
+}

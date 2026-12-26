@@ -1,0 +1,84 @@
+// A generic function that makes something of a `view T`, given what holds views and is none (spec §6.7,
+// T-1325): the result is in what they refer to, so everything else may change while it is held.
+
+view struct Wrap<view T> {
+    pub v: T
+}
+
+view struct Two<view T> {
+    pub v: T
+    pub w: T
+}
+
+struct Maker {
+    pub n: i32
+
+    pub fn wrap<view T>(&self, a: T) -> Wrap<T> in a {
+        return Wrap<T>{ v: a }
+    }
+}
+
+fn wrap<view T>(a: T) -> Wrap<T> in a@home {
+    return Wrap<T>{ v: a }
+}
+
+fn listed<view T>(a: T) -> List<T> in a@home {
+    let mut l = List<T>()
+    l.push(a)
+    return l
+}
+
+fn both<view T>(a: T, b: T) -> List<T> in (a, b) {
+    let mut l = List<T>()
+    l.push(a)
+    l.push(b)
+    return l
+}
+
+fn two<view T>(a: T, b: T) -> Two<T> in (a, b) {
+    return Two<T>{ v: a, w: b }
+}
+
+fn beside<view T>(a: T) -> (T, i32) in a@home {
+    return (a, 1)
+}
+
+fn maybe<view T>(a: T) -> T? in a@home {
+    return a
+}
+
+fn main() {
+    let mut l = List<i32>()
+    let mut other = List<i32>()
+    for i in 1..4 {
+        l.push(i)
+    }
+    let mut m = Maker{ n: 1 }
+    let a = wrap((&l[0], 5))
+    let b = listed([&l[1], &l[2]])
+    let c = beside((&l[1], 6))
+    let d = two((&l[0], 1), (&l[2], 2))
+    let e = both((&l[0], 1), (&l[2], 2))
+    let f = m.wrap((&l[2], 7))
+    let g = wrap(wrap((&l[1], 8)))
+    m.n = 2
+    other.push(1)
+    println!("{} {}", a.v.0, a.v.1)
+    println!("{} {}", b[0][0], b[0][1])
+    println!("{} {}", c.0.0, c.0.1)
+    println!("{} {}", d.v.0, d.w.0)
+    println!("{} {}", e[0].0, e[1].0)
+    println!("{} {}", f.v.0, g.v.v.0)
+    if let h = maybe([&l[0]]) {
+        println!("{}", h[0])
+    }
+
+    // What holds no view of anything that dies: numbers, text that never does, `none`.
+    let n: (&i32)? = none
+    let i = wrap((5, 1))
+    let j = wrap(("text", 1))
+    let k = wrap(n)
+    let p = beside(("more", 1))
+    l.push(4)
+    println!("{} {} {} {}", i.v.0, j.v.0, k.v == none, p.0.0)
+}

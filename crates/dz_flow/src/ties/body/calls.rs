@@ -1072,26 +1072,45 @@ impl Analysis<'_> {
                             if signature.sig.takes_self.is_none()
                                 && signature.sig.ret_ties.is_empty()
                                 && signature.sig.has_body
+                                && (matches!(signature.which, Which::Ctor(_))
+                                    || !signature
+                                        .sig
+                                        .params
+                                        .iter()
+                                        .any(|p| self.is_view(&p.ty)))
                                 && self.table.placed_as_view(&signature.sig.ret) =>
                         {
                             value.exact = true;
                         }
                         // One with none, which nothing checks, keeps what it is given: its
-                        // value is in every view input, as `in (a, b)` says (D-0093).
+                        // value is in every view input, as `in (a, b)` says (D-0093). So does a
+                        // function's, whose `view T` is given a tuple, an array or an optional of
+                        // views, no view itself: `fn wrap<view T>(a: T) -> W<T> in a@home` (T-1325).
                         ReturnTie::Unknown
                             if signature.sig.takes_self.is_none()
                                 && signature.sig.ret_ties.is_empty()
-                                && self.table.placed_as_view(&signature.sig.ret) =>
+                                && (self.table.placed_as_view(&signature.sig.ret)
+                                    || signature
+                                        .sig
+                                        .params
+                                        .iter()
+                                        .any(|p| self.holds_some(&p.ty))) =>
                         {
+                            let mut exact = true;
                             for (i, p) in signature.sig.params.iter().enumerate() {
-                                if !dz_check::ties::view_input(self.table, &p.ty) {
+                                let some = self.holds_some(&p.ty);
+                                if !some && !dz_check::ties::view_input(self.table, &p.ty) {
                                     continue;
                                 }
                                 let arg = args.get(i);
                                 if arg.is_none_or(|a| a.unknown) {
                                     value.unknown = true;
                                 }
-                                for origin in &params[i] {
+                                exact &= arg.is_some_and(|a| a.exact);
+                                // A container by value is bound by its place: what it holds.
+                                let given = !crate::ties::given_views(&p.ty, self.table);
+                                let kept = arg.filter(|_| given).map(Value::held_views);
+                                for origin in kept.as_ref().unwrap_or(&params[i]) {
                                     let held = self
                                         .in_what_it_views(origin, &p.ty, &signature.sig.ret)
                                         .unwrap_or_else(|| vec![origin.clone()]);
@@ -1102,6 +1121,8 @@ impl Analysis<'_> {
                                     }
                                 }
                             }
+                            // Given literals and `none`, it views nothing that dies.
+                            value.exact |= exact && value.points_nowhere() && !value.unknown;
                         }
                         // `in (self, separator)` given a literal separator: a root that holds
                         // nothing that dies adds nothing, and the result is in the others.
@@ -1639,6 +1660,11 @@ impl Analysis<'_> {
             origin.shifted = true;
         }
         value.lent(&lenders)
+    }
+
+    /// Whether `ty` is no view and holds some, `(&T, i32)`, `[2]&T`, `(&T)?`, `List<&T>`.
+    fn holds_some(&self, ty: &Ty) -> bool {
+        !dz_check::ties::view_input(self.table, ty) && self.holds_views(ty)
     }
 
     /// The parameters of a constructor whose declared type names a type parameter this call

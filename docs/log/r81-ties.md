@@ -3104,3 +3104,10 @@ same C and flags are right with toolsets 14.44 and 14.38, and with gcc and clang
 
 The generators before it make programs that are likely right and look for a wrong output. These are all wrong, by the way they are made, so the answer is known without running them, and a check of one takes
 milliseconds. It found one more hole on its first run, T-1359. Those that are right, 17 closures that read a number, are listed by name, since a generator that is sure of too much hides a refusal that is not needed.
+
+## What a generic function made of a tuple (T-1325; 2026-12-26)
+
+A call's result with no `in` is in its one view input, and a tuple of references is none by the rule that counts them, so the result was
+in "unknown". An arm of that case, written for a view struct's constructor with a body (which says `into` for what it keeps, so with none it
+keeps nothing), asked only for no `self` and a body. A generic function has both, and was taken to keep nothing. T-1343 had made the
+arguments right, which is why what each refers to was at hand.
