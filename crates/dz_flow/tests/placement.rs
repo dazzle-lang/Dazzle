@@ -546,7 +546,9 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// clause can say, which the check reads from their bodies (T-0997), and `field_for_kept` does
 /// so by `#for`. `array_for_moves_on` takes a value out of an array through a `for` (T-1068).
 /// `error_messages_freed` fails in bodies with a value whose `drop` takes what it holds, where
-/// an error's message is all that keeps its place (T-1094).
+/// an error's message is all that keeps its place (T-1094). `through_a_reference_in_a_view` puts
+/// values behind a `&mut` that a view struct keeps, and only the ties say whose that is (T-1321);
+/// `gathered_references` puts references there.
 const CHECK_REFUSES: &[&str] = &[
     "taken_from_regions",
     "drop_ledger",
@@ -554,6 +556,8 @@ const CHECK_REFUSES: &[&str] = &[
     "field_for_kept",
     "array_for_moves_on",
     "error_messages_freed",
+    "through_a_reference_in_a_view",
+    "gathered_references",
 ];
 
 /// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose

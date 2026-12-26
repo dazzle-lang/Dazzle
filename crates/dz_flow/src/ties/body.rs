@@ -11,6 +11,7 @@ mod guards;
 mod handles;
 mod homes;
 mod kills;
+mod lent;
 mod loops;
 mod moves;
 mod parallel;
@@ -36,6 +37,8 @@ use dz_span::{FileId, Span};
 use crate::drop_points::DropPoints;
 use crate::placement::Staying;
 use crate::thread_reads::{At, InFile, Target};
+
+use lent::Lent;
 
 use super::{static_of, Bindings, Index, Mismatch, ParameterTie, Place, ReturnTie, Step};
 
@@ -799,6 +802,9 @@ pub struct HomesFound {
     /// Each input whose memory the body hands to another input: from, to, and the first
     /// place it does so.
     pub sent: Vec<(LocalId, LocalId, Span)>,
+    /// Each input whose memory the body puts in the same input, which may be behind a `&mut` it
+    /// keeps: `sends self.kept to self.out` (T-1321).
+    pub within: Vec<LocalId>,
     /// Each input whose memory a returned value may be in, and the first `return` of it.
     pub returned: Vec<(LocalId, Span)>,
     /// Where a value from an input went somewhere the walk does not follow, so what it
@@ -1134,6 +1140,9 @@ pub fn analyse_homes(body: &Body, table: &TypeTable, res: &Resolution) -> HomesF
     let mut found = HomesFound::default();
     for (source, to, span) in homes.sent {
         let from = homes.sources[source];
+        if from == to && !found.within.contains(&from) {
+            found.within.push(from);
+        }
         if from != to && !found.sent.iter().any(|(f, t, _)| *f == from && *t == to) {
             found.sent.push((from, to, span));
         }
@@ -1183,6 +1192,17 @@ pub(crate) fn analyse_leaving(
         for local in body.params.iter().filter(|l| body.local(**l).name == "self") {
             homes.source(*local);
             homes.dests.insert(*local);
+        }
+    }
+    // What a view struct taken by value owns, or was lent, goes where a `&mut` in it leads as
+    // well as what a `&mut` to one does, and no clause can say so (T-1321).
+    for local in &body.params {
+        let ty = &body.local(*local).ty;
+        if body.local(*local).name != "self"
+            && matches!(ty, Ty::Named { .. } | Ty::Tuple(_) | Ty::Optional(_))
+            && table.placed_as_view(ty)
+        {
+            homes.source(*local);
         }
     }
     if homes.sources.is_empty() {

@@ -325,8 +325,10 @@ impl Analysis<'_> {
             }
             // Stored into the receiver, a local's container: it lives where that local
             // does (T-0145).
-            if let Some(container) = self.stored_into(callee, i) {
-                self.region_store(container, *arg, value, expression);
+            if let Some(containers) = self.stored_into(callee, args, i, expression) {
+                for container in containers {
+                    self.region_store(container, *arg, value, expression);
+                }
                 continue;
             }
             if self.placed_by_clauses(callee, args, i, value, expression) {

@@ -1,0 +1,54 @@
+// Spec §6.7, T-1321: a view struct that holds a `&mut` may hand on, through it, what it views or
+// was given. What it refers to is the caller's, so the signature says so with `sends self.v to
+// self.out`, as for a container, and a `drop`, which can say nothing, may not.
+// expect: DZ0421, DZ0421, DZ0421, DZ0421, DZ0421, DZ0415, DZ0413
+
+view struct Slot {
+    pub out:  &mut &[]i32
+    pub view: &[]i32
+
+    pub fn put(&mut self) {
+        out = view
+    }
+
+    pub fn put_said(&mut self) sends self.view to self.out {
+        out = view
+    }
+}
+
+fn through_a_reference(s: &mut Slot) {
+    s.out = s.view
+}
+
+fn through_another(s: &mut Slot) {
+    let mut w = Slot{ out: &mut s.out, view: s.view }
+    w.put_said()
+}
+
+fn by_value(s: Slot) {
+    s.out = s.view
+}
+
+view struct Leaves {
+    pub out:  &mut List<&[]i32>
+    pub view: &[]i32
+}
+
+impl Drop for Leaves {
+    fn drop(&mut self) {
+        out.push(view)
+    }
+}
+
+fn read_after(a: &mut List<i32>) kills a {
+    let first: [2]i32 = [1, 2]
+    let mut kept = first[..]
+    {
+        let mut s = Slot{ out: &mut kept, view: a[..] }
+        s.put_said()
+    }
+    a.reserve(1000)
+    println!("{}", kept[0])
+}
+
+fn main() {}

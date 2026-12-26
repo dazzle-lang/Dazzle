@@ -1027,7 +1027,7 @@ impl Analysis<'_> {
                             let value = self.expr(*value_expr);
                             let owned = self.passed(*value_expr, value).all_owned();
                             self.expr(*dst);
-                            self.homes_give(&owned, *dst, node.span);
+                            self.homes_give(&owned, *dst, &[], None, node.span);
                             return Value::default();
                         }
                         ("move_out", [src]) => {

@@ -48,6 +48,9 @@ impl Analysis<'_> {
             if !ty.has_params() && !crate::placement::keeps_allocator(self.table, self.res, ty) {
                 continue;
             }
+            if self.is_view(ty) && self.leaves_in_call(callee, args, Some(i)) {
+                self.homes_taken_through(v, span);
+            }
             let owned = self.passed(*a, v.clone()).all_owned();
             if owned.is_empty() || self.stays_in_call(callee, args, i) {
                 continue;
@@ -74,7 +77,6 @@ impl Analysis<'_> {
         }
     }
 
-    /// The body's `self`, if it has one.
     /// The inputs a place is under (D-0097): a parameter or `self` it is a path of, through
     /// fields, elements and references, a static, or what a local reference views.
     pub(super) fn input_roots(&self, e: ExprId) -> Vec<LocalId> {
@@ -137,7 +139,27 @@ impl Analysis<'_> {
                 }
             }
         }
+        // What a view struct made here was lent is an input's, and not under it by any path.
+        if let Some(local) = self.path_local(inner).filter(|_| self.goes_on(inner, &[], None)) {
+            if let Some(v) = self.state.get(&local).cloned() {
+                self.homes_taken_through(&v, self.body.expr(e).span);
+            }
+        }
         out
+    }
+
+    /// The local `e` is a path of, through fields, elements and references alike, where it is a
+    /// value of the body's own or one it was given.
+    pub(super) fn path_local(&self, e: ExprId) -> Option<LocalId> {
+        match self.body.expr(e).kind {
+            hir::ExprKind::Local(l) if !crate::ties::points(&self.body.local(l).ty) => Some(l),
+            hir::ExprKind::Field { base, .. }
+            | hir::ExprKind::TupleIndex { base, .. }
+            | hir::ExprKind::Index { base, .. }
+            | hir::ExprKind::Deref(base)
+            | hir::ExprKind::Ref { place: base, .. } => self.path_local(base),
+            _ => None,
+        }
     }
 
     /// What argument `e`, of value `value`, hands a callee (D-0097): a reference argument the
@@ -152,7 +174,16 @@ impl Analysis<'_> {
 
     /// Memory in `owned`'s homes, handed to the place `dest` (D-0097): a send to each input
     /// it is under, or else held by the local container it is a path of.
-    pub(super) fn homes_give(&mut self, owned: &[usize], dest: ExprId, span: Span) {
+    /// `to` is the rest of the path, which a clause says, and `what` the type of what is handed
+    /// over, where it is known.
+    pub(super) fn homes_give(
+        &mut self,
+        owned: &[usize],
+        dest: ExprId,
+        to: &[Step],
+        what: Option<&Ty>,
+        span: Span,
+    ) {
         if owned.is_empty() || self.homes.is_none() {
             return;
         }
@@ -161,6 +192,14 @@ impl Analysis<'_> {
             _ => dest,
         };
         let roots = self.input_roots(inner);
+        // A view is handed over with none of the memory it is of.
+        let on = self.homes.as_ref().is_some_and(|h| h.left.is_some())
+            && what.is_none_or(|t| crate::storing::owns(self.table, t))
+            && self.goes_on(inner, to, what);
+        let said: Vec<LocalId> = match on {
+            true => roots.iter().copied().filter(|r| self.homes_said(*r, *r)).collect(),
+            false => Vec::new(),
+        };
         let homes = self.homes.as_mut().unwrap();
         let mut given = false;
         // Under an input it cannot be sent to, a `&` whose value a lock or an `Rc` lets change.
@@ -171,6 +210,12 @@ impl Analysis<'_> {
             if homes.dests.contains(&root) || static_of(root).is_some() {
                 for s in owned {
                     homes.sent.push((*s, root, span));
+                }
+                // From one part of an input to what another part was lent, which its caller made
+                // the input of, where the signature does not say it.
+                if let (true, Some(left)) = (on && !said.contains(&root), &mut homes.left) {
+                    let own = owned.iter().filter(|s| homes.sources[**s] == root);
+                    left.extend(own.map(|s| (*s, span)));
                 }
                 given = true;
                 lost |= static_of(root).is_some();
@@ -194,7 +239,7 @@ impl Analysis<'_> {
             return;
         }
         let to = holder.or_else(|| self.local_root(inner));
-        if to.is_none() && !lost {
+        if (to.is_none() || on) && !lost {
             self.homes_give_viewed(owned, inner, span);
         }
         if let Some(local) = to {
@@ -297,18 +342,8 @@ impl Analysis<'_> {
                 _ => break false,
             }
         };
-        // An input a signature may name is one the body's own must, as a place in it is.
         let said = |l: &LocalId, s: &usize| {
-            let (Some(sig), Some(homes)) =
-                (body_signature(self.body, self.table, self.res), self.homes.as_ref())
-            else {
-                return false;
-            };
-            let name = |l: LocalId| self.body.local(l).name.as_str();
-            homes.dests.contains(l)
-                && sig.sig.sends.iter().any(|t| {
-                    t.to.root.name == name(*l) && t.what.root.name == name(homes.sources[*s])
-                })
+            self.homes.as_ref().is_some_and(|h| self.homes_said(h.sources[*s], *l))
         };
         // What a static holds, or an `Rc` through the handle an `if let` keeps, outlives the body.
         let outlives = |l: &LocalId| {
@@ -323,7 +358,11 @@ impl Analysis<'_> {
             let unsaid: Vec<usize> = owned
                 .iter()
                 .copied()
-                .filter(|s| self.homes.as_ref().is_some_and(|h| h.sources[*s] != *l) && !said(l, s))
+                .filter(|s| {
+                    let own = self.homes.as_ref().is_some_and(|h| h.sources[*s] == *l);
+                    // What it owns stays in it, unless it was lent somewhere to put it.
+                    !said(l, s) && (!own || self.lends_somewhere(*l))
+                })
                 .collect();
             if !unsaid.is_empty() {
                 self.homes_leave(&unsaid, span);
@@ -339,6 +378,21 @@ impl Analysis<'_> {
                 }
             }
         }
+    }
+
+    /// Whether the body's own `sends` says that memory of the input `from` goes to the input `to`.
+    /// An input a signature may name is one the body's own must, as a place in it is.
+    fn homes_said(&self, from: LocalId, to: LocalId) -> bool {
+        if !self.homes.as_ref().is_some_and(|h| h.dests.contains(&to)) {
+            return false;
+        }
+        let name = |l: LocalId| self.body.locals.get(l.index()).map(|l| l.name.as_str());
+        body_signature(self.body, self.table, self.res).is_some_and(|s| {
+            s.sig.sends.iter().any(|t| {
+                Some(t.to.root.name.as_str()) == name(to)
+                    && Some(t.what.root.name.as_str()) == name(from)
+            })
+        })
     }
 
     /// What a call does with its inputs' homes (D-0097), in the homes walk: what it sends
@@ -393,15 +447,18 @@ impl Analysis<'_> {
                     continue;
                 };
                 let owned = carried_by(self, what.root);
+                let of = crate::ties::path_ty(&scope, &send.what);
                 match to.root {
                     dz_check::ties::Root::Param(j) => {
                         if let Some(a) = args.get(j) {
-                            self.homes_give(&owned, *a, span);
+                            let to = self.clause_steps(signature, &send.to);
+                            self.homes_give(&owned, *a, &to, of.as_ref(), span);
                         }
                     }
                     dz_check::ties::Root::SelfValue => {
                         if let Some(r) = recv {
-                            self.homes_give(&owned, r, span);
+                            let to = self.clause_steps(signature, &send.to);
+                            self.homes_give(&owned, r, &to, of.as_ref(), span);
                         }
                     }
                     dz_check::ties::Root::Static(sym) => {
@@ -441,7 +498,8 @@ impl Analysis<'_> {
         }
         let owned = value.all_owned();
         if !self.input_roots(target).is_empty() {
-            self.homes_give(&owned, target, span);
+            let of = self.body.ty(target).peeled_refs().clone();
+            self.homes_give(&owned, target, &[], Some(&of), span);
             return;
         }
         let whole = op == hir::AssignOp::Assign

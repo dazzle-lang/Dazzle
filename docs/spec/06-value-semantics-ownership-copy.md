@@ -1109,6 +1109,11 @@ A view struct's constructor that has bound a reference field, `r = to`, writes t
 writes through `r`. It has no `sends`, so it may not store a view there (`DZ0421`): the program does that
 after the struct is made, or by a method.
 
+What a view struct views may go where a `&mut` in it leads, `out = view` in a method of `struct Slot { out:
+&mut &str  view: &str }`. That is the caller's, so the method says `sends self.view to self.out` (`DZ0421`
+without). A `drop` takes no `sends`, and a view struct taken by value has no field a clause can name, so
+neither may do it.
+
 **A view struct's tie on a view field names what the field views**, not the field. So a method
 returning through it gives a result that outlives the view struct, in whatever the struct was
 made from:

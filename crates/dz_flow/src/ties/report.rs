@@ -771,21 +771,48 @@ pub fn report(
                 if declared {
                     continue;
                 }
-                let c = format!("sends {f} to {t}");
+                // From one of its fields to where another leads.
+                let within = from == to;
+                let dropped = matches!(body.owner, BodyOwner::Drop(_));
+                let (into, label) = if within {
+                    (
+                        format!("what a `&mut` in `{t}` refers to"),
+                        format!("the caller's value views what `{f}` does from here"),
+                    )
+                } else {
+                    (format!("`{t}`"), format!("`{t}` views what `{f}` does from here"))
+                };
+                let help = match (dropped, within) {
+                    (true, _) => "whoever drops the value is told nothing of it, and a `drop` \
+                                  takes no `sends`: hand it over in a method that the program \
+                                  calls, whose `sends` says so (spec §6.7)"
+                        .to_owned(),
+                    _ if within && taken_view(body, table, *from) => format!(
+                        "`{f}` is a view taken by value, whose fields no `sends` can name: take it \
+                         as `&mut`, `{f}: &mut …`, and write `sends {f}.a to {f}.b`, with the \
+                         field it is viewed through and the one it goes to (spec §6.7)"
+                    ),
+                    (_, true) => format!(
+                        "a caller's list of views holds what this hands it only if the \
+                         signature says so: write `sends {f}.a to {f}.b`, with the field it is \
+                         viewed through and the one it goes to (spec §6.7)"
+                    ),
+                    _ => format!(
+                        "a caller's list of views holds what this hands it only if the \
+                         signature says so: write `sends {f} to {t}` (T-0313)"
+                    ),
+                };
                 diags.push(
                     Diagnostic::error(
                         codes::SEND_NOT_DECLARED,
                         format!(
-                            "`{}` hands what `{f}` views to `{t}`, and its `sends` clause does \
+                            "`{}` hands what `{f}` views to {into}, and its `sends` clause does \
                              not say so",
                             signature.name
                         ),
                     )
-                    .at(file, *at, format!("`{t}` views what `{f}` does from here"))
-                    .with_help(format!(
-                        "a caller's list of views holds what this hands it only if the \
-                         signature says so: write `{c}` (T-0313)"
-                    )),
+                    .at(file, *at, label)
+                    .with_help(help),
                 );
             }
         }
@@ -2347,6 +2374,7 @@ pub fn report_homes(
         !for_overrides
             && !only_views(*w)
             && !found.sent.iter().any(|(f, d, _)| f == w && d == t)
+            && !(w == t && found.within.contains(w))
             && !view_sends.iter().any(|(f, d, _)| f == w && d == t)
     }) {
         let (from, to) = (name_of(*w), name_of(*t));

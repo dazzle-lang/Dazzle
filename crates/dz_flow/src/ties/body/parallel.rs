@@ -796,6 +796,11 @@ impl Analysis<'_> {
     ) {
         let param_at = |name: &str| signature.sig.params.iter().position(|p| p.name == name);
         for s in &signature.sig.sends {
+            let within = s.what.root.name == s.to.root.name;
+            if within || s.what.root.name == "self" && recv.is_some() {
+                self.hold_sent_within(signature, s, recv, values, span);
+                continue;
+            }
             let Some(from) = param_at(&s.what.root.name) else { continue };
             let Some(value) = values.get(from) else { continue };
             // What is behind the reference holds no view, so neither does what is handed over
@@ -847,8 +852,119 @@ impl Analysis<'_> {
                 if sent.is_empty() {
                     continue;
                 }
-                self.hold(h, &sent, span);
+                let at = self.sent_at(signature, s, to, h);
+                self.hold(h, &at, &sent, span);
             }
+        }
+    }
+
+    /// Where in `holder`, which `to` is or is a part of, a call puts what `send` hands on.
+    fn sent_at(
+        &self,
+        signature: &Signature,
+        send: &dz_ast::Send,
+        to: &Value,
+        holder: LocalId,
+    ) -> Vec<Lent> {
+        let steps = self.clause_steps(signature, &send.to);
+        let pointed = to.pointed();
+        let at = if to.places.is_empty() { &pointed } else { &to.places };
+        let mut found: Vec<Lent> = at
+            .iter()
+            .filter(|o| o.target.local == holder)
+            .map(|o| self.lent_at(&o.target.followed_by(&steps), false))
+            .collect();
+        // Behind something else that leads there, if what is given may put it any further, and by where
+        // it leads to: a list of `&T` keeps what is pushed, and writes nothing its elements refer to.
+        if found.is_empty() {
+            let further = |o: &Origin, steps: &[Step]| {
+                !matches!(self.lent_at(&o.target.followed_by(steps), false), Lent::Own)
+            };
+            let there = self.led_to(at);
+            let mut there = there.iter().filter(|o| o.target.local == holder).peekable();
+            let goes = at.iter().any(|o| further(o, &steps))
+                && (there.peek().is_none() || there.any(|o| further(o, &[])));
+            found.push(if goes { Lent::Maybe } else { Lent::Own });
+        }
+        found
+    }
+
+    /// What `send` hands on from the receiver, or from a value to another part of it, `sends
+    /// self.text to self.out`: what a view struct views goes where a `&mut` it keeps leads
+    /// (T-1321). Which of its views the path names is not told apart.
+    fn hold_sent_within(
+        &mut self,
+        signature: &Signature,
+        send: &dz_ast::Send,
+        recv: Option<&Value>,
+        values: &[Value],
+        span: Span,
+    ) {
+        let of = |name: &str| match (name == "self", recv) {
+            (true, Some(r)) => Some((r, signature.self_ty.clone())),
+            _ => {
+                let i = signature.sig.params.iter().position(|p| p.name == name)?;
+                Some((values.get(i)?, Some(signature.sig.params[i].ty.clone())))
+            }
+        };
+        let (Some((from, ty)), Some((to, _))) = (of(&send.what.root.name), of(&send.to.root.name))
+        else {
+            return;
+        };
+        if !ty.as_ref().is_none_or(|t| self.is_view(t.peeled_refs())) {
+            return;
+        }
+        let scope = signature.scope(self.table, self.res);
+        // A list of values that hold no view keeps none of what it is given.
+        if let Some(goes) = crate::ties::path_ty(&scope, &send.to) {
+            let goes = if let Ty::Ref { inner, .. } = &goes { &**inner } else { &goes };
+            if !self.is_view(goes) && !goes.has_params() {
+                return;
+            }
+        }
+        // Where the value is: what it views is in `held_views`.
+        let places = if from.places.is_empty() { from.pointed() } else { from.places.clone() };
+        let mut sent: Vec<Origin> = Vec::new();
+        let mut add = |o: Origin| {
+            if !sent.contains(&o) {
+                sent.push(o);
+            }
+        };
+        let named = crate::ties::path_ty(&scope, &send.what);
+        for o in &places {
+            // Memory of its own, which is where it is, or views of other places.
+            let own = named.as_ref().is_none_or(|t| !self.is_view(t.peeled_refs()));
+            if own || self.is_param(o.target.local) {
+                add(o.broadened());
+            }
+        }
+        // What the struct views, and what is kept there in turn where a view of that may be handed on:
+        // not what a list it was lent holds, for a slice of numbers.
+        let deeper = named.as_ref().is_none_or(|t| self.leads_to_views(t, false));
+        let held = match deeper {
+            true => self.led_to(&places),
+            false => self.load(&places).into_iter().filter(|o| !places.contains(o)).collect(),
+        };
+        for o in held.into_iter().chain(from.held_views()) {
+            add(o.broadened());
+        }
+        if sent.is_empty() {
+            return;
+        }
+        let within = send.what.root.name == send.to.root.name;
+        for h in self.kept_by(to) {
+            // The value views what it does already.
+            if within && !deeper && !self.is_param(h) && places.iter().any(|o| o.target.local == h)
+            {
+                continue;
+            }
+            let given: Vec<Origin> = match self.is_param(h) {
+                true => sent.clone(),
+                // Nothing is a view of itself.
+                false => sent.iter().filter(|o| o.target.local != h).cloned().collect(),
+            };
+            let at = self.sent_at(signature, send, to, h);
+            self.hold(h, &at, &given, span);
         }
     }
 }

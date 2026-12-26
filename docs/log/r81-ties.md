@@ -2970,3 +2970,14 @@ of has nothing to free, so there it asks for no clause.
 
 An undo guard that truncates its list in its `drop` is refused by this, and is code one would write. Refusing it only where it dies
 and a view is alive was looked at and needs a `kills` on the `drop`; T-1320 says why, and which programs lose.
+
+## Behind a reference in a view struct (T-1321; 2026-12-26)
+
+`self` in `self` looked like nothing happening. With `out = view` in a view struct with a `&mut`, the view leaves by it. Every place
+that asked "does it stay in the value it is put in?" asked it of the root of the path; `lent.rs` asks it of the path. The same
+question decides where owned memory is placed: `sink.out.push(s)`, `sink` a local, stored `s` in `sink`'s region, by its root, and the
+list was the caller's. The walk that says what leaves a function has it from the same place, so the two agree.
+
+Following a `sends self to self.out` at the call for the first time ended a view it should not, in a parser that keeps a text and a list
+of words. What a struct views is one set with no field names in it, so a kill of `self.out@items` was one of the text as well. The types
+tell them apart: a `List` cannot be in a `String`.

@@ -1,0 +1,111 @@
+// What goes behind a `&mut` in a view struct is the caller's (spec §6.7, T-1321). A `String` made
+// here and pushed through one is placed where the list is, however the push is written; and a view
+// handed on through one is said with `sends self.v to self.out`, and lasts as long as what it views.
+
+fn long(n: i32) -> String {
+    return format!("a string numbered {} that is too long to be short", n)
+}
+
+view struct Sink {
+    pub out:  &mut List<String>
+    pub kept: String
+
+    pub fn add(&mut self, s: String) kills self.out@items sends s to self.out {
+        out.push(s)
+    }
+
+    pub fn flush(&mut self) kills self.out@items, self.kept sends self.kept to self.out {
+        out.push(take(&mut kept))
+    }
+
+    /// The same with no `sends`: what is given to it is made on the heap.
+    pub fn flush_unsaid(&mut self) kills self.out@items, self.kept {
+        out.push(take(&mut kept))
+    }
+}
+
+fn by_a_field(out: &mut List<String>) kills out {
+    let s = long(1)
+    let mut sink = Sink{ out: out, kept: String() }
+    sink.out.push(s)
+}
+
+fn by_a_method(out: &mut List<String>) kills out {
+    let s = long(2)
+    let mut sink = Sink{ out: out, kept: String() }
+    sink.add(s)
+}
+
+fn by_what_it_kept(out: &mut List<String>) kills out {
+    let mut sink = Sink{ out: out, kept: long(3) }
+    sink.flush()
+}
+
+fn by_what_it_kept_unsaid(out: &mut List<String>) kills out {
+    let mut sink = Sink{ out: out, kept: long(6) }
+    sink.flush_unsaid()
+}
+
+view struct Pair {
+    pub out:  &mut List<String>
+    pub from: &mut List<String>
+
+    pub fn go(&mut self) kills self.out@items, self.from {
+        out.push(from.pop() or return)
+    }
+}
+
+fn move_one(a: &mut List<String>, b: &mut List<String>) kills a, b {
+    let mut p = Pair{ out: a, from: b }
+    p.go()
+}
+
+fn from_a_list_made_here(out: &mut List<String>) kills out {
+    let mut from = List<String>()
+    from.push(long(4))
+    move_one(out, &mut from)
+}
+
+view struct Slot {
+    pub out:  &mut &str
+    pub view: &str
+
+    pub fn put(&mut self) sends self.view to self.out {
+        out = view
+    }
+}
+
+view struct Over { pub list: &mut List<String> }
+
+// Written over through the reference, the list is still the one declared outside.
+fn written_over() {
+    let mut list = List<String>()
+    {
+        let mut over = Over{ list: &mut list }
+        over.list = List<String>()
+        over.list.push(long(7))
+    }
+    let noise = long(8)
+    println!("{} {}", list[0], noise.len())
+}
+
+fn main() {
+    let mut out = List<String>()
+    by_a_field(&mut out)
+    by_a_method(&mut out)
+    by_what_it_kept(&mut out)
+    from_a_list_made_here(&mut out)
+    by_what_it_kept_unsaid(&mut out)
+    for &s in out {
+        println!("{}", s)
+    }
+
+    let text = long(5)
+    let mut kept = ""
+    {
+        let mut s = Slot{ out: &mut kept, view: text.as_str() }
+        s.put()
+    }
+    println!("{}", kept)
+    written_over()
+}

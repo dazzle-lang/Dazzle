@@ -100,6 +100,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/references_beside_each_other` | " | references in optionals, tuples, arrays and view structs, given and written through where nothing they refer to ends; its pairs are `tests/errors/references_inside_arguments.dz` and `one_input_beside_another.dz` (T-1343, T-1345) |
 | `tests/run/references_in_containers` | " | what is read, written and called through an element that is itself a reference: methods, a trait's and a `virtual` one, operators, numbers and flags, by `&mut l[i]`, in a loop, and from arrays and maps (T-1340, T-1341) |
 | `tests/run/drop_leaves_what_it_was_lent` | " | what a view struct's `drop` may do with what it was lent: write what owns no memory, read, and end its own; its pair is `tests/errors/drop_kills_what_it_was_lent.dz` (T-1320) |
+| `tests/run/through_a_reference_in_a_view` | " | owned values and views put behind a `&mut` that a view struct keeps, by a field, a method and a struct of two; its pair is `tests/errors/view_given_through_its_own_reference.dz` (T-1321) |
 | `tests/run/for_over_a_made_array` | " | a `for` by reference over an array literal or a call's result drops it (T-0642) |
 | `tests/run/void_ends_in_a_value` | " | a `void` or `!-> void` function whose last statement is a call with a value (T-0637) |
 | `tests/run/null_defaults` | " | a `null` default for a `Box` or an `Rc` parameter, left out by a call (T-0636) |

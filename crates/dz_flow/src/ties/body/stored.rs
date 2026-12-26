@@ -115,8 +115,7 @@ impl Analysis<'_> {
                     continue;
                 }
                 let local = place.local;
-                let held =
-                    if self.is_param(local) { self.contents(local) } else { self.held_at(&place) };
+                let held = self.led_one(&place);
                 seen.push(place);
                 if held.is_empty() {
                     continue;
@@ -138,6 +137,14 @@ impl Analysis<'_> {
             next = further;
         }
         out
+    }
+
+    /// The views kept at `place` now, one reference in.
+    pub(super) fn led_one(&self, place: &Place) -> Vec<Origin> {
+        match self.is_param(place.local) {
+            true => self.contents(place.local),
+            false => self.held_at(place),
+        }
     }
 
     /// `e`, whose value is `value`, is used at `span`: where it refers to a place that keeps a
@@ -227,9 +234,19 @@ impl Analysis<'_> {
         Some(held)
     }
 
-    /// Whether what `local` holds refers to a view it may write.
+    /// Whether what `local` holds refers to a view it may write: not a list of `&T`, whose elements
+    /// are only read, given by `&mut` or not. What a `view T` given so may do is not known.
     pub(super) fn writes_through(&self, local: LocalId) -> bool {
-        self.kept_ty(local).is_some_and(|t| self.leads_to_views(&t, true))
+        self.kept_ty(local).is_some_and(|t| {
+            // A parameter's place is what it refers to.
+            match &t {
+                Ty::Ref { mutable, inner } if self.is_param(local) => {
+                    let any = *mutable && inner.has_params() && self.is_view(inner);
+                    any || self.leads_to_views(inner, true)
+                }
+                t => self.leads_to_views(t, true),
+            }
+        })
     }
 
     /// Where `target = value` writes, `destination` being what the target is: the place itself,

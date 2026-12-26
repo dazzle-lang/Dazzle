@@ -144,7 +144,8 @@ impl Analysis<'_> {
                     let Some(field) = crate::ties::part_of(self.table, &ty, name) else { break };
                     let points = matches!(field, Ty::Ref { .. } | Ty::Ptr { .. })
                         || matches!(field, Ty::Slice { .. } | Ty::Str)
-                        || self.table.placed_as_view(&field);
+                        || self.table.placed_as_view(&field)
+                        || self.holds_views(&field);
                     if view && points {
                         let rest = &place.steps[i + 1..];
                         // What a reference field refers to; a slice is filed under its
@@ -156,6 +157,10 @@ impl Analysis<'_> {
                         let mut out = Vec::new();
                         for origin in &held.held_views() {
                             if origin.lender || origin.target.local == place.local {
+                                continue;
+                            }
+                            // The text that another field views: no `List` is in a `String`.
+                            if referent.as_ref().is_some_and(|to| self.never_in(to, origin)) {
                                 continue;
                             }
                             let local = origin.target.local;
@@ -223,6 +228,32 @@ impl Analysis<'_> {
         Vec::new()
     }
 
+    /// Whether `origin` is in a `String` or a `List`, whose memory holds its elements and nothing
+    /// else, and none of that is a `to` or a part of one. An arena, say, holds anything.
+    fn never_in(&self, to: &Ty, origin: &Origin) -> bool {
+        let known = |t: &Ty, names: &[&str]| match t {
+            Ty::Named { sym, .. } => {
+                names.iter().any(|n| self.res.lookup(self.res.prelude, n) == Some(*sym))
+            }
+            _ => false,
+        };
+        let value =
+            |sym| matches!(self.table.get(sym), Some(ItemSig::Struct(_) | ItemSig::Union { .. }));
+        if !matches!(to, Ty::Named { sym, .. } if value(*sym)) {
+            return false;
+        }
+        let Place { local, steps } = &origin.target;
+        (0..=steps.len()).any(|n| {
+            let at = Place { local: *local, steps: steps[..n].to_vec() };
+            self.place_ty(&at).is_some_and(|there| {
+                let there = there.peeled_refs();
+                known(there, &["String", "List"])
+                    && !may_hold(self.table, there, to)
+                    && !may_hold(self.table, to, there)
+            })
+        })
+    }
+
     /// Whether `local` is a struct that is a view only through its arguments, a
     /// `List<&str>`, which holds the views it is given (T-0313).
     pub(super) fn is_view_holder(&self, local: LocalId) -> bool {
@@ -268,14 +299,20 @@ impl Analysis<'_> {
         }
         // And in what those refer to, through a `&mut` field: `h.set(v)` may write `h.r = v`, which
         // is kept in what `r` refers to (T-1136).
-        let written = out.iter().any(|l| self.writes_through(*l));
-        if written || at.iter().any(|o| self.writes_through(o.target.local)) {
-            for origin in self.led_to(at) {
+        let mut seen: Vec<Place> = Vec::new();
+        let mut next: Vec<Place> = at.iter().map(|o| o.target.clone()).collect();
+        while let Some(place) = next.pop() {
+            if seen.contains(&place) || !self.writes_through(place.local) {
+                continue;
+            }
+            for origin in self.led_one(&place).into_iter().filter(|o| !o.lender) {
                 let l = origin.target.local;
-                if !origin.lender && self.keeps_views(l) && !out.contains(&l) {
+                if self.keeps_views(l) && !out.contains(&l) {
                     out.push(l);
                 }
+                next.push(origin.target);
             }
+            seen.push(place);
         }
         for origin in value.places.iter().chain(&pointed) {
             let l = origin.target.local;
@@ -307,6 +344,7 @@ impl Analysis<'_> {
         target: ExprId,
         places: &[Origin],
         whole: Option<LocalId>,
+        through: bool,
         value: &Value,
         span: Span,
     ) {
@@ -334,14 +372,17 @@ impl Analysis<'_> {
             if value.unknown || !value.exact {
                 self.not_exact(h);
             }
-            self.hold(h, &value.held_views(), span);
+            let at = places.iter().filter(|o| o.target.local == h);
+            let at: Vec<Lent> = at.map(|o| self.lent_at(&o.target, !through)).collect();
+            self.hold(h, &at, &value.held_views(), span);
         }
     }
 
     /// `holder` holds `views` from now on. Into a parameter's, from
     /// another parameter, that is the body's to say with `sends` (T-0313): a caller follows
-    /// what its list holds by that clause alone.
-    pub(super) fn hold(&mut self, holder: LocalId, views: &[Origin], span: Span) {
+    /// what its list holds by that clause alone. `at` is each place in `holder` they are put: what
+    /// a view struct views itself goes to the caller's as much, behind a `&mut` it keeps (T-1321).
+    pub(super) fn hold(&mut self, holder: LocalId, at: &[Lent], views: &[Origin], span: Span) {
         // A parameter's container is the caller's: what it holds is the caller's to follow,
         // by this body's `sends`, which is all that is recorded here. A view of the body's
         // own memory could not outlive the call, so it is refused at once.
@@ -352,7 +393,18 @@ impl Analysis<'_> {
                     continue;
                 }
                 let from = origin.target.local;
-                if from == holder || from.index() >= self.body.locals.len() {
+                if from.index() >= self.body.locals.len() {
+                    continue;
+                }
+                if from == holder {
+                    let goes = at.iter().any(|l| match l {
+                        Lent::Own => false,
+                        Lent::Behind(place) => !place.covers(&origin.target),
+                        Lent::Maybe => true,
+                    });
+                    if goes && !self.result.view_sends.iter().any(|s| s.0 == from && s.1 == from) {
+                        self.result.view_sends.push((from, from, span));
+                    }
                     continue;
                 }
                 // A parameter taken by value dies with the call as a local does, unless it is a

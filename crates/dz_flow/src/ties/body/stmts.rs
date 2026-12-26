@@ -342,7 +342,7 @@ impl Analysis<'_> {
                         true => None,
                         false => self.replaced_whole(target, through, &at),
                     };
-                    self.stored_in_part(target, &at, whole, &value, node.span);
+                    self.stored_in_part(target, &at, whole, through, &value, node.span);
                 }
                 if op == hir::AssignOp::Assign {
                     if matches!(self.body.expr(target).kind, hir::ExprKind::Field { .. })

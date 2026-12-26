@@ -6,7 +6,13 @@ impl Analysis<'_> {
     /// The local whose container argument `arg` of a call to `callee` is stored into, when
     /// the callee stores it into its receiver ([`Staying::stores`]) and the receiver is a
     /// by-value path from a local (T-0145).
-    pub(super) fn stored_into(&self, callee: &Callee, arg: usize) -> Option<LocalId> {
+    pub(super) fn stored_into(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        arg: usize,
+        expression: ExprId,
+    ) -> Option<Vec<LocalId>> {
         let (staying, module) = (self.staying?, self.regions.as_ref()?.module?);
         if staying.stores(self.res, module, callee, arg).is_none()
             && !sends_to_self(self.table, callee, arg)
@@ -14,7 +20,12 @@ impl Analysis<'_> {
             return None;
         }
         let Callee::Method { recv, .. } = callee else { return None };
-        self.local_root(*recv)
+        let to = self.signature_at(callee, args, expression).and_then(|s| {
+            let given = s.sig.params.get(arg)?.name.clone();
+            let send = s.sig.sends.iter().find(|x| x.what.root.name == given)?;
+            Some(self.clause_steps(&s, &send.to))
+        });
+        self.put_in(*recv, &to.unwrap_or_default(), Some(self.body.ty(args[arg])))
     }
 
     /// Whether the callee's clauses say all that a by-value argument `i` can become, and it
@@ -59,8 +70,10 @@ impl Analysis<'_> {
             let hir::ExprKind::Ref { mutable: true, place, .. } = self.body.expr(to).kind else {
                 return false;
             };
-            let Some(container) = self.local_root(place) else { return false };
-            stores.push(container);
+            let steps = self.clause_steps(&signature, &send.to);
+            let given = Some(self.body.ty(arg));
+            let Some(containers) = self.put_in(place, &steps, given) else { return false };
+            stores.extend(containers);
         }
         if !in_result && stores.is_empty() {
             return false;
@@ -347,12 +360,20 @@ impl Analysis<'_> {
             self.lost(&owned, "used by an operator", span);
             return;
         }
+        // Written through a `&mut` a value keeps, `h.k = v`, it is in each local that was lent.
+        let of = self.body.ty(target).peeled_refs().clone();
+        let mut into = match root {
+            Some(l) => vec![l],
+            None => self.put_in(target, &[], Some(&of)).unwrap_or_default(),
+        };
         let regions = self.regions.as_ref().unwrap();
-        let declared = root.and_then(|l| regions.frames.get(&l).copied());
+        // The one that lives longest is what it may not outlive.
+        let frames: Option<Vec<_>> = into.iter().map(|l| regions.frames.get(l).copied()).collect();
+        let declared = frames.and_then(|f| f.into_iter().min());
         // A constructor building a field of the value it makes (round 3): what is in the
         // result placement may go there, since the value lives where it does. `self`
         // then holds it, so moving the field out later is followed like any other value.
-        let into_self = root.is_none()
+        let into_self = into.is_empty()
             && matches!(self.body.owner, BodyOwner::Ctor { .. } | BodyOwner::Copy(_))
             && crate::placement::self_field(self.body, target);
         let refused: Vec<usize> = owned
@@ -375,15 +396,17 @@ impl Analysis<'_> {
             })
             .collect();
         self.refuse(&refused, Refusal::Stored(target), span);
-        let root = if into_self { self.self_local() } else { root };
-        if let Some(local) = root {
+        if into_self {
+            into = self.self_local().into_iter().collect();
+        }
+        for local in into {
             let v = self.state.entry(local).or_default();
             if whole {
                 v.owned.clear();
             }
-            for site in owned {
-                if !v.owned.contains(&site) {
-                    v.owned.push(site);
+            for site in &owned {
+                if !v.owned.contains(site) {
+                    v.owned.push(*site);
                 }
             }
         }
@@ -531,8 +554,19 @@ impl Analysis<'_> {
             if owned.is_empty() {
                 continue;
             }
-            match self.local_root(to_place) {
-                Some(container) => self.region_keep(container, owned, expression),
+            let steps = self.clause_steps(&signature, &send.to);
+            let given = crate::ties::path_ty(&signature.scope(self.table, self.res), &send.what);
+            let views = given.as_ref().is_some_and(|t| !crate::storing::owns(self.table, t));
+            // A view goes with none of the memory it is of, which the ties follow.
+            if views && self.goes_on(to_place, &steps, None) {
+                continue;
+            }
+            match self.put_in(to_place, &steps, given.as_ref()) {
+                Some(containers) => {
+                    for container in containers {
+                        self.region_keep(container, owned.clone(), expression);
+                    }
+                }
                 None => {
                     let span = self.body.expr(expression).span;
                     self.refuse(&owned, Refusal::Passed(expression), span);
@@ -543,7 +577,10 @@ impl Analysis<'_> {
         // clause names (T-0997).
         let lent = recv.map(|r| (r, None)).into_iter();
         for (e, input) in lent.chain(args.iter().enumerate().map(|(i, a)| (*a, Some(i)))) {
-            let by_ref = input.is_none() || matches!(self.body.ty(e), Ty::Ref { .. });
+            // A view struct taken by value has what it was lent as much as one lent.
+            let by_ref = input.is_none()
+                || matches!(self.body.ty(e), Ty::Ref { .. })
+                || !crate::ties::points(self.body.ty(e)) && self.is_view(self.body.ty(e));
             if by_ref && self.leaves_in_call(callee, args, input) {
                 let owned = self.regions_held(e, value_of(e), None, None);
                 let span = self.body.expr(expression).span;
@@ -786,6 +823,11 @@ impl Analysis<'_> {
     /// The local a place is a field path of, by value all the way: none through a
     /// reference, a pointer or an index, and none for `self`, a parameter or a static.
     pub(super) fn local_root(&self, e: ExprId) -> Option<LocalId> {
+        // Nor is what a reference in a field refers to in the local that has the field: `g.out`,
+        // which `g` was lent (T-1321).
+        if matches!(self.body.ty(e), Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+            return None;
+        }
         match self.body.expr(e).kind {
             hir::ExprKind::Local(local) => {
                 let l = self.body.local(local);

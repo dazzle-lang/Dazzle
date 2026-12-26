@@ -1,0 +1,85 @@
+// References gathered from what one parameter views into a list that another is (spec §6.7, T-1321): the
+// clause says where they go, and nothing goes behind the parameter they came from.
+
+fn from_a_slice<T>(it: &[]T, out: &mut List<&T>) kills out@items sends it to out {
+    for &x in it {
+        out.push(x)
+    }
+}
+
+fn of_views<view T>(it: &[]T, out: &mut List<&T>) kills out@items sends it to out {
+    for &x in it {
+        out.push(x)
+    }
+}
+
+fn from_a_list<T>(it: &List<T>, out: &mut List<&T>) kills out@items sends it to out {
+    for &x in it {
+        out.push(x)
+    }
+}
+
+fn from_an_iterator<view I: Iterate>(
+    it: &mut I,
+    out: &mut List<I::Item>
+) kills out@items sends it to out {
+    while it.valid() {
+        out.push(it.get())
+        it.advance()
+    }
+}
+
+fn some_of(it: &[]i32, least: i32, out: &mut List<&i32>) kills out@items sends it to out {
+    for &x in it {
+        if x >= least {
+            out.push(x)
+        }
+    }
+}
+
+view struct Gather {
+    pub from: &[]i32
+    pub out:  &mut List<&i32>
+
+    /// From a parameter to what the struct was lent.
+    pub fn all_of(&mut self, it: &[]i32) kills self.out@items sends it to self.out {
+        for &x in it {
+            out.push(x)
+        }
+    }
+
+    /// From itself, which it says.
+    pub fn its_own(&mut self) kills self.out@items sends self.from to self.out {
+        for &x in from {
+            out.push(x)
+        }
+    }
+}
+
+fn main() {
+    let mut l = List<i32>()
+    for i in 1..4 {
+        l.push(i)
+    }
+    let mut r = List<&i32>()
+    from_a_slice(l[..], &mut r)
+    of_views(l[1..], &mut r)
+    from_a_list(&l, &mut r)
+    let mut it = l.iter()
+    from_an_iterator(&mut it, &mut r)
+    some_of(l[..], 2, &mut r)
+    let words = ["one", "two"]
+    let mut texts = List<&&str>()
+    of_views(words[..], &mut texts)
+    {
+        let mut g = Gather{ from: l[2..], out: &mut r }
+        g.all_of(l[..1])
+        g.its_own()
+        g.its_own()
+    }
+    for x in r {
+        print!("{} ", x)
+    }
+    println!("")
+    println!("{} {}", texts[0], texts[1])
+}
