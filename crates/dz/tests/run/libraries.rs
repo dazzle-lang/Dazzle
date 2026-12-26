@@ -562,12 +562,10 @@ fn a_librarys_header_warns_of_nothing_in_a_build() {
     if String::from_utf8_lossy(&out.stderr).contains("DZ0703") {
         return; // no libclang here
     }
-    let mut compilers = warning_compilers();
+    let cl: Option<&str> = None;
     #[cfg(windows)]
-    if find_msvc_tools::find_tool(std::env::consts::ARCH, "cl.exe").is_some() {
-        compilers.push("cl");
-    }
-    for cc in compilers {
+    let cl = cl.or(find_msvc_tools::find_tool(std::env::consts::ARCH, "cl.exe").map(|_| "cl"));
+    for cc in warning_compilers().into_iter().chain(cl) {
         let run = ["run", dir.to_str().unwrap(), "--cc", cc];
         // CI sets the flags of its own compiler, which another does not know.
         let flags = if cc == "cl" { "/WX" } else { "-Werror" };
