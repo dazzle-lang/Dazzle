@@ -543,7 +543,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (12 open)
+## M22 — Placement finished (13 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -557,6 +557,7 @@ milestones' open tasks come after.
 - **[T-1170](tasks/T-1170-default-of-a-type-parameter-on-the-heap.md)** The default of a type parameter, `let x: T`, goes on the heap, and `#[no_heap]` refuses it · bug, placement
 - **[T-1196](tasks/T-1196-cast-to-a-headers-typedef-vouches-once.md)** A cast to a header's function pointer typedef vouches for it once · feature, interop
 - **[T-1241](tasks/T-1241-hook-put-back-without-same-thread.md)** A hook read from a C global and put back asks for `same_thread` · feature, interop
+- **[T-1307](tasks/T-1307-msvc-19-50-loses-a-map-s-memory.md)** A release build with MSVC 19.50 reads a null pointer in a map just made · bug, codegen
 
 ## none — not scheduled (35 open)
 

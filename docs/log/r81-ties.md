@@ -3095,3 +3095,7 @@ Three of the messages the audit met told the reader to write what the language r
 
 T-1352 gave a read out of a parameter both what the caller put there and what the body did, and looked for the first only where there was some of the second. A view struct read so stands for its place, which names the parameter, so
 nothing was lost; a slice is read through what it views, which was an empty set, and an empty set is a view of nothing that dies.
+## A crash that is not ours (T-1307; 2026-12-26)
+
+`cl` 19.50 carries the null of a map just made past the call that sets it, once the map's functions are inlined into one another across files (`/O2 /GL` with `__forceinline`). The random programs met it. The
+same C and flags are right with toolsets 14.44 and 14.38, and with gcc and clang. It is filed with the smallest program and what avoids it; which of those a build passes is the owner's call.
