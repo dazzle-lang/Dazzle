@@ -1,0 +1,9 @@
+[module]
+name    = "references_kept_in_an_array"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -3024,3 +3024,9 @@ into "the check cannot follow this". A place had a name for "anywhere under" sin
 
 Widening after a number of passes was enough for a list. For a tree it was not: two branches make 2, 4, 8 places, and a loop inside the walk, over a node's
 children, goes on from each of them before the outer loop's fourth pass is done. So it is also by how many there are, and the wide place replaces what it stands for.
+## A reference read out of an array (T-1350; 2026-12-25)
+
+An array index gave the slot, `a[*]`, and what the slot keeps was thrown away when the element was a reference, on the ground that an element's own
+places say where it is. They do for an `i32`. For a reference they say where the *reference* is, which is what `f.r` and `l[0]` of a `List<&T>` had been
+right about for a month: a field reads what is kept, and a list's index is a call. The array's own index and `&` of a part were the two spellings left. `&a[0]`
+of a reference has the reference's own type, so a `let` of one had nothing to say that a load was missing.

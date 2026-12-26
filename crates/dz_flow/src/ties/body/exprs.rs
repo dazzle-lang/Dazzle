@@ -145,7 +145,15 @@ impl Analysis<'_> {
                 // stored through the reference is kept there, and what it views is read from
                 // there (T-1136).
                 let named = self.follows_views() && self.is_held(id);
-                let views = if value.places.is_empty() && self.table.placed_as_view(place_ty) {
+                // `&refs[0]`, `&t.0` or `&o.r` of a part that is itself a reference is that
+                // reference, since there is none to a reference (§5.2): what it refers to, and not
+                // where it is kept (T-1350).
+                let itself = matches!(place_ty, Ty::Ref { .. })
+                    && self.follows_views()
+                    && !value.points_nowhere();
+                let views = if itself {
+                    value.pointed()
+                } else if value.places.is_empty() && self.table.placed_as_view(place_ty) {
                     if named { value.lenders() } else { value.views }
                 } else if !mutable
                     && self.table.placed_as_view(place_ty)
@@ -264,12 +272,20 @@ impl Analysis<'_> {
                 if places.is_empty() && matches!(self.body.ty(base), Ty::Array { .. }) {
                     views = value.held_views();
                 }
-                if matches!(node.ty, Ty::Ref { .. })
-                    || (!views.is_empty() && !self.is_view(&node.ty))
+                // An element that is a reference refers to what the array keeps there, as a view
+                // struct's field does: `let x = refs[0]` is no view of `refs` (T-1350).
+                let refers = matches!(node.ty, Ty::Ref { .. });
+                let mut exact = false;
+                if refers && self.follows_views() && !places.is_empty() {
+                    views = self.load(&places);
+                    exact = views.is_empty() && !value.unknown;
+                } else if refers && !self.follows_views()
+                    || !views.is_empty() && !self.is_view(&node.ty)
                 {
                     views.clear();
                 }
-                Value { places, views, unknown: value.unknown, ..Value::default() }.lent(&lenders)
+                Value { places, views, unknown: value.unknown, exact, ..Value::default() }
+                    .lent(&lenders)
             }
             hir::ExprKind::SliceRange { base, start, end } => {
                 let value = self.expr(base);

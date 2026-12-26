@@ -1,0 +1,60 @@
+// Spec §6.7, T-1350: references kept in an array, a tuple and a view struct, read out and used while what they
+// refer to lives, whatever becomes of where they were kept.
+
+struct Unit {
+    pub hp: i32
+}
+
+view struct P {
+    pub v: &i32
+}
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i)
+    }
+    return l
+}
+
+fn pick(a: &[]&i32, i: usize) -> &i32 in a@* {
+    return a[i]
+}
+
+fn main() {
+    let l = nums(5)
+
+    // It outlives the array it was in.
+    let kept = {
+        let a = [&l[1], &l[2]]
+        a[1]
+    }
+    let named = {
+        let a = P{ v: &l[3] }
+        &a.v
+    }
+    println!("{} {}", kept, named)
+
+    let a = [&l[1], &l[2]]
+    let (p, q) = (a[0], a[1])
+    let s = P{ v: a[1] }
+    println!("{} {} {}", p + q, s.v, pick(&a, 0))
+
+    // Two that may be changed, and each through the array.
+    let mut x = Unit{ hp: 1 }
+    let mut y = Unit{ hp: 2 }
+    let both = [&mut x, &mut y]
+    for i in 0..2 {
+        let u = both[i]
+        u.hp += 10
+    }
+    both[1].hp += 1
+    println!("{} {}", x.hp, y.hp)
+
+    let mut m = nums(2)
+    let one = [&mut m]
+    let r = one[0]
+    r.push(7)
+    one[0].push(8)
+    println!("{} {}", r[2], r.len())
+}

@@ -400,6 +400,9 @@ in it: the first is where a store goes, the second what a read gives. Both are i
 `h.k.at()` that was the field `h.k`, which holds the reference and not the value. The kill of `t` met no origin under `t`. A name for a
 reference was always looked through; a field, a part and an element that is one is now as well.
 
+**An element that is a reference is what it refers to** (T-1350). `a[0]`, with `a` an array of references, names the slot, and as a value it
+is what the slot keeps. So is `&a[0]`, since there is no reference to a reference. Both gave the slot, whose kill is the array's end and not that of the memory.
+
 **Why T-1136 was missed here.** This section said that the set of origins of a view includes every
 place it could point into, and gave the reasons for joins, loops and indices. It never asked where
 the set comes from when the view is *read through a reference*. The walk took it from the reference,

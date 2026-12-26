@@ -1,0 +1,156 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// Spec §6.7, §5.2, T-1350: a reference read out of an array, a tuple or a view struct, by an index or by `&`,
+// refers to what the one kept there does, and not to where it is kept.
+
+view struct P {
+    pub v: &i32
+}
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i)
+    }
+    return l
+}
+
+fn grown(x: &i32, l: &mut List<i32>) kills l {
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn named() {
+    let mut l = nums(5)
+    let a = [&l[0]]
+    let x = a[0]
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn of_two() {
+    let mut l = nums(5)
+    let mut m = nums(5)
+    let a = [&l[0], &m[0]]
+    let x = a[1]
+    m.reserve(1000)
+    println!("{} {}", x, l.len())
+    l.clear()
+}
+
+fn through_a_slice() {
+    let mut l = nums(5)
+    let a = [&l[0]]
+    let s = a[..]
+    let x = s[0]
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn in_an_array_of_a_list() {
+    let mut l = nums(5)
+    let mut a = List<[1]&i32>()
+    a.push([&l[0]])
+    let x = a[0][0]
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn into_a_view_struct() {
+    let mut l = nums(5)
+    let a = [&l[0]]
+    let p = P{ v: a[0] }
+    l.reserve(1000)
+    println!("{}", p.v)
+}
+
+fn into_a_list() {
+    let mut out = List<&i32>()
+    {
+        let l = nums(5)
+        let a = [&l[0]]
+        out.push(a[0])
+    }
+    println!("{}", out[0])
+}
+
+fn beside_what_kills_it() {
+    let mut l = nums(5)
+    let a = [&l[0]]
+    grown(a[0], &mut l)
+}
+
+fn by_a_reference_to_an_element() {
+    let mut l = nums(5)
+    let a = [&l[0]]
+    let x = &a[0]
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn by_a_reference_to_a_part() {
+    let mut l = nums(5)
+    let a = (&l[0], 1)
+    let x = &a.0
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn by_a_reference_to_a_field() {
+    let mut l = nums(5)
+    let a = P{ v: &l[0] }
+    let x = &a.v
+    l.reserve(1000)
+    println!("{}", x)
+}
+
+fn returned(z: &i32) -> &i32 in z {
+    let l = nums(4)
+    let a = [&l[0]]
+    return a[0]
+}
+
+fn through_a_mutable_one() {
+    let mut l = nums(5)
+    let a = [&mut l]
+    let e = &a[0][0]
+    let x = a[0]
+    x.reserve(1000)
+    println!("{}", e)
+}
+
+fn of_a_block() {
+    let x = {
+        let l = nums(5)
+        let a = [&l[0]]
+        a[0]
+    }
+    println!("{}", x)
+}
+
+fn in_a_loop() {
+    let mut l = nums(5)
+    let a = [&l[0]]
+    let x = a[0]
+    for _ in 0..2 {
+        println!("{}", x)
+        l.reserve(1000)
+    }
+}
+
+fn main() {
+    named()
+    of_two()
+    through_a_slice()
+    in_an_array_of_a_list()
+    into_a_view_struct()
+    into_a_list()
+    beside_what_kills_it()
+    by_a_reference_to_an_element()
+    by_a_reference_to_a_part()
+    by_a_reference_to_a_field()
+    let z = 1
+    println!("{}", returned(&z))
+    through_a_mutable_one()
+    of_a_block()
+    in_a_loop()
+}
