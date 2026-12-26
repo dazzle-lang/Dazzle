@@ -2023,14 +2023,41 @@ fn merge_held(to: &mut [Value], from: &[Value]) {
 /// Whether dropping a value of `ty` may read the views it holds: a view struct's own
 /// `drop` may. A list of views frees only its array, and reads what it holds only through
 /// their drops: none for a `&str`, and for a `List<&str>` again only its array (T-0313,
-/// Rust's `may_dangle`).
+/// Rust's `may_dangle`). A tuple, an array, an optional and a view struct with no `drop` of its
+/// own run their parts' drops and nothing else, so each reads what one of them does (T-1353).
 fn drop_reads_views(table: &TypeTable, ty: &Ty) -> bool {
-    match ty {
-        Ty::Named { sym, args } if table.view_by_args(*sym, args) => {
-            args.iter().any(|a| table.needs_drop(a) && drop_reads_views(table, a))
+    fn go(table: &TypeTable, ty: &Ty, inside: &mut Vec<Ty>) -> bool {
+        if !table.needs_drop(ty) {
+            return false;
         }
-        _ => table.needs_drop(ty),
+        match ty {
+            Ty::Named { sym, args } if table.view_by_args(*sym, args) => {
+                args.iter().any(|a| go(table, a, inside))
+            }
+            // Its fields are its bases' too.
+            Ty::Named { sym, args } if table.is_view_struct(*sym) => {
+                let Some(s) = table.struct_sig(*sym) else { return true };
+                if s.drop.is_some() || s.polymorphic || s.cpp_owned || table.base_has_drop(*sym) {
+                    return true;
+                }
+                // One that holds a list of itself reads what its other fields do.
+                if inside.contains(ty) {
+                    return false;
+                }
+                inside.push(ty.clone());
+                let reads =
+                    table.field_types(*sym, args, &s.fields).iter().any(|t| go(table, t, inside));
+                inside.pop();
+                reads
+            }
+            Ty::Tuple(parts) => parts.iter().any(|t| go(table, t, inside)),
+            Ty::Array { elem, .. } => go(table, elem, inside),
+            Ty::Optional(inner) => go(table, inner, inside),
+            // A `T`, a trait's value and a union: what its drop does is not looked for.
+            _ => true,
+        }
     }
+    go(table, ty, &mut Vec::new())
 }
 
 fn merge_state(to: &mut State, from: &State) {

@@ -718,9 +718,6 @@ tests/run/rc_handles_in_calls
   src/main.dz:330:36 List<Item>  heap: passed to `Rc<List<Item>>`
   src/main.dz:332:47 String  heap: passed to `xs.push`
   src/main.dz:333:47 String  heap: passed to `xs.push`
-tests/run/rc_value_while_held
-  src/main.dz:11:12 Rc<Node>  heap: a `Weak` can outlive the scope
-  src/main.dz:11:39 String  heap: passed to `Rc<Node>`
 tests/run/rc_writes_by_implicit_code
   src/main.dz:23:18 String  heap: assigned to `v.name`, which is not a local of this body nor a field of one
   src/main.dz:122:13 Rc<Node>  heap: a `Weak` can outlive the scope
@@ -953,16 +950,6 @@ tests/run/temporary_views
 tests/run/threads
   src/main.dz:107:46 String  heap: passed to `spawn`
   src/main.dz:111:42 String  heap: passed to `spawn`
-tests/run/through_a_reference_in_a_view
-  src/main.dz:28:13 long  heap: passed to `sink.out.push` (line 30)
-  src/main.dz:34:13 long  heap: passed to `sink.add` (line 36)
-  src/main.dz:40:42 long  heap: passed to `sink.flush` (line 41)
-  src/main.dz:45:42 long  heap: passed to `sink.flush_unsaid` (line 46)
-  src/main.dz:64:20 List<String>  heap: passed to `move_one` (line 66)
-  src/main.dz:65:15 long  heap: passed to `move_one` (line 66)
-  src/main.dz:85:21 List<String>  heap: stored in `over.list`
-  src/main.dz:86:24 long  heap: stored in `over.list`
-  src/main.dz:93:19 List<String>  heap: passed to `by_what_it_kept` (line 96)
 tests/run/trait_generic_methods
   src/main.dz:98:16 String  heap: passed to `loud.write`
 tests/run/trait_lent
@@ -1012,9 +999,9 @@ tests/run/view_places
 tests/run/view_stored_through_a_reference
   src/main.dz:159:17 made  heap: stored in `h.list` (line 160)
 tests/run/view_struct_ties
-  src/main.dz:125:24 String  heap: passed to `e.lines().push`
-  src/main.dz:126:24 String  heap: passed to `e.lines().push`
-  src/main.dz:132:24 String  heap: passed to `e.lines().push`
+  src/main.dz:117:24 String  heap: passed to `e.lines().push`
+  src/main.dz:118:24 String  heap: passed to `e.lines().push`
+  src/main.dz:124:24 String  heap: passed to `e.lines().push`
 tests/run/virtual_home
   src/main.dz:46:25 String  heap: stored in `boxed`, which is stored in turn
 tests/run/virtual_sends
@@ -1052,4 +1039,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-359 programs, 48 importing C++ or fetching with git left out
+357 programs, 48 importing C++ or fetching with git left out

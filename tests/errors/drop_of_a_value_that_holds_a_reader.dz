@@ -1,0 +1,69 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// A value whose `drop` reads what it views may be in anything: the drop of a tuple, an optional, an array or a
+// view struct runs that of each part (spec §6.7, T-1353). What only holds views reads nothing: see
+// `tests/run/drop_of_what_holds_views`.
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+view struct Teller {
+    pub q: List<&i32>
+}
+
+impl Drop for Teller {
+    fn drop(&mut self) {
+        println!("{}", q[0])
+    }
+}
+
+view struct Holds {
+    pub t: Teller
+}
+
+fn views(l: &List<i32>) -> List<&i32> in l@items {
+    let mut q = List<&i32>()
+    q.push(&l[0])
+    return q
+}
+
+fn in_a_tuple() {
+    let mut l = nums(3)
+    let _h = (Teller{ q: views(&l) }, 1)
+    l.reserve(1000)
+}
+
+fn in_an_array() {
+    let mut l = nums(3)
+    let _h = [Teller{ q: views(&l) }]
+    l.reserve(1000)
+}
+
+fn in_an_optional() {
+    let mut l = nums(3)
+    let _h: Teller? = Teller{ q: views(&l) }
+    l.reserve(1000)
+}
+
+fn in_a_view_struct() {
+    let mut l = nums(3)
+    let _h = Holds{ t: Teller{ q: views(&l) } }
+    l.reserve(1000)
+}
+
+fn in_a_list() {
+    let mut l = nums(3)
+    let mut h = List<Teller>()
+    h.push(Teller{ q: views(&l) })
+    l.reserve(1000)
+}
+
+fn main() {
+    in_a_tuple()
+    in_an_array()
+    in_an_optional()
+    in_a_view_struct()
+    in_a_list()
+}

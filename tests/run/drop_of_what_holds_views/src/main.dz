@@ -1,0 +1,46 @@
+// A container of views frees only its own memory when it is dropped, so what it is in may be dropped after what the
+// views are of (spec §6.7, T-1353).
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n { l.push(i) }
+    return l
+}
+
+view struct Holds {
+    pub q: List<&i32>
+}
+
+view struct Tree {
+    pub kids: List<Tree>
+    pub s: &str
+}
+
+fn views(l: &List<i32>) -> List<&i32> in l@items {
+    let mut q = List<&i32>()
+    q.push(&l[2])
+    return q
+}
+
+fn main() {
+    let mut l = nums(3)
+    let a = (views(&l), 1)
+    let b = [views(&l), views(&l)]
+    let c = Holds{ q: views(&l) }
+    let d: List<&i32>? = views(&l)
+    let mut e = List<Holds>()
+    e.push(Holds{ q: views(&l) })
+    println!("{} {} {} {}", a.0[0], b[1][0], c.q[0], e[0].q[0])
+    if let &x = d {
+        println!("{}", x[0])
+    }
+    l.reserve(1000)
+
+    let mut s = String("root")
+    let mut kids = List<Tree>()
+    kids.push(Tree{ kids: List<Tree>(), s: s.as_str() })
+    let t = Tree{ kids: kids, s: s.as_str() }
+    println!("{} {}", t.kids.len(), t.kids[0].s)
+    s.push_str(", and a name much too long to be kept in place")
+    println!("{} {}", l[2], s)
+}

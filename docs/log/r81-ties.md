@@ -3057,3 +3057,7 @@ for a local asked whether what is held is a reference. They are one function now
 `[]` a slice of nothing in the checker and left `&[]` alone. The fix is there, the same literal for both, so nothing in the check
 has to know that an array of none needs no memory. The other half was a tuple's part behind a reference, where writing one was
 refused as a read of what it held.
+## Which drops read (T-1353; 2026-12-26)
+
+T-0313 said that a `List<&str>` frees its array and reads nothing, and asked it of a container alone: anything else that needs a drop was taken to read all it views. A tuple has no drop
+but those of its parts, so it is asked of the parts, and the question ends at a `drop` somebody wrote. A view struct may hold a list of itself; one met again inside itself adds nothing to the answer.
