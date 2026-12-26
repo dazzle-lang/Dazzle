@@ -3045,3 +3045,8 @@ the place since T-1136, so both ask for it there.
 
 A parameter keeps what its caller stored, which has no name here but the parameter's place, and what this body stored, which has (`contents`). A read of the parameter gives both. The tests of T-1136 had
 slices and references kept in one, which are read whole, and none a view struct whose method was called.
+
+## An optional reference in a container (T-1360; 2026-12-26)
+
+T-1340 and T-1350 made a container of references hold the references; `(&T)?` was in neither. The backend had two copies of one question, whether `if let &x` binds an address, and only the one
+for a local asked whether what is held is a reference. They are one function now.

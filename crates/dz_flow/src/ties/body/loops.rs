@@ -324,6 +324,26 @@ impl Analysis<'_> {
         Value { views, unknown: value.unknown, ..Value::default() }.lent(&value.lenders())
     }
 
+    /// `value`, of the optional `operand`, which `if let` or `or` takes what it holds out of. A
+    /// `(&T)?` reached through a reference, `refs[0]` of a list or the name of a loop, is a place
+    /// that keeps a reference, and what is taken out is that one: it refers to what the one kept
+    /// there does, and not to the place (T-1360).
+    pub(super) fn kept_reference(&self, operand: ExprId, value: Value) -> Value {
+        let Ty::Ref { inner, .. } = self.body.ty(operand) else { return value };
+        let holds = matches!(&**inner, Ty::Optional(held) if matches!(**held, Ty::Ref { .. }));
+        if !holds || !self.follows_views() {
+            return value;
+        }
+        let from: Vec<Origin> = value.places.iter().chain(&value.pointed()).cloned().collect();
+        let views = self.led_to(&from);
+        if views.is_empty() {
+            return value;
+        }
+        let lenders = value.lenders();
+        Value { views, unknown: value.unknown, owned: value.owned, ..Value::default() }
+            .lent(&lenders)
+    }
+
     /// The payload of an optional, taken out by value. An optional carries the views of
     /// what it holds where they were followed into it; otherwise a view taken out of one
     /// has unknown provenance.

@@ -1,0 +1,177 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// Spec §6.7, §9, T-1360: what `if let` and `or` take out of a `(&T)?` kept in a list, an array or behind a loop's
+// name refers to what the reference kept there does, so freeing that ends it.
+
+fn nums(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i)
+    }
+    return l
+}
+
+fn an_element() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(&mut a)
+    if let &mut x = o[0] {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn an_element_by_value() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(&mut a)
+    if let x = o[0] {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn with_or() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(&mut a)
+    let x = o[0] or return
+    x.reserve(1000)
+    println!("{}", r)
+}
+
+fn a_loops_name() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o: [1](&mut List<i32>)? = [&mut a]
+    for &mut e in o {
+        if let &mut x = e {
+            x.reserve(1000)
+        }
+    }
+    println!("{}", r)
+}
+
+fn a_loops_name_by_value() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(&mut a)
+    for &mut e in o {
+        if let x = e {
+            x.reserve(1000)
+        }
+    }
+    println!("{}", r)
+}
+
+fn by_get_mut() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(&mut a)
+    if let &mut e = o.get_mut(0) {
+        if let &mut x = e {
+            x.reserve(1000)
+        }
+    }
+    println!("{}", r)
+}
+
+fn by_get_mut_and_or() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(&mut a)
+    if let &mut e = o.get_mut(0) {
+        let x = e or return
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn a_list_of_lists() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<List<(&mut List<i32>)?>>()
+    let mut p = List<(&mut List<i32>)?>()
+    p.push(&mut a)
+    o.push(p)
+    if let &mut x = o[0][0] {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn an_element_of_a_slice() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o: [1](&mut List<i32>)? = [&mut a]
+    let s = &mut o[..]
+    if let &mut x = s[0] {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn copied_out_first() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(&mut a)
+    let y = o[0]
+    if let x = y {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn an_array() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o: [1](&mut List<i32>)? = [&mut a]
+    if let &mut x = o[0] {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn a_tuple() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o: ((&mut List<i32>)?, i32) = (&mut a, 1)
+    if let &mut x = o.0 {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+// Valid: `n` keeps no reference to a list that is freed.
+fn nothing_kept() {
+    let mut a = nums(3)
+    let r = &a[0]
+    let mut o = List<(&mut List<i32>)?>()
+    o.push(none)
+    if let &mut x = o[0] {
+        x.reserve(1000)
+    }
+    println!("{}", r)
+}
+
+fn main() {
+    an_element()
+    an_element_by_value()
+    with_or()
+    a_loops_name()
+    a_loops_name_by_value()
+    by_get_mut()
+    by_get_mut_and_or()
+    a_list_of_lists()
+    an_element_of_a_slice()
+    copied_out_first()
+    an_array()
+    a_tuple()
+    nothing_kept()
+}

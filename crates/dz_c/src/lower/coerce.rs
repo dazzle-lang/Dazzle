@@ -66,6 +66,20 @@ impl<'g, 'a> Lower<'g, 'a> {
         Expr::Compound("dz_view_fn".into(), vec![code, env])
     }
 
+    /// Whether `if let &x` of an optional `held` binds a local of type `bt` to where the optional
+    /// keeps what it holds. What it holds may be a reference, which the binding is then: a `&` of a
+    /// reference is that reference, unless C has a pointer to it, to point it elsewhere (T-1360).
+    pub(super) fn binds_address(&self, bt: &Ty, held: &Ty) -> bool {
+        let Ty::Ref { inner, .. } = bt else { return false };
+        if lends_view(bt) || self.g.trait_object(bt).is_some() {
+            return false;
+        }
+        match held {
+            Ty::Ref { .. } => **inner == *held && !self.g.ref_to_ref(bt),
+            _ => true,
+        }
+    }
+
     /// A C or C++ function as a value of type `ty`, where the two are not one function type to C:
     /// a function of Dazzle's that takes what `ty` takes and calls it as any call does, with a
     /// slice as a pointer and a length and through a C++ wrapper (spec §15.2, T-1189). Written

@@ -423,6 +423,7 @@ impl Analysis<'_> {
                     let at = self.body.expr(operand).span;
                     self.result.untied_conversions.push((at, at));
                 }
+                let value = self.kept_reference(operand, value);
                 // `if let &v = opt` refers to the payload where it lives (§9); `if let v`
                 // copies it out, and `if let &v = ptr` is the pointee, as the value is.
                 let bound = match self.body.ty(operand).peeled_refs() {
@@ -488,6 +489,7 @@ impl Analysis<'_> {
                 {
                     self.result.untied_conversions.push((self.body.expr(operand).span, node.span));
                 }
+                let value = self.kept_reference(operand, value);
                 let mut value = self.unwrapped(operand, value, node.span);
                 let entry = self.state.clone();
                 let held_entry = self.held.clone();

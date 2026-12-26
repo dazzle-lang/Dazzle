@@ -121,10 +121,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Ty::Optional(inner) => {
                         let bt = self.body.local(binding).ty.clone();
                         let (has, v) = opt_parts(o.clone(), self.g.niche(inner));
-                        let points = matches!(bt, Ty::Ref { .. })
-                            && !lends_view(&bt)
-                            && self.g.trait_object(&bt).is_none()
-                            && !matches!(**inner, Ty::Ref { .. });
+                        let points = self.binds_address(&bt, inner);
                         (has, if points { v.addr() } else { v })
                     }
                     // A pointer, or a handle's target: a binding that is not a reference
@@ -146,9 +143,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Ty::Ref { inner, .. } if matches!(**inner, Ty::Optional(_)) => {
                         let Ty::Optional(held) = &**inner else { unreachable!() };
                         let (has, v) = opt_parts(o.clone().deref(), self.g.niche(held));
-                        let bt = &self.body.local(binding).ty;
-                        let by_ref = matches!(bt, Ty::Ref { .. }) && !lends_view(bt);
-                        (has, if by_ref { v.addr() } else { v })
+                        let points = self.binds_address(&self.body.local(binding).ty, held);
+                        (has, if points { v.addr() } else { v })
                     }
                     other => {
                         let what = format!("`if let` on {other:?}");

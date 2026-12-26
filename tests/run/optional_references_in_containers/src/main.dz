@@ -1,0 +1,126 @@
+// Spec §9, §5.2, T-1360: `if let &x` and `or` of a `(&T)?` that a list, an array, a loop or a parameter reaches give
+// the reference kept there: C gave the address of the place it is kept in.
+
+trait Shown {
+    fn show(&self) -> i32
+}
+
+struct A {
+    pub n: i32
+}
+
+impl Shown for A {
+    fn show(&self) -> i32 {
+        return n
+    }
+}
+
+struct Big {
+    pub a: (i32, i32)?
+}
+
+fn put(o: &mut (&mut A)?) {
+    if let &mut x = o {
+        x.n += 1
+    }
+}
+
+fn got(o: &(&mut A)?) -> i32 {
+    if let &x = o {
+        return x.n
+    }
+    return -1
+}
+
+fn texts(o: &(&str)?) -> usize {
+    if let &s = o {
+        return s.len()
+    }
+    return 0
+}
+
+fn main() {
+    let mut a = List<i32>()
+    a.push(1)
+    let mut n = 5
+    let mut b = A{ n: 10 }
+    let other = 77
+    {
+        let mut o = List<(&mut List<i32>)?>()
+        o.push(&mut a)
+        if let &mut x = o[0] {
+            x.push(2)
+        }
+        if let &x = o[0] {
+            println!("{}", x.len())
+        }
+        let mut arr: [2](&mut i32)? = [&mut n, none]
+        if let &mut x = arr[0] {
+            x += 1
+        }
+        if let &x = arr[0] {
+            println!("{}", x)
+        }
+        for &mut e in arr {
+            if let &mut x = e {
+                x += 1
+            }
+        }
+        if let &e = o.get(0) {
+            if let &x = e {
+                println!("{}", x.len())
+            }
+        }
+    }
+    // What `get_mut` of a list of references gives is where one is kept, which is no address of the optional.
+    {
+        let mut plain = List<&mut A>()
+        plain.push(&mut b)
+        if let &mut x = plain.get_mut(0) {
+            x.n -= 1
+        }
+        if let &x = plain.get(0) {
+            println!("{}", x.n)
+        }
+        let x = plain.get_mut(0) or return
+        x.n += 1
+    }
+    println!("{}", n)
+    {
+        let mut m: (&mut A)? = &mut b
+        put(&mut m)
+        println!("{}", got(&m))
+        if let &mut x = m {
+            x.n += 1
+        }
+    }
+    {
+        let ds: [2](&Shown)? = [&b, none]
+        if let &d = ds[0] {
+            println!("{}", d.show())
+        }
+        let ts: [2](&str)? = ["abc", none]
+        if let &t = ts[0] {
+            println!("{} {}", t, texts(&ts[0]))
+        }
+        let row = [1, 2, 3]
+        let ss = [(&row[..], 1)]
+        println!("{}", ss[0].0.len())
+        let vs: [1](&[]i32)? = [&row[1..]]
+        if let &v = vs[0] {
+            println!("{}", v.len())
+        }
+        let mut rs: [1](&i32)? = [&row[2]]
+        if let &r = rs[0] {
+            println!("{}", r)
+        }
+        if let r = rs[0] {
+            println!("{}", r)
+        }
+        let bigs = [Big{ a: (3, 4) }]
+        if let &t = bigs[0].a {
+            println!("{}", t.1)
+        }
+    }
+    println!("{} {}", b.n, other)
+}
