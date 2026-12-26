@@ -317,6 +317,10 @@ fn may_grow(table: &TypeTable, ty: &Ty) -> bool {
 pub(crate) const RAW_POINTER_KILLED: &str =
     "a raw pointer is passed to a function that kills through it";
 
+/// The reason where a result is `in` the homes of several parameters, which names no one place;
+/// it has a help of its own too, since `in (a, b)` is what such a function means (T-1356).
+pub(crate) const SEVERAL_HOMES: &str = "the result is in the `@home` of more than one parameter";
+
 /// A boundary this implementation cannot yet model. In particular, an incomplete body
 /// must never produce a fix claiming its clause can be removed or narrowed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -900,6 +904,8 @@ struct Analysis<'a> {
     discarded: Option<ExprId>,
     result: BodyAnalysis,
     expected_return: ReturnTie,
+    /// Whether the signature's `in` names the `@home` of more than one input.
+    several_homes: bool,
     /// For each place of `expected_return`, whether the result is held to that place's own
     /// bytes: an `in` path, but not `@*`, and not a view struct whole (T-0460).
     expected_exact: Vec<bool>,
@@ -1457,6 +1463,7 @@ fn analyse_assuming(
         returning: None,
         result: BodyAnalysis::default(),
         expected_return: ReturnTie::None,
+        several_homes: false,
         expected_exact: Vec::new(),
         expected_plain: Vec::new(),
         expected_anywhere: Vec::new(),
@@ -1631,6 +1638,7 @@ fn analyse_assuming(
                     })
                     .collect();
                 cx.expected_return = effects.result;
+                cx.several_homes = signature.sig.ret_home.len() > 1;
                 cx.result.declared = effects.kills.into_iter().map(|k| k.place).collect();
                 let offset = usize::from(signature.sig.takes_self.is_some());
                 for (i, tie) in effects.parameter_ties.into_iter().enumerate() {

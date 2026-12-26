@@ -3085,3 +3085,8 @@ and can end nothing in one. Any other call is taken to end both.
 
 `viewed_through` goes from the field a clause names to what the field views, and asked only whether the field's type is "placed as a view", which a `List<&T>` is. For a `&mut List<T>` the memory is on the other side of the field; for a
 `List<&T>` it is on this side, and the views are inside it. Only what may be freed through an element is still followed, and that takes a `&mut` somewhere in the element's type.
+
+## Help that can be followed (T-1356; 2026-12-26)
+
+Three of the messages the audit met told the reader to write what the language refuses or what changes nothing. A help is a claim about a program, so each was tried as written: the `fn` with its `sends`, and
+`in (a, b)`, are in the tests as the valid neighbours.

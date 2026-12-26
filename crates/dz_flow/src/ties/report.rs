@@ -161,11 +161,14 @@ pub fn report(
              field, freed in its `drop`), call C from its methods, and pass the struct by \
              `&mut` instead (spec §15.2); or put the call in `unsafe { … }` if you vouch \
              for it"
+        } else if i.reason == super::body::SEVERAL_HOMES {
+            "`@home` is where what a parameter owns is kept, and a result is in one of them: a view \
+             that may be any of several parameters is `in (a, b)`, with no `@home` (spec §6.7)"
         } else {
             "safe code is checked so that no view outlives what it points into, and this \
              is a shape the check does not model yet, so it could hide a use of freed \
-             memory; write it another way (bind a temporary to a `let`, say), or put it \
-             in `unsafe { … }` if you vouch for it (spec §6.7)"
+             memory; keep the value itself, or the owner and an index into it, in place of the \
+             view, or put it in `unsafe { … }` if you vouch for it (spec §6.7)"
         };
         diags.push(
             Diagnostic::error(
@@ -847,6 +850,13 @@ pub fn report(
                         "a caller's list of views holds what this hands it only if the \
                          signature says so: write `sends {f}.a to {f}.b`, with the field it is \
                          viewed through and the one it goes to (spec §6.7)"
+                    ),
+                    // A closure takes no clause, so telling it to write one helps nobody (T-1356).
+                    _ if matches!(body.owner, BodyOwner::Closure { .. }) => format!(
+                        "a closure cannot say what it hands on, so whoever calls it is not told that \
+                         `{t}` now views what `{f}` does: write a `fn` that takes `{t}` as a `&mut` \
+                         and says `sends {f} to {t}`, or do this where the closure is called (spec \
+                         §6.7, §7.8)"
                     ),
                     _ => format!(
                         "a caller's list of views holds what this hands it only if the \

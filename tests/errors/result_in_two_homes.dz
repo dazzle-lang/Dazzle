@@ -1,0 +1,25 @@
+// expect: DZ0436, DZ0436, DZ0436
+// says: a view that may be any of several parameters is `in (a, b)`, with no `@home`
+// `in (a@home, b@home)` names no one place, in the function and at each call of it. The help says what does, and it is
+// accepted (spec §6.7, T-1356).
+
+fn pick<view T>(a: T, b: T, first: bool) -> T in (a@home, b@home) {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn choose<view T>(a: T, b: T, first: bool) -> T in (a, b) {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn main() {
+    let x = 1
+    let y = 2
+    println!("{}", choose(&x, &y, true))
+    println!("{}", pick(&x, &y, true))
+}

@@ -1,0 +1,24 @@
+// expect: DZ0421
+// says: a closure cannot say what it hands on
+// says: write a `fn` that takes `p` as a `&mut` and says `sends v to p`
+// A closure has no clauses, so one that keeps what it is given in what it captured is told what to write in its place, and
+// that is accepted (spec §6.7, §7.8, T-1356).
+
+view struct Kept {
+    pub xs: &[]i32
+}
+
+fn keep(p: &mut Kept, v: &[]i32) sends v to p {
+    p.xs = v
+}
+
+fn main() {
+    let a = [1, 2, 3]
+    let b = [4, 5]
+    let mut p = Kept{ xs: a[..] }
+    keep(&mut p, b[..])
+    let mut set = fn(v: &[]i32) {
+        p.xs = v
+    }
+    set(b[..])
+}

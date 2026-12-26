@@ -1167,7 +1167,10 @@ impl Analysis<'_> {
                                 self.unsafe_depth += u32::from(raw);
                                 self.unchecked(
                                     span,
-                                    "a returned view has no unambiguous input tie",
+                                    match signature.sig.ret_home.len() {
+                                        0 | 1 => "a returned view has no unambiguous input tie",
+                                        _ => SEVERAL_HOMES,
+                                    },
                                 );
                                 self.unsafe_depth -= u32::from(raw);
                             }

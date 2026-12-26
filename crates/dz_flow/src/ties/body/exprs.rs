@@ -755,7 +755,11 @@ impl Analysis<'_> {
                             }
                             ReturnTie::Unknown if returned.iter().any(|o| !o.lender) => self.unchecked(
                                 node.span,
-                                "the returned view has no unambiguous declared tie",
+                                if self.several_homes {
+                                    SEVERAL_HOMES
+                                } else {
+                                    "the returned view has no unambiguous declared tie"
+                                },
                             ),
                             _ => {}
                         }
