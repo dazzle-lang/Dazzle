@@ -351,6 +351,9 @@ any path since the view was made has been applied to them:
 - **A drop reads views.** A value whose `drop` may read its views uses them where it is
   dropped or overwritten, so a view struct with a `drop` outliving what it views is
   `DZ0413`.
+- **A `drop` has no clause, so it ends nothing of the caller's**: no static (D-0270), and nothing past
+  the first reference on a path from `self` (`ends_lent`, T-1320). Lemma 2 then holds of it with an
+  empty clause. Nor may it hand a view on through a `&mut` field, since no `sends` says so (T-1321).
 - **A drop takes back what was lent** (D-0226, T-1119). The theorem above is about memory, and a
   guard's promise is about a right: the texture's bytes are still there once it is unlocked. So a
   value got from a view struct with a `drop` carries that struct's place among its origins, as a

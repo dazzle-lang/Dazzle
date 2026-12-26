@@ -2959,3 +2959,14 @@ not: the check asked what each argument *is*, and what it *leads to* only whethe
 `l@items`. The same struct holding both, `W{ from: &l, to: &mut l }`, was invisible, since what a value views is a set. Refusing
 to build such a struct was the first idea, and too much: a method that adds one list's number to the other's is right whether or
 not they are one list. So an origin carries that it was met twice, and only a call that ends something asks.
+
+## A `drop` and what it was lent (T-1320; 2026-12-26)
+
+What a `drop` ends of `self` was left out of the comparison with its clause, whole. The struct is its own to end, but what a `&mut`
+field refers to is the caller's. The question asked now of each kill is where its path stops being the struct's own: at the first
+reference on it (`ends_lent`). Looking through a reference for every kill, not only an assignment's, is what T-1152 had left out for
+raylib's `gen_tangents`, a method that lends C a mesh. C is taken to change what it is lent; a struct that owns nothing Dazzle knows
+of has nothing to free, so there it asks for no clause.
+
+An undo guard that truncates its list in its `drop` is refused by this, and is code one would write. Refusing it only where it dies
+and a view is alive was looked at and needs a `kills` on the `drop`; T-1320 says why, and which programs lose.

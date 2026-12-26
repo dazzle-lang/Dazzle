@@ -30,7 +30,7 @@ view struct Edit {
 impl Drop for Edit {
     fn drop(&mut self) {
         if !m_keep {
-            m_list.truncate(m_len)
+            println!("{} lines are not kept", m_list.len() - m_len)
         }
     }
 }

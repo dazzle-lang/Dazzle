@@ -1,0 +1,113 @@
+// What a view struct's `drop` may do with what it was lent (spec §6.7, T-1320): write what owns no
+// memory, a depth put back or an element changed where it is, and read the rest; and end what is
+// its own. What takes the list's memory away is a method the program calls, whose `kills` says so.
+
+struct State {
+    pub depth: i32
+    pub items: List<i32>
+}
+
+view struct Nested {
+    pub state: &mut State
+    pub was:   i32
+}
+
+impl Drop for Nested {
+    fn drop(&mut self) {
+        println!("leaving {} with {}", state.depth, state.items.len())
+        state.depth = was
+        state.items[0] = 9
+        for &mut x in state.items {
+            x += 1
+        }
+    }
+}
+
+fn list_of(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..n {
+        l.push(i + 1)
+    }
+    return l
+}
+
+view struct Copies {
+    pub from: &[]i32
+    pub mine: List<i32>
+}
+
+impl Drop for Copies {
+    fn drop(&mut self) {
+        mine.clear()
+        mine.push(from[1])
+        println!("mine {}", mine[0])
+    }
+}
+
+view struct Edit {
+    m_list: &mut List<i32>
+    m_len:  usize
+    m_done: bool = false
+    tie @list = m_list
+    tie @items = m_list@items
+
+    pub Edit(list: &mut List<i32> into @list) {
+        m_list = list
+        m_len = m_list.len()
+    }
+
+    pub fn push(&mut self, n: i32) kills self@items {
+        m_list.push(n)
+    }
+
+    pub fn undo(&mut self) kills self@items {
+        m_list.truncate(m_len)
+        m_done = true
+    }
+
+    pub fn commit(&mut self) {
+        m_done = true
+    }
+}
+
+impl Drop for Edit {
+    fn drop(&mut self) {
+        if !m_done {
+            println!("an edit of {} was left open", m_list.len() - m_len)
+        }
+    }
+}
+
+fn main() {
+    let mut state = State{ depth: 1, items: list_of(3) }
+    let first = &state.items[0]
+    {
+        let n = Nested{ state: &mut state, was: 1 }
+        n.state.depth = 5
+    }
+    println!("{} {}", state.depth, first)
+
+    {
+        let _c = Copies{ from: state.items[..], mine: list_of(1) }
+    }
+    println!("{}", first)
+
+    let mut list = list_of(1)
+    {
+        let mut e = Edit(&mut list)
+        e.push(2)
+        e.undo()
+    }
+    println!("{}", list.len())
+    {
+        let mut e = Edit(&mut list)
+        e.push(3)
+        e.commit()
+    }
+    println!("{}", list.len())
+    {
+        let mut e = Edit(&mut list)
+        e.push(4)
+    }
+    println!("{}", list.len())
+}

@@ -1,0 +1,8 @@
+leaving 5 with 3
+1 10
+mine 3
+10
+1
+2
+an edit of 1 was left open
+3

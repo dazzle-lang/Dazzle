@@ -1516,7 +1516,21 @@ impl Analysis<'_> {
                 owner(root, origins).is_some()
             };
             self.through = lent.iter().copied().filter(|(i, _)| named(*i)).collect();
+            // What C is lent may be written and may be freed, where it is something that owns
+            // memory. A plain struct of C's is only written, whatever it is a part of.
+            let through = params.iter().zip(&signature.sig.params);
+            let mut through =
+                through.filter(|(o, _)| o.iter().any(|o| o.target == exact)).peekable();
+            let plain = signature.sig.kills_unknown
+                && !receiver_owns_kill
+                && through.peek().is_some()
+                && through
+                    .all(|(_, p)| pointee(&p.ty).is_some_and(|t| owns_nothing(t, self.table)));
+            let said = self.result.kills.len();
             self.kill_spelt(kill.clone(), layers, also, span, KillKind::Call);
+            if plain {
+                self.result.kills.truncate(said);
+            }
             self.through = lent;
             if !self.keeps_order(signature) {
                 self.forget_order(&kill);

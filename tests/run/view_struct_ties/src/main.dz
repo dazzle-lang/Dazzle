@@ -9,6 +9,7 @@ view struct Edit {
     m_keep: bool = false
     tie @list = m_list
     tie @items = m_list@items
+    tie @each = m_list[*]
 
     pub Edit(list: &mut List<String> into @list) {
         m_list = list
@@ -23,6 +24,13 @@ view struct Edit {
         return m_list.first()
     }
 
+    /// The list is the caller's, so what empties it is a call that says so: a `drop` may only
+    /// read it (spec §6.7, T-1320).
+    pub fn undo(&mut self) kills self@items, self@each {
+        m_list.truncate(m_len)
+        m_keep = true
+    }
+
     pub fn commit(&mut self) {
         m_keep = true
     }
@@ -31,7 +39,7 @@ view struct Edit {
 impl Drop for Edit {
     fn drop(&mut self) {
         if !m_keep {
-            m_list.truncate(m_len)
+            println!("{} not kept", m_list.len() - m_len)
         }
     }
 }
@@ -123,6 +131,7 @@ fn main() {
         let mut e = doc.edit()
         e.lines().push(String("draft"))
         println!("{}", e.lines().len())
+        e.undo()
     }
     println!("{}", doc.count())
 

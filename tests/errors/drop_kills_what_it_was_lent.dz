@@ -1,0 +1,82 @@
+// Spec §6.7, T-1320: whoever drops a view struct is told nothing, so its `drop` may not end what a
+// `&mut` in one of its fields refers to, which other references may still point into.
+// expect: DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415, DZ0415
+
+view struct Grows {
+    pub list: &mut List<i32>
+}
+
+impl Drop for Grows {
+    fn drop(&mut self) {
+        list.reserve(1000)
+    }
+}
+
+view struct Replaces {
+    pub list: &mut List<i32>
+}
+
+impl Drop for Replaces {
+    fn drop(&mut self) {
+        list = List<i32>()
+    }
+}
+
+// Whether it is there or not is for the program to know, and what it is for its other references.
+view struct Maybe {
+    pub list: (&mut List<i32>)?
+}
+
+impl Drop for Maybe {
+    fn drop(&mut self) {
+        if let &mut l = list {
+            l.reserve(1000)
+        }
+    }
+}
+
+view struct Outer {
+    pub inner: Grows
+}
+
+impl Drop for Outer {
+    fn drop(&mut self) {
+        inner.list.clear()
+    }
+}
+
+view struct Rows {
+    pub rows: &mut []List<i32>
+}
+
+impl Drop for Rows {
+    fn drop(&mut self) {
+        rows[0].reserve(1000)
+    }
+}
+
+// Nor does a method of one leave it out of its clause, wherever the `&mut` is kept.
+view struct Asked {
+    pub list: (&mut List<i32>)?
+
+    pub fn grow(&mut self) {
+        if let &mut l = list {
+            l.reserve(1000)
+        }
+    }
+}
+
+union Shape {
+    Text { s: String }
+    Num { n: i64 }
+}
+
+view struct Shaped {
+    pub shape: &mut Shape
+
+    pub fn reset(&mut self) {
+        shape = Shape::Num{ n: 5 }
+    }
+}
+
+fn main() {}

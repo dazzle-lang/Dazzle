@@ -1205,6 +1205,11 @@ pub fn ties(scope: &Scope<'_>, place: &Place, root: &Ty) -> Vec<Place> {
     }
     let mut out = Vec::new();
     match ty {
+        // What a path through a `&mut` in a field names is what it refers to, which a write through
+        // it, or a call that says `kills self.items`, ends. The reference owns nothing (T-1152).
+        Some(Ty::Ref { mutable: true, inner }) if !place.steps.is_empty() => {
+            collect_ties(scope, place, &inner, &mut out, 0)
+        }
         Some(ty) => collect_ties(scope, place, &ty, &mut out, 0),
         // Memory named whole: the storage behind a pointer, or an iterable's entries.
         None => out.push(place.clone()),

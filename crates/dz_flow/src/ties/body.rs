@@ -1659,36 +1659,29 @@ fn analyse_assuming(
     }
     // What a static loses, a caller sees, unless nothing called this body (D-0094 point 7).
     let entry = entry_point(body, table, res);
-    // What the value a `&mut` in a field refers to owns. `self.items = …` ends that, and so says a
-    // clause `kills self.items`: the place is the reference's, which owns nothing (T-1152).
-    let referred_to = |place: &Place| -> Vec<Place> {
-        let mut owned = Vec::new();
-        if place.steps.is_empty() {
-            return owned;
-        }
-        if let (Some(Ty::Ref { mutable: true, inner }), Some(s)) = (cx.place_ty(place), &signature)
-        {
-            super::collect_ties(&s.scope(table, res), place, &inner, &mut owned, 0);
-        }
-        owned
+    // Moving or dropping a `&mut` kept in a field ends nothing it refers to.
+    let ends = |k: &BodyKill| {
+        matches!(k.kind, KillKind::Assign | KillKind::Call | KillKind::Free)
+            || k.place.steps.is_empty()
+            || !matches!(cx.place_ty(&k.place), Some(Ty::Ref { .. }))
     };
-    let written_over = |k: &BodyKill| match k.kind {
-        KillKind::Assign if !referred_to(&k.place).is_empty() => referred_to(&k.place),
-        _ => vec![k.place.clone()],
-    };
+    // Whoever drops a view struct gives its `drop` nothing: what is behind a reference in one of
+    // its fields is still the caller's, who is told nothing of its end (spec §6.7, T-1320).
+    let dropped = matches!(body.owner, BodyOwner::Drop(_)).then(|| cx.self_local()).flatten();
     let actual = super::minimal(
         &cx.result
             .kills
             .iter()
             .filter(|k| {
                 external.contains(&k.place.local)
+                    || Some(k.place.local) == dropped && ends_lent(body, table, k)
                     || taken.contains(&k.place.local) && ends_viewed(body, table, k)
                     || !entry && super::static_of(k.place.local).is_some()
             })
-            .flat_map(written_over)
+            .filter(|k| ends(k))
+            .map(|k| k.place.clone())
             .collect::<Vec<_>>(),
     );
-    let said: Vec<Vec<Place>> = cx.result.declared.iter().map(referred_to).collect();
     cx.result.actual = actual;
     // A body the walk did not follow throughout may make kills it did not find, but a kill it
     // did find is one the body makes: what it found is a lower bound, so one the clause
@@ -1708,8 +1701,7 @@ fn analyse_assuming(
                 .map(|p| super::ties(&scope, p, &super::local_ty(body, table, p.local)))
                 .collect::<Vec<_>>()
         };
-        let mut declared = ties(&cx.result.declared);
-        declared.extend(said);
+        let declared = ties(&cx.result.declared);
         cx.result.mismatches = super::compare_ties(&declared, &ties(&cx.result.actual));
     }
     if cx.assumed.freeing {
@@ -1881,6 +1873,19 @@ pub(super) fn moves_memory(ty: &Ty, table: &TypeTable) -> bool {
         }
     }
     go(ty, table, 0)
+}
+
+/// Whether a value of `ty` is known to own no memory: numbers, and structs and unions of them.
+fn owns_nothing(ty: &Ty, table: &TypeTable) -> bool {
+    match ty {
+        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char => true,
+        Ty::Array { elem, .. } => owns_nothing(elem, table),
+        Ty::Named { sym, .. } => {
+            let value = matches!(table.get(*sym), Some(ItemSig::Struct(_) | ItemSig::Union { .. }));
+            value && !moves_memory(ty, table)
+        }
+        _ => false,
+    }
 }
 
 fn pointee(ty: &Ty) -> Option<&Ty> {
@@ -2607,6 +2612,71 @@ fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
         };
     }
     false
+}
+
+/// Whether `kill`, in a view struct's `drop`, ends memory the struct was lent and not its own: its
+/// path goes on behind a reference one of the fields is, holds or reaches. The struct whole is its
+/// own, whatever is called on it: a clause `kills self` says nothing of what `self` views, as a
+/// method that ends that says it by its path. A pointer's memory may be the struct's, and is for
+/// the `unsafe` around it to answer for.
+fn ends_lent(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
+    let lent = |ty: &Ty| {
+        matches!(ty, Ty::Ref { .. } | Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::CStr)
+    };
+    let views = |ty: &Ty| match ty {
+        Ty::Named { sym, .. } => table.is_view_struct(*sym),
+        Ty::Param(_) | Ty::Assoc(_) => table.placed_as_view(ty),
+        _ => false,
+    };
+    let mut ty = super::root_ty(body, table, kill.place.local);
+    for (i, step) in kill.place.steps.iter().enumerate() {
+        // The payload of an optional has no step of its own.
+        while let Ty::Optional(inner) = ty {
+            ty = (*inner).clone();
+        }
+        if i > 0 && lent(&ty) {
+            return true;
+        }
+        // What a pointer refers to may be the struct's, as a list's array is, whatever is in it.
+        if i > 0 && matches!(ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+            return false;
+        }
+        let next = match step {
+            Step::Field(name) => super::part_of(table, &ty, name),
+            Step::Elements | Step::Element(_) => match ty.peeled() {
+                Ty::Array { elem, .. } => Some((**elem).clone()),
+                t if views(t) => return i > 0,
+                t => dz_check::ties::path_element(table, t),
+            },
+            // The memory a container keeps its elements in, or one kind of them.
+            Step::Storage | Step::Part(_) => {
+                if i > 0 && views(ty.peeled()) {
+                    return true;
+                }
+                continue;
+            }
+        };
+        match next {
+            Some(t) => ty = t,
+            None => return false,
+        }
+    }
+    // A `&mut` behind an optional or in a tuple, which `if let &mut x = self.list` names whole.
+    fn holds(ty: &Ty) -> bool {
+        match ty {
+            Ty::Ref { mutable, .. } | Ty::Slice { mutable, .. } => *mutable,
+            Ty::Optional(inner) | Ty::Array { elem: inner, .. } => holds(inner),
+            Ty::Tuple(parts) => parts.iter().any(holds),
+            _ => false,
+        }
+    }
+    let within = !kill.place.steps.is_empty();
+    match &ty {
+        // Written, it is what it refers to that is replaced.
+        Ty::Ref { mutable: true, .. } => within,
+        Ty::Param(_) | Ty::Assoc(_) => kill.kind == KillKind::Call && views(&ty),
+        ty => within && kill.kind == KillKind::Call && holds(ty),
+    }
 }
 
 /// The step under an `Rc` root that stands for the value of the handles made at birthplace

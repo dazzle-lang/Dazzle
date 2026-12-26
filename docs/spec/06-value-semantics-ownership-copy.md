@@ -714,6 +714,24 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   copy of it nor from an optional (`DZ0415`): take it as `&mut`, `w: &mut Write`, and say what
   dies. Moving or dropping the view itself, and its own fields, are the function's own
   business. (D-0126)
+
+  So a view struct's `drop` ends nothing that a `&mut` in it refers to (`DZ0415`): it takes no
+  `kills`, and whoever drops the value is told nothing. It may write there what owns no memory, and
+  read. What takes the list's memory away is a method that says so, which the program calls:
+
+  ```dz error=DZ0415
+  view struct Undo {
+      pub list: &mut List<i32>
+      pub len:  usize
+      pub fn undo(&mut self) kills self.list { list.truncate(len) }    // fine: a caller sees it
+  }
+
+  impl Drop for Undo {
+      fn drop(&mut self) { list.truncate(len) }                        // error[DZ0415]
+  }
+
+  fn main() {}
+  ```
 - **A constructor says it too**, after its parameters and any base initialiser, where a
   function's return type would be: `Registry(all: &mut List<i32>) kills all@items { … }`.
   What it builds is not yet anyone's, so it names only what its parameters reach.

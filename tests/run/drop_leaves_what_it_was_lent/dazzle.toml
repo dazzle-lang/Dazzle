@@ -1,0 +1,9 @@
+[module]
+name    = "drop_leaves_what_it_was_lent"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

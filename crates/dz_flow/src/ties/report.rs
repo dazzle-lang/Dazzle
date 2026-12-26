@@ -1005,15 +1005,14 @@ pub fn report(
         // Written here, the clause would only be the next error, `DZ0573`.
         _ if beyond.is_some() => {
             let of = beyond.as_deref().unwrap_or_default();
-            d.with_note(match of {
-                "Drop::drop" => "`Drop::drop` takes no `kills`: whoever drops the value knows \
-                                 nothing of it, so kill nothing a reference can still see"
-                    .to_owned(),
-                _ => format!(
-                    "a call through the trait relies on `{of}`, whose `kills` does not allow this: \
-                     kill less, or widen the clause there first"
-                ),
-            })
+            // The help says it for a `drop`.
+            if of == "Drop::drop" {
+                return d;
+            }
+            d.with_note(format!(
+                "a call through the trait relies on `{of}`, whose `kills` does not allow this: \
+                 kill less, or widen the clause there first"
+            ))
         }
         _ if nothing_to_write => d,
         (None, _, false) => match &written {
@@ -1066,6 +1065,11 @@ pub fn report(
             "the clause names one type's part, and this kill is not shown to be in \
                  that type's: kill that type's part itself, or name every part with a \
                  tie over them all (spec §22.8)"
+                .to_owned()
+        } else if matches!(body.owner, BodyOwner::Drop(_)) {
+            "`Drop::drop` takes no `kills`: whoever drops the value is told nothing of it, so it may \
+             end nothing of theirs, a static's memory or what a `&mut` in a field refers to. Do it \
+             in a method that the program calls, whose `kills` says so (spec §6.7)"
                 .to_owned()
         } else {
             format!(
