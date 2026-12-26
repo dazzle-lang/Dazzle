@@ -58,11 +58,26 @@ fn main() {
   `(*self).m_ctrl[slot]` after `grow_to(self, …)` is `cmp byte ptr [r11], 0FFh`, `r11` the slot alone: the `m_ctrl` of the map just made, null, is taken past the call that sets it.
 - **Only toolset 14.50** (`cl` 19.50.35717), and only with `/O2 /GL` and `__forceinline` (`/DDZ_OPTIMIZE`), as a release build passes. The same C built by 14.44 (19.44.35219) and 14.38
   (19.38.33133) with the same flags is right.
-- **What avoids it**: any one of an older toolset, `DZ_CFLAGS=/Oi-` or `/O1`, no `/GL`, or `/d2SSAOptimizer-`, which Microsoft does not document.
+- **What avoids it here**: any one of an older toolset, `/O1`, no `/GL`, or `/d2SSAOptimizer-`, which Microsoft does not document. `/Oi-` does too, and
+  **is no cure**: `tests/bench_programs/words`, right without it, dies of an access violation with it.
+
+Measured (2026-12-26, `bench_ab --cc cl`, the same `dz` on both sides, median of 9 runs, 5 for the second column):
+
+| program | no `/GL` | `/d2SSAOptimizer-` |
+|---|---|---|
+| words | 1.62x | 1.09x |
+| json | 1.38x | 1.08x |
+| raytrace | 3.09x | 1.20x |
+| nbody | 1.05x | 1.15x |
+| ecs | 2.16x | 0.81x |
+| astar, expr, frame, generics | 1.17x to 1.26x | not measured |
+
+From Git Bash a flag that starts with `/` is rewritten to a path and never reaches `cl`: set it from a `.cmd`, or with `MSYS_NO_PATHCONV=1`.
 
 ## What is left
 
-Which of them a release build passes to 19.50, the owner's call: each costs speed, and none has been measured. And to report it to Microsoft, with the C (`dz c`), which has not been done.
+The owner's call: `/d2SSAOptimizer-` for a release build with 19.50 alone, or a warning that names an older toolset, or nothing. And to report it to
+Microsoft, with the C (`dz c`), which has not been done.
 
 ## Where the code is
 
