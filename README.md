@@ -334,8 +334,11 @@ implemented yet. Next: the profiler in the language, then the Cranelift backend,
 reload through its JIT.
 
 Safe Dazzle code has **no undefined behavior, on one thread or many**: no use of
-freed memory and no data races, checked at compile time. `unsafe` blocks and the
-C libraries you call carry their own safety obligations.
+freed memory and no data races, checked at compile time. That is the rule the compiler is
+held to, and it is not there yet: programs written to break it still find some that are
+accepted and should not be. Each is treated as the worst kind of bug, and fixed first. Please
+[report one](https://github.com/dazzle-lang/Dazzle/issues) if you meet it. `unsafe` blocks and
+the C libraries you call carry their own safety obligations.
 
 [Current status](https://dazzle-lang.github.io/project/status/)
 · [Release notes](docs/releases/v0.5.0.md)
