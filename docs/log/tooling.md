@@ -5168,3 +5168,11 @@ them. Tolerances are tight and scaled by what goes in; at a thousandth, the firs
 
 A program is many cases because a build costs a second and a case a millisecond. What must panic runs apart, once a case. gcc and cl build
 these without optimising, which is all that makes them slow; `--release` is for a change to the C.
+
+## The speed of r401 to r492 (2026-12-26)
+
+`bench_ab` over the whole suite on Windows, `bffcbcdc` against everything after it, 7 runs a side, clang and cl: no program is worse past the noise, in time, peak or faults.
+`frame` read 1.022x and `words` 1.027x with clang, then 1.014x and 1.008x over 31 runs. `roguelike_frames` is 0.97x, and the server's time and settled memory are as they were.
+
+`ecs_frames` was over its clang pin, 13404 KiB. It peaks at about 14.1 or 14.7 MiB from run to run, with the compiler of `bffcbcdc` as with this one (22 runs each), as its cl pin, a range,
+already said. The clang pin is a range now too. Not measured on Linux or macOS.
