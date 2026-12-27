@@ -1,6 +1,6 @@
 //! What a call calls, as its signature at the types of the call: the only thing known of it.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -42,6 +42,11 @@ pub(crate) struct Sig {
     pub written_ret: Ty,
     /// Where each path of its clauses goes, by the path's place in it ([`Sig::number_of`]).
     pub clauses: RefCell<Map<usize, Rc<ties::Tie>>>,
+    /// Of each type parameter asked about, whether its body has no value but those it was given
+    /// (`Walk::is_only_given`).
+    pub only_given: RefCell<Vec<(Ty, bool)>>,
+    /// The same with more said of the types written, where a call knows them (`Walk::spelled_out`).
+    pub spelled_out: OnceCell<Option<Rc<Sig>>>,
 }
 
 fn open_params(sig: &FnSig) -> Vec<bool> {
@@ -150,6 +155,8 @@ impl Walk<'_> {
                     through_value: false,
                     held: false,
                     clauses: RefCell::default(),
+                    only_given: RefCell::default(),
+                    spelled_out: OnceCell::new(),
                     open: open_params(sig),
                     written: written_types(sig),
                     written_ret: sig.ret.clone(),
@@ -174,6 +181,8 @@ impl Walk<'_> {
             through_value: false,
             held: false,
             clauses: RefCell::default(),
+            only_given: RefCell::default(),
+            spelled_out: OnceCell::new(),
             open: Vec::new(),
         })
     }
@@ -255,6 +264,8 @@ impl Walk<'_> {
                 through_value: false,
                 held: false,
                 clauses: RefCell::default(),
+                only_given: RefCell::default(),
+                spelled_out: OnceCell::new(),
                 open: open_params(sig),
                 written: written_types(sig),
                 written_ret: sig.ret.clone(),
@@ -348,6 +359,8 @@ impl Walk<'_> {
                     through_value: true,
                     held: false,
                     clauses: RefCell::default(),
+                    only_given: RefCell::default(),
+                    spelled_out: OnceCell::new(),
                     // It may be of a function that knows nothing of what it is given.
                     open: vec![true; params.len()],
                     written: params.to_vec(),
@@ -379,6 +392,8 @@ impl Walk<'_> {
             through_value: false,
             held: true,
             clauses: RefCell::default(),
+            only_given: RefCell::default(),
+            spelled_out: OnceCell::new(),
             open: Vec::new(),
             written: written_types(sig),
             written_ret: sig.ret.clone(),
@@ -423,6 +438,8 @@ impl Walk<'_> {
                     through_value: false,
                     held: true,
                     clauses: RefCell::default(),
+                    only_given: RefCell::default(),
+                    spelled_out: OnceCell::new(),
                     open: Vec::new(),
                     written: written_types(sig),
                     written_ret: sig.ret.clone(),
@@ -452,6 +469,8 @@ impl Walk<'_> {
                     through_value: false,
                     held: true,
                     clauses: RefCell::default(),
+                    only_given: RefCell::default(),
+                    spelled_out: OnceCell::new(),
                     open: Vec::new(),
                     written: params.clone(),
                     written_ret: ret.clone(),

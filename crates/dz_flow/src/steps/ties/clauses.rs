@@ -106,13 +106,17 @@ pub(crate) struct Want<'w> {
     /// The type parameter that is in a value of, where a body that knows nothing of it makes no
     /// part of one: it hands on one that it was given.
     pub whole: Option<Ty>,
+    /// Whether every one of those that the body may have is one it was given.
+    pub is_given: bool,
+    /// Whether the body may have one that something it was given made (`Walk::has_no_other`).
+    pub is_made: bool,
     /// Which one of the instruction this is asked at, where it is somewhere in what is named.
     pub key: (Site, u32),
 }
 
 impl<'w> Want<'w> {
     pub fn new(ty: &'w Ty, key: (Site, u32)) -> Self {
-        Want { ty, written: None, whole: None, key }
+        Want { ty, written: None, whole: None, is_given: false, is_made: false, key }
     }
 }
 
@@ -962,7 +966,7 @@ impl Walk<'_> {
             out.extend(on_the_way.map(|p| View::of(*p)));
         }
         let of_its_own = !matches!(own, Own::No | Own::InViews);
-        if held && of_its_own {
+        if held && of_its_own && !self.is_beside(named.written, wanted) {
             // The body may give no more than the clause says.
             let here = (ty.clone(), self.places.memory(named.at));
             let all = named.all && self.exactly(named.at, &here, &seen).is_none();
@@ -1060,15 +1064,15 @@ impl Walk<'_> {
             Ty::Named { sym, .. } => matches!(self.table().get(*sym), Some(ItemSig::Trait(_))),
             _ => false,
         };
-        // A `T` got from what has a `T` is that one, or what a method gave for it, whose views are
-        // of what that one's are: `in self` of a view struct is what it views.
+        // A `T` got from what has a `T`, and nothing that makes one of something else, is that one, or what
+        // a method gave for it, whose views are of what that one's are: `in self` of a view struct is what it views.
         let slots = self.types.slots(&self.places.ty(p), self.places.memory(p));
         let is_got = slots.iter().any(|s| match super::slots::is_open(want) {
-            true => s.ty == *want,
+            true => s.ty == *want && !wanted.is_made,
             // A `&` of a place that keeps a view is the view.
             false => s.hops.is_empty() && self.types.alike(&s.ty, want),
         });
-        if !matches!(own, Own::No | Own::InViews) && !is_got {
+        if !matches!(own, Own::No | Own::InViews) && !is_got && !self.is_beside(written, wanted) {
             let exact = self.is_itself(written, wanted).then(|| {
                 let here = (self.places.ty(p), self.places.memory(p));
                 self.exactly(p, &here, &seen)
@@ -1086,6 +1090,7 @@ impl Walk<'_> {
             let held = self.load(st, slot);
             let mut lent = self.lenders(slot);
             let written = self.written_under(p, written, slot);
+            let is_beside = self.is_beside(written, wanted);
             // A `T` that a body knows nothing of, and gives, is the one it was in, which moved with
             // what it had: it is not left behind to end.
             if let Some(depth) = wanted.whole.as_ref().and_then(|t| self.handed_on(t, written)) {
@@ -1104,7 +1109,7 @@ impl Walk<'_> {
                 // may be too.
                 let is_one = self.types.alike(&s.ty, want);
                 let is_that = is_one && (is_closed || !self.types.nests(&seen));
-                if holds_any || is_that {
+                if (holds_any || is_that) && !is_beside {
                     out.push(*v);
                 }
                 // It is not in what the body has as a type parameter's, and knows nothing of.
@@ -1121,6 +1126,17 @@ impl Walk<'_> {
                 }
             }
         }
+    }
+
+    /// Whether what is at `written` is in no `V` that the body was given, where a view in one is wanted:
+    /// a body that has a `V` only where it was given one gives that one back, with the views it came in
+    /// with, and none of them is of memory that its container has. What is kept by a key is of a type
+    /// that the caller names.
+    fn is_beside(&self, written: Place, wanted: &Want<'_>) -> bool {
+        wanted.is_given
+            && !self.places.is_outside(written)
+            && !self.places.path(written).1.iter().any(|h| matches!(h, Hop::Key(..)))
+            && self.open_at(written) != wanted.whole
     }
 
     /// Whether what is wanted is a view of a type parameter's value and the place is one, or keeps

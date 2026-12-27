@@ -1,0 +1,161 @@
+// A `V` of what a container owns, beside those that were put in it: a function value, a bound and an iterator
+// make one, so what each gives is a view of the container, and cannot be read once that is cleared (T-1441).
+struct Text {
+    pub s: String
+}
+impl As<&str> for Text {
+    fn convert(&self) -> &str in self@* {
+        return s.as_str()
+    }
+}
+struct Box2<view V, T: As<V>> {
+    pub m_all: List<T>
+    pub m_v: List<V>
+    pub fn first(&self) -> V in self@* {
+        return m_all[0].convert()
+    }
+}
+struct Box3<T, view V> {
+    pub m_all: List<T>
+    pub m_v: List<V>
+    pub m_f: fn(x: &T) -> V in x@*
+    pub fn by(&self, f: view fn(x: &T) -> V in x@*) -> V in self@* {
+        return f(&m_all[0])
+    }
+    pub fn by_own(&self) -> V in self@* {
+        let f = m_f
+        return f(&m_all[0])
+    }
+}
+fn conv<T, view U>(x: &T, f: view fn(x: &T) -> U in x@*) -> U in x@* {
+    return f(x)
+}
+fn text_of(x: &String) -> &str in x@* { return x.as_str() }
+fn first_of<view V, T: As<V>>(xs: &List<T>) -> V in xs@* {
+    return xs[0].convert()
+}
+fn text() -> String { return String("a text long enough to live on the heap") }
+fn by_a_function() {
+    let mut s = text()
+    let t = conv(&s, fn(s) { return s.as_str() })
+    s.clear()
+    println!("{}", t)
+}
+fn by_a_function_of_a_method() {
+    let mut b = Box3<String, &str>{ m_all: List<String>(), m_v: List<&str>(), m_f: text_of }
+    b.m_all.push(text())
+    let t = b.by(fn(s) { return s.as_str() })
+    b.m_all.clear()
+    println!("{}", t)
+}
+fn by_a_function_kept() {
+    let mut b = Box3<String, &str>{ m_all: List<String>(), m_v: List<&str>(), m_f: text_of }
+    b.m_all.push(text())
+    let t = b.by_own()
+    b.m_all.clear()
+    println!("{}", t)
+}
+fn by_a_bound() {
+    let mut b = Box2<&str, Text>{ m_all: List<Text>(), m_v: List<&str>() }
+    b.m_all.push(Text{ s: text() })
+    let t = b.first()
+    b.m_all.clear()
+    println!("{}", t)
+}
+fn by_a_bound_of_a_function() {
+    let mut xs = List<Text>()
+    xs.push(Text{ s: text() })
+    let t: &str = first_of<&str, Text>(&xs)
+    xs.clear()
+    println!("{}", t)
+}
+
+struct Own<view K> {
+    pub m_all: List<String>
+    pub m_k: List<K>
+}
+view struct ByFn<view K> {
+    m_own: &Own<K>
+    m_i: usize
+    m_f: view fn(x: &String) -> K in x@*
+    tie @o = m_own
+    tie @f = m_f
+    pub ByFn(o: &Own<K> into @o, f: view fn(x: &String) -> K in x@* into @f) {
+        m_own = o
+        m_i = 0
+        m_f = f
+    }
+}
+impl<view K> Iterate for ByFn<K> {
+    type Item = K
+    fn valid(&self) -> bool { return m_i < m_own.m_all.len() }
+    fn get(&mut self) -> K in self@* { return m_f(&m_own.m_all[m_i]) }
+    fn advance(&mut self) { m_i += 1 }
+}
+view struct Texts<view K> {
+    m_own: &Own<K>
+    m_i: usize
+    tie @o = m_own
+    pub Texts(o: &Own<K> into @o) {
+        m_own = o
+        m_i = 0
+    }
+}
+impl Iterate for Texts<&str> {
+    type Item = &str
+    fn valid(&self) -> bool { return m_i < m_own.m_all.len() }
+    fn get(&mut self) -> &str in self@* { return m_own.m_all[m_i].as_str() }
+    fn advance(&mut self) { m_i += 1 }
+}
+fn first<view I: Iterate>(it: I) -> I::Item in it {
+    let mut i = it
+    return i.get()
+}
+fn item_by_a_function() {
+    let mut o = Own<&str>{ m_all: List<String>(), m_k: List<&str>() }
+    o.m_all.push(text())
+    let mut it = ByFn<&str>(&o, fn(x) { return x.as_str() })
+    let t = it.get()
+    o.m_all.clear()
+    println!("{}", t)
+}
+fn numbered() {
+    let mut o = Own<&str>{ m_all: List<String>(), m_k: List<&str>() }
+    o.m_all.push(text())
+    let mut it = Indexed(ByFn<&str>(&o, fn(x) { return x.as_str() }))
+    let t = it.get().1
+    o.m_all.clear()
+    println!("{}", t)
+}
+fn item_of_one_type() {
+    let mut o = Own<&str>{ m_all: List<String>(), m_k: List<&str>() }
+    o.m_all.push(text())
+    let mut it = Texts<&str>(&o)
+    let t = it.get()
+    o.m_all.clear()
+    println!("{}", t)
+}
+fn numbered_of_one_type() {
+    let mut o = Own<&str>{ m_all: List<String>(), m_k: List<&str>() }
+    o.m_all.push(text())
+    let mut it = Indexed(Texts<&str>(&o))
+    let t = it.get().1
+    o.m_all.clear()
+    println!("{}", t)
+}
+fn item_by_another() {
+    let mut o = Own<&str>{ m_all: List<String>(), m_k: List<&str>() }
+    o.m_all.push(text())
+    let t = first(Texts<&str>(&o))
+    o.m_all.clear()
+    println!("{}", t)
+}
+fn kept_of_them() {
+    let mut o = Own<&str>{ m_all: List<String>(), m_k: List<&str>() }
+    o.m_all.push(text())
+    let mut it = Filter(ByFn<&str>(&o, fn(x) { return x.as_str() }), fn(t) { return t.len() > 0 })
+    let t = it.get()
+    o.m_all.clear()
+    println!("{}", t)
+}
+fn main() {}

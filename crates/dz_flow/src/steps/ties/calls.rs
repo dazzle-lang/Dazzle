@@ -15,6 +15,7 @@ use super::program::Run;
 use super::slots::Slot;
 use super::state::{set, Set, State, View};
 use super::{At, Told, Walk};
+use crate::steps::types::lends_view;
 use crate::steps::{Callee, Element, NameId, Why};
 
 impl Walk<'_> {
@@ -513,10 +514,32 @@ impl Walk<'_> {
         part: u32,
     ) -> Set {
         let mut out = Vec::new();
-        let written = self.written_under(slot.1, self.places.declared(&sig.written_ret), slot.0);
-        let whole = self.open_at(written).filter(|_| !sig.any_body && self.is_closed(written));
+        let mut written =
+            self.written_under(slot.1, self.places.declared(&sig.written_ret), slot.0);
+        let mut whole = self.open_at(written).filter(|_| !sig.any_body && self.is_closed(written));
+        let mut is_given = whole.as_ref().is_some_and(|t| self.is_only_given(sig, t));
+        let spelled = self.spelled_out(sig);
+        let mut sig = sig;
+        for more in std::iter::once(sig).chain(spelled.as_deref()) {
+            if is_given || more.any_body {
+                break;
+            }
+            let here = self.written_under(slot.1, self.places.declared(&more.written_ret), slot.0);
+            // A `&` of a view is the view (T-0449), so a `&V` where `V` is one is that `V` itself.
+            let is_itself =
+                lends_view(want) && matches!(self.places.ty(here), Ty::Ref { mutable: false, .. });
+            let through = is_itself.then(|| self.written_through(here));
+            for w in std::iter::once(here).chain(through) {
+                let open = self.open_at(w).filter(|_| self.is_closed(w));
+                if open.as_ref().is_some_and(|t| self.is_only_given(more, t)) {
+                    (written, whole, is_given, sig) = (w, open, true, more);
+                    break;
+                }
+            }
+        }
         let written = (!sig.any_body).then(|| self.places.ty(written));
-        let want = &Want { ty: want, written, whole, key: (at.site, part) };
+        let is_made = sig.held && !self.has_no_other(sig, want);
+        let want = &Want { ty: want, written, whole, is_given, is_made, key: (at.site, part) };
         let (mut says, mut found) = (false, false);
         if let Some(made) = &sig.makes {
             // A constructor's `into @t` says which argument fills which tie.
@@ -561,7 +584,7 @@ impl Walk<'_> {
                 out.extend(views);
                 is_there.extend(own.then(|| n.clone()));
             }
-            if out.len() == before {
+            if out.len() == before && !want.is_given {
                 out.extend(self.under_all(&is_there, want));
             }
         }

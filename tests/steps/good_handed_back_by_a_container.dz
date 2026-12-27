@@ -1,0 +1,78 @@
+// What a container gives back as the `V` it was given has the views it came in with, and none of the container
+// (T-1441): the map's control bytes and its keys are of the types that a view here is of, and are not in it.
+fn text() -> String { return String("a text long enough to live on the heap") }
+fn out_of_a_map() {
+    let n = 41
+    let mut xs = HashMap<i32, &i32>()
+    xs.insert(1, &n)
+    let r = xs.remove(&1) or unreachable
+    xs.clear()
+    println!("{}", r)
+}
+fn replaced_in_a_map() {
+    let s = text()
+    let mut xs = HashMap<i32, &str>()
+    xs.insert(1, s.as_str())
+    let r = xs.replace(1, "other") or unreachable
+    xs.clear()
+    println!("{}", r)
+}
+fn a_tuple_off_a_list() {
+    let n = 41
+    let mut xs = List<(&i32, i32)>()
+    xs.push((&n, 1))
+    let r = xs.pop() or unreachable
+    xs.clear()
+    println!("{}", r.0)
+}
+fn a_tuple_out_of_a_slot() {
+    let n = 41
+    let mut xs = SlotMap<(&i32, i32)>()
+    let k = xs.insert((&n, 1))
+    let r = xs.remove(k) or unreachable
+    xs.clear()
+    println!("{}", r.0)
+}
+// A `&` of a view is the view, so what is lent is the `V` itself. (Today's check refuses this one, and `kept_out_of_a_set`.)
+fn lent_by_a_map() {
+    let s = text()
+    let mut xs = HashMap<i32, &str>()
+    xs.insert(1, s.as_str())
+    let r = xs.get(&1) or unreachable
+    xs.clear()
+    println!("{}", r)
+}
+fn numbered_out_of_a_set() {
+    let s = text()
+    let mut xs = HashSet<&str>()
+    xs.insert(s.as_str())
+    let mut it = xs.indexed()
+    let r = it.get().1
+    xs.clear()
+    println!("{}", r)
+}
+fn kept_out_of_a_set() {
+    let s = text()
+    let mut xs = HashSet<&str>()
+    xs.insert(s.as_str())
+    let mut it = xs.filter(fn(t) { return t.len() > 1 })
+    let r = it.get()
+    xs.clear()
+    println!("{}", r)
+}
+fn first<view I: Iterate>(it: I) -> I::Item in it {
+    let mut i = it
+    return i.get()
+}
+fn main() {
+    out_of_a_map()
+    replaced_in_a_map()
+    a_tuple_off_a_list()
+    a_tuple_out_of_a_slot()
+    lent_by_a_map()
+    numbered_out_of_a_set()
+    kept_out_of_a_set()
+    let mut xs = List<i32>()
+    xs.push(1)
+    println!("{}", first<SliceIter<i32>>(xs.iter()))
+}

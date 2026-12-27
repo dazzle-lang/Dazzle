@@ -3252,3 +3252,6 @@ its fix, 74 times, and none in either check now.
   a count over those says little of the containers.
 - **A second way to call the check was a second check.** `dz check --steps` had come to lower and check a body by itself to time the two, and so left out what `ties::check` does for a trait's default (T-1404): nine programs
   had a finding there that `dz check` does not have. What checks one lowered body is private now.
+
+**A container gives back what it was given** (T-1441). The new check refused a `&i32` taken out of a `HashMap<i32, &i32>` that is cleared after, for the keys are `i32` too. A `V` that a body can have only where it was given one is that
+one. The first version of the rule had a hole that no corpus showed, an `Indexed` over an iterator whose items a function makes: programs that try to break a rule are written with it, and not looked for among those there are.

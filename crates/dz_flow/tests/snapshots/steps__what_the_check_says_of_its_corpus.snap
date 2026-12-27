@@ -27,10 +27,23 @@ elements_end_under_an_iterator
     DZ0413 line 63, in taken_out
 good_cast_answers_for_where
 good_container_grown_by_hand
+good_handed_back_by_a_container
 good_iterator_moved_on_by_its_own_methods
 good_rc_value_left_as_it_is
 good_value_somewhere_in_an_element
 good_walk_over_lists_of_two_types
+made_of_what_a_container_owns
+    DZ0413 line 42, in by_a_function
+    DZ0413 line 49, in by_a_function_of_a_method
+    DZ0413 line 56, in by_a_function_kept
+    DZ0413 line 63, in by_a_bound
+    DZ0413 line 70, in by_a_bound_of_a_function
+    DZ0413 line 120, in item_by_a_function
+    DZ0413 line 128, in numbered
+    DZ0413 line 136, in item_of_one_type
+    DZ0413 line 144, in numbered_of_one_type
+    DZ0413 line 151, in item_by_another
+    DZ0413 line 159, in kept_of_them
 one_tie_sent_to_another
     DZ0413 line 45, in bad
 rc_value_freed_by_what_runs
