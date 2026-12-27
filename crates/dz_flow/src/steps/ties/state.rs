@@ -255,6 +255,8 @@ impl Walk<'_> {
                 }
             }
             Root::Static(_) | Root::Caller(_) | Root::Declared(_) => Some(View::of(self.caller(s))),
+            // What an `Rc` keeps has no view in it (spec §14.5, `DZ0517`).
+            Root::Shared(_) => Some(View::of(self.places.forever())),
             Root::Forever | Root::Vouched | Root::Lost => Some(View::of(s)),
         }
     }
@@ -301,8 +303,10 @@ impl Walk<'_> {
 
     /// Whether a caller's root stands for one thing, or for each of a chain of them.
     fn is_one_root(&self, root: Root) -> bool {
-        let Root::Caller(s) = root else {
-            return true;
+        let s = match root {
+            Root::Caller(s) => s,
+            Root::Shared(_) => return false,
+            _ => return true,
         };
         if !self.places.is_one(s) || !self.is_one_root(self.places.root_of(s)) {
             return false;
@@ -566,21 +570,36 @@ impl Walk<'_> {
         ends(kind, (qr, &qh), (pr, &ph))
     }
 
+    /// Whether writing over what is at `p` ends anything at all.
+    pub fn lets_go(&self, p: Place) -> bool {
+        self.types.lets_go_at((self.places.ty(p), self.places.memory(p)))
+    }
+
     /// Whether `kind` at `q` can end anything, by the type of what is there.
     pub fn is_event(&self, kind: Kind, q: Place) -> bool {
         if self.places.is_outside(q) {
             return false;
         }
         let ty = self.places.ty(q);
-        kind != Kind::Written || self.types.lets_go(&ty) || self.types.is_guard(&ty)
+        kind != Kind::Written || self.lets_go(q) || self.types.is_guard(&ty)
     }
 
     /// `kind` happens at `q`: every view it ends is ended, for the reason `why`.
     pub fn event(&self, st: &mut State, kind: Kind, q: Place, why: u32) {
+        self.event_at(st, kind, q, why);
+        for other in self.by_another_handle(q) {
+            self.event_at(st, kind, other, why);
+        }
+    }
+
+    fn event_at(&self, st: &mut State, kind: Kind, q: Place, why: u32) {
         if !self.is_event(kind, q) {
             return;
         }
         let q_root = self.places.root_of(q);
+        if self.gathering.get() && self.telling.get() && matches!(q_root, Root::Shared(_)) {
+            self.ended.borrow_mut().push((kind, q));
+        }
         // What a parameter leads to may be in a static, which the caller cannot keep apart from
         // it: no signature says which statics a body reads (D-0094).
         let through = matches!(q_root, Root::Caller(_))

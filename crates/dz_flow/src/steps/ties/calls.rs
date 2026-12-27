@@ -11,6 +11,7 @@ use super::callee::Sig;
 use super::clauses::{Bind, Named, Own, Want};
 use super::ends::{ends, meet, Kind, Lie};
 use super::place::{Hop, Place, Root};
+use super::program::Run;
 use super::slots::Slot;
 use super::state::{set, Set, State, View};
 use super::{At, Told, Walk};
@@ -26,6 +27,11 @@ impl Walk<'_> {
         args: &[NameId],
         why: Why,
     ) {
+        if !matches!(callee, Callee::Written(_) | Callee::Loop(_)) {
+            let given = args.iter().map(|a| self.places.name(*a)).collect();
+            let bind = Bind { params: vec![given], ..Bind::default() };
+            self.call_runs(st, at, callee, args, &bind, &[]);
+        }
         match callee {
             Callee::Builtin(name) => return self.builtin(st, at, to, name, args),
             // It copies what it refers to, and each view in it as it is.
@@ -69,8 +75,13 @@ impl Walk<'_> {
         self.args_used(st, at, args);
 
         // What it ends, each with the parameter that names it.
-        let kills = self.killed(st, &sig, &bind);
-        self.apart(st, at, &bind, &kills);
+        let mut kills = self.killed(st, &sig, &bind);
+        for i in 0..kills.len() {
+            for other in self.by_another_handle(kills[i].2) {
+                kills.push((None, kills[i].1, other, Vec::new()));
+            }
+        }
+        self.apart(st, at, &bind, &kills, None);
         // No clause says which comes first, so what it keeps may be of what it then ends.
         self.sent(st, at, &sig, &bind);
         self.walked_down(st, at, &sig, &bind);
@@ -78,10 +89,16 @@ impl Walk<'_> {
         for (_, kind, q, _) in &kills {
             self.happens(st, at, *kind, *q, "a call ends what it is in");
         }
+        self.call_runs(st, at, callee, args, &bind, &kills);
 
         let Some(to) = to else { return };
         let made = self.places.name(to);
         let slots = self.slots_at(made);
+        let opened = self.opened(st, &sig, &bind, &self.places.ty(made));
+        if let Some(views) = opened.clone().filter(|_| !self.is_perhaps_shared(&sig)) {
+            self.store(st, made, views, true);
+            return;
+        }
         // What it was given by value, the call has dropped by the time it returns, or it is in
         // what it gives. What was got from a view struct with a `drop` there ended with it.
         let given: Vec<Place> = (bind.all())
@@ -106,6 +123,9 @@ impl Walk<'_> {
             let own = !self.lenders(*slot).is_empty();
             let views = views.iter().filter(|v| !own || !v.lender || !given.contains(&v.at));
             self.store(st, *slot, set(views.copied().collect()), false);
+        }
+        if let Some(views) = opened {
+            self.store(st, made, views, false);
         }
         for a in given {
             self.happens(st, at, Kind::Gone, a, "it was given to a call, which dropped it");
@@ -204,13 +224,18 @@ impl Walk<'_> {
 
     /// Memory that a clause ends may be reached through the argument it is named by and no other,
     /// at any depth (`DZ0420`): the callee takes its parameters to be apart.
-    fn apart(
+    pub(super) fn apart(
         &self,
         st: &mut State,
         at: At<'_>,
         bind: &Bind,
         kills: &[(Option<Place>, Kind, Place, Vec<Place>)],
+        by: Option<&Run>,
     ) {
+        let told = |killed| match by {
+            Some(run) => Told::AliasedByHandle { killed, by_value: matches!(run, Run::Value(_)) },
+            None => Told::Aliased { killed },
+        };
         let kills: Vec<_> = kills.iter().filter(|(_, k, q, _)| self.is_event(*k, *q)).collect();
         if kills.is_empty() || !self.telling.get() {
             return;
@@ -236,7 +261,7 @@ impl Walk<'_> {
                             codes::USE_AFTER_KILL,
                             at.span,
                             what.into(),
-                            Told::Aliased { killed: self.spelled(*q) },
+                            told(self.spelled(*q)),
                         );
                     }
                     for v in held.iter().filter(|v| !v.lender && v.dead == 0) {
@@ -250,7 +275,7 @@ impl Walk<'_> {
                                     self.places.show(*q),
                                     self.places.show(v.at)
                                 ),
-                                Told::Aliased { killed: self.spelled(*q) },
+                                told(self.spelled(*q)),
                             );
                         }
                     }
@@ -272,7 +297,7 @@ impl Walk<'_> {
             Lie::Apart => false,
             // It leads to what holds it, or to the value itself.
             Lie::Above | Lie::Perhaps(_) => true,
-            Lie::Under(_) => self.types.lets_go(&self.places.ty(p)),
+            Lie::Under(_) => self.lets_go(p),
         }
     }
 

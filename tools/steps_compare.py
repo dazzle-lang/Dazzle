@@ -9,8 +9,7 @@
   is known to be bad, and the new one says nothing;
 - good and refused: programs the check there is accepts, and of which the new one says something.
 
-Two kinds of accepted are counted apart: those of a program that has an `Rc` or a `Weak`, `guards`,
-which the new one has no rules for yet, and those that were read and judged safe, `SAFE` below.
+Those that were judged safe, and run with the sanitizer, are counted apart: `SAFE` below.
 
 In the corpora whose programs are each one mistake (`ONE_MISTAKE`), one that the new check tells of in
 another function of the program is counted apart, "elsewhere".
@@ -52,6 +51,7 @@ OTHERS = {"DZ0439", "DZ0562", "DZ0568", "DZ0572", "DZ0573", "DZ0584", "DZ0909"}
 # Judged to read no freed memory, and each run with the sanitizer (T-1394 has how each ended): the check there is refuses each for a rule that is wider
 # than it need be. A program or a program and a function, each with why.
 VIEW_IS_ITSELF = "a `&` of a text, a slice or a reference is that view itself (T-0449), so where it was kept may go"
+ONE_LIST = "the loop holds an element of one component's list, and the other's is what changes"
 SAFE = {
     "b38_a10 main": "moving an element out of the list is the mistake (DZ0402), and it does read freed memory if that is let through",
     "b4_a13 main": "the closure refers to the list, and finds its array again on each pass",
@@ -67,6 +67,9 @@ SAFE = {
     "loop_kills_its_container rehash_while_walking": "the iterator refers to the map and an index in it, and finds the array again",
     "reference_to_a_view_handed_on": VIEW_IS_ITSELF,
 }
+SAFE.update({f"seed_{case}": ONE_LIST for case in (
+    "3 case_25", "4 case_35", "11 case_31", "14 case_15", "19 case_3", "22 case_26", "23 case_37"
+)})
 
 # Each program is one mistake of a caller and what it calls. Which of the two is told differs with
 # what a clause is read to say, and a program is refused either way.
@@ -76,6 +79,10 @@ KNOWN = {"nest", "held"}
 # A `Cursor` keeps a reference to the list, and finds its array again at each read: one that is empty
 # panics, and none reads freed memory: of 54 run with the sanitizer 21 ended clean and 33 in that panic (T-1394).
 SAFE_WALKS = re.compile(r"_cursor_(fn|or|two)_")
+# Writing over an `Rc`, in a tuple's part or a field's field as in a field, ends no view got through it: its
+# guard keeps the value (spec §14.5). All 422 were run with the sanitizer, twice, and printed what they should.
+SAFE_CLOSURES = re.compile(r"rc_(tuple|nested|lent_tuple)_")
+CASES = {}  # Which case of `fuzz_closures` a function of a batch is.
 
 TOML = '[module]\nname = "app"\nsources = ["src/**/*.dz"]\n\n[dependencies]\nstd = { open = true }\n'
 
@@ -165,6 +172,8 @@ def closures():
     m = importlib.import_module("fuzz_closures")
     cases = [c for f in m.FAMILIES.values() for c in f()]
     for i in range(0, len(cases), 40):
+        for j, (name, *_) in enumerate(cases[i : i + 40]):
+            CASES[f"cases_{i} case_{j}_"] = CASES[f"cases_{i} case_{j}_f"] = name
         yield f"cases_{i}", m.whole(cases[i : i + 40])
 
 
@@ -265,12 +274,6 @@ def expected(path):
     return set(re.findall(r"DZ\d{4}", " ".join(re.findall(r"//\s*expect:(.*)", text))))
 
 
-def has_guards(path):
-    """Whether a program has a handle in it."""
-    files = [Path(path)] if path.endswith(".dz") else Path(path).rglob("*.dz")
-    return any(re.search(r"\b(Rc|Weak)\b", f.read_text(encoding="utf-8", errors="replace")) for f in files)
-
-
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("dz")
@@ -292,7 +295,7 @@ def main():
         programs = written(work, corpus, list(every[corpus]()))
         said = ask(os.path.abspath(o.dz), work, [p for _, p in programs], o.jobs)
         bad, good, apart = 0, 0, collections.Counter()
-        accepted, refused, guards, look, lines_both, beside, lost = [], [], [], [], [], [], 0
+        accepted, refused, look, lines_both, beside, lost = [], [], [], [], [], 0
         for name, path in programs:
             old, new, _, _ = said.get(path, ([], [("CRASH", "?:0", "?", "said nothing")], 0, []))
             codes = {c for c, _, _ in old}
@@ -360,12 +363,10 @@ def main():
                     continue
                 bad += 1
                 if who not in flagged:
-                    is_cursor = corpus == "walks" and SAFE_WALKS.search(who)
-                    if name in SAFE or f"{name} {who}" in SAFE or is_cursor:
+                    is_safe = corpus == "walks" and bool(SAFE_WALKS.search(who))
+                    is_safe |= bool(SAFE_CLOSURES.match(CASES.get(f"{name} {who}", "")))
+                    if name in SAFE or f"{name} {who}" in SAFE or is_safe:
                         apart["safe"] += 1
-                    elif has_guards(path):
-                        apart["guards"] += 1
-                        guards.append((name, who, " ".join(mine)))
                     elif corpus in ONE_MISTAKE and flagged:
                         apart["elsewhere"] += 1
                     else:
@@ -376,7 +377,6 @@ def main():
             f"  ({time.time() - start:.0f} s)"
         )
         lines = [f"ACCEPTED {n} {who} {what}" for n, who, what in accepted]
-        lines += [f"GUARD {n} {who} {what}" for n, who, what in guards]
         lines += [f"LOOK {n} {who} {what}" for n, who, what in look]
         for kind, found in (("BOTH", lines_both), ("BESIDE", beside)):
             for name, new in found:

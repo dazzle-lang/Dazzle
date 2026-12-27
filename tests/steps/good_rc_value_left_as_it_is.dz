@@ -1,0 +1,73 @@
+// The same shapes, where nothing that runs may free what is viewed: it only reads, frees the value of a handle made
+// elsewhere, or lets go of a handle that is not the last.
+struct Bag {
+    pub items: List<String>
+}
+
+struct Other {
+    pub bag: Rc<Bag>
+}
+
+fn bag(word: &str) -> Rc<Bag> {
+    let mut b = Bag{ items: List<String>() }
+    b.items.push(String(word))
+    return Rc<Bag>(b)
+}
+
+fn count(h: &Rc<Bag>) -> usize {
+    let other = h.clone()
+    if let &b = other {
+        return b.items.len()
+    }
+    return 0
+}
+
+fn empty(h: &Rc<Bag>) {
+    let mut other = h.clone()
+    if let &mut b = other {
+        b.items.clear()
+    }
+}
+
+fn only_read(a: &Rc<Bag>, b: &Rc<Bag>) {
+    if let &x = a {
+        let first = &x.items[0]
+        println!("{} {}", count(b), first)
+    }
+}
+
+fn of_another_type(a: &Rc<Other>, b: &Rc<Bag>) {
+    if let &x = a {
+        let its = &x.bag
+        empty(b)
+        println!("{}", count(its))
+    }
+}
+
+// Each has a birthplace of its own, so the two are never one value.
+fn made_elsewhere() {
+    let a = Rc<Bag>(Bag{ items: List<String>() })
+    let b = Rc<Bag>(Bag{ items: List<String>() })
+    if let &x = a {
+        let words = x.items.as_slice()
+        empty(&b)
+        println!("{}", words.len())
+    }
+}
+
+fn replaced_while_used() {
+    let mut t = (bag("a word too long to be kept in place, by far"), 1)
+    if let &x = t.0 {
+        let first = &x.items[0]
+        t.0 = null
+        println!("{}", first)
+    }
+}
+
+fn main() {
+    let a = bag("one")
+    only_read(&a, &a)
+    of_another_type(&Rc<Other>(Other{ bag: bag("two") }), &a)
+    made_elsewhere()
+    replaced_while_used()
+}

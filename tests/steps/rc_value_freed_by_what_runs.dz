@@ -1,0 +1,121 @@
+// What a call, a drop, a comparison or a default runs may free, through a handle of its own, what a block has a view
+// of: no signature says it, so it is worked out from the bodies.
+struct Bag {
+    pub items: List<String>
+}
+
+fn empty(h: &Rc<Bag>) {
+    let mut other = h.clone()
+    if let &mut b = other {
+        b.items.clear()
+    }
+}
+
+struct Empties {
+    pub of: Weak<Bag>
+}
+
+impl Drop for Empties {
+    fn drop(&mut self) {
+        let mut h = self.of.clone()
+        if let &mut b = h {
+            b.items.clear()
+        }
+    }
+}
+
+struct Key {
+    pub of: Rc<Bag>
+    pub n:  i32
+}
+
+impl Eq for Key {
+    fn eq(&self, rhs: &Key) -> bool {
+        empty(&self.of)
+        return self.n == rhs.n
+    }
+}
+
+fn by_a_call(a: &Rc<Bag>, b: &Rc<Bag>) {
+    if let &x = a {
+        let first = &x.items[0]
+        empty(b)
+        println!("{}", first)
+    }
+}
+
+fn by_a_drop(a: &Rc<Bag>) {
+    let mut e: Empties? = Empties{ of: Weak<Bag>(a) }
+    if let &x = a {
+        let first = &x.items[0]
+        e = none
+        println!("{}", first)
+    }
+}
+
+fn by_a_drop_not_named(a: &Rc<Bag>) {
+    let mut m = TypeMap()
+    m.insert(Empties{ of: Weak<Bag>(a) })
+    if let &x = a {
+        let first = &x.items[0]
+        m = TypeMap()
+        println!("{}", first)
+    }
+}
+
+fn by_a_comparison(a: &Rc<Bag>, k: &Key, l: &Key) {
+    if let &x = a {
+        let first = &x.items[0]
+        let same = k == l
+        println!("{} {}", first, same)
+    }
+}
+
+fn by_a_value(a: &Rc<Bag>, f: fn(&Rc<Bag>)) {
+    if let &x = a {
+        let first = &x.items[0]
+        f(a)
+        println!("{}", first)
+    }
+}
+
+fn given(a: &Rc<Bag>, words: SliceIter<String>) {
+    let mut w = words
+    let first = w.get()
+    empty(a)
+    println!("{}", first)
+}
+
+// It is given a view of what it frees.
+fn gives(a: &Rc<Bag>) {
+    if let &x = a {
+        given(a, x.items.iter())
+    }
+}
+
+fn takes_all(b: &mut Bag, other: &Rc<Bag>) kills b.items@items, b.items[*] {
+    if let &o = other {
+        let first = &o.items[0]
+        b.items.clear()
+        println!("{}", first)
+    }
+}
+
+// Its clause says what it ends, and its own handle leads there.
+fn ends_what_it_looks_at(a: &mut Rc<Bag>, other: &Rc<Bag>) {
+    if let &mut b = a {
+        takes_all(&mut b, other)
+    }
+}
+
+fn main() {
+    let mut h = Rc<Bag>(Bag{ items: List<String>() })
+    let o = h.clone()
+    by_a_call(&h, &o)
+    by_a_drop(&h)
+    by_a_drop_not_named(&h)
+    by_a_comparison(&h, &Key{ of: h.clone(), n: 1 }, &Key{ of: h.clone(), n: 1 })
+    by_a_value(&h, empty)
+    gives(&h)
+    ends_what_it_looks_at(&mut h, &o)
+}

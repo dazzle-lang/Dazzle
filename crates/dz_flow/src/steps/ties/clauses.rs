@@ -6,7 +6,7 @@ use dz_check::ties::{self, Root as ClauseRoot, Step as ClauseStep};
 use dz_check::{FnSig, ItemSig, StructSig};
 use dz_hir::ty::{FnKills, Ty};
 
-use super::callee::Sig;
+use super::callee::{keys_in, Sig};
 use super::ends::Kind;
 use super::place::{Hop, Place, Root, Site};
 use super::slots::Seen;
@@ -521,14 +521,20 @@ impl Walk<'_> {
             ClauseStep::KeyedTie(key) => {
                 let mut out = Vec::new();
                 for b in self.behind(st, n.clone()) {
-                    out.extend(self.keyed_from(st, &b, &key.0, depth));
+                    for key in keys_in(&key.0) {
+                        out.extend(self.keyed_from(st, &b, key, depth));
+                    }
                 }
                 out
             }
             ClauseStep::KeyedElements(key) => {
                 let mut out = Vec::new();
                 for b in self.behind(st, n.clone()) {
-                    out.push(Named { what: What::Part, ..self.keyed_element(&b, &key.0) });
+                    out.extend(
+                        keys_in(&key.0)
+                            .iter()
+                            .map(|key| Named { what: What::Part, ..self.keyed_element(&b, key) }),
+                    );
                 }
                 out
             }
@@ -942,7 +948,7 @@ impl Walk<'_> {
             // `^void` says nothing of what it is of.
             || seen.0 == Ty::Void
             || !matches!(seen.0, Ty::Fn { .. })
-                && !self.types.lets_go(&here.0)
+                && !self.types.lets_go_at(here.clone())
                 && !self.types.holds(&here, &seen);
         (out, of_its_own && (!held || anywhere))
     }
@@ -952,7 +958,7 @@ impl Walk<'_> {
         let (seen, (site, part)) = (self.types.seen(want.ty), want.key);
         let mut out = Vec::new();
         for n in named {
-            let within = !self.types.lets_go(&self.places.ty(n.at));
+            let within = !self.lets_go(n.at);
             let at = self.places.somewhere(n.at, site, part, within, &seen.0, seen.1);
             out.push(View { dead: n.dead, ..View::of(at) });
             out.extend(n.lent.iter().copied());
@@ -1092,7 +1098,7 @@ impl Walk<'_> {
     fn anywhere_in(&self, p: Place, own: Own, seen: &Seen, key: (Site, u32)) -> Option<Place> {
         let here: Seen = (self.places.ty(p), self.places.memory(p));
         // What lets nothing go has nothing under it but its own bytes.
-        let is_all = own == Own::Any && !self.types.lets_go(&here.0);
+        let is_all = own == Own::Any && !self.lets_go(p);
         if own == Own::Bytes || is_all {
             if let Some(exact) = self.exactly(p, &here, seen) {
                 return Some(exact);

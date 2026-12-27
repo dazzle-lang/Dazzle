@@ -3210,3 +3210,7 @@ What was learned, in the order it was met:
 and T-1411. `tests/steps` keeps those that need no C. A refusal was made to go away only by a rule that could be written in one sentence where it is applied; what had none is listed in the task.
 
 A clause that ends what every element owns, `m_nodes[*]`, covers what is somewhere in one (T-1412): what is somewhere in a sequence's memory and is no sequence is an element, or in one.
+
+What an `Rc` keeps is followed too (T-1413). No signature says what a function frees through a handle of its own, so what each body does there is worked out over the whole program, once, and a call, a drop,
+a comparison and a default are each asked what they run. The comparison had set programs with a handle apart, and two misses that had nothing to do with handles were hidden there: a pack's keys, and
+an iterator given beside the list whose element is written over. The second was found only because each program judged safe has to run.

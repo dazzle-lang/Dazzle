@@ -23,6 +23,15 @@ pub enum Told {
     Used { of: Option<String>, ended: Option<Span>, how: &'static str },
     /// What the caller lent as `of` goes back with a view of `from`, which ended.
     GivenBack { of: Option<String>, from: Option<String>, ended: Option<Span> },
+    /// The same, where that is in what an `rc` keeps, and may have ended through another handle.
+    Freed { of: Option<String>, rc: String, ended: Option<Span> },
+    /// What an `rc` keeps is used, and the guard that kept it there ended: it was taken at `taken`.
+    Unheld { rc: String, taken: Option<Span>, ended: Option<Span> },
+    /// What the call runs frees `killed`, in what an `Rc` keeps, through a handle of its own, and an
+    /// argument leads there.
+    AliasedByHandle { killed: Option<String>, by_value: bool },
+    /// The call ends `killed` by its clause, and what it runs opens a handle to that.
+    Opened { killed: Option<String> },
     /// A call ends `killed`, and another argument leads into it.
     Aliased { killed: Option<String> },
     /// The body ends `killed`, and its `kills` does not say so.
@@ -44,7 +53,9 @@ pub fn tell(
     found: &[Finding],
 ) -> Vec<Diagnostic> {
     let end_of = |f: &Finding| match &f.told {
-        Told::Used { ended, .. } => Some(*ended),
+        Told::Used { ended, .. } | Told::Freed { ended, .. } | Told::Unheld { ended, .. } => {
+            Some(*ended)
+        }
         _ => None,
     };
     let is_told_inside = |f: &Finding| {
@@ -58,7 +69,10 @@ pub fn tell(
     };
     let mut told: Vec<&Finding> = Vec::new();
     for f in found.iter().filter(|f| !is_told_inside(f)) {
-        if !told.iter().any(|t| t.code == f.code && t.span == f.span && t.told == f.told) {
+        // All that one call frees through a handle is one mistake of it.
+        let by_handle = |t: &Told| matches!(t, Told::AliasedByHandle { .. });
+        let same = |t: &Finding| t.told == f.told || by_handle(&t.told) && by_handle(&f.told);
+        if !told.iter().any(|t| t.code == f.code && t.span == f.span && same(t)) {
             told.push(f);
         }
     }
@@ -117,6 +131,61 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
                 "a call, write, move or drop that can move or free memory ends every reference into it: \
                  use this before that happens, or get it again after (spec §6.7)",
             )
+        }
+        Told::Freed { of: what, rc, ended } => {
+            let what = of(what, "what an `Rc` keeps");
+            let d = error(format!("used after the memory it points into was killed: {what}"))
+                .at(file, f.span, format!("points into {what}"));
+            let d = match ended {
+                Some(at) if *at != f.span => {
+                    d.with_secondary(file, *at, format!("what runs here may free {what}"))
+                }
+                _ => d,
+            };
+            d.with_help(
+                "no signature says what a function, a `drop` or an operator frees through an `Rc` or a `Weak`                  of its own: use this before that runs, or get it again after (spec §6.7, §14.5)",
+            )
+            .with_note(shared_note(rc))
+        }
+        Told::Unheld { rc, taken, .. } => {
+            let d = error(format!("used after the `{rc}` that kept it alive ended"))
+                .at(file, f.span, "nothing holds the value any more");
+            let d = match taken {
+                Some(at) if *at != f.span => d.with_secondary(
+                    file,
+                    *at,
+                    format!("reaching the value here takes a strong `{rc}`, held until the block ends"),
+                ),
+                _ => d,
+            };
+            d.with_help(
+                "`if let` and `or` hold an `Rc`'s value only while their block runs, and after it any `Rc`                  of it may go: use this inside that block, take the `or` in the block that uses it, or copy                  out what is needed (spec §14.5)",
+            )
+        }
+        Told::AliasedByHandle { killed, by_value } => {
+            let killed = of(killed, "what an `Rc` keeps");
+            // This body cannot tell which it was given (T-1368).
+            let who = match by_value {
+                true => {
+                    "the function called may be any that the program makes into a value of this type, a closure                      or a `fn`, and one of them"
+                }
+                false => "the function, or one it calls,",
+            };
+            error(format!(
+                "this call frees {killed} through another handle to it, and what it is given points there"
+            ))
+            .at(file, f.span, format!("this call frees {killed}"))
+            .with_help(format!(
+                "{who} opens an `Rc` or a `Weak` that may be to the same value and frees part of it, and                  inside it the argument would then point at freed memory: give it a copy, `.clone()`, of what                  it reads, or do the freeing after the call (spec §14.5, D-0185)"
+            ))
+        }
+        Told::Opened { killed } => {
+            let killed = of(killed, "what an `Rc` keeps");
+            error(format!("this call kills {killed}, and opens another handle to it"))
+                .at(file, f.span, format!("this call kills {killed}"))
+                .with_help(
+                    "the function takes what it was lent and what its `Rc` or `Weak` keeps to be apart, so inside                      it a view of the one would point at freed memory: pass a handle to another value, or call it                      with no block of the same value open (spec §14.5, D-0185)",
+                )
         }
         Told::GivenBack { of: to, from, ended } => {
             let (to, from) = (of(to, "what the caller lent"), of(from, "a value with no name"));
@@ -190,6 +259,13 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
     }
 }
 
+/// Why two handles were taken to be of one value.
+fn shared_note(rc: &str) -> String {
+    format!(
+        "two `{rc}`s hold one value only if they may come from one `{rc}(…)`, and these may: one may be a          clone of the other, both may be made by one `{rc}(…)` that runs for each, as one constructor's does for          two values, or both kept where every handle is taken as any other kept there, one field of a struct, a          container, a tuple or a type parameter (spec §14.5)"
+    )
+}
+
 /// What the instruction that ended `what` did to it.
 fn ending(how: &str, what: &str) -> String {
     match how {
@@ -204,6 +280,21 @@ fn ending(how: &str, what: &str) -> String {
 impl Walk<'_> {
     pub(super) fn told_used(&self, v: View) -> Told {
         let (site, how) = self.reasons.borrow()[v.dead as usize];
+        if let (true, Some(rc)) = (v.lender, self.handle_named(&self.places.ty(v.at))) {
+            let taken = match self.places.root_of(v.at) {
+                Root::Name(n) => match self.steps.names[n.index()].kind {
+                    NameKind::Local(l) | NameKind::Param(l) => Some(self.body.local(l).span),
+                    _ => None,
+                },
+                _ => None,
+            };
+            return Told::Unheld { rc, taken, ended: self.span_of(site) };
+        }
+        if let Root::Shared(n) = self.places.root_of(v.at) {
+            let rc = self.handle_named(&self.shared.borrow()[n as usize].0.handle);
+            let rc = rc.unwrap_or_else(|| "Rc".to_owned());
+            return Told::Freed { of: self.spelled(v.at), rc, ended: self.span_of(site) };
+        }
         Told::Used { of: self.spelled(v.at), ended: self.span_of(site), how }
     }
 
@@ -214,6 +305,12 @@ impl Walk<'_> {
             from: self.spelled(v.at),
             ended: self.span_of(site),
         }
+    }
+
+    /// `ty` as this file writes it, if it is a handle's.
+    fn handle_named(&self, ty: &Ty) -> Option<String> {
+        let named = |ty| dz_check::type_name_in_file(self.places.res, self.body.file, ty);
+        self.program.counted.is_handle(ty).then(|| named(ty))
     }
 
     fn span_of(&self, (block, at): (u32, u32)) -> Option<Span> {
@@ -235,6 +332,7 @@ impl Walk<'_> {
             Root::Name(n) => self.name_of(n)?,
             Root::Static(s) => self.places.res.symbol(s).name.clone(),
             Root::Caller(slot) => self.spelled(slot)?,
+            Root::Shared(n) => self.handle_named(&self.shared.borrow()[n as usize].0.handle)?,
             _ => return None,
         };
         // Past a field that has no name here, only the element it is in is told.

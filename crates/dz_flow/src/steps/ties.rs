@@ -15,30 +15,34 @@
 //! The files: `place.rs` is paths, `ends.rs` the events, `slots.rs` what a type says, `state.rs`
 //! the sets and the three functions; `calls.rs` is what a call does by its signature, whose
 //! clauses `clauses.rs` turns into places, `callee.rs` finding it; `own.rs` holds a body to its
-//! own; `builtins.rs` is the table of what the compiler writes itself.
+//! own; `builtins.rs` is the table of what the compiler writes itself; `handles.rs` is the value of an
+//! `Rc`, `program.rs` what running something ends there, which no signature says, and `births.rs` where each
+//! may have been made.
 
+mod births;
 mod builtins;
 mod callee;
 mod calls;
 mod clauses;
 mod ends;
+mod handles;
 mod own;
 mod place;
+mod program;
 mod slots;
 mod state;
 mod words;
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
-use dz_check::TypeTable;
 use dz_diag::codes;
-use dz_hir::{Body, BodyOwner, Hir};
-use dz_resolve::Resolution;
+use dz_hir::{Body, BodyOwner};
 use dz_span::Span;
 
 use self::ends::Kind;
 use self::place::{Hop, Place, Places, Root, Site};
+pub use self::program::Program;
 use self::slots::Types;
 use self::state::{Carried, State, View};
 pub use self::words::{tell, Told};
@@ -58,19 +62,19 @@ pub struct Finding {
 
 /// Everything wrong in `body` and in the defaults of its parameters; a closure in it is a body of
 /// its own.
-pub fn check(body: &Body, hir: &Hir, table: &TypeTable, res: &Resolution) -> Vec<Finding> {
+pub fn check(body: &Body, program: &Program<'_>) -> Vec<Finding> {
     let mut out = Vec::new();
-    for steps in super::lower_body(body, hir, table, res) {
-        out.extend(check_steps(&steps, body, hir, table, res));
+    for steps in super::lower_body(body, program.hir, program.table, program.res) {
+        out.extend(check_steps(&steps, body, program));
     }
     out
 }
 
 /// What each slot is known to view after each instruction of `body`, for whoever works on this.
-pub fn states(body: &Body, hir: &Hir, table: &TypeTable, res: &Resolution) -> String {
+pub fn states(body: &Body, program: &Program<'_>) -> String {
     let mut out = String::new();
-    for steps in super::lower_body(body, hir, table, res) {
-        let walk = Walk::new(&steps, body, hir, table, res);
+    for steps in super::lower_body(body, program.hir, program.table, program.res) {
+        let walk = Walk::new(&steps, body, program);
         walk.shown.replace(Some(String::new()));
         walk.run();
         out += &walk.shown.take().unwrap_or_default();
@@ -78,14 +82,8 @@ pub fn states(body: &Body, hir: &Hir, table: &TypeTable, res: &Resolution) -> St
     out
 }
 
-pub fn check_steps(
-    steps: &Steps,
-    body: &Body,
-    hir: &Hir,
-    table: &TypeTable,
-    res: &Resolution,
-) -> Vec<Finding> {
-    let walk = Walk::new(steps, body, hir, table, res);
+pub fn check_steps(steps: &Steps, body: &Body, program: &Program<'_>) -> Vec<Finding> {
+    let walk = Walk::new(steps, body, program);
     walk.run();
     let mut out = walk.reports.into_inner();
     out.sort_by_key(|f| (f.span.start, f.span.end, f.code));
@@ -96,8 +94,7 @@ pub fn check_steps(
 pub(crate) struct Walk<'a> {
     steps: &'a Steps,
     body: &'a Body,
-    #[allow(dead_code)]
-    hir: &'a Hir,
+    program: &'a Program<'a>,
     places: Places<'a>,
     types: Types<'a>,
     /// What ended a view: the instruction, and what it did.
@@ -108,6 +105,15 @@ pub(crate) struct Walk<'a> {
     own: OnceCell<own::Own>,
     /// The states as the last walk had them, where someone asked ([`states`]).
     shown: RefCell<Option<String>>,
+    /// The values of an `Rc` that the body has views of, by [`Root::Shared`]'s number.
+    shared: RefCell<Vec<(program::Shared, Place)>>,
+    /// Whether this walk only finds what the body itself ends there, kept in `ended`.
+    gathering: Cell<bool>,
+    ended: RefCell<Vec<(Kind, Place)>>,
+    /// The views of it that the body uses.
+    looked: RefCell<BTreeSet<Place>>,
+    /// The guards known to be the last handle or not ([`Walk::drop_runs`]).
+    not_last: RefCell<HashMap<NameId, bool>>,
 }
 
 /// Where a walk is.
@@ -125,17 +131,12 @@ pub(crate) struct At<'i> {
 }
 
 impl<'a> Walk<'a> {
-    fn new(
-        steps: &'a Steps,
-        body: &'a Body,
-        hir: &'a Hir,
-        table: &'a TypeTable,
-        res: &'a Resolution,
-    ) -> Self {
+    fn new(steps: &'a Steps, body: &'a Body, program: &'a Program<'_>) -> Self {
+        let (table, res) = (program.table, program.res);
         Walk {
             steps,
             body,
-            hir,
+            program,
             places: Places::new(steps, table, res),
             types: Types::new(table, res),
             reasons: RefCell::new(vec![((u32::MAX, u32::MAX), "nothing")]),
@@ -143,6 +144,11 @@ impl<'a> Walk<'a> {
             telling: Cell::new(false),
             own: OnceCell::new(),
             shown: RefCell::new(None),
+            shared: RefCell::default(),
+            gathering: Cell::new(false),
+            ended: RefCell::default(),
+            looked: RefCell::default(),
+            not_last: RefCell::default(),
         }
     }
 
@@ -383,6 +389,7 @@ impl<'a> Walk<'a> {
                         Old::Value | Old::Maybe => {
                             self.dropped(st, at, v.at);
                             self.happens(st, at, Kind::Written, v.at, "it was written over");
+                            self.drop_runs(st, at, place);
                             if let Some((slot, held)) = &through {
                                 st.slots.insert(*slot, held.clone());
                             }
@@ -403,7 +410,10 @@ impl<'a> Walk<'a> {
                 let found = self.place_of(st, at, place);
                 for v in found.iter().filter(|v| !v.lender) {
                     match how {
-                        Ending::Drop | Ending::DropRest => self.dropped(st, at, v.at),
+                        Ending::Drop | Ending::DropRest => {
+                            self.dropped(st, at, v.at);
+                            self.drop_runs(st, at, place);
+                        }
                         Ending::Gone => {}
                     }
                     self.goes(st, at, place, v.at, None, "it went out of scope");
@@ -576,6 +586,12 @@ impl<'a> Walk<'a> {
     /// Each of `views` is used at `at`.
     fn used(&self, at: At<'_>, views: &[View]) {
         if !self.telling.get() {
+            return;
+        }
+        if self.gathering.get() {
+            let shared =
+                views.iter().filter(|v| matches!(self.places.root_of(v.at), Root::Shared(_)));
+            self.looked.borrow_mut().extend(shared.map(|v| v.at));
             return;
         }
         for v in views {
@@ -798,7 +814,7 @@ impl<'a> Walk<'a> {
                 self.event(st, kind, *other, why);
             }
             if !at.in_order {
-                for moved in beside.into_iter().chain([q]) {
+                for moved in beside.into_iter().chain([q]).chain(self.by_another_handle(q)) {
                     self.moved_about(st, moved);
                 }
             }

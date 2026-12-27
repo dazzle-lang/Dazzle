@@ -26,3 +26,15 @@ DZ0421: `kept_unsaid` keeps a view of `t.names[*]@text` in `p.a`, and its `sends
     line 52, p.a = t.first(): `p.a` views `t.names[*]@text` from here on
 DZ0414: `returned_unsaid` returns a view of `b.names[*]@text`, and its `in` clause does not say so
     line 54, b.first(): points into `b.names[*]@text`
+DZ0413: used after the memory it points into was killed: `Rc<Team>.names[*]@text`
+    line 65, first: points into `Rc<Team>.names[*]@text`
+    line 64, emptied(h): what runs here may free `Rc<Team>.names[*]@text`
+DZ0413: used after the `Rc<Team>` that kept it alive ended
+    line 72, last: nothing holds the value any more
+    line 71, h: reaching the value here takes a strong `Rc<Team>`, held until the block ends
+DZ0420: this call frees `Rc<Team>.names@items` through another handle to it, and what it is given points there
+    line 78, emptied_beside(h, t.first()): this call frees `Rc<Team>.names@items`
+DZ0420: this call frees `Rc<Team>.names@items` through another handle to it, and what it is given points there
+    line 82, f(h, t.first()): this call frees `Rc<Team>.names@items`
+DZ0420: this call kills `Rc<Team>`, and opens another handle to it
+    line 94, both_ways(&mut t, g): this call kills `Rc<Team>`

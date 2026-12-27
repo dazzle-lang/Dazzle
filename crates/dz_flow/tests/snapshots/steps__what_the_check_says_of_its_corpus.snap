@@ -7,9 +7,22 @@ constructor_calls_what_swaps_its_ties
 good_cast_answers_for_where
 good_container_grown_by_hand
 good_iterator_moved_on_by_its_own_methods
+good_rc_value_left_as_it_is
 good_value_somewhere_in_an_element
+good_walk_over_lists_of_two_types
+rc_value_freed_by_what_runs
+    DZ0413 line 43, in by_a_call
+    DZ0413 line 52, in by_a_drop
+    DZ0413 line 62, in by_a_drop_not_named
+    DZ0413 line 70, in by_a_comparison
+    DZ0413 line 78, in by_a_value
+    DZ0420 line 92, in gives
+    DZ0420 line 107, in ends_what_it_looks_at
 self_of_a_guard_in_a_trait_default
     DZ0413 line 8, in Grown::twice
+slice_whose_element_is_written_over
+    DZ0420 line 18, in main
+    DZ0420 line 19, in main
 trait_default_gives_more_than_in_self
     DZ0414 line 6, in Named::short
     DZ0413 line 25, in main
@@ -25,3 +38,7 @@ view_given_by_value_handed_on
     DZ0413 line 42, in main
 view_of_itself_kept_by_a_method
     DZ0421 line 6, in S::f
+walk_over_lists_of_two_types
+    DZ0413 line 157, in the_first
+    DZ0413 line 166, in the_second
+    DZ0413 line 175, in one_put_in_its_place

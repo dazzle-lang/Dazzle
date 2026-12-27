@@ -407,6 +407,14 @@ impl<'a> Types<'a> {
         self.lets_go_but(t, false)
     }
 
+    /// The same at a place: a slice of memory is its elements, not a view of them.
+    pub fn lets_go_at(&self, (t, memory): (Ty, bool)) -> bool {
+        match t {
+            Ty::Slice { elem, .. } | Ty::ConstSlice(elem) if memory => self.lets_go(&elem),
+            t => self.lets_go(&t),
+        }
+    }
+
     /// The same, of what a `kills` has to say: all of it but the handles of an `Rc`.
     pub fn must_say(&self, t: &Ty) -> bool {
         self.lets_go_but(t, true)
@@ -417,22 +425,22 @@ impl<'a> Types<'a> {
         if let Some((.., known)) = self.lets_go.borrow().iter().find(known) {
             return *known;
         }
-        let found = self.lets_go_at(t, counted, &mut Vec::new());
+        let found = self.lets_go_in(t, counted, &mut Vec::new());
         self.lets_go.borrow_mut().push((t.clone(), counted, found));
         found
     }
 
-    fn lets_go_at(&self, t: &Ty, counted: bool, inside: &mut Vec<Ty>) -> bool {
+    fn lets_go_in(&self, t: &Ty, counted: bool, inside: &mut Vec<Ty>) -> bool {
         match t {
             Ty::OwnPtr { .. } | Ty::Optional(_) | Ty::Fallible(_) => true,
             Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy | Ty::Error => true,
-            Ty::Each(e) => self.lets_go_at(&e.ty, counted, inside),
-            Ty::Array { elem, .. } => self.lets_go_at(elem, counted, inside),
-            Ty::Tuple(parts) => parts.iter().any(|p| self.lets_go_at(p, counted, inside)),
+            Ty::Each(e) => self.lets_go_in(&e.ty, counted, inside),
+            Ty::Array { elem, .. } => self.lets_go_in(elem, counted, inside),
+            Ty::Tuple(parts) => parts.iter().any(|p| self.lets_go_in(p, counted, inside)),
             Ty::Variant(sym, index, args) => match self.table.get(*sym) {
                 Some(ItemSig::Union { variants, .. }) => variants.get(*index).is_some_and(|v| {
                     (self.table.payload_types(*sym, args, v).iter())
-                        .any(|t| self.lets_go_at(t, counted, inside))
+                        .any(|t| self.lets_go_in(t, counted, inside))
                 }),
                 _ => true,
             },
@@ -448,7 +456,7 @@ impl<'a> Types<'a> {
                         || s.is_union
                         || s.fields.iter().any(|f| f.in_union)
                         || (self.table.field_types(*sym, args, &s.fields).iter())
-                            .any(|t| self.lets_go_at(t, counted, inside));
+                            .any(|t| self.lets_go_in(t, counted, inside));
                     inside.pop();
                     found
                 }

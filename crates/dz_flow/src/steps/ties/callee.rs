@@ -48,6 +48,20 @@ fn written_types(sig: &FnSig) -> Vec<Ty> {
     sig.params.iter().map(|p| p.ty.clone()).collect()
 }
 
+/// The key a pack's entry is, once its types are known: each of them. No tuple has a part that is
+/// `!`, so none that is written is taken for one.
+fn keys_of_pack(types: Vec<Ty>) -> Ty {
+    Ty::Tuple(std::iter::once(Ty::Never).chain(types).collect())
+}
+
+/// The types a key stands for, one but for a pack's.
+pub(crate) fn keys_in(key: &Ty) -> &[Ty] {
+    match key {
+        Ty::Tuple(types) if types.first() == Some(&Ty::Never) => &types[1..],
+        _ => std::slice::from_ref(key),
+    }
+}
+
 impl Sig {
     pub fn scope<'s>(&'s self, w: &'s Walk<'_>) -> Scope<'s> {
         Scope {
@@ -175,7 +189,7 @@ impl Walk<'_> {
                 let one = Ty::Tuple(vec![key.clone()]);
                 if let Ty::Tuple(parts) = table.subst_with(&one, map, self_ty) {
                     if parts.iter().all(|p| ty::pack_entry(p).is_none()) {
-                        *key = Ty::Tuple(parts);
+                        *key = keys_of_pack(parts);
                     }
                 }
                 continue;

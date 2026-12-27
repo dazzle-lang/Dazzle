@@ -100,6 +100,7 @@ fn one(
             None => writeln!(out, "old {code} ?:0 ?"),
         };
     }
+    let program = steps::ties::Program::of(hir, table, res);
     let mut time = Duration::ZERO;
     let mut diags = dz_diag::Diagnostics::default();
     let words = std::env::var_os("DZ_STEPS_WORDS").is_some();
@@ -114,7 +115,7 @@ fn one(
                 continue;
             }
             for b in body.with_closures() {
-                out += &steps::ties::states(b, hir, table, res);
+                out += &steps::ties::states(b, &program);
             }
         }
         for b in body.with_closures() {
@@ -122,7 +123,7 @@ fn one(
                 eprintln!("{of}");
             }
             let start = Instant::now();
-            let mut found = steps::ties::check(b, hir, table, res);
+            let mut found = steps::ties::check(b, &program);
             found.dedup_by(|a, b| a.code == b.code && a.span == b.span);
             if own {
                 time += start.elapsed();

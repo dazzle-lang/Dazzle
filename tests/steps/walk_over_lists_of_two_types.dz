@@ -1,0 +1,184 @@
+// A walk over the lists of two types says which it is a view of, `self@[..List<Q::Component>]`: a call that ends either
+// one's ends what the walk gave of it.
+const LONG: const &str = "text long enough to live on the heap rather than in place"
+
+// A store keyed by type (spec §22.8): one list for each of two types.
+pub struct A {
+    pub name: String
+}
+
+pub struct B {
+    pub name: String
+}
+
+pub struct Store {
+    m_sets: TypeMap
+
+    tie @[T] = m_sets[T]
+    tie @sets = m_sets@items, m_sets@values
+    tie @alphas = m_sets[List<A>]@items
+    tie @betas = m_sets[List<B>]@items
+
+    pub Store() {
+        m_sets = TypeMap()
+        m_sets.insert(List<A>())
+        m_sets.insert(List<B>())
+        for _i in 0..4 {
+            self.part<A>().push(A{ name: String::from(LONG) })
+            self.part<B>().push(B{ name: String::from(LONG) })
+        }
+    }
+
+    pub fn part<T>(&mut self) -> &mut List<T> in self@[List<T>] {
+        return m_sets.get_mut<List<T>>() or unreachable
+    }
+
+    pub fn query<view ..Q: Access>(&mut self) -> Query<..Q> in self@[..List<Q::Component>] {
+        return Query<..Q>{ pools: (..Q::wrap(self.part<Q::Component>()),) }
+    }
+
+    pub fn grow_a(&mut self) kills self@alphas {
+        for _i in 0..64 {
+            self.part<A>().push(A{ name: String::from(LONG) })
+        }
+    }
+
+    pub fn grow_b(&mut self) kills self@betas {
+        for _i in 0..64 {
+            self.part<B>().push(B{ name: String::from(LONG) })
+        }
+    }
+
+    pub fn reset_a(&mut self) kills self@[List<A>] {
+        let p = m_sets.get_mut<List<A>>() or unreachable
+        p = List<A>()
+    }
+}
+
+trait Fetch {
+    view type Item
+    fn len(&self) -> usize
+    fn fetch(&mut self, i: usize) -> Item in self
+}
+
+view struct Read<T> {
+    pub(module) items: &List<T>
+    tie @items = items
+}
+
+view struct Write<T> {
+    pub(module) items: &mut List<T>
+    tie @items = items
+}
+
+impl<T> Fetch for Read<T> {
+    type Item = &T
+
+    fn len(&self) -> usize {
+        return items.len()
+    }
+
+    fn fetch(&mut self, i: usize) -> &T in self {
+        return &items[i]
+    }
+}
+
+impl<T> Fetch for Write<T> {
+    type Item = &mut T
+
+    fn len(&self) -> usize {
+        return items.len()
+    }
+
+    fn fetch(&mut self, i: usize) -> &mut T in self {
+        return &mut items[i]
+    }
+}
+
+trait Access {
+    type Component
+    view type Pool: Fetch
+    fn wrap(items: &mut List<Component>) -> Pool in items
+}
+
+impl<T> Access for &T {
+    type Component = T
+    type Pool = Read<T>
+
+    fn wrap(items: &mut List<T>) -> Read<T> in items {
+        return Read<T>{ items: items }
+    }
+}
+
+impl<T> Access for &mut T {
+    type Component = T
+    type Pool = Write<T>
+
+    fn wrap(items: &mut List<T>) -> Write<T> in items {
+        return Write<T>{ items: items }
+    }
+}
+
+view struct Query<view ..Q: Access> {
+    pub(module) pools: (..Q::Pool)
+    pub(module) row:   usize = 0
+}
+
+impl<view ..Q: Access> Iterate for Query<..Q> {
+    type Item = (..Q::Pool::Item)
+
+    fn valid(&self) -> bool {
+        return row < shortest(..pools.len())
+    }
+
+    fn get(&mut self) -> Item in self {
+        return (..pools.fetch(row),)
+    }
+
+    fn advance(&mut self) {
+        row += 1
+    }
+}
+
+fn shortest(lengths: ..usize) -> usize {
+    let mut least: usize = 1000000
+    for n in lengths {
+        if n < least {
+            least = n
+        }
+    }
+    return least
+}
+
+fn the_first() {
+    let mut q = Store()
+    for &a, &mut b in q.query<&A, &mut B>() {
+        q.grow_a()
+        println!("{}", a.name)
+        break
+    }
+}
+
+fn the_second() {
+    let mut q = Store()
+    for &a, &mut b in q.query<&A, &mut B>() {
+        q.grow_b()
+        println!("{}", b.name)
+        break
+    }
+}
+
+fn one_put_in_its_place() {
+    let mut q = Store()
+    for &a, &mut b in q.query<&A, &mut B>() {
+        q.reset_a()
+        println!("{}", a.name)
+        break
+    }
+}
+
+fn main() {
+    the_first()
+    the_second()
+    one_put_in_its_place()
+}

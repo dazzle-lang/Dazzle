@@ -24,6 +24,8 @@ pub enum Root {
     /// A name of the body: its own storage.
     Name(NameId),
     Static(SymbolId),
+    /// The value that handles of one type keep, by its number in the walk: any of them.
+    Shared(u32),
     /// What the caller put in this slot, before the body ran.
     Caller(Place),
     /// A value of a type as a signature writes it, its parameters no type yet: no value of the
@@ -487,6 +489,7 @@ impl<'a> Places<'a> {
         let (root, hops) = self.path(p);
         let mut out = match root {
             Root::Name(n) => self.name_text(n),
+            Root::Shared(n) => format!("(Rc {n})*"),
             Root::Static(s) => self.res.symbol(s).name.clone(),
             Root::Caller(s) => format!("({})*", self.show(s)),
             Root::Declared(_) => "declared".into(),

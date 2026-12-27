@@ -219,6 +219,8 @@ impl Walk<'_> {
         for v in views.iter().filter(|v| !v.lender && v.dead == 0) {
             match self.places.root_of(v.at) {
                 Root::Forever | Root::Vouched | Root::Lost => continue,
+                // It ends with its guard, before the body does.
+                Root::Shared(_) => continue,
                 // It dies with the body, before the caller sees it: `returns` says so.
                 Root::Name(_) => continue,
                 // The caller takes it that a value's views may be left anywhere under what any of
@@ -428,7 +430,7 @@ impl Walk<'_> {
                 for v in held.iter().filter(|v| !v.lender && v.dead == 0) {
                     if matches!(
                         self.places.root_of(v.at),
-                        Root::Forever | Root::Vouched | Root::Lost
+                        Root::Forever | Root::Vouched | Root::Lost | Root::Shared(_)
                     ) || self.is_among(&may, *v)
                     {
                         continue;
@@ -520,10 +522,7 @@ impl Walk<'_> {
     fn is_one_with(&self, v: Place, from: usize) -> bool {
         let (above, hops) = (self.places.above(v), self.places.path(v).1);
         hops.iter().enumerate().skip(from).all(|(i, h)| match h {
-            Hop::Under(_) => !match (self.places.ty(above[i]), self.places.memory(above[i])) {
-                (Ty::Slice { elem, .. } | Ty::ConstSlice(elem), true) => self.types.lets_go(&elem),
-                (ty, _) => self.types.lets_go(&ty),
-            },
+            Hop::Under(_) => !self.lets_go(above[i]),
             h => !h.is_let_go(),
         })
     }

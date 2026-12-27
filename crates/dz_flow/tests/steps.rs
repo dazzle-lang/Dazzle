@@ -596,6 +596,7 @@ fn what_the_check_says_of_its_corpus() {
             let (Some(hir), Some(table), Some(res)) = (&a.hir, &a.table, &a.resolution) else {
                 panic!("{name} is not a program: {:?}", a.diags);
             };
+            let program = steps::ties::Program::of(hir, table, res);
             let mut said = Vec::new();
             for (_, body) in hir.bodies() {
                 let Some(file) = a.map.try_get(body.file).filter(|f| !f.name().starts_with("<"))
@@ -604,7 +605,7 @@ fn what_the_check_says_of_its_corpus() {
                 };
                 let of = print::owner_name(&body.owner, table, res);
                 for b in body.with_closures() {
-                    for f in steps::ties::check(b, hir, table, res) {
+                    for f in steps::ties::check(b, &program) {
                         let line = file.location(f.span.start as usize).line;
                         said.push((line, format!("    {} line {line}, in {of}\n", f.code)));
                     }
@@ -629,12 +630,13 @@ fn what_each_finding_says() {
             panic!("not a program: {:?}", a.diags);
         };
         let mut out = String::new();
+        let program = steps::ties::Program::of(hir, table, res);
         for (_, body) in hir.bodies() {
             let Some(file) = a.map.try_get(body.file).filter(|f| !f.name().starts_with("<")) else {
                 continue;
             };
             for b in body.with_closures() {
-                let found = steps::ties::check(b, hir, table, res);
+                let found = steps::ties::check(b, &program);
                 for d in steps::ties::tell(b, table, res, &found) {
                     out += &format!("{}: {}\n", d.code.unwrap_or("-"), d.message);
                     for l in &d.labels {
@@ -705,5 +707,51 @@ fn kept_unsaid(p: &mut Pair, t: &Team) { p.a = t.first() }
 
 fn returned_unsaid(a: &Team, b: &Team) -> &str in a@* { return b.first() }
 
-fn main() {}
+fn emptied(h: &Rc<Team>) {
+    let mut other = h.clone()
+    if let &mut t = other { t.names.clear() }
+}
+
+fn freed_by_another_handle(h: &Rc<Team>) {
+    if let &t = h {
+        let first = t.first()
+        emptied(h)
+        println!("{}", first)
+    }
+}
+
+fn held_no_longer(h: &Rc<Team>) {
+    let mut last = ""
+    if let &t = h { last = t.first() }
+    println!("{}", last)
+}
+
+fn emptied_beside(h: &Rc<Team>, first: &str) { emptied(h) }
+
+fn aliased_by_a_handle(h: &Rc<Team>) {
+    if let &t = h { emptied_beside(h, t.first()) }
+}
+
+fn aliased_by_a_value(h: &Rc<Team>, f: fn(&Rc<Team>, &str)) {
+    if let &t = h { f(h, t.first()) }
+}
+
+fn both_ways(t: &mut Team, h: &Rc<Team>) kills t {
+    if let &other = h {
+        let first = other.first()
+        t.names.clear()
+        println!("{}", first)
+    }
+}
+
+fn opened_too(h: &mut Rc<Team>, g: &Rc<Team>) {
+    if let &mut t = h { both_ways(&mut t, g) }
+}
+
+fn main() {
+    let mut h = Rc<Team>(Team{})
+    let g = h.clone()
+    aliased_by_a_value(&h, emptied_beside)
+    opened_too(&mut h, &g)
+}
 "#;
