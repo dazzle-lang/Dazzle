@@ -1,0 +1,406 @@
+// A scripting VM: an assembler, chunks of code with constants, values that hold strings and
+// lists, call frames, native functions registered by the host, and error traces.
+
+union Value {
+    Nil {}
+    Num { n: f64 }
+    Str { s: String }
+    Arr { items: List<Value> }
+    Func { index: usize }
+
+    pub fn truthy(&self) -> bool {
+        return switch self {
+            case Nil { false }
+            case Num(&v) { v.n != 0.0 }
+            case Str(&v) {
+                !v.s.is_empty()
+            }
+            case Arr(&v) {
+                !v.items.is_empty()
+            }
+            case Func(_) { true }
+        }
+    }
+}
+
+impl Format for Value {
+    fn format(&self, f: &mut Formatter) {
+        switch self {
+            case Nil {
+                f.write_str("nil")
+            }
+            case Num(&v) {
+                f.write_str(format!("{}", v.n))
+            }
+            case Str(&v) {
+                f.write_str(v.s)
+            }
+            case Arr(&v) {
+                f.write_str("[")
+                for i, &x in v.items.indexed() {
+                    if i > 0 {
+                        f.write_str(", ")
+                    }
+                    f.write_str(format!("{}", x))
+                }
+                f.write_str("]")
+            }
+            case Func(&v) {
+                f.write_str(format!("fn#{}", v.index))
+            }
+        }
+    }
+}
+
+enum Op : u8 {
+    Push
+    Pop
+    Load
+    Store
+    Add
+    Sub
+    Mul
+    Less
+    Jump
+    JumpIfNot
+    Call
+    Native
+    Return
+    Array
+    Append
+    Index
+    Dup
+}
+
+struct Instr {
+    pub op:   Op
+    pub arg:  i32
+    pub line: i32
+}
+
+struct Function {
+    pub name:      String
+    pub params:    i32
+    pub locals:    i32
+    pub code:      List<Instr>
+    pub constants: List<Value>
+}
+
+struct Frame {
+    pub func: usize
+    pub ip:   usize = 0
+    pub base: usize
+}
+
+struct Vm {
+    pub funcs:        List<Function>
+    pub natives:      HashMap<String, fn(args: &mut List<Value>) !-> Value kills args>
+    pub native_names: List<String>
+    pub stack:        List<Value>
+    pub frames:       List<Frame>
+    pub steps:        i32 = 0
+
+    pub fn native(
+        &mut self,
+        name: &str,
+        f: fn(args: &mut List<Value>) !-> Value kills args
+    ) kills self.natives@items, self.natives[*], self.native_names@items {
+        natives.insert(String(name), f)
+        native_names.push(String(name))
+    }
+
+    fn pop(&mut self) !-> Value in self@home kills self.stack@items, self.stack[*] {
+        return stack.pop() or {
+            return error("the stack is empty")
+        }
+    }
+
+    fn num(&mut self) !-> f64 kills self.stack@items, self.stack[*] {
+        let v = self.pop() or return
+        switch v {
+            case Num(&n) {
+                return n.n
+            }
+            default {
+                return error("expected a number, found {}", v)
+            }
+        }
+    }
+
+    pub fn run(&mut self, entry: usize) !-> Value in self@home kills self.frames@items, self.stack {
+        stack.clear()
+        frames.clear()
+        self.enter(entry) or return
+        loop {
+            let frame = frames.last_mut() or {
+                return error("no frame")
+            }
+            let func = &funcs[frame.func]
+            let ins = func.code[frame.ip]
+            frame.ip += 1
+            steps += 1
+            if steps > 10000 {
+                return error("line {}: too many steps", ins.line)
+            }
+            switch ins.op {
+                case Push {
+                    stack.push(func.constants[ins.arg as usize].clone())
+                }
+                case Pop {
+                    let _ = self.pop() or return
+                }
+                case Dup {
+                    let top = stack.last() or {
+                        return error("nothing to copy")
+                    }
+                    stack.push(top.clone())
+                }
+                case Load {
+                    stack.push(stack[frame.base + ins.arg as usize].clone())
+                }
+                case Store {
+                    stack[frame.base + ins.arg as usize] = self.pop() or return
+                }
+                case Add {
+                    let b = self.pop() or return
+                    let a = self.pop() or return
+                    let sum = add(a, b) or { e ->
+                        return error("line {}: {}", ins.line, e.message)
+                    }
+                    stack.push(sum)
+                }
+                case Sub {
+                    let b = self.num() or return
+                    let a = self.num() or return
+                    stack.push(.Num{ n: a - b })
+                }
+                case Mul {
+                    let b = self.num() or return
+                    let a = self.num() or return
+                    stack.push(.Num{ n: a * b })
+                }
+                case Less {
+                    let b = self.num() or return
+                    let a = self.num() or return
+                    stack.push(.Num{
+                        n: if a < b {
+                            1.0
+                        } else {
+                            0.0
+                        },
+                    })
+                }
+                case Jump {
+                    frame.ip = ins.arg as usize
+                }
+                case JumpIfNot {
+                    let v = self.pop() or return
+                    if !v.truthy() {
+                        frame.ip = ins.arg as usize
+                    }
+                }
+                case Call {
+                    self.enter(ins.arg as usize) or return
+                }
+                case Native {
+                    let name = &native_names[ins.arg as usize]
+                    let f = natives.get(name) or {
+                        return error("no native {}", name)
+                    }
+                    let result = f(&mut stack) or { e ->
+                        return error("line {}: {}: {}", ins.line, name, e.message)
+                    }
+                    stack.push(result)
+                }
+                case Return {
+                    let v = self.pop() or return
+                    let done = frames.pop() or unreachable
+                    stack.truncate(done.base)
+                    if frames.is_empty() {
+                        return v
+                    }
+                    stack.push(v)
+                }
+                case Array {
+                    let n = ins.arg as usize
+                    let mut items = List<Value>()
+                    for i in stack.len() - n..stack.len() {
+                        items.push(take(&mut stack[i]))
+                    }
+                    stack.truncate(stack.len() - n)
+                    stack.push(.Arr{ items: items })
+                }
+                case Append {
+                    let v = self.pop() or return
+                    let top = stack.last_mut() or {
+                        return error("nothing to append to")
+                    }
+                    switch top {
+                        case Arr(&mut a) {
+                            a.items.push(v)
+                        }
+                        default {
+                            return error("line {}: cannot append to {}", ins.line, top)
+                        }
+                    }
+                }
+                case Index {
+                    let i = self.num() or return
+                    let a = self.pop() or return
+                    switch a {
+                        case Arr(&x) {
+                            let v = x.items.get(i as usize) or {
+                                return error("line {}: index {} of {}", ins.line, i, x.items.len())
+                            }
+                            stack.push(v.clone())
+                        }
+                        default {
+                            return error("line {}: cannot index {}", ins.line, a)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn enter(&mut self, index: usize) !-> void kills self.stack@items, self.frames@items {
+        let f = &funcs[index]
+        if stack.len() < f.params as usize {
+            return error("{} needs {} arguments", f.name, f.params)
+        }
+        let base = stack.len() - f.params as usize
+        for _ in f.params..f.locals {
+            stack.push(.Nil{})
+        }
+        frames.push(Frame{ func: index, base: base })
+    }
+
+    pub fn trace(&self) -> String {
+        let mut out = String()
+        for &f in frames {
+            let func = &funcs[f.func]
+            out += format!(" at {}:{}", func.name, func.code[f.ip - 1].line)
+        }
+        return out
+    }
+}
+
+fn add(a: Value, b: Value) !-> Value {
+    switch a {
+        case Num(&x) {
+            switch b {
+                case Num(&y) {
+                    return .Num{ n: x.n + y.n }
+                }
+                default {}
+            }
+        }
+        case Str(&x) {
+            return .Str{ s: format!("{}{}", x.s, b) }
+        }
+        default {}
+    }
+    return error("cannot add {} and {}", a, b)
+}
+
+fn assemble(
+    vm: &mut Vm,
+    name: &str,
+    params: i32,
+    locals: i32,
+    text: &str
+) !-> usize kills vm.funcs@items {
+    let mut f = Function{ name: String(name), params: params, locals: locals }
+    for n, line in text.split("\n").indexed() {
+        let t = line.trim()
+        if t.is_empty() {
+            continue
+        }
+        let (op, arg) = t.split_once(" ") or (t, "")
+        let code = Op::from_name(op) or {
+            return error("{}:{}: unknown `{}`", name, n + 1, op)
+        }
+        let mut value: i32 = 0
+        if code == .Push {
+            value = f.constants.len() as i32
+            if let text = arg.strip_prefix("'") {
+                f.constants.push(.Str{ s: String(text) })
+            } else {
+                f.constants.push(.Num{ n: arg.parse_f64() or 0.0 })
+            }
+        } else if code == .Native {
+            for i, &known in vm.native_names.indexed() {
+                if known.as_str() == arg {
+                    value = i as i32
+                }
+            }
+        } else if !arg.is_empty() {
+            value = (arg.parse_i64() or 0) as i32
+        }
+        f.code.push(Instr{ op: code, arg: value, line: n as i32 + 1 })
+    }
+    vm.funcs.push(f)
+    return vm.funcs.len() - 1
+}
+
+fn native_len(args: &mut List<Value>) !-> Value kills args {
+    let v = args.pop() or {
+        return error("no argument")
+    }
+    switch v {
+        case Arr(&a) {
+            return .Num{ n: a.items.len() as f64 }
+        }
+        case Str(&s) {
+            return .Num{ n: s.s.len() as f64 }
+        }
+        default {
+            return error("{} has no length", v)
+        }
+    }
+}
+
+fn native_join(args: &mut List<Value>) !-> Value kills args {
+    let v = args.pop() or {
+        return error("no argument")
+    }
+    let mut out = String()
+    switch v {
+        case Arr(&a) {
+            for &x in a.items {
+                out += format!("<{}>", x)
+            }
+        }
+        default {
+            return error("cannot join {}", v)
+        }
+    }
+    return .Str{ s: out }
+}
+
+fn main() !-> void {
+    let mut vm = Vm{}
+    vm.native("len", native_len)
+    vm.native("join", native_join)
+    let fact = assemble(&mut vm, "fact", 1, 1, "Load 0\nPush 2\nLess\nJumpIfNot 6\nPush 1\nReturn\nLoad 0\nLoad 0\nPush 1\nSub\nCall 0\nMul\nReturn") or return
+    let build = assemble(&mut vm, "build", 0, 2, "Array 0\nStore 0\nPush 0\nStore 1\nLoad 1\nPush 4\nLess\nJumpIfNot 17\nLoad 0\nPush 'item number \nLoad 1\nAdd\nAppend\nStore 0\nLoad 1\nPush 1\nJump 18\nJump 21\nAdd\nStore 1\nJump 4\nLoad 0\nNative join\nReturn") or return
+    let main = assemble(&mut vm, "main", 0, 0, "Push 5\nCall 0\nCall 1\nArray 2\nDup\nNative len\nAppend\nReturn") or return
+    let r = vm.run(main) or return
+    println!("{} in {} steps ({} {})", r, vm.steps, fact, build)
+    let bad = assemble(&mut vm, "bad", 0, 0, "Push 3\nArray 1\nPush 7\nIndex\nReturn") or return
+    let outer = assemble(&mut vm, "outer", 0, 0, "Push 1\nCall 3\nReturn") or return
+    let v = vm.run(outer) or { e ->
+        println!("error: {}{}", e.message, vm.trace())
+        Value::Nil{}
+    }
+    println!("{} {}", v, bad)
+    let nat = assemble(&mut vm, "nat", 0, 0, "Push 1\nNative len\nReturn") or return
+    vm.run(nat) or { e ->
+        println!("error: {}", e.message)
+        return
+    }
+    assemble(&mut vm, "x", 0, 0, "Push 1\nFly") or { e ->
+        println!("error: {}", e.message)
+        return
+    }
+}

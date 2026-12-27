@@ -1,0 +1,199 @@
+// An event bus: systems register handlers for events, events are queued, dispatched, and
+// handlers may raise more events or unsubscribe.
+
+union Event {
+    Damage { target: usize, amount: i32, source: String }
+    Died { target: usize }
+    Loot { items: List<String> }
+    Message { text: String }
+}
+
+enum Kind {
+    Damage
+    Died
+    Loot
+    Message
+}
+
+struct Unit {
+    pub name: String
+    pub hp:   i32
+    pub bag:  List<String>
+}
+
+struct World {
+    pub units: List<Unit>
+    pub log:   List<String>
+    pub queue: Deque<Event>
+    pub gold:  i32 = 0
+}
+
+struct Handler {
+    pub id:       u32
+    pub kind:     Kind
+    pub priority: i32
+    pub calls:    u32 = 0
+    pub run:      fn(w: &mut World, e: &Event) -> bool kills w
+}
+
+struct Bus {
+    m_handlers: List<Handler>
+    m_next:     u32 = 1
+
+    tie @handlers = m_handlers@items, m_handlers[*]
+
+    pub Bus() {}
+
+    pub fn on(
+        &mut self,
+        kind: Kind,
+        priority: i32,
+        run: fn(w: &mut World, e: &Event) -> bool kills w
+    ) -> u32 kills self@handlers {
+        let id: u32 = m_next
+        m_next += 1
+        m_handlers.push(Handler{ id: id, kind: kind, priority: priority, run: run })
+        m_handlers.sort_by(fn(a, b) { return a.priority > b.priority })
+        return id
+    }
+
+    pub fn off(&mut self, id: u32) -> bool kills self@handlers {
+        for i, &h in m_handlers.indexed() {
+            if h.id == id {
+                m_handlers.remove_at(i)
+                return true
+            }
+        }
+        return false
+    }
+
+    pub fn dispatch(&mut self, w: &mut World) -> usize kills w {
+        let mut count: usize = 0
+        loop {
+            let e = w.queue.pop_front() or break
+            count += 1
+            for &mut h in m_handlers {
+                if h.kind != kind_of(&e) {
+                    continue
+                }
+                h.calls += 1
+                if !h.run(w, &e) {
+                    break
+                }
+            }
+        }
+        return count
+    }
+
+    pub fn report(&self) {
+        for &h in m_handlers {
+            println!("handler {} {} prio {} calls {}", h.id, h.kind.name(), h.priority, h.calls)
+        }
+    }
+}
+
+fn kind_of(e: &Event) -> Kind {
+    return switch e {
+        case Damage(_) { Kind::Damage }
+        case Died(_) { Kind::Died }
+        case Loot(_) { Kind::Loot }
+        case Message(_) { Kind::Message }
+    }
+}
+
+fn on_damage(w: &mut World, e: &Event) -> bool kills w.log@items, w.queue@items {
+    switch e {
+        case Damage(&d) {
+            let u = &mut w.units[d.target]
+            u.hp -= d.amount
+            w.log.push(format!("{} hits {} for {} ({} left)", d.source, u.name, d.amount, u.hp))
+            if u.hp <= 0 {
+                w.queue.push_back(.Died{ target: d.target })
+            }
+        }
+        default {}
+    }
+    return true
+}
+
+fn on_armor(w: &mut World, e: &Event) -> bool kills w.log@items {
+    switch e {
+        case Damage(&d) {
+            if w.units[d.target].bag.len() >= 2 {
+                w.log.push(format!("{}'s armor stops {}", w.units[d.target].name, d.source))
+                return false
+            }
+        }
+        default {}
+    }
+    return true
+}
+
+fn on_died(w: &mut World, e: &Event) -> bool kills w.log@items, w.units[*].bag, w.queue@items {
+    switch e {
+        case Died(&d) {
+            let u = &mut w.units[d.target]
+            w.log.push(format!("{} died", u.name))
+            let items = take(&mut u.bag)
+            w.queue.push_back(.Loot{ items: items })
+        }
+        default {}
+    }
+    return true
+}
+
+fn on_loot(w: &mut World, e: &Event) -> bool kills w.queue@items {
+    switch e {
+        case Loot(&l) {
+            for &item in l.items {
+                w.gold += item.len() as i32
+                w.queue.push_back(.Message{ text: format!("found {}", item) })
+            }
+        }
+        default {}
+    }
+    return true
+}
+
+fn on_message(w: &mut World, e: &Event) -> bool kills w.log@items {
+    switch e {
+        case Message(&m) {
+            w.log.push(m.text.clone())
+        }
+        default {}
+    }
+    return true
+}
+
+fn unit(name: &str, hp: i32, items: &[]&str) -> Unit {
+    let mut bag = List<String>()
+    for i in items {
+        bag.push(String(i))
+    }
+    return Unit{ name: String(name), hp: hp, bag: bag }
+}
+
+fn main() {
+    let mut w = World{}
+    w.units.push(unit("goblin king of the deep", 10, ["sword"]))
+    w.units.push(unit("knight", 30, ["shield", "helmet of the long name"]))
+    let mut bus = Bus()
+    let dmg = bus.on(.Damage, 0, on_damage)
+    let armor = bus.on(.Damage, 10, on_armor)
+    bus.on(.Died, 0, on_died)
+    bus.on(.Loot, 0, on_loot)
+    bus.on(.Message, 0, on_message)
+
+    w.queue.push_back(.Damage{ target: 0, amount: 6, source: String("arrow") })
+    w.queue.push_back(.Damage{ target: 1, amount: 6, source: String("arrow") })
+    w.queue.push_back(.Damage{ target: 0, amount: 6, source: String("a very big fireball") })
+    println!("dispatched {}", bus.dispatch(&mut w))
+    println!("off {} {}", bus.off(armor), bus.off(armor))
+    w.queue.push_back(.Damage{ target: 1, amount: 31, source: String("dragon") })
+    println!("dispatched {}", bus.dispatch(&mut w))
+    for i, &line in w.log.indexed() {
+        println!("{}: {}", i, line)
+    }
+    println!("gold {} dmg id {}", w.gold, dmg)
+    bus.report()
+}

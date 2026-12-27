@@ -1,0 +1,175 @@
+// A resource cache: textures and materials shared by Rc, a cache that holds Weak, hot reload in
+// place, materials that hold textures, eviction, and statistics by trait.
+
+struct Texture {
+    pub path:    String
+    pub pixels:  List<u8>
+    pub version: i32 = 1
+}
+
+struct Material {
+    pub name:     String
+    pub layers:   List<Rc<Texture>>
+    pub fallback: Weak<Texture> = null
+    pub tint:     (f32, f32, f32) = (1.0, 1.0, 1.0)
+}
+
+struct Stats {
+    pub hits:   i32 = 0
+    pub misses: i32 = 0
+    pub drops:  i32 = 0
+}
+
+trait Sized {
+    fn bytes(&self) -> usize
+    fn describe(&self) -> String {
+        return format!("{} bytes", self.bytes())
+    }
+}
+
+impl Sized for Texture {
+    fn bytes(&self) -> usize {
+        return pixels.len()
+    }
+}
+
+impl Sized for Material {
+    fn bytes(&self) -> usize {
+        let mut n: usize = 0
+        for &l in layers {
+            if let &t = l {
+                n += t.bytes()
+            }
+        }
+        return n
+    }
+
+    fn describe(&self) -> String {
+        return format!("material {} of {} layers", name, layers.len())
+    }
+}
+
+struct Cache<T: Sized> {
+    m_entries:  HashMap<String, Weak<T>>
+    pub stats:  Stats
+    pub pinned: List<Rc<T>>
+    tie @entries = m_entries@items, m_entries[*]
+
+    pub Cache() {}
+
+    pub fn get(&mut self, key: &str, make: view fn(&str) !-> T) !-> Rc<T> kills self@entries {
+        if let &w = m_entries.get_str(key) {
+            let r = w.guard()
+            if r != null {
+                stats.hits += 1
+                return r
+            }
+            stats.drops += 1
+        }
+        stats.misses += 1
+        let made = make(key) or return
+        let rc = Rc<T>(made)
+        m_entries.insert(String(key), Weak(&rc))
+        return rc
+    }
+
+    fn alive(_k: &String, w: &mut Weak<T>) -> bool {
+        return w != null
+    }
+
+    pub fn sweep(&mut self) -> usize kills self@entries {
+        let before = m_entries.len()
+        m_entries.retain(Self::alive)
+        return before - m_entries.len()
+    }
+
+    pub fn len(&self) -> usize {
+        return m_entries.len()
+    }
+
+    pub fn total(&self) -> usize {
+        let mut n: usize = 0
+        for _, &w in m_entries {
+            if let &x = w {
+                n += x.bytes()
+            }
+        }
+        return n
+    }
+
+    pub fn each(&self, f: view fn(&str, &T)) {
+        let mut names = List<&str>()
+        for &k in m_entries.keys() {
+            names.push(k.as_str())
+        }
+        names.sort()
+        for n in names {
+            if let &w = m_entries.get_str(n) {
+                if let &x = w {
+                    f(n, x)
+                }
+            }
+        }
+    }
+}
+
+fn load_texture(path: &str) !-> Texture {
+    if path.ends_with(".bad") {
+        return error("cannot read `{}`", path)
+    }
+    let mut px = List<u8>()
+    px.resize(path.byte_len * 4)
+    px.fill(path.byte_len as u8)
+    return Texture{ path: String(path), pixels: px }
+}
+
+fn reload(t: &Rc<Texture>) {
+    let mut own_it = t.clone()
+    if let &mut x = own_it {
+        x.version += 1
+        x.pixels = List<u8>()
+        x.pixels.push(255)
+    }
+}
+
+fn main() !-> void {
+    let mut textures = Cache<Texture>()
+    let mut materials = Cache<Material>()
+    let stone = textures.get("stone.png", load_texture) or return
+    let mut fails = 0
+    let _broken = textures.get("x.bad", load_texture) or { e ->
+        println!("{}", e.message)
+        fails += 1
+        stone.clone()
+    }
+    {
+        let mut loaded = List<Rc<Texture>>()
+        for p in ["stone.png", "moss_on_the_old_wall.png", "cracks.png"] {
+            loaded.push(textures.get(p, load_texture) or return)
+        }
+        let wall = materials.get("wall", fn(name) {
+            let mut m = Material{ name: String(name), fallback: Weak(&stone) }
+            for &t in loaded {
+                m.layers.push(t.clone())
+            }
+            return m
+        }) or return
+        let again = materials.get("wall", fn(name) { return error("not again: {}", name) }) or return
+        println!("wall count {} stone count {}", again.count(), stone.count())
+        if let &w = wall {
+            println!("{}: {}", w.describe(), w.bytes())
+            println!("{}", (w.layers[1] or return).describe())
+            reload(&w.layers[1])
+            println!("{} after reload", w.bytes())
+        }
+        println!("textures {} live, {} bytes", textures.len(), textures.total())
+    }
+    println!("sweep {} and {}", materials.sweep(), textures.sweep())
+    println!("hits {} misses {} drops {} fails {}", textures.stats.hits, textures.stats.misses, textures.stats.drops, fails)
+    let mut versions = 0
+    textures.each(fn(n, t) {
+        versions += t.version
+        print!("{}@{} ", n, t.version)
+    })
+    println!("{} stone count {}", versions, stone.count())
+}

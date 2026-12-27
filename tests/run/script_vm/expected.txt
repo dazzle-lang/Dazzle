@@ -1,0 +1,4 @@
+[120, <item number0><item number1><item number2><item number3>, 2] in 134 steps (0 1)
+error: line 4: index 7 of 1 at outer:2 at bad:4
+nil 3
+error: line 2: len: 1 has no length

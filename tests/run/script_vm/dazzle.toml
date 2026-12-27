@@ -1,0 +1,9 @@
+[module]
+name    = "script_vm"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

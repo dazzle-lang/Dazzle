@@ -1,0 +1,9 @@
+[module]
+name    = "resource_cache"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

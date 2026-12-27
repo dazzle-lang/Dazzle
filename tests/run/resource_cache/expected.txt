@@ -1,0 +1,9 @@
+cannot read `x.bad`
+wall count 2 stone count 4
+material wall of 3 layers: 172
+96 bytes
+77 after reload
+textures 3 live, 77 bytes
+sweep 1 and 2
+hits 1 misses 4 drops 0 fails 1
+stone.png@1 1 stone count 2

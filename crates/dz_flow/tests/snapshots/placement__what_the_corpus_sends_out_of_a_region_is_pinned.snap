@@ -787,6 +787,9 @@ tests/run/relocate
   src/main.dz:124:24 String::from  heap: moved to `_`, once taken out of `ring` (line 120)
   src/main.dz:136:23 String::from  heap: stored in `named` on every pass of a loop
   src/main.dz:139:53 String::from  heap: stored in `named` on every pass of a loop
+tests/run/resource_cache
+  src/main.dz:71:18 Rc<T>  heap: a `Weak` can outlive the scope
+  src/main.dz:130:20 List<u8>  heap: assigned to `x.pixels`, which is not a local of this body nor a field of one
 tests/run/roguelike_sim
   src/main.dz:221:21 World  shared region: `play`, lent to another thread
   src/main.dz:233:19 world.autopilot  heap: stored in `world` on every pass of a loop
@@ -817,6 +820,14 @@ tests/run/roguelike_sim
   src/main.dz:871:51 String  shared region: `main`, lent to another thread
   src/main.dz:874:27 play  heap: stored in `g.said` (line 875)
   src/main.dz:905:21 World  shared region: `main`, lent to another thread
+tests/run/script_vm
+  src/main.dz:150:29 self.pop  heap: not kept by `let`
+  src/main.dz:162:60 self.pop  heap: assigned to `self.stack[…]` on every pass of a loop
+  src/main.dz:216:29 self.pop  heap: returned and stored
+  src/main.dz:234:29 self.pop  heap: passed to `a.0.push` (line 240)
+  src/main.dz:313:17 Function{…}  heap: passed to `vm.funcs` on only some paths
+  src/main.dz:313:33 String  heap: passed to `vm.funcs` on only some paths
+  src/main.dz:327:43 String  heap: stored in `f`, which is stored in turn
 tests/run/self_type
   src/main.dz:81:54 String  heap: stored in `node.next`
 tests/run/shared_reads
@@ -1071,4 +1082,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-383 programs, 48 importing C++ or fetching with git left out
+386 programs, 48 importing C++ or fetching with git left out

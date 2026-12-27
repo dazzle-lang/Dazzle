@@ -1,0 +1,17 @@
+dispatched 6
+off true false
+dispatched 5
+0: arrow hits goblin king of the deep for 6 (4 left)
+1: knight's armor stops arrow
+2: a very big fireball hits goblin king of the deep for 6 (-2 left)
+3: goblin king of the deep died
+4: found sword
+5: dragon hits knight for 31 (-1 left)
+6: knight died
+7: found shield
+8: found helmet of the long name
+gold 34 dmg id 1
+handler 1 Damage prio 0 calls 3
+handler 3 Died prio 0 calls 2
+handler 4 Loot prio 0 calls 2
+handler 5 Message prio 0 calls 3

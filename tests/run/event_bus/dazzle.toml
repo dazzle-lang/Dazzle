@@ -1,0 +1,9 @@
+[module]
+name    = "event_bus"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

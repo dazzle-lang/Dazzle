@@ -548,7 +548,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (14 open)
+## M22 — Placement finished (26 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -561,6 +561,18 @@ milestones' open tasks come after.
 - **[T-1374](tasks/T-1374-dz-fix-writes-what-is-written.md)** `dz fix` writes a clause that is written already, on every pass · bug, cli
 - **[T-1376](tasks/T-1376-arena-taken-for-any-push.md)** A trait's own `push` on a list its owner keeps an arena for leaves a value in freed memory · bug, flow
 - **[T-1377](tasks/T-1377-text-or-slice-as-a-trait-object.md)** A text or a slice made a trait object does not compile in C · bug, codegen
+- **[T-1378](tasks/T-1378-optional-in-a-map-item-kills-the-item.md)** What an item's optional owns, changed in a loop over a map, ends the item · bug, flow
+- **[T-1379](tasks/T-1379-view-struct-field-copied-to-a-local.md)** A view struct kept in a view struct cannot be copied to a local · bug, flow
+- **[T-1380](tasks/T-1380-view-struct-that-owns-a-string-and-its-drop.md)** A view struct that owns a `String` is said to read its views when it is dropped · bug, flow
+- **[T-1381](tasks/T-1381-constructor-keeps-what-split-gave.md)** A view struct's constructor cannot keep a piece of the text it was given · bug, flow
+- **[T-1382](tasks/T-1382-loop-over-a-view-structs-field-in-a-loop.md)** A loop over the pieces of a list's view struct is refused as not followed · bug, flow
+- **[T-1383](tasks/T-1383-field-of-a-tuple-of-references-in-a-closure.md)** A field read through a reference in a tuple, in a closure, is refused as not followed · bug, flow
+- **[T-1384](tasks/T-1384-fix-writes-an-in-that-is-refused.md)** `dz fix` writes an `in` that covers one of two references a result holds · bug, flow
+- **[T-1385](tasks/T-1385-adaptors-do-not-chain.md)** `xs.filter(…).map(…)`: what `map`, `filter` and `indexed` give has none of them · feature, std
+- **[T-1386](tasks/T-1386-join-of-a-list-of-texts.md)** `List<&str>` has no `join` · feature, std
+- **[T-1387](tasks/T-1387-map-with-text-keys-looked-up-by-a-text.md)** `HashMap<&str, V>` is looked up with `&"a"` · feature, std
+- **[T-1388](tasks/T-1388-take-and-replace-of-a-view-struct.md)** `take` and `replace` refuse a view struct · feature, std
+- **[T-1389](tasks/T-1389-let-mut-at-self.md)** `let mut at = self`, to walk from `self`, is told to clone it · bug, checker
 - **[T-1391](tasks/T-1391-reference-view-taken-by-value-leaves.md)** A reference to a view taken by value leaves the function in a struct, a tuple or a list · bug, flow
 - **[T-1392](tasks/T-1392-plain-field-view-struct-made-where.md)** A plain field of a view struct made where it is used is read after its block · bug, flow
 - **[T-1393](tasks/T-1393-generic-body-does-not-know-that.md)** A generic body does not know that its result may refer into its own parameter · bug, flow
