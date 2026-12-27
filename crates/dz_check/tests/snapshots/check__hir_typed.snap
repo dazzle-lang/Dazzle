@@ -10029,9 +10029,6 @@ body method Formatter::finish -> void
   param _0 self: Formatter
   param _1 piece: &str
   block
-    call-method Formatter::set_spec: void
-      local _0 self: Formatter
-      str "": &str
     call-method Formatter::write_str: void
       local _0 self: Formatter
       local _1 piece: &str
@@ -10144,11 +10141,15 @@ body method Formatter::write_number -> void
   block
     if: void
       binary ||: bool
-        binary ==: bool
-          field #10: u8
-            local _0 self: Formatter
-          cast: u8
-            char '<': char
+        binary ||: bool
+          unary !: bool
+            field #12: bool
+              local _0 self: Formatter
+          binary ==: bool
+            field #10: u8
+              local _0 self: Formatter
+            cast: u8
+              char '<': char
         binary ==: bool
           field #10: u8
             local _0 self: Formatter
@@ -10162,13 +10163,10 @@ body method Formatter::write_number -> void
     if: void
       binary &&: bool
         binary &&: bool
-          binary &&: bool
-            field #12: bool
+          binary ==: bool
+            field #13: usize
               local _0 self: Formatter
-            binary ==: bool
-              field #13: usize
-                local _0 self: Formatter
-              int 0: usize
+            int 0: usize
           binary ==: bool
             field #15: usize
               local _0 self: Formatter
@@ -10203,13 +10201,10 @@ body method Formatter::write_number -> void
         return: !
     if: void
       binary &&: bool
-        binary &&: bool
-          field #12: bool
+        binary ==: bool
+          field #13: usize
             local _0 self: Formatter
-          binary ==: bool
-            field #13: usize
-              local _0 self: Formatter
-            int 0: usize
+          int 0: usize
         binary ==: bool
           field #15: usize
             local _0 self: Formatter
@@ -10696,15 +10691,21 @@ body method Formatter::flush -> void
   param _0 self: Formatter
   block
     if: void
-      binary &&: bool
-        binary >: bool
-          field #3: usize
-            local _0 self: Formatter
-          int 0: usize
-        binary !=: bool
-          field #1: i32
-            local _0 self: Formatter
-          int 2: i32
+      binary >: bool
+        field #3: usize
+          local _0 self: Formatter
+        int 0: usize
+      block
+        call-method Formatter::flush_held: void
+          local _0 self: Formatter
+body method Formatter::flush_held -> void
+  param _0 self: Formatter
+  block
+    if: void
+      binary !=: bool
+        field #1: i32
+          local _0 self: Formatter
+        int 2: i32
       block
         let _1 n: usize
           field #3: usize
@@ -10919,48 +10920,68 @@ body method Formatter::set_spec -> void
   param _1 spec: &str
   block
     assign =
+      field #7: u32?
+        local _0 self: Formatter
+      none: u32?
+    assign =
       field #8: u32?
         local _0 self: Formatter
       none: u32?
     assign =
+      field #5: bool
+        local _0 self: Formatter
+      bool false: bool
+    assign =
+      field #6: bool
+        local _0 self: Formatter
+      bool false: bool
+    assign =
       field #9: bool
         local _0 self: Formatter
       bool false: bool
-    let _2 bytes: &[]u8
-      cast: &[]u8
-        local _1 spec: &str
-    let _3 at: usize
-      int 0: usize
     assign =
       field #10: u8
         local _0 self: Formatter
       int 0: u8
     if: void
-      binary &&: bool
-        binary >: bool
-          len: usize
-            local _2 bytes: &[]u8
-          int 0: usize
+      binary >: bool
+        len: usize
+          local _1 spec: &str
+        int 0: usize
+      block
+        call-method Formatter::read_spec: void
+          local _0 self: Formatter
+          local _1 spec: &str
+body method Formatter::read_spec -> void
+  param _0 self: Formatter
+  param _1 spec: &str
+  block
+    let _2 bytes: &[]u8
+      cast: &[]u8
+        local _1 spec: &str
+    let _3 at: usize
+      int 0: usize
+    if: void
+      binary ||: bool
         binary ||: bool
-          binary ||: bool
-            binary ==: bool
-              index: u8
-                local _2 bytes: &[]u8
-                int 0: usize
-              cast: u8
-                char '<': char
-            binary ==: bool
-              index: u8
-                local _2 bytes: &[]u8
-                int 0: usize
-              cast: u8
-                char '>': char
           binary ==: bool
             index: u8
               local _2 bytes: &[]u8
               int 0: usize
             cast: u8
-              char '^': char
+              char '<': char
+          binary ==: bool
+            index: u8
+              local _2 bytes: &[]u8
+              int 0: usize
+            cast: u8
+              char '>': char
+        binary ==: bool
+          index: u8
+            local _2 bytes: &[]u8
+            int 0: usize
+          cast: u8
+            char '^': char
       block
         assign =
           field #10: u8
@@ -11058,10 +11079,6 @@ body method Formatter::set_spec -> void
       binary ==: bool
         local _6 rest: &str
         str "X": &str
-    assign =
-      field #7: u32?
-        local _0 self: Formatter
-      none: u32?
     if: void
       binary &&: bool
         binary >: bool

@@ -203,9 +203,8 @@ pub struct Formatter {
     }
 
     /// The text after the last placeholder, and on a stream the whole of it written out —
-    /// before the arguments' temporaries are dropped.
-    fn finish(&mut self, piece: &str) kills self@spec {
-        self.set_spec("")
+    /// before the arguments' temporaries are dropped. The last spec stays, for nothing reads it.
+    fn finish(&mut self, piece: &str) {
         self.write_str(piece)
         self.flush()
     }
@@ -248,12 +247,13 @@ pub struct Formatter {
     /// and the value as a whole is padded.
     /// @param text the number's text: its sign, if any, then its digits
     pub(module) fn write_number(&mut self, text: &str) {
-        // At the left of a width, or in the middle, a number is padded as text is.
-        if m_side == '<' as u8 || m_side == '^' as u8 {
+        // With no width there is nothing to make up, and at the left of one, or in the middle, a
+        // number is padded as text is.
+        if !m_counting || m_side == '<' as u8 || m_side == '^' as u8 {
             self.write_str(text)
             return
         }
-        if m_counting && m_written == 0 && m_held_len == 0 && text.byte_len <= 64 {
+        if m_written == 0 && m_held_len == 0 && text.byte_len <= 64 {
             let bytes = text as &[]u8
             for i in 0..bytes.len {
                 m_held[i] = bytes[i]
@@ -261,7 +261,7 @@ pub struct Formatter {
             m_held_len = bytes.len
             return
         }
-        if m_counting && m_written == 0 && m_held_len == 0 {
+        if m_written == 0 && m_held_len == 0 {
             self.write_long(text)
             return
         }
@@ -391,8 +391,18 @@ pub struct Formatter {
     }
 
     /// Write out what a formatter on a stream holds. Dropping it does the same.
+    #[inline]
     pub fn flush(&mut self) {
-        if m_used > 0 && m_stream != 2 {
+        // One that writes to a `String` holds nothing, and it is dropped once for each `format!`:
+        // only the question is written where it is called (T-1447).
+        if m_used > 0 {
+            self.flush_held()
+        }
+    }
+
+    /// [`flush`] where something is held.
+    fn flush_held(&mut self) {
+        if m_stream != 2 {
             let n = m_used
             m_used = 0
             self.send(unsafe { m_buf[0..n] as &str })
@@ -491,12 +501,25 @@ pub struct Formatter {
     /// width, `N` or `0N`, then `x`, `X` or `.N`, or empty for `{}`
     #[inline]
     pub fn set_spec(&mut self, spec: &str) kills self@spec {
+        m_precision = none
         m_width = none
+        m_hex = false
+        m_upper = false
         m_zero = false
+        m_side = 0
+        // Nearly every placeholder is `{}`, and a macro's spec is a literal: only the C compiler
+        // sees that nothing is asked for, and only while this is short enough to be written where
+        // it is called (T-1447).
+        if spec.byte_len > 0 {
+            self.read_spec(spec)
+        }
+    }
+
+    /// [`set_spec`] of one that is not empty, with nothing asked for yet.
+    fn read_spec(&mut self, spec: &str) kills self@spec {
         let bytes = spec as &[]u8
         let mut at: usize = 0
-        m_side = 0
-        if bytes.len > 0 && (bytes[0] == '<' as u8 || bytes[0] == '>' as u8 || bytes[0] == '^' as u8) {
+        if bytes[0] == '<' as u8 || bytes[0] == '>' as u8 || bytes[0] == '^' as u8 {
             m_side = bytes[0]
             at = 1
         }
@@ -516,7 +539,6 @@ pub struct Formatter {
         let rest = sub(spec, at, spec.byte_len)
         m_hex = rest == "x" || rest == "X"
         m_upper = rest == "X"
-        m_precision = none
         if rest.byte_len > 1 && rest.starts_with(".") {
             if let n = sub(rest, 1, rest.byte_len).parse_u64() {
                 m_precision = n as u32
@@ -526,6 +548,7 @@ pub struct Formatter {
 }
 
 impl Drop for Formatter {
+    #[inline]
     fn drop(&mut self) {
         self.flush()
     }

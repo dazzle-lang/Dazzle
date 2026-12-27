@@ -260,10 +260,16 @@ fn another_modules_inline_reaches_its_instances() {
         assert!(source.contains(body), "not copied: {body}\n{source}");
     }
     // A method of the instance that is not small is still defined once, out of line; and so
-    // is `std`'s own function that is not generic, small or not (`std::sub`).
+    // is `std`'s own function that is not generic, small or not (`std::array_bytes`).
     assert!(instances.contains("\nvoid std_List_1_i32__move_to("), "{instances}");
-    assert!(source.contains("\ndz_str std__sub(dz_str s, size_t from, size_t to);"), "{source}");
-    assert!(!source.contains("std__sub(dz_str s, size_t from, size_t to) {"), "{source}");
+    assert!(
+        source.contains("\nsize_t std__array_bytes(size_t count, size_t size, dz_loc loc);"),
+        "{source}"
+    );
+    assert!(
+        !source.contains("std__array_bytes(size_t count, size_t size, dz_loc loc) {"),
+        "{source}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
