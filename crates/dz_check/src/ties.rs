@@ -15,6 +15,7 @@ use dz_project::ModuleId;
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::Span;
 
+use crate::sigs::asked;
 use crate::{FnSig, ParamSig, TieSig, TraitRef, TypeTable};
 
 /// A tie path with every name looked up.
@@ -520,7 +521,11 @@ fn points(t: &Ty) -> bool {
 /// unchecked (spec §6.7). `generic` is what a type parameter counts as, since it may be
 /// given a view or not.
 pub fn holds_view(table: &TypeTable, t: &Ty, generic: bool) -> bool {
-    holds(table, t, generic, &points, true, 0)
+    let find = || holds(table, t, generic, &points, true, 0);
+    match generic {
+        true => table.once_of::<{ asked::MAY_HOLD_VIEW }>(t, find),
+        false => table.once_of::<{ asked::HOLDS_VIEW }>(t, find),
+    }
 }
 
 /// Whether a value of `t` holds more than one view, as `(&Club, &i32)` does: a clause for one of them
@@ -549,7 +554,9 @@ pub fn hands_on_object_of_self(table: &TypeTable, res: &Resolution, sig: &crate:
 /// Whether something may be changed through a value of `t`: it holds a `&mut`, a mutable slice, or
 /// a closure, which may have captured one, itself or in what it refers to, `&[1]&mut T`.
 pub fn holds_mutable_view(table: &TypeTable, t: &Ty) -> bool {
-    mutable_within(table, t, &std::cell::RefCell::new(Vec::new()))
+    table.once_of::<{ asked::HOLDS_MUTABLE_VIEW }>(t, || {
+        mutable_within(table, t, &std::cell::RefCell::new(Vec::new()))
+    })
 }
 
 /// [`holds_mutable_view`], where the types in `seen` have been looked into.
@@ -618,12 +625,14 @@ fn holds(
         // names it in a tie: every value of that one is made in what the tie says (T-1137).
         Ty::Named { sym, args } => table.struct_sig(*sym).is_some_and(|s| {
             let tied = |i: usize| table.is_view_struct(*sym) && names_field(s, i);
-            table.field_types(*sym, args, &s.fields).into_iter().enumerate().any(|(i, f)| match f {
-                Ty::Ptr { mutable, inner } if tied(i) => leaf(&Ty::Ref { mutable, inner }),
+            table.fields_seen(*sym, args, &s.fields).enumerate().any(|(i, f)| match &*f {
+                Ty::Ptr { mutable, inner } if tied(i) => {
+                    leaf(&Ty::Ref { mutable: *mutable, inner: inner.clone() })
+                }
                 Ty::OwnPtr { .. } => false,
                 // So of an array of them, `[4]^mut c::Buffer` (T-1150).
-                f if !tied(i) && only_pointers(&f) => false,
-                f => inner(&f),
+                f if !tied(i) && only_pointers(f) => false,
+                f => inner(f),
             })
         }),
         Ty::Param(p) => generic || (view_params && p.view),

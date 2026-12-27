@@ -1612,3 +1612,19 @@ impl Followed for Place {
         place
     }
 }
+
+/// What a type holds is worked out once and kept (T-1442). The types of two bodies' `#for` fields
+/// compare equal, `f::Type` being numbered from the same one on in each, and may differ in whether
+/// they are a `view`: what is said of a list of one is not said of a list of the other.
+#[test]
+fn what_a_list_of_field_types_holds_is_asked_of_each() {
+    let f = Fixture::new();
+    let list = f.res.lookup(f.res.prelude, "List").unwrap();
+    let of = |view| {
+        let field = dz_hir::ty::Param::field(0, "f", view, std::rc::Rc::from([]));
+        dz_hir::ty::Ty::Named { sym: list, args: vec![dz_hir::ty::Ty::Param(field)] }
+    };
+    assert_eq!(of(false), of(true));
+    let holds = |view| dz_check::ties::holds_view(&f.checked.table, &of(view), false);
+    assert_eq!([holds(false), holds(true), holds(false)], [false, true, false]);
+}

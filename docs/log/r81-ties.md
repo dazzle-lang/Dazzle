@@ -3270,3 +3270,12 @@ The new check answers for threads too, by asking of each call of a block and eac
   only as the program that had shown the race was made a test: a hole is a test on the day that it is found, not on the day its task is done.
 - **Two checks that both decide can leave no way to write a right program.** The second asked for `lends n` and the first said that it is too much, for it does not see what a closure writes. `DZ0426` is the second check's alone
   now: a code that guards nothing at run time is not one that both must be asked for.
+
+## `dz check` near what it took in 0.5 (T-1442; 2026-12-27)
+
+The roguelike's check had grown to 1.6 times what 0.5.0 takes, and nearly half of what it grew by was not the second check. Five things, none a rule: bodies walked that could say nothing, instances made twice, and types asked the same again.
+
+- **Two compilers are compared only when both are built alike.** The first measure said twice, and a phase nobody had changed took 1.2 times as long in the newer one.
+- **To leave a body out is a claim about it, and was tested as one.** Which bodies can give something to another thread was worked out both ways in every program of the corpora, those that never ask it too: of 13179, the thirty
+  that send any would alone have been a thin test.
+- **An answer kept by a type is kept by `==`**, which says that the types of two bodies' `#for` fields are one. No corpus has two that differ in what is asked, so the test makes them by hand.

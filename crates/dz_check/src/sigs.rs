@@ -181,3 +181,20 @@ impl Kept {
         value.downcast().ok()
     }
 }
+
+/// What `TypeTable::once_of` was asked of each named type, by its type arguments, and the answers.
+/// `Ty` has no hash, so a symbol's instances are a short list.
+#[derive(Default)]
+pub(crate) struct Answers<const ASKED: u8>(pub(crate) RefCell<HashMap<SymbolId, Vec<Answer>>>);
+
+/// One instance's type arguments, and what was said of it.
+pub(crate) type Answer = (Vec<Ty>, bool);
+
+/// The questions, one [`Answers`] each.
+pub(crate) mod asked {
+    pub const HOLDS_VIEW: u8 = 0;
+    /// The same, a type parameter counted as one.
+    pub const MAY_HOLD_VIEW: u8 = 1;
+    pub const HOLDS_MUTABLE_VIEW: u8 = 2;
+    pub const HOLDS_VIEW_FN: u8 = 3;
+}

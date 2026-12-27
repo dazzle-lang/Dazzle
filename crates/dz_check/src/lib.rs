@@ -14,6 +14,7 @@
 //! pass computes are exactly the ones the HIR stores, and a second pass to collect them
 //! would recompute them and could disagree. See `build.rs`.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -1092,6 +1093,28 @@ impl TypeTable {
         self.kept.get()
     }
 
+    /// What `find` says of `ty`, worked out once for each named type: a check of the bodies asks the
+    /// same of the same few types at nearly every expression. `ASKED` is which question it is, one of
+    /// [`sigs::asked`]'s.
+    ///
+    /// Not of a type with a parameter in it: those of two bodies' `#for` fields compare equal and
+    /// are not the same (`Param::field`).
+    pub(crate) fn once_of<const ASKED: u8>(&self, ty: &Ty, find: impl FnOnce() -> bool) -> bool {
+        let Ty::Named { sym, args } = ty else { return find() };
+        if args.iter().any(Ty::has_params) {
+            return find();
+        }
+        let Some(known) = self.kept::<sigs::Answers<ASKED>>() else { return find() };
+        let same = |l: &Vec<sigs::Answer>| l.iter().find(|(a, _)| a == args).map(|(_, f)| *f);
+        if let Some(found) = known.0.borrow().get(sym).and_then(same) {
+            return found;
+        }
+        // Not borrowed while finding.
+        let found = find();
+        known.0.borrow_mut().entry(*sym).or_default().push((args.clone(), found));
+        found
+    }
+
     pub fn struct_sig(&self, id: SymbolId) -> Option<&StructSig> {
         match self.sigs.get(&id)? {
             ItemSig::Struct(s) | ItemSig::Trait(s) => Some(s),
@@ -1737,6 +1760,29 @@ impl TypeTable {
         let map: HashMap<u32, Ty> =
             self.type_params(sym).iter().map(|p| p.param.id).zip(args.iter().cloned()).collect();
         fields.iter().map(|f| self.subst(&f.ty, &map)).collect()
+    }
+
+    /// [`TypeTable::field_types`], each made only when it is come to, and lent where it is as it
+    /// was written: for a question of what a type holds, which is asked more than any other and
+    /// is mostly answered by the first few.
+    pub(crate) fn fields_seen<'a>(
+        &'a self,
+        sym: SymbolId,
+        args: &'a [Ty],
+        fields: &'a [FieldSig],
+    ) -> impl Iterator<Item = Cow<'a, Ty>> {
+        let map = std::cell::OnceCell::new();
+        fields.iter().map(move |f| {
+            // What `subst` leaves alone.
+            if !ty::has_assoc(&f.ty) && (args.is_empty() || !f.ty.has_params()) {
+                return Cow::Borrowed(&f.ty);
+            }
+            let map: &HashMap<u32, Ty> = map.get_or_init(|| {
+                let ids = self.type_params(sym).iter().map(|p| p.param.id);
+                ids.zip(args.iter().cloned()).collect()
+            });
+            Cow::Owned(self.subst(&f.ty, map))
+        })
     }
 
     /// What a union variant holds, as types: its fields as the instance `args` sees them,

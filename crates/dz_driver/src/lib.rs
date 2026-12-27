@@ -631,15 +631,6 @@ pub fn analyse_selecting(
                     })
                 });
                 let (table, hir) = (&checked.table, &checked.hir);
-                let m = if mode == Mode::Editor {
-                    instantiation_kept(entry, &r, table, hir, instantiate.as_ref(), &map)
-                } else if no_code {
-                    let mut memo = dz_mono::Memo::default();
-                    dz_mono::diagnose_only(&r, table, hir, instantiate.as_ref(), &mut memo, None)
-                } else {
-                    dz_mono::monomorphize_only(&r, table, hir, instantiate.as_ref())
-                };
-                let mut said = m.diagnostics.clone();
                 // What instances build that only the main thread may (spec §22.5, T-1160), asked
                 // where the checker has not already said it of what they are made from.
                 let told = |d: &dz_diag::Diagnostic| {
@@ -653,15 +644,28 @@ pub fn analyse_selecting(
                         .contains(&c)
                     })
                 };
-                if dz_mono::instances_concerned(&r, table)
+                let asks_instances = dz_mono::instances_concerned(&r, table)
                     && !diags.iter().any(told)
-                    && (!diagnostics_only || dz_mono::instances_suspected(&r, table, hir))
-                {
-                    // Its instances are kept only where code is made from them.
-                    let made = diagnostics_only
-                        .then(|| dz_mono::monomorphize_only(&r, table, hir, instantiate.as_ref()));
+                    && (!diagnostics_only || dz_mono::instances_suspected(&r, table, hir));
+                let only = instantiate.as_ref();
+                // Its instances are kept only where code is made from them.
+                let mut made = (diagnostics_only && asks_instances)
+                    .then(|| dz_mono::monomorphize_only(&r, table, hir, only));
+                let m = if mode == Mode::Editor {
+                    instantiation_kept(entry, &r, table, hir, only, &map)
+                } else if no_code {
+                    // Making the instances asks for all that looking for what is wrong does, so
+                    // where it had nothing to say, neither has that (T-1442).
+                    made.take_if(|m| m.diagnostics.is_empty()).unwrap_or_else(|| {
+                        let mut memo = dz_mono::Memo::default();
+                        dz_mono::diagnose_only(&r, table, hir, only, &mut memo, None)
+                    })
+                } else {
+                    dz_mono::monomorphize_only(&r, table, hir, only)
+                };
+                let mut said = m.diagnostics.clone();
+                if asks_instances {
                     let made = made.as_ref().unwrap_or(&m);
-                    let only = instantiate.as_ref();
                     said.extend(dz_mono::check_instances(&r, table, hir, made, only));
                 }
                 timings.lap("instantiate generics", lap);

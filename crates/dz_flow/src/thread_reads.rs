@@ -11,12 +11,14 @@
 //! to a thread and what it gives to the calls it makes, then a fixpoint over those calls.
 //!
 //! Only a program with a `#[thread_local]` static of its own and something `parallel` is
-//! looked at. `std` has nothing `parallel`, so its bodies give nothing on.
+//! looked at. `std` has nothing `parallel`, so its bodies give nothing on. Of the program's, only
+//! those are walked that give something to a thread themselves ([`Lending::may_give`]), and those
+//! with a call that may run one that is walked: a walk costs what the body's own check does.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use dz_check::TypeTable;
-use dz_hir::ty::Ty;
+use dz_check::{ItemSig, TypeTable};
+use dz_hir::ty::{FnKills, Ty};
 use dz_hir::{Body, BodyOwner, Callee, ExprKind, StmtKind};
 use dz_resolve::{Resolution, SymbolId, SymbolKind};
 use dz_span::{FileId, Span};
@@ -117,6 +119,79 @@ pub struct ThreadReads {
     bodies: Vec<Reads>,
 }
 
+/// Which functions have a `lends` clause, for what a call of one gives to a thread.
+struct Lending<'a> {
+    table: &'a TypeTable,
+    /// The methods of implementations that have one, by their names: which implementation a call
+    /// runs is not asked.
+    in_impls: HashSet<&'a str>,
+}
+
+impl<'a> Lending<'a> {
+    fn of(table: &'a TypeTable) -> Lending<'a> {
+        let methods = table.impls().iter().flat_map(|i| &i.methods);
+        let in_impls = methods.filter(|(_, m)| !m.lends.is_empty()).map(|(name, _)| &**name);
+        Lending { table, in_impls: in_impls.collect() }
+    }
+
+    /// Whether `body` may itself give something to another thread: everything the walk records as
+    /// read on one is in a `parallel`, in a `parallel for`, or lent to a call.
+    fn may_give(&self, body: &Body) -> bool {
+        runs_parallel(body)
+            || body.exprs.iter().any(|e| match &e.kind {
+                ExprKind::Call { callee, .. } => self.lends(body, callee),
+                _ => false,
+            })
+    }
+
+    fn lends(&self, body: &Body, callee: &Callee) -> bool {
+        let of_fn = |sym: &SymbolId| match self.table.get(*sym) {
+            Some(ItemSig::Fn(sig)) => !sig.lends.is_empty(),
+            _ => false,
+        };
+        match callee {
+            Callee::Fn { sym, .. } => of_fn(sym),
+            Callee::Ctor { owner, index } => {
+                let sig = self.table.struct_sig(*owner).and_then(|s| s.ctors.get(*index));
+                sig.is_some_and(|s| !s.lends.is_empty())
+            }
+            Callee::Method { owner, name, .. }
+            | Callee::BaseMethod { owner, name, .. }
+            | Callee::Assoc { owner, name, .. }
+            | Callee::TraitFn { trait_sym: owner, name, .. } => {
+                let sig = self.table.methods_sig(*owner).and_then(|s| s.methods.get(name));
+                sig.is_some_and(|s| !s.lends.is_empty()) || self.in_impls.contains(&**name)
+            }
+            Callee::Value(f) => match (&body.expr(*f).kind, body.ty(*f)) {
+                (ExprKind::FnItem { sym, .. }, _) => of_fn(sym),
+                (_, Ty::Fn { kills: FnKills::Known { lends, .. }, .. }) => !lends.is_empty(),
+                _ => false,
+            },
+        }
+    }
+}
+
+fn runs_parallel(body: &Body) -> bool {
+    body.stmts
+        .iter()
+        .any(|s| matches!(s.kind, StmtKind::Parallel { .. } | StmtKind::For { parallel: true, .. }))
+}
+
+/// What `body` may run by giving it something: its calls, and the closures it makes, which are
+/// given what they capture.
+fn targets(body: &Body) -> Vec<Target> {
+    let target = |e: &dz_hir::Expr| match &e.kind {
+        ExprKind::Call { callee, .. } => Some(Target::of(body, callee)),
+        ExprKind::Closure { index, .. } => Some(Target::Body(closure_of(body, *index))),
+        _ => None,
+    };
+    body.exprs.iter().filter_map(target).collect()
+}
+
+fn closure_of(body: &Body, index: usize) -> BodyOwner {
+    BodyOwner::Closure { parent: Box::new(body.owner.clone()), index }
+}
+
 /// A span, and the file it is in.
 pub(crate) type InFile = (FileId, Span);
 
@@ -124,35 +199,39 @@ impl ThreadReads {
     /// `program` is every body outside `std`, closures included.
     pub fn of(program: &[&Body], table: &TypeTable, res: &Resolution) -> ThreadReads {
         let own_static = table.thread_locals().any(|s| res.symbol(s).module != res.prelude);
-        let runs_parallel = |b: &&Body| {
-            b.stmts.iter().any(|s| {
-                matches!(s.kind, StmtKind::Parallel { .. } | StmtKind::For { parallel: true, .. })
-            })
-        };
-        if !own_static || !program.iter().any(runs_parallel) {
+        if !own_static || !program.iter().any(|b| runs_parallel(b)) {
             return ThreadReads::default();
         }
-        let mut bodies: Vec<Reads> = Vec::new();
-        let mut given: Vec<(usize, usize, Target, At, InFile)> = Vec::new();
-        let mut made: HashMap<String, Vec<Ty>> = HashMap::new();
-        let key = |o: &BodyOwner| format!("{o:?}");
-        for (n, body) in program.iter().enumerate() {
+        let mut made: HashMap<BodyOwner, Vec<Ty>> = HashMap::new();
+        for body in program {
             for e in &body.exprs {
                 let owner = match &e.kind {
                     ExprKind::FnItem { sym, .. } => BodyOwner::Fn(*sym),
                     ExprKind::MethodItem { owner, name, .. } => {
                         BodyOwner::Method { owner: *owner, name: name.clone() }
                     }
-                    ExprKind::Closure { index, .. } => {
-                        BodyOwner::Closure { parent: Box::new(body.owner.clone()), index: *index }
-                    }
+                    ExprKind::Closure { index, .. } => closure_of(body, *index),
                     _ => continue,
                 };
-                made.entry(key(&owner)).or_default().push(e.ty.clone());
+                made.entry(owner).or_default().push(e.ty.clone());
             }
+        }
+        let mut bodies: Vec<Reads> = program
+            .iter()
+            .map(|body| Reads {
+                owner: body.owner.clone(),
+                made: made.remove(&body.owner).unwrap_or_default(),
+                has_self: body.params.first().is_some_and(|p| body.local(*p).name == "self"),
+                count: body.params.len(),
+                params: Vec::new(),
+            })
+            .collect();
+        let mut given: Vec<(usize, usize, Target, At, InFile)> = Vec::new();
+        for n in walked(program, &bodies, table, res) {
+            let body = program[n];
             let found = crate::ties::body::given_to_threads(body, table, res);
             let param = |l| body.params.iter().position(|p| *p == l);
-            let mut params: Vec<(usize, InFile)> = Vec::new();
+            let params = &mut bodies[n].params;
             for (l, at) in found.read_on_threads {
                 if let Some(i) = param(l) {
                     if !params.iter().any(|(p, _)| *p == i) {
@@ -165,16 +244,6 @@ impl ThreadReads {
                     given.push((n, i, target, at, (body.file, span)));
                 }
             }
-            bodies.push(Reads {
-                owner: body.owner.clone(),
-                made: Vec::new(),
-                has_self: body.params.first().is_some_and(|p| body.local(*p).name == "self"),
-                count: body.params.len(),
-                params,
-            });
-        }
-        for b in &mut bodies {
-            b.made = made.remove(&key(&b.owner)).unwrap_or_default();
         }
         // Each set only grows, and is bounded by the body's parameters.
         loop {
@@ -220,6 +289,38 @@ impl ThreadReads {
     pub fn fingerprint(&self) -> String {
         format!("{:?}", self.bodies)
     }
+}
+
+/// The bodies to walk, by their places in `program` and in its order, which decides where what
+/// goes to a thread is said to: each that may give something itself, and, over and over, each that
+/// may run one of those found.
+fn walked(program: &[&Body], bodies: &[Reads], table: &TypeTable, res: &Resolution) -> Vec<usize> {
+    let lending = Lending::of(table);
+    let mut found: Vec<usize> = Vec::new();
+    let mut left: Vec<(usize, Vec<Target>)> = Vec::new();
+    for (n, body) in program.iter().enumerate() {
+        // Only a parameter of the body's own is looked for.
+        if body.params.is_empty() {
+            continue;
+        }
+        match lending.may_give(body) {
+            true => found.push(n),
+            false => left.push((n, targets(body))),
+        }
+    }
+    let mut asked = 0;
+    while let Some(&to) = found.get(asked) {
+        asked += 1;
+        left.retain(|(n, targets)| {
+            let runs_it = targets.iter().any(|t| runs(table, res, t, &bodies[to]));
+            if runs_it {
+                found.push(*n);
+            }
+            !runs_it
+        });
+    }
+    found.sort_unstable();
+    found
 }
 
 /// Whether a call of `target` may run `body`.

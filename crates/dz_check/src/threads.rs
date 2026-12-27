@@ -5,6 +5,7 @@ use dz_hir::ty::Ty;
 use dz_hir::{BlockId, Body, ExprId, ExprKind, Hir, StmtId, StmtKind};
 use dz_resolve::{Resolution, SymbolId};
 
+use crate::sigs::asked;
 use crate::walk::{Step, Walk};
 use crate::{ItemSig, TypeTable};
 
@@ -705,7 +706,18 @@ impl TypeTable {
     /// writes what it captures, so code that runs at once is taken to (spec §22.7, T-0470).
     /// A container holds one when its type arguments do.
     pub fn holds_view_fn(&self, ty: &Ty) -> bool {
-        self.holds_view_fn_in(ty, &mut Walk::default())
+        match ty {
+            Ty::OwnPtr { inner, .. }
+            | Ty::Ref { inner, .. }
+            | Ty::Optional(inner)
+            | Ty::Fallible(inner) => self.holds_view_fn(inner),
+            Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. } => {
+                self.holds_view_fn(elem)
+            }
+            ty => self.once_of::<{ asked::HOLDS_VIEW_FN }>(ty, || {
+                self.holds_view_fn_in(ty, &mut Walk::default())
+            }),
+        }
     }
 
     fn holds_view_fn_in(&self, ty: &Ty, stack: &mut Walk) -> bool {

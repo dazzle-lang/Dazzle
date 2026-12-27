@@ -1199,6 +1199,12 @@ pub fn frees_through_rcs(body: &Body, table: &TypeTable, res: &Resolution) -> Ve
 /// returned. A call is read by its callee's clauses alone, `std`'s included.
 pub fn analyse_homes(body: &Body, table: &TypeTable, res: &Resolution) -> HomesFound {
     let homes = homes_of(body, table, res);
+    // With no input a home is followed for, nothing is sent and nothing returned, and that can
+    // only be wrong of a signature that says something is: most bodies need no second walk.
+    let says_one = |s: Signature| !s.sig.sends.is_empty() || !s.sig.ret_home.is_empty();
+    if homes.sources.is_empty() && !body_signature(body, table, res).is_some_and(says_one) {
+        return HomesFound::default();
+    }
     let (analysis, _, homes) = analyse(body, table, res, None, Some(homes), None);
     let Some(homes) = homes else { return HomesFound::default() };
     let mut found = HomesFound::default();

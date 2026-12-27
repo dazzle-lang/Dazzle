@@ -75,6 +75,10 @@ pub(crate) fn check(body: &Body, table: &TypeTable, res: &Resolution, diags: &mu
 
 /// The closures in `body` that code on another thread may run, by their owners.
 pub fn run_elsewhere(body: &Body, table: &TypeTable, res: &Resolution) -> Vec<BodyOwner> {
+    // Only its own are looked for: every instance of the program is asked, and few write any.
+    if body.closures.is_empty() {
+        return Vec::new();
+    }
     let Some((mut web, given)) = Web::of(body, table, res) else { return Vec::new() };
     let items: Vec<Item> = given.into_iter().flat_map(|g| g.items).collect();
     web.reached(&items)
