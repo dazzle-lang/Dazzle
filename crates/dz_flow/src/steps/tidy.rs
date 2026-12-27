@@ -1,8 +1,6 @@
 //! The graph with nothing in it that says nothing: blocks nothing reaches, or that only go on
 //! to another, and names no instruction has.
 
-use std::collections::HashMap;
-
 use super::{Block, BlockId, Element, Given, NameId, Op, Path, Step, Steps, Terminator};
 
 pub(super) fn tidy(steps: &mut Steps) {
@@ -113,14 +111,16 @@ fn renumber_blocks(steps: &mut Steps) {
 }
 
 fn renumber_names(steps: &mut Steps) {
-    let mut to: HashMap<NameId, NameId> = HashMap::new();
     let mut names = Vec::new();
-    let old = std::mem::take(&mut steps.names);
+    let mut old: Vec<_> = std::mem::take(&mut steps.names).into_iter().map(Some).collect();
+    let mut to = vec![NameId(0); old.len()];
     let mut new = |n: &mut NameId| {
-        *n = *to.entry(*n).or_insert_with(|| {
-            names.push(old[n.index()].clone());
-            NameId(names.len() as u32 - 1)
-        });
+        let i = n.index();
+        if let Some(name) = old[i].take() {
+            names.push(name);
+            to[i] = NameId(names.len() as u32 - 1);
+        }
+        *n = to[i];
     };
     let path = |p: &mut Path, new: &mut dyn FnMut(&mut NameId)| {
         new(&mut p.root);

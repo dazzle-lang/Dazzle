@@ -632,6 +632,41 @@ fn what_the_check_says_of_its_corpus() {
     });
 }
 
+/// What is worked out of a type or of a call is kept for the bodies after it (`steps/ties/known.rs`),
+/// so the bodies in the other order have to say the same.
+#[test]
+fn no_finding_depends_on_the_bodies_before() {
+    on_a_large_stack(|| {
+        let mut count = 0;
+        for path in sources(&root().join("tests/steps")) {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let source = std::fs::read_to_string(&path).unwrap();
+            let said = |backwards: bool| {
+                let a = analyse_source(&format!("order_{name}"), &source);
+                let (Some(hir), Some(table), Some(res)) = (&a.hir, &a.table, &a.resolution) else {
+                    panic!("{name} is not a program: {:?}", a.diags);
+                };
+                let mut bodies: Vec<_> =
+                    hir.bodies().flat_map(|(_, b)| b.with_closures()).collect();
+                if backwards {
+                    bodies.reverse();
+                }
+                let program = steps::ties::Program::of(hir, table, res);
+                let check = |b| format!("{:?}", steps::ties::check(b, &program));
+                let mut said: Vec<String> = bodies.into_iter().map(check).collect();
+                if backwards {
+                    said.reverse();
+                }
+                said
+            };
+            let (forwards, backwards) = (said(false), said(true));
+            count += forwards.iter().filter(|s| *s != "[]").count();
+            assert_eq!(forwards, backwards, "{name}");
+        }
+        assert!(count > 10, "{count} bodies have a finding, `std`'s among them");
+    });
+}
+
 /// What each kind of finding says, with the names of the program and both of its places (T-1430).
 #[test]
 fn what_each_finding_says() {

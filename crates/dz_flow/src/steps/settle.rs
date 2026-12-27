@@ -6,8 +6,6 @@
 //! gone, and each end becomes nothing, itself, one that asks (`maybe`), or one for each part left
 //! of a value some of which was moved out (spec §6.5, as `dz_c`'s drop flags do).
 
-use std::collections::{HashMap, HashSet};
-
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
 
@@ -25,8 +23,13 @@ pub(super) fn settle(steps: &mut Steps, table: &TypeTable) {
         let old = std::mem::take(&mut steps.blocks[b].instrs);
         let mut new = Vec::with_capacity(old.len());
         for i in old {
-            places.settled(steps, &state, i.clone(), &mut new);
-            places.after(steps, &i.op, &mut state);
+            if matches!(i.op, Op::End { .. } | Op::Write { .. }) {
+                places.settled(steps, &state, i.clone(), &mut new);
+                places.after(steps, &i.op, &mut state);
+            } else {
+                places.after(steps, &i.op, &mut state);
+                new.push(i);
+            }
         }
         steps.blocks[b].instrs = new;
     }
@@ -35,11 +38,11 @@ pub(super) fn settle(steps: &mut Steps, table: &TypeTable) {
 /// Marks the names whose storage's end can be told: something borrows it, or an element is
 /// named by it.
 fn find_kept(steps: &mut Steps) {
-    let mut kept: HashSet<NameId> = HashSet::new();
+    let mut kept = vec![false; steps.names.len()];
     let mut by_place = |p: &Path| {
         for s in &p.steps {
             if let Step::Element(Element::Name { name, .. }) = s {
-                kept.insert(*name);
+                kept[name.index()] = true;
             }
         }
     };
@@ -60,14 +63,14 @@ fn find_kept(steps: &mut Steps) {
         for i in &b.instrs {
             if let Op::Borrow { place, .. } = &i.op {
                 if place.is_own() {
-                    kept.insert(place.root);
+                    kept[place.root.index()] = true;
                 }
             }
         }
     }
-    for (i, n) in steps.names.iter_mut().enumerate() {
+    for (n, kept) in steps.names.iter_mut().zip(kept) {
         let ends = matches!(n.kind, NameKind::Local(_) | NameKind::Param(_) | NameKind::Temp);
-        n.kept = ends && kept.contains(&NameId(i as u32));
+        n.kept = ends && kept;
     }
 }
 
@@ -85,8 +88,8 @@ struct Node {
 struct Places<'t> {
     table: &'t TypeTable,
     nodes: Vec<Node>,
-    /// The node of each name that has one.
-    roots: HashMap<NameId, usize>,
+    /// The node of each name, for one that has one.
+    roots: Vec<Option<usize>>,
     leaves: usize,
 }
 
@@ -136,12 +139,11 @@ enum Found {
 
 impl<'t> Places<'t> {
     fn of(steps: &Steps, table: &'t TypeTable) -> Self {
-        let mut out = Places { table, nodes: Vec::new(), roots: HashMap::new(), leaves: 0 };
-        for (i, n) in steps.names.iter().enumerate() {
-            if n.owns || n.kept {
-                let node = out.leaf(Vec::new(), n.ty.clone());
-                out.roots.insert(NameId(i as u32), node);
-            }
+        let roots = Vec::with_capacity(steps.names.len());
+        let mut out = Places { table, nodes: Vec::new(), roots, leaves: 0 };
+        for n in &steps.names {
+            let root = (n.owns || n.kept).then(|| out.leaf(Vec::new(), n.ty.clone()));
+            out.roots.push(root);
         }
         for b in &steps.blocks {
             for i in &b.instrs {
@@ -171,7 +173,7 @@ impl<'t> Places<'t> {
 
     /// Gives the place at `p`, where it may end on its own, a node, and so its neighbours.
     fn follow(&mut self, p: &Path) {
-        let Some(&root) = self.roots.get(&p.root) else { return };
+        let Some(root) = self.roots[p.root.index()] else { return };
         let (len, whole) = part_of(self.table, &self.nodes[root].ty, &p.steps);
         if !whole {
             return;
@@ -198,7 +200,7 @@ impl<'t> Places<'t> {
     }
 
     fn find(&self, p: &Path) -> Found {
-        let Some(&root) = self.roots.get(&p.root) else { return Found::Within };
+        let Some(root) = self.roots[p.root.index()] else { return Found::Within };
         let (len, whole) = part_of(self.table, &self.nodes[root].ty, &p.steps);
         if !whole {
             return Found::Within;
@@ -231,7 +233,7 @@ impl<'t> Places<'t> {
     }
 
     fn set_name(&self, state: &mut State, n: NameId, there: bool) {
-        if let Some(&root) = self.roots.get(&n) {
+        if let Some(root) = self.roots[n.index()] {
             self.set(state, root, there);
         }
     }
@@ -286,14 +288,13 @@ impl<'t> Places<'t> {
             }
             Op::Write { place, .. } => {
                 if let Found::Node(n) = self.find(place) {
-                    if part_of(self.table, &self.root_ty(place), &place.steps).0
-                        == place.steps.len()
+                    let root = &self.nodes[self.roots[place.root.index()].expect("it has a node")];
+                    // Into what a `return` took: nothing is made there.
+                    let is_there = place.steps.is_empty() || state.get(root.leaf).0;
+                    if is_there
+                        && part_of(self.table, &root.ty, &place.steps).0 == place.steps.len()
                     {
-                        // Into what a `return` took: nothing is made there.
-                        let root = self.roots[&place.root];
-                        if place.steps.is_empty() || state.get(self.nodes[root].leaf).0 {
-                            self.set(state, n, true);
-                        }
+                        self.set(state, n, true);
                     }
                 }
             }
@@ -311,10 +312,6 @@ impl<'t> Places<'t> {
                 }
             }
         }
-    }
-
-    fn root_ty(&self, p: &Path) -> Ty {
-        self.roots.get(&p.root).map_or(Ty::Error, |r| self.nodes[*r].ty.clone())
     }
 
     // --- what each instruction becomes --------------------------------------------------

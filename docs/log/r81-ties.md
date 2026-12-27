@@ -3232,3 +3232,13 @@ an element, any of them, and a body that names two would otherwise answer differ
 
 **Both checks decide from r509 on** (T-1434). What either refuses is refused; where the first only could not follow, the second says. The holes known on that day, twelve, are refused by the second and were
 accepted by the first, and no program of the tests, the benchmarks or the examples is lost but `Editor::begin`, which the owner chose to refuse (D-0273).
+
+## The check over those instructions, made faster (T-1420; 2026-12-27)
+
+It took 0.34 s over the roguelike's bodies, and takes 0.14 s. The suspect was that a fixpoint clones whole states, and a profile said otherwise: the time was in comparing, copying and dropping types,
+asked the same questions at each instruction. So the first step was to ask each once for the program, and only then did the walk itself show.
+
+- **A cache shared by bodies needs a stricter equality than `==`.** Two function types with other `kills` are equal as types, and a `#for`'s field type has the same number in every body and its own bounds.
+- **A test of the findings alone would have passed too soon.** What a slot nothing reads again views is now let go of. To know that nothing does read it, a build that says so where it happens ran over every
+  corpus; the first such build cried wolf, for it did not tell one state from another.
+- **The order of the walk shows in the text for whoever works on the check**: places are numbered as they are met. The comparison was made with builds that write what each number stands for.

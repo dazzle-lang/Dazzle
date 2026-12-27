@@ -5,9 +5,12 @@
 //! view of it. A path tells the two apart, as `cs*` and `cs`, so beside a type goes whether it is
 //! the memory: `memory` here.
 
+use std::rc::Rc;
+
 use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::{self, Ty};
 
+use super::ties::known::Known;
 use super::{End, Step};
 
 /// A slice or a text: a name of one holds a view, which a [`Step::Deref`] goes through.
@@ -71,7 +74,9 @@ pub(super) fn owns(table: &TypeTable, t: &Ty) -> bool {
                 .is_some_and(|v| table.payload_types(*sym, args, v).iter().any(|t| owns(table, t))),
             _ => false,
         },
-        Ty::Named { .. } | Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy => table.needs_drop(t),
+        // Asked of each name of each body, and it looks into every field.
+        Ty::Named { .. } => *Known::of(table).get(t).owns.get_or_init(|| table.needs_drop(t)),
+        Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy => table.needs_drop(t),
         _ => false,
     }
 }
@@ -243,11 +248,17 @@ pub(super) fn all_parts(from: End, to: End) -> bool {
 /// whether what `steps` leads to is one of those, or all there is in one: what an optional
 /// holds is.
 pub(super) fn part_of(table: &TypeTable, t: &Ty, steps: &[Step]) -> (usize, bool) {
-    let mut t = t.clone();
+    if steps.is_empty() {
+        return (0, true);
+    }
+    let known = Known::of(table);
+    let mut t = known.get(t);
     for (i, step) in steps.iter().enumerate() {
-        let part = drop_order(table, &t).and_then(|o| o.into_iter().find(|(s, _)| s == step));
-        match part {
-            Some((_, of)) => t = of,
+        let order: &Option<Rc<[_]>> =
+            t.drop_order.get_or_init(|| drop_order(table, &t.ty).map(Rc::from));
+        let part = order.as_ref().and_then(|o| o.iter().find(|(s, _)| s == step));
+        match part.map(|(_, of)| known.get(of)) {
+            Some(of) => t = of,
             None => {
                 let all = matches!(step, Step::Some | Step::Ok | Step::Error);
                 return (i, all && i + 1 == steps.len());

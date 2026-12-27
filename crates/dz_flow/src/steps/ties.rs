@@ -12,12 +12,12 @@
 //!
 //! Where nothing says what a view is of, it is lost, and a use of it is refused (`DZ0436`).
 //!
-//! The files: `place.rs` is paths, `ends.rs` the events, `slots.rs` what a type says, `state.rs`
-//! the sets and the three functions; `calls.rs` is what a call does by its signature, whose
-//! clauses `clauses.rs` turns into places, `callee.rs` finding it; `own.rs` holds a body to its
-//! own; `builtins.rs` is the table of what the compiler writes itself; `handles.rs` is the value of an
-//! `Rc`, `program.rs` what running something ends there, which no signature says, and `births.rs` where each
-//! may have been made.
+//! The files: `place.rs` is paths, `ends.rs` the events, `slots.rs` what a type says, which
+//! `known.rs` keeps for every body, `state.rs` the sets and the three functions; `calls.rs` is what a
+//! call does by its signature, whose clauses `clauses.rs` turns into places, `callee.rs` finding it;
+//! `own.rs` holds a body to its own; `builtins.rs` is the table of what the compiler writes itself;
+//! `handles.rs` is the value of an `Rc`, `program.rs` what running something ends there, which no
+//! signature says, and `births.rs` where each may have been made; `words.rs` is what each finding says.
 
 mod births;
 mod builtins;
@@ -27,6 +27,7 @@ mod clauses;
 mod defaults;
 mod ends;
 mod handles;
+pub(super) mod known;
 mod own;
 mod place;
 mod program;
@@ -100,7 +101,7 @@ pub fn states(body: &Body, program: &Program<'_>) -> String {
     out
 }
 
-pub fn check_steps(steps: &Steps, body: &Body, program: &Program<'_>) -> Vec<Finding> {
+fn check_steps(steps: &Steps, body: &Body, program: &Program<'_>) -> Vec<Finding> {
     let walk = Walk::new(steps, body, program);
     walk.run();
     let mut out = walk.reports.into_inner();
@@ -174,23 +175,16 @@ impl<'a> Walk<'a> {
         matches!(self.steps.names[n.index()].kind, NameKind::Literal(_) | NameKind::Const(_))
     }
 
-    /// Runs the body to a fixed point, then once more to say what is wrong.
+    /// Runs the body: each block once all that leads to it has run, and a loop's to a fixed point
+    /// and then once more. The last time a block runs, what is wrong in it is said.
     fn run(&self) {
-        let count = self.steps.blocks.len();
-        let order = self.order();
-        let mut rank = vec![usize::MAX; count];
-        for (i, b) in order.iter().enumerate() {
-            rank[*b] = i;
-        }
-        let mut before: Vec<Option<State>> = vec![None; count];
+        let parts = Parts::of(self.steps);
+        let last = self.last_mentions(&parts);
+        let mut before: Vec<Option<State>> = vec![None; self.steps.blocks.len()];
         before[self.steps.entry.index()] = Some(State::default());
-        let mut todo: BTreeSet<usize> = BTreeSet::from([0]);
-        let mut turns = vec![0u32; count];
-        while let Some(r) = todo.pop_first() {
-            let b = order[r];
-            turns[b] += 1;
-            // The sets only grow, in a lattice with no end; this is far past what any body takes.
-            if turns[b] > 400 {
+        for (i, part) in parts.all.iter().enumerate() {
+            if part.is_loop && !self.settle(part, &parts, &mut before) {
+                self.reports.borrow_mut().clear();
                 self.telling.set(true);
                 self.say(
                     codes::UNFOLLOWED,
@@ -200,48 +194,109 @@ impl<'a> Walk<'a> {
                 );
                 return;
             }
+            self.telling.set(true);
+            for b in &part.blocks {
+                let mut st = before[*b].take().expect("something reaches each block");
+                self.block(*b, &mut st);
+                self.forget_unread(&mut st, |n| last[n.index()] <= i);
+                let on = self.steps.blocks[*b].end.targets();
+                let mut on = on.iter().map(|to| to.index()).filter(|to| parts.of[*to] != i);
+                let mut next = on.next();
+                while let Some(to) = next {
+                    next = on.next();
+                    before[to] = Some(match (before[to].take(), next) {
+                        (Some(old), _) => self.join(&old, &st),
+                        (None, Some(_)) => st.clone(),
+                        (None, None) => std::mem::take(&mut st),
+                    });
+                }
+            }
+        }
+    }
+
+    /// Finds what holds before each block of a loop, whichever way it is come to. False where that
+    /// has no end.
+    fn settle(&self, part: &Part, parts: &Parts, before: &mut [Option<State>]) -> bool {
+        self.telling.set(false);
+        let mut todo: BTreeSet<usize> = (0..part.blocks.len()).collect();
+        todo.retain(|r| before[part.blocks[*r]].is_some());
+        let mut turns = vec![0u32; part.blocks.len()];
+        while let Some(r) = todo.pop_first() {
+            let b = part.blocks[r];
+            turns[r] += 1;
+            // The sets only grow, in a lattice with no end; this is far past what any body takes.
+            if turns[r] > 400 {
+                return false;
+            }
             let mut st = before[b].clone().expect("a block is walked once something reaches it");
             self.block(b, &mut st);
             for to in self.steps.blocks[b].end.targets() {
                 let to = to.index();
+                if parts.of[to] != parts.of[b] {
+                    continue;
+                }
                 let next = match &before[to] {
                     None => st.clone(),
                     Some(old) => self.join(old, &st),
                 };
                 if before[to].as_ref().is_none_or(|old| !same(old, &next)) {
                     before[to] = Some(next);
-                    todo.insert(rank[to]);
+                    todo.insert(parts.rank[to]);
                 }
             }
         }
-        self.telling.set(true);
-        for b in order {
-            if let Some(mut st) = before[b].take() {
-                self.block(b, &mut st);
-            }
-        }
+        true
     }
 
-    /// The blocks, each after those that lead to it but for a loop's.
-    fn order(&self) -> Vec<usize> {
-        let mut out = Vec::new();
-        let mut seen = vec![false; self.steps.blocks.len()];
-        let mut stack = vec![(self.steps.entry.index(), 0)];
-        seen[self.steps.entry.index()] = true;
-        while let Some((b, i)) = stack.pop() {
-            let targets = self.steps.blocks[b].end.targets();
-            match targets.get(i) {
-                Some(to) => {
-                    stack.push((b, i + 1));
-                    if !std::mem::replace(&mut seen[to.index()], true) {
-                        stack.push((to.index(), 0));
-                    }
+    /// The last part of the body that says each name: none for one that is borrowed, which a view
+    /// may lead to wherever the view is.
+    fn last_mentions(&self, parts: &Parts) -> Vec<usize> {
+        let mut last = vec![0; self.steps.names.len()];
+        for (i, part) in parts.all.iter().enumerate() {
+            for b in &part.blocks {
+                let block = &self.steps.blocks[*b];
+                for instr in &block.instrs {
+                    instr.op.each_name(|n| last[n.index()] = i);
                 }
-                None => out.push(b),
+                block.end.each_name(|n| last[n.index()] = i);
             }
         }
-        out.reverse();
-        out
+        for instr in self.steps.blocks.iter().flat_map(|b| &b.instrs) {
+            if let Op::Borrow { place, .. } = &instr.op {
+                last[place.root.index()] = usize::MAX;
+            }
+        }
+        last
+    }
+
+    /// Lets go of what names view that nothing says again, `is_unread`, and that no view left leads
+    /// to: every temporary there has been would be copied from block to block.
+    fn forget_unread(&self, st: &mut State, is_unread: impl Fn(NameId) -> bool) {
+        if self.shown.borrow().is_some() {
+            return;
+        }
+        let name = |p: Place| match self.places.root_of(p) {
+            Root::Name(n) if is_unread(n) => Some(n),
+            _ => None,
+        };
+        let mut led_to: Vec<NameId> = Vec::new();
+        loop {
+            let before = led_to.len();
+            for (slot, held) in st.slots.iter() {
+                if name(*slot).is_some_and(|n| !led_to.contains(&n)) {
+                    continue;
+                }
+                for n in held.iter().filter_map(|v| name(v.at)) {
+                    if !led_to.contains(&n) {
+                        led_to.push(n);
+                    }
+                }
+            }
+            if led_to.len() == before {
+                break;
+            }
+        }
+        st.slots.retain(|slot| name(slot).is_none_or(|n| led_to.contains(&n)));
     }
 
     fn is_constant(&self) -> bool {
@@ -253,27 +308,20 @@ impl<'a> Walk<'a> {
 
     /// What may hold where two ways meet.
     fn join(&self, a: &State, b: &State) -> State {
-        let mut out = a.clone();
+        let mut past = a.past.clone();
         for (kind, q, why) in &b.past {
-            if !out.past.iter().any(|(k, p, _)| (k, p) == (kind, q)) {
-                out.past.push((*kind, *q, *why));
+            if !past.iter().any(|(k, p, _)| (k, p) == (kind, q)) {
+                past.push((*kind, *q, *why));
             }
         }
-        out.past.sort_unstable();
-        for (s, held) in &a.slots {
-            if !b.slots.contains_key(s) {
-                let other = self.unread(b, *s);
-                out.slots.insert(*s, state::union(held, &other));
-            }
-        }
-        for (s, held) in &b.slots {
-            let mine = match a.slots.get(s) {
-                Some(mine) => mine.clone(),
-                None => self.unread(a, *s),
-            };
-            out.slots.insert(*s, state::union(&mine, held));
-        }
-        out
+        past.sort_unstable();
+        let slots = a.slots.joined(&b.slots, |p, mine, theirs| match (mine, theirs) {
+            (Some(mine), Some(theirs)) => state::union(mine, theirs),
+            (Some(mine), None) => state::union(mine, &self.unread(b, p)),
+            (None, Some(theirs)) => state::union(&self.unread(a, p), theirs),
+            (None, None) => state::Set::default(),
+        });
+        State { slots, past }
     }
 
     fn block(&self, b: usize, st: &mut State) {
@@ -295,7 +343,7 @@ impl<'a> Walk<'a> {
             }
             // What this gave the last time it ran is not what it gives now.
             if self.places.gives(site) {
-                self.rename(st, &|h| match h {
+                self.rename(st, |p| self.places.is_numbered(p), &|h| match h {
                     Hop::Under(n) if *n != 0 && self.places.is_of(*n, site) => Some(Hop::Under(0)),
                     Hop::Within(n) if *n != 0 && self.places.is_of(*n, site) => {
                         Some(Hop::Within(0))
@@ -377,9 +425,11 @@ impl<'a> Walk<'a> {
                 let carried = self.take_from(st, &found);
                 // What a view struct lent is still there when it has ended, so to hand a view on
                 // is no use of it: a `return` may, of one that was given (`Walk::gives_back`).
-                for (_, _, views) in &carried.slots {
-                    let of_places = views.iter().filter(|v| !v.lender).copied();
-                    self.used(at, &of_places.collect::<Vec<_>>());
+                if self.telling.get() {
+                    for (_, _, views) in &carried.slots {
+                        let of_places = views.iter().filter(|v| !v.lender).copied();
+                        self.used(at, &of_places.collect::<Vec<_>>());
+                    }
                 }
                 // A `defer` may still read a local that a `return` hands back, where it was
                 // (T-0945): it goes as the body does.
@@ -441,7 +491,7 @@ impl<'a> Walk<'a> {
                     self.forget(st, self.places.name(ended));
                     // Its number is another's from here, on a loop's next pass.
                     if matches!(self.steps.names[ended.index()].ty, dz_hir::ty::Ty::Int(_)) {
-                        self.rename(st, &|h| match h {
+                        self.rename(st, |p| self.places.is_by_name(p), &|h| match h {
                             Hop::Element(Element::Name { name, .. }) if *name == ended => {
                                 Some(Hop::Element(Element::Any))
                             }
@@ -601,10 +651,10 @@ impl<'a> Walk<'a> {
         if self.is_literal(n) {
             return;
         }
-        for (slot, _) in self.slots_at(self.places.name(n)) {
-            let held = self.load(st, slot);
+        for (slot, _) in self.slots_at(self.places.name(n)).iter() {
+            let held = self.load(st, *slot);
             if held.iter().all(|v| v.lender) {
-                self.used(at, &[View::of(self.nothing_known(slot))]);
+                self.used(at, &[View::of(self.nothing_known(*slot))]);
             }
             self.used(at, &held);
         }
@@ -649,7 +699,7 @@ impl<'a> Walk<'a> {
 
     /// What is at `p` is dropped: a `drop` in it may read the views it has.
     fn dropped(&self, st: &mut State, at: At<'_>, p: Place) {
-        if self.places.is_outside(p) || !self.types.drop_reads(&self.places.ty(p)) {
+        if self.places.is_outside(p) || !self.types.drop_reads_of(&self.places.known_ty(p)) {
             return;
         }
         for (slot, _) in self.slots_at(p) {
@@ -846,6 +896,73 @@ impl<'a> Walk<'a> {
                 }
             }
         }
+    }
+}
+
+/// The blocks of a body that run once, each alone, and those of each loop together, in an order in
+/// which nothing leads back.
+struct Parts {
+    all: Vec<Part>,
+    /// Which each block is of, and its place there.
+    of: Vec<usize>,
+    rank: Vec<usize>,
+}
+
+struct Part {
+    /// Each after those that lead to it but for a loop's way back.
+    blocks: Vec<usize>,
+    is_loop: bool,
+}
+
+impl Parts {
+    /// Tarjan's: a block is of a loop with those that it leads to and that lead back to it.
+    fn of(steps: &Steps) -> Parts {
+        const NONE: usize = usize::MAX;
+        let count = steps.blocks.len();
+        let targets: Vec<Vec<usize>> = (steps.blocks.iter())
+            .map(|b| b.end.targets().iter().map(|t| t.index()).collect())
+            .collect();
+        let (mut met, mut low) = (vec![NONE; count], vec![NONE; count]);
+        let (mut of, mut left) = (vec![NONE; count], vec![NONE; count]);
+        let (mut open, mut stack) = (Vec::new(), vec![(steps.entry.index(), 0)]);
+        let (mut now, mut done) = (0, 0);
+        let mut all: Vec<Part> = Vec::new();
+        while let Some((b, i)) = stack.pop() {
+            if i == 0 {
+                (met[b], low[b]) = (now, now);
+                now += 1;
+                open.push(b);
+            }
+            if let Some(&to) = targets[b].get(i) {
+                stack.push((b, i + 1));
+                if met[to] == NONE {
+                    stack.push((to, 0));
+                } else if of[to] == NONE {
+                    low[b] = low[b].min(met[to]);
+                }
+                continue;
+            }
+            left[b] = done;
+            done += 1;
+            if low[b] == met[b] {
+                let from = open.iter().rposition(|o| *o == b).expect("it is open");
+                let blocks = open.split_off(from);
+                blocks.iter().for_each(|b| of[*b] = all.len());
+                all.push(Part { is_loop: blocks.len() > 1 || targets[b].contains(&b), blocks });
+            }
+            if let Some((up, _)) = stack.last() {
+                low[*up] = low[*up].min(low[b]);
+            }
+        }
+        all.reverse();
+        let mut rank = vec![0; count];
+        for (i, part) in all.iter_mut().enumerate() {
+            part.blocks.sort_unstable_by_key(|b| std::cmp::Reverse(left[*b]));
+            for (r, b) in part.blocks.iter().enumerate() {
+                (of[*b], rank[*b]) = (i, r);
+            }
+        }
+        Parts { all, of, rank }
     }
 }
 

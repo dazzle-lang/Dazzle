@@ -1,6 +1,8 @@
 //! A clause's path as places (spec §6.7, "Tie paths"), at the arguments of a call or at a body's
 //! own parameters; and what a result, or what is sent, may view ([`Walk::views_from`]).
 
+use std::rc::Rc;
+
 use dz_ast::{TiePath, TieStep};
 use dz_check::ties::{self, Root as ClauseRoot, Step as ClauseStep};
 use dz_check::{FnSig, ItemSig, StructSig};
@@ -117,7 +119,19 @@ impl<'w> Want<'w> {
 impl Walk<'_> {
     /// Where a clause's path goes. A type that owns nothing has no `@home`, which a `T` given for
     /// it is still written with: what is taken out of it is the same.
-    pub fn clause(&self, sig: &Sig, path: &TiePath) -> Result<ties::Tie, ties::Error> {
+    pub fn clause(&self, sig: &Sig, path: &TiePath) -> Result<Rc<ties::Tie>, ties::Error> {
+        let Some(number) = sig.number_of(path) else {
+            return self.resolved(sig, path).map(Rc::new);
+        };
+        if let Some(known) = sig.clauses.borrow().get(&number) {
+            return Ok(known.clone());
+        }
+        let found = Rc::new(self.resolved(sig, path)?);
+        sig.clauses.borrow_mut().insert(number, found.clone());
+        Ok(found)
+    }
+
+    fn resolved(&self, sig: &Sig, path: &TiePath) -> Result<ties::Tie, ties::Error> {
         let is_home = matches!(path.steps.last(), Some(TieStep::Tie(t)) if t.name == "home");
         if !is_home {
             return ties::resolve(&sig.scope(self), path);
@@ -640,11 +654,12 @@ impl Walk<'_> {
         let mut out = Vec::new();
         let prelude = res.symbol(sym).module == res.prelude;
         let keyed = table.struct_sig(sym).filter(|_| prelude).and_then(|s| s.keyed_tie.as_ref());
-        for tie in ties::tie_decls(table, sym) {
+        let of = self.places.known_ty(n.at);
+        for (i, tie) in ties::tie_decls(table, sym).iter().enumerate() {
             if tie.name.as_deref() != name || tie.key.is_some() {
                 continue;
             }
-            for path in &tie.paths {
+            for (j, path) in tie.paths.iter().enumerate() {
                 // One of `std`'s keeps a value for each type, and this names them all.
                 let one = keyed.filter(|k| k.paths.iter().any(|k| is_every_key(k, path)));
                 if let Some(key) = one.and_then(|k| k.key.clone()) {
@@ -653,9 +668,14 @@ impl Walk<'_> {
                     out.push(Named { what: What::Part, ..at });
                     continue;
                 }
-                let Ok((steps, ..)) = ties::export_path(table, res, sym, &args, path) else {
-                    continue;
-                };
+                let known = of.tied.borrow().get(&(i, j)).cloned();
+                let steps = known.unwrap_or_else(|| {
+                    let steps = ties::export_path(table, res, sym, &args, path).ok();
+                    let steps = steps.map(|(steps, ..)| steps.into());
+                    of.tied.borrow_mut().insert((i, j), steps.clone());
+                    steps
+                });
+                let Some(steps) = steps else { continue };
                 let found = self.steps_from(st, vec![n.clone()], &steps, depth + 1);
                 for f in found {
                     out.extend(self.tied(st, f));

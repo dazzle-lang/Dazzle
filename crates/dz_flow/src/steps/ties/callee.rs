@@ -1,9 +1,10 @@
 //! What a call calls, as its signature at the types of the call: the only thing known of it.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use dz_check::ties::Scope;
+use dz_check::ties::{self, Scope};
 use dz_check::{FnSig, ItemSig};
 use dz_hir::ty::{self, TraitRef, Ty};
 use dz_hir::{BodyOwner, Callee as Hir, ExprId, ExprKind};
@@ -11,6 +12,7 @@ use dz_project::ModuleId;
 use dz_resolve::SymbolId;
 use dz_span::Span;
 
+use super::known::Map;
 use super::Walk;
 use crate::steps::{Callee, NameId};
 
@@ -38,6 +40,8 @@ pub(crate) struct Sig {
     pub written: Vec<Ty>,
     pub written_self: Option<Ty>,
     pub written_ret: Ty,
+    /// Where each path of its clauses goes, by the path's place in it ([`Sig::number_of`]).
+    pub clauses: RefCell<Map<usize, Rc<ties::Tie>>>,
 }
 
 fn open_params(sig: &FnSig) -> Vec<bool> {
@@ -63,6 +67,14 @@ pub(crate) fn keys_in(key: &Ty) -> &[Ty] {
 }
 
 impl Sig {
+    /// Which of the paths of its own clauses `path` is; none for one that is not of it.
+    pub fn number_of(&self, path: &dz_ast::TiePath) -> Option<usize> {
+        let of = &self.sig;
+        let ends = of.sends.iter().flat_map(|s| [&s.what, &s.to]);
+        let mut all = of.kills.iter().chain(&of.ret_ties).chain(&of.ret_home).chain(ends);
+        all.position(|p| std::ptr::eq(p, path))
+    }
+
     pub fn scope<'s>(&'s self, w: &'s Walk<'_>) -> Scope<'s> {
         Scope {
             table: w.table(),
@@ -93,9 +105,9 @@ impl Walk<'_> {
     }
 
     /// The signature of `callee`, called with `args`; none where it has none.
-    pub fn sig_of(&self, callee: &Callee, args: &[NameId]) -> Option<Sig> {
+    pub fn sig_of(&self, callee: &Callee, args: &[NameId]) -> Option<Rc<Sig>> {
         match callee {
-            Callee::Written(e) => self.written_sig(*e, args),
+            Callee::Written(e) => self.known_sig(*e, args),
             Callee::Loop(name) => {
                 let of = self.steps.names[args.first()?.index()].ty.peeled().clone();
                 let owner = match *name {
@@ -103,7 +115,7 @@ impl Walk<'_> {
                     _ => "Iterate",
                 };
                 let found = self.places.res.lookup(self.places.res.prelude, owner)?;
-                self.trait_sig(found, &of, name, None, None)
+                self.trait_sig(found, &of, name, None, None).map(Rc::new)
             }
             Callee::Clone
             | Callee::Constant(_)
@@ -137,6 +149,7 @@ impl Walk<'_> {
                     any_body: false,
                     through_value: false,
                     held: false,
+                    clauses: RefCell::default(),
                     open: open_params(sig),
                     written: written_types(sig),
                     written_ret: sig.ret.clone(),
@@ -160,6 +173,7 @@ impl Walk<'_> {
             any_body: true,
             through_value: false,
             held: false,
+            clauses: RefCell::default(),
             open: Vec::new(),
         })
     }
@@ -199,6 +213,20 @@ impl Walk<'_> {
         sig
     }
 
+    /// [`Walk::written_sig`], worked out once for all the calls that have the same.
+    fn known_sig(&self, e: ExprId, args: &[NameId]) -> Option<Rc<Sig>> {
+        let known = &self.places.known;
+        let Some(call) = known.call(self.table(), self.body, e) else {
+            return self.written_sig(e, args).map(Rc::new);
+        };
+        if let Some(sig) = known.sigs.borrow().get(&call) {
+            return sig.clone();
+        }
+        let sig = self.written_sig(e, args).map(Rc::new);
+        known.sigs.borrow_mut().insert(call, sig.clone());
+        sig
+    }
+
     fn written_sig(&self, e: ExprId, args: &[NameId]) -> Option<Sig> {
         let body = self.body;
         let ExprKind::Call { callee, args: written } = &body.expr(e).kind else { return None };
@@ -226,6 +254,7 @@ impl Walk<'_> {
                 any_body,
                 through_value: false,
                 held: false,
+                clauses: RefCell::default(),
                 open: open_params(sig),
                 written: written_types(sig),
                 written_ret: sig.ret.clone(),
@@ -318,6 +347,7 @@ impl Walk<'_> {
                     any_body: true,
                     through_value: true,
                     held: false,
+                    clauses: RefCell::default(),
                     // It may be of a function that knows nothing of what it is given.
                     open: vec![true; params.len()],
                     written: params.to_vec(),
@@ -348,6 +378,7 @@ impl Walk<'_> {
             any_body: false,
             through_value: false,
             held: true,
+            clauses: RefCell::default(),
             open: Vec::new(),
             written: written_types(sig),
             written_ret: sig.ret.clone(),
@@ -391,6 +422,7 @@ impl Walk<'_> {
                     any_body: false,
                     through_value: false,
                     held: true,
+                    clauses: RefCell::default(),
                     open: Vec::new(),
                     written: written_types(sig),
                     written_ret: sig.ret.clone(),
@@ -419,6 +451,7 @@ impl Walk<'_> {
                     any_body: false,
                     through_value: false,
                     held: true,
+                    clauses: RefCell::default(),
                     open: Vec::new(),
                     written: params.clone(),
                     written_ret: ret.clone(),

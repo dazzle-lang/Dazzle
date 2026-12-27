@@ -2,7 +2,6 @@
 //! is ([`Walk::resolve`]), what an event does ([`Walk::event`]), and how the views in a value go
 //! with it ([`Walk::flow`]).
 
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use dz_check::ItemSig;
@@ -10,6 +9,7 @@ use dz_check::TypeTable;
 use dz_hir::ty::Ty;
 
 use super::ends::{ends, ends_lender, Kind};
+use super::known::{Shared, Type};
 use super::place::{Hop, Place, Places, Root};
 use super::slots::{Seen, Slot};
 use super::Walk;
@@ -31,7 +31,7 @@ pub struct View {
 #[derive(Clone)]
 pub struct Carried {
     pub ty: Ty,
-    pub slots: Vec<(Vec<Hop>, Ty, Set)>,
+    pub slots: Vec<(Shared<Hop>, Ty, Set)>,
 }
 
 impl Default for Carried {
@@ -57,7 +57,7 @@ impl Carried {
             return self;
         }
         let all = union(&self.all(), &other.all());
-        Carried { ty: Ty::Error, slots: vec![(Vec::new(), Ty::Error, all)] }
+        Carried { ty: Ty::Error, slots: vec![(Vec::new().into(), Ty::Error, all)] }
     }
 }
 
@@ -73,9 +73,92 @@ pub type Set = Rc<Vec<View>>;
 /// More views than this in one slot are said by fewer, wider ones.
 const MOST: usize = 48;
 
+/// What each slot views, by its place. A body has some tens of them at once, so they are a list in
+/// order: to copy one is what the check does most.
+#[derive(Clone, Default, PartialEq)]
+pub struct Slots(Vec<(Place, Set)>);
+
+impl Slots {
+    fn find(&self, p: Place) -> Result<usize, usize> {
+        // Names are numbered as they are met, so the last is often the one that is asked for.
+        match self.0.last() {
+            Some((last, _)) if *last < p => Err(self.0.len()),
+            _ => self.0.binary_search_by_key(&p, |(at, _)| *at),
+        }
+    }
+
+    pub fn get(&self, p: &Place) -> Option<&Set> {
+        self.find(*p).ok().map(|i| &self.0[i].1)
+    }
+
+    pub fn contains_key(&self, p: &Place) -> bool {
+        self.find(*p).is_ok()
+    }
+
+    pub fn insert(&mut self, p: Place, views: Set) {
+        match self.find(p) {
+            Ok(i) => self.0[i].1 = views,
+            Err(i) => self.0.insert(i, (p, views)),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&Place, &Set)> {
+        self.0.iter().map(|(p, views)| (p, views))
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &Place> {
+        self.0.iter().map(|(p, _)| p)
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Set> {
+        self.0.iter_mut().map(|(_, views)| views)
+    }
+
+    pub fn retain(&mut self, mut is_kept: impl FnMut(Place) -> bool) {
+        self.0.retain(|(p, _)| is_kept(*p));
+    }
+
+    /// Both, with `join` of what the two have of one slot: `None` is of one that has none.
+    pub fn joined(
+        &self,
+        other: &Slots,
+        mut join: impl FnMut(Place, Option<&Set>, Option<&Set>) -> Set,
+    ) -> Slots {
+        let (mut a, mut b) = (self.0.iter().peekable(), other.0.iter().peekable());
+        let mut out = Vec::with_capacity(self.0.len().max(other.0.len()));
+        loop {
+            let (mine, theirs) = match (a.peek(), b.peek()) {
+                (Some((p, _)), Some((q, _))) => (p <= q, q <= p),
+                (mine, theirs) => (mine.is_some(), theirs.is_some()),
+            };
+            let mine = if mine { a.next() } else { None };
+            let theirs = if theirs { b.next() } else { None };
+            let Some((p, _)) = mine.or(theirs) else { return Slots(out) };
+            out.push((*p, join(*p, mine.map(|m| &m.1), theirs.map(|t| &t.1))));
+        }
+    }
+}
+
+impl Extend<(Place, Set)> for Slots {
+    fn extend<I: IntoIterator<Item = (Place, Set)>>(&mut self, more: I) {
+        for (p, views) in more {
+            self.insert(p, views);
+        }
+    }
+}
+
+impl<'s> IntoIterator for &'s Slots {
+    type Item = (&'s Place, &'s Set);
+    type IntoIter = Box<dyn Iterator<Item = Self::Item> + 's>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.iter())
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct State {
-    pub slots: BTreeMap<Place, Set>,
+    pub slots: Slots,
     /// Events at roots that a slot nothing has read yet may turn out to view.
     pub past: Vec<(Kind, Place, u32)>,
 }
@@ -87,21 +170,39 @@ pub fn is_kept_view(seen: &Seen) -> bool {
 
 /// One set of both.
 pub fn union(a: &Set, b: &Set) -> Set {
-    if a == b || b.is_empty() {
+    if Rc::ptr_eq(a, b) || b.is_empty() {
         return a.clone();
     }
-    if a.is_empty() {
+    if a.is_empty() || a == b {
         return b.clone();
     }
-    set(a.iter().chain(b.iter()).copied().collect())
+    // Both are in order.
+    let mut out: Vec<View> = Vec::with_capacity(a.len() + b.len());
+    let (mut a, mut b) = (a.iter().peekable(), b.iter().peekable());
+    loop {
+        let next = match (a.peek(), b.peek()) {
+            (Some(x), Some(y)) if y < x => b.next(),
+            (Some(_), _) => a.next(),
+            (None, _) => b.next(),
+        };
+        let Some(v) = next else { return Rc::new(out) };
+        if !out.last().is_some_and(|last| is_one(last, v)) {
+            out.push(*v);
+        }
+    }
 }
 
-/// `views` in order, one of each: ended two ways is ended.
+/// Whether the two are of one place, and both ended or neither: ended two ways is ended.
+fn is_one(a: &View, b: &View) -> bool {
+    a.at == b.at && a.lender == b.lender && (a.dead == b.dead || (a.dead != 0 && b.dead != 0))
+}
+
+/// `views` in order, one of each.
 pub fn set(mut views: Vec<View>) -> Set {
-    views.sort_unstable();
-    views.dedup_by(|b, a| {
-        a.at == b.at && a.lender == b.lender && (a.dead == b.dead || (a.dead != 0 && b.dead != 0))
-    });
+    if views.len() > 1 {
+        views.sort_unstable();
+        views.dedup_by(|b, a| is_one(a, b));
+    }
     Rc::new(views)
 }
 
@@ -121,23 +222,24 @@ impl Walk<'_> {
     }
 
     /// The slots there are at `p` and under it, by its type.
-    pub fn slots_at(&self, p: Place) -> Vec<(Place, Slot)> {
-        let slots = self.types.slots(&self.places.ty(p), self.places.memory(p));
-        slots
-            .iter()
-            .map(|s| {
-                let mut at = self.child(p, &s.hops, &s.ty);
-                if s.rest {
-                    at = self.places.child(at, Hop::Under(0), Some((&Ty::Error, false)));
-                }
+    pub fn slots_at(&self, p: Place) -> Shared<(Place, Slot)> {
+        self.places.slots_once(p, || {
+            let slots = self.types.slots_of(&self.places.known_ty(p), self.places.memory(p));
+            let at = |s: &Slot| {
+                let at = self.child(p, &s.hops, &s.ty);
+                let at = match s.rest {
+                    true => self.places.child(at, Hop::Under(0), Some((&Ty::Error, false))),
+                    false => at,
+                };
                 (at, s.clone())
-            })
-            .collect()
+            };
+            slots.iter().map(at).collect::<Vec<_>>().into()
+        })
     }
 
     /// Whether what is kept at `p` is a view that never ends, `const &str`.
     pub fn is_const(&self, p: Place) -> bool {
-        matches!(self.places.ty(p), Ty::ConstStr | Ty::ConstSlice(_) | Ty::ConstCStr)
+        matches!(self.places.known_ty(p).ty, Ty::ConstStr | Ty::ConstSlice(_) | Ty::ConstCStr)
             && !self.places.memory(p)
     }
 
@@ -152,12 +254,12 @@ impl Walk<'_> {
             return self.forever();
         }
         let s = self.places.slot(q);
-        let Some(base) = self.unknown_at(s) else { return self.load_one(st, s) };
+        let Some(base) = self.places.unknown_under(s) else { return self.load_one(st, s) };
         // Any slot under the base that may be of the type, and what was put somewhere there.
-        let want = self.places.ty(s);
+        let want = self.places.known_ty(s);
         let mut out = st.slots.get(&s).cloned().unwrap_or_default();
         for at in self.under(st, base) {
-            if at != s && self.types.may_be(&self.places.ty(at), &want) {
+            if at != s && self.types.known_may_be(&self.places.known_ty(at), &want) {
                 let held = self.load_one(st, at);
                 out = union(&out, &held);
             }
@@ -171,34 +273,19 @@ impl Walk<'_> {
         out
     }
 
-    /// The place above the first step of `s` that names none, if one does.
-    fn unknown_at(&self, s: Place) -> Option<Place> {
-        let above = self.places.above(s);
-        let at = above
-            .iter()
-            .position(|p| self.places.parent(*p).is_some_and(|(_, h)| h.is_unknown()))?;
-        Some(above[at - 1])
-    }
-
     /// Each slot at `base` or under it: by its type, and those something was put in.
     fn under(&self, st: &State, base: Place) -> Vec<Place> {
-        let mut out: Vec<Place> = self
-            .slots_at(base)
-            .into_iter()
+        let slots = self.slots_at(base);
+        let mut out: Vec<Place> = (slots.iter())
             .filter(|(p, s)| !s.rest && *p != base)
-            .map(|(p, _)| self.places.slot(p))
+            .map(|(p, _)| self.places.slot(*p))
             .collect();
         for k in st.slots.keys() {
-            if *k != base && !out.contains(k) && self.places.above(*k).contains(&base) {
+            if *k != base && self.places.is_at_or_in(*k, base) && !out.contains(k) {
                 out.push(*k);
             }
         }
-        if !self
-            .types
-            .slots(&self.places.ty(base), self.places.memory(base))
-            .iter()
-            .all(|s| s.rest || !s.hops.is_empty())
-        {
+        if slots.iter().any(|(_, s)| !s.rest && s.hops.is_empty()) {
             out.push(self.places.slot(base));
         }
         out
@@ -217,11 +304,9 @@ impl Walk<'_> {
     /// it, and what the caller left.
     pub fn unread(&self, st: &State, s: Place) -> Set {
         let mut out = Vec::new();
-        for above in self.places.above(s) {
-            if above == s {
-                break;
-            }
-            for any in self.places.slots_somewhere(above) {
+        let above = self.places.above(s);
+        for above in &above[..above.len() - 1] {
+            for any in self.places.slots_somewhere(*above) {
                 out.extend(st.slots.get(&any).into_iter().flat_map(|held| held.iter().copied()));
             }
         }
@@ -238,6 +323,10 @@ impl Walk<'_> {
 
     /// What was in the slot `s` before the body began.
     pub fn given(&self, s: Place) -> Option<View> {
+        self.places.given_once(s, || self.given_at(s))
+    }
+
+    fn given_at(&self, s: Place) -> Option<View> {
         if self.is_raw(s) {
             return Some(View::of(self.places.vouched()));
         }
@@ -346,10 +435,10 @@ impl Walk<'_> {
             st.slots.insert(s, self.narrowed(views));
             return;
         }
-        if let Some(base) = self.unknown_at(s) {
-            let ty = self.places.ty(s);
+        if let Some(base) = self.places.unknown_under(s) {
+            let ty = self.places.known_ty(s);
             for at in self.under(st, base) {
-                if at != s && self.types.may_be(&self.places.ty(at), &ty) {
+                if at != s && self.types.known_may_be(&self.places.known_ty(at), &ty) {
                     let held = self.load_one(st, at);
                     st.slots.insert(at, self.narrowed(union(&held, &views)));
                 }
@@ -372,14 +461,14 @@ impl Walk<'_> {
     fn narrowed(&self, views: Set) -> Set {
         // Anywhere under a place is every one of those somewhere under it.
         let is_said = |v: &View| {
-            let Some((base, Hop::Under(n))) = self.places.parent(v.at) else { return false };
+            let Some(base) = self.places.numbered_under(v.at) else { return false };
             // One of its own type, or of none, which may be any.
             let says = |at: &Place| {
-                let ty = self.places.ty(*at);
-                (ty == Ty::Error || ty == self.places.ty(v.at))
+                let ty = self.places.known_ty(*at);
+                (ty.ty == Ty::Error || ty.ty == self.places.known_ty(v.at).ty)
                     && views.binary_search(&View { at: *at, ..*v }).is_ok()
             };
-            n != 0 && self.places.slots_somewhere(base).iter().any(says)
+            self.places.slots_somewhere(base).iter().any(says)
         };
         let views = match views.iter().any(is_said) {
             true => set(views.iter().filter(|v| !is_said(v)).copied().collect()),
@@ -404,7 +493,7 @@ impl Walk<'_> {
                 out.extend(places.into_iter().map(|at| View { at, lender, dead }));
                 continue;
             }
-            let mut common = self.places.above(places[0]);
+            let mut common = self.places.above(places[0]).to_vec();
             for p in &places[1..] {
                 let above = self.places.above(*p);
                 let same = common.iter().zip(&above).take_while(|(a, b)| a == b).count();
@@ -425,13 +514,7 @@ impl Walk<'_> {
 
     /// Nothing is known of `n`'s slots any more: it holds nothing.
     pub fn forget(&self, st: &mut State, p: Place) {
-        let gone: Vec<Place> = (st.slots.keys().copied())
-            .filter(|k| self.places.root_of(*k) == self.places.root_of(p))
-            .filter(|k| self.places.above(*k).contains(&p))
-            .collect();
-        for k in gone {
-            st.slots.remove(&k);
-        }
+        st.slots.retain(|k| !self.places.is_at_or_in(k, p));
     }
 
     // --- resolve -----------------------------------------------------------------------
@@ -495,8 +578,7 @@ impl Walk<'_> {
     pub fn followed(&self, st: &mut State, at: &Set, used: &mut Vec<View>) -> Set {
         let mut out: Vec<View> = at.iter().filter(|v| v.lender).copied().collect();
         for v in at.iter().filter(|v| !v.lender) {
-            let ty = self.places.ty(v.at);
-            let seen = self.types.seen(&ty);
+            let seen = self.types.seen_of(&self.places.known_ty(v.at));
             let mut held = self.load(st, v.at);
             // A `&` of a view is the view, so there may be another place on the way.
             for _ in 0..4 {
@@ -528,37 +610,51 @@ impl Walk<'_> {
     }
 
     /// Whether what a reference should lead to, `seen`, is what the view kept at `at` is of.
-    fn is_on_the_way(&self, at: Place, seen: &Seen) -> bool {
+    fn is_on_the_way(&self, at: Place, (seen, memory): &(Rc<Type>, bool)) -> bool {
         if self.places.is_outside(at)
-            || matches!(seen.0, Ty::Error | Ty::Fn { .. })
+            || matches!(
+                seen.ty,
+                Ty::Error | Ty::Fn { .. } | Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy
+            )
             || self.places.memory(at)
         {
             return false;
         }
-        let ty = self.places.ty(at);
-        // An object is of the place a text is kept at, and not of the text (spec §7.6, r507).
-        let is_object = matches!(&seen.0, Ty::Named { sym, .. }
-            if matches!(self.places.table.get(*sym), Some(ItemSig::Trait(_))));
-        if is_object && !matches!(ty, Ty::Ref { .. }) {
+        let of = self.places.known_ty(at);
+        if !matches!(
+            of.ty,
+            Ty::Ref { .. } | Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr
+        ) {
             return false;
         }
-        let is_seen = !seen.1 && self.types.alike(&ty, &seen.0);
-        !is_seen
-            && matches!(
-                ty,
-                Ty::Ref { .. } | Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr
-            )
-            && !matches!(seen.0, Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy)
+        // An object is of the place a text is kept at, and not of the text (spec §7.6, r507).
+        let is_object = matches!(&seen.ty, Ty::Named { sym, .. }
+            if matches!(self.places.table.get(*sym), Some(ItemSig::Trait(_))));
+        if is_object && !matches!(of.ty, Ty::Ref { .. }) {
+            return false;
+        }
+        *memory || !self.types.known_alike(&of, seen)
     }
 
     /// Each view struct with a `drop` that `p` is in: what is got from one of its parts ends
     /// with it.
     pub fn lenders(&self, p: Place) -> Vec<View> {
-        let above = self.places.above(p);
-        let guards = above
-            .into_iter()
-            .filter(|a| !self.places.memory(*a) && self.types.may_be_guard(&self.places.ty(*a)));
-        guards.map(|at| View { at, lender: true, dead: 0 }).collect()
+        let found = self.places.lenders_once(p, || {
+            let above = self.places.above(p).into_iter();
+            let guards = above.filter(|a| {
+                !self.places.memory(*a) && self.may_be_guard(&self.places.known_ty(*a))
+            });
+            guards.map(|at| View { at, lender: true, dead: 0 }).collect::<Vec<_>>().into()
+        });
+        found.to_vec()
+    }
+
+    /// [`super::slots::Types::may_be_guard`], of a type that is known.
+    fn may_be_guard(&self, t: &Type) -> bool {
+        match t.ty {
+            Ty::Named { .. } => self.types.is_guard_of(t),
+            _ => self.types.may_be_guard(&t.ty),
+        }
     }
 
     // --- events ------------------------------------------------------------------------
@@ -576,7 +672,11 @@ impl Walk<'_> {
 
     /// Whether writing over what is at `p` ends anything at all.
     pub fn lets_go(&self, p: Place) -> bool {
-        self.types.lets_go_at((self.places.ty(p), self.places.memory(p)))
+        let ty = self.places.known_ty(p);
+        match self.places.memory(p) {
+            true => self.types.lets_go_at((ty.ty.clone(), true)),
+            false => self.types.lets_go_of(&ty, false),
+        }
     }
 
     /// Whether `kind` at `q` can end anything, by the type of what is there.
@@ -584,8 +684,7 @@ impl Walk<'_> {
         if self.places.is_outside(q) {
             return false;
         }
-        let ty = self.places.ty(q);
-        kind != Kind::Written || self.lets_go(q) || self.types.is_guard(&ty)
+        kind != Kind::Written || self.lets_go(q) || self.types.is_guard_of(&self.places.known_ty(q))
     }
 
     /// `kind` happens at `q`: every view it ends is ended, for the reason `why`.
@@ -609,9 +708,22 @@ impl Walk<'_> {
         let through = matches!(q_root, Root::Caller(_))
             .then(|| self.places.above(q)[0])
             .map(|r| (self.places.ty(r), self.places.memory(r)));
+        let q_hops = self.places.path(q).1;
         for held in st.slots.values_mut() {
             let hit = |v: &View| {
-                v.dead == 0 && (self.is_ended(kind, q, *v) || self.in_static(&through, kind, v))
+                if v.dead != 0 {
+                    return false;
+                }
+                let root = self.places.root_of(v.at);
+                if root != q_root {
+                    return through.is_some() && self.in_static(&through, kind, v);
+                }
+                let (q, p) = ((q_root, &*q_hops), (root, &*self.places.path(v.at).1));
+                if v.lender {
+                    ends_lender(q, p)
+                } else {
+                    ends(kind, q, p)
+                }
             };
             if held.iter().any(&hit) {
                 let next = held.iter().map(|v| if hit(v) { View { dead: why, ..*v } } else { *v });
@@ -641,6 +753,9 @@ impl Walk<'_> {
         use crate::steps::Element;
         let ((qr, qh), places) = (self.places.path(q), &self.places);
         for held in st.slots.values_mut() {
+            if held.iter().all(|v| places.root_of(v.at) != qr) {
+                continue;
+            }
             let next: Vec<View> = held
                 .iter()
                 .map(|v| {
@@ -670,19 +785,30 @@ impl Walk<'_> {
         }
     }
 
-    /// Each view with a step `f` maps has it mapped: a number ended, or is given again.
-    pub fn rename(&self, st: &mut State, f: &dyn Fn(&Hop) -> Option<Hop>) {
+    /// Each view with a step `f` maps has it mapped: a number ended, or is given again. Only
+    /// places that are `among` those may have one.
+    pub fn rename(
+        &self,
+        st: &mut State,
+        among: impl Fn(Place) -> bool,
+        f: &dyn Fn(&Hop) -> Option<Hop>,
+    ) {
         for held in st.slots.values_mut() {
-            if held.iter().any(|v| self.places.path(v.at).1.iter().any(|h| f(h).is_some())) {
+            if held.iter().any(|v| among(v.at) && self.places.map(v.at, f) != v.at) {
                 let next = held.iter().map(|v| View { at: self.places.map(v.at, f), ..*v });
                 *held = set(next.collect());
             }
         }
-        for (_, q, _) in &mut st.past {
-            *q = self.places.map(*q, f);
+        let mut changed = false;
+        for (_, q, _) in st.past.iter_mut().filter(|(_, q, _)| among(*q)) {
+            let to = self.places.map(*q, f);
+            changed |= to != *q;
+            *q = to;
         }
-        st.past.sort_unstable();
-        st.past.dedup();
+        if changed {
+            st.past.sort_unstable();
+            st.past.dedup();
+        }
     }
 
     // --- flow --------------------------------------------------------------------------
@@ -691,16 +817,20 @@ impl Walk<'_> {
     pub fn take(&self, st: &mut State, from: Place) -> Carried {
         let ty = self.places.ty(from);
         if self.places.is_outside(from) {
-            return Carried { ty, slots: vec![(Vec::new(), Ty::Error, set(vec![View::of(from)]))] };
+            return Carried {
+                ty,
+                slots: vec![(Vec::new().into(), Ty::Error, set(vec![View::of(from)]))],
+            };
         }
         // What is got from a part of a view struct with a `drop` ends with it; one that goes
         // itself takes its views along.
         let mut lent = self.lenders(from);
         lent.retain(|v| v.at != from);
         let lent = set(lent);
-        let slots = self.slots_at(from).into_iter().map(|(p, s)| {
-            let held = self.load(st, p);
-            (s.hops, s.ty, union(&held, &lent))
+        let of = self.slots_at(from);
+        let slots = of.iter().map(|(p, s)| {
+            let held = self.load(st, *p);
+            (s.hops.clone(), s.ty.clone(), union(&held, &lent))
         });
         Carried { ty, slots: slots.collect() }
     }
@@ -735,13 +865,13 @@ impl Walk<'_> {
     /// `views` as a slot of its type keeps them. A `&` of a view is the view, so where a `&&str`
     /// becomes a `&str`, what is kept is what the view was of, and not the place it was read from.
     pub(super) fn as_kept(&self, st: &mut State, slot: Place, views: Set) -> Set {
-        let ty = self.places.ty(slot);
-        let refers = matches!(&ty, Ty::Ref { mutable: false, inner }
+        let of = self.places.known_ty(slot);
+        let refers = matches!(&of.ty, Ty::Ref { mutable: false, inner }
             if matches!(**inner, Ty::Ref { .. } | Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr));
-        if refers || matches!(ty, Ty::Error | Ty::Ptr { .. } | Ty::Fn { .. }) {
+        if refers || matches!(of.ty, Ty::Error | Ty::Ptr { .. } | Ty::Fn { .. }) {
             return views;
         }
-        let seen = self.types.seen(&ty);
+        let seen = self.types.seen_of(&of);
         let mut held = views;
         for _ in 0..4 {
             if held.iter().all(|h| h.lender || !self.is_on_the_way(h.at, &seen)) {

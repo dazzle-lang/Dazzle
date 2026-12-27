@@ -14,7 +14,9 @@ use crate::{analyse_for_build, lone};
 
 /// Checks each of `paths`, a file or a project; one that is `@list` is a file of them, one to a
 /// line. Of each, a line `= path`, then `old code file:line function` for each error `dz check`
-/// gives, `new …` for each this one does, and `time`, in microseconds. With `std`, what it says of
+/// gives, `new …` for each this one does, and `time`, in microseconds: `parts` is that of the
+/// lowering and of the check, of the program's own bodies and then of `std`'s. `DZ_STEPS_TIMES`
+/// tells the same of each body, on standard error. With `std`, what it says of
 /// `std`'s own bodies is told too, as `std …`. With `states`, only the body of that name, and what
 /// each slot views after each of its instructions.
 pub fn cmd(
@@ -101,9 +103,11 @@ fn one(
         };
     }
     let program = steps::ties::Program::of(hir, table, res);
-    let mut time = Duration::ZERO;
     let mut diags = dz_diag::Diagnostics::default();
     let words = std::env::var_os("DZ_STEPS_WORDS").is_some();
+    // Of the program's bodies and of `std`'s: the lowering, and the check.
+    let mut times = [[Duration::ZERO; 2]; 2];
+    let tell_times = std::env::var_os("DZ_STEPS_TIMES").is_some();
     for (_, body) in hir.bodies() {
         let own = analysis.map.try_get(body.file).is_some_and(|f| f.path().is_file());
         if !own && !with_std && states.is_none() {
@@ -122,11 +126,21 @@ fn one(
             if std::env::var_os("DZ_STEPS_NAMES").is_some() {
                 eprintln!("{of}");
             }
+            // Lowered once more to time it: what is told is what `check` says, which is what `dz check`
+            // asks, and it does more than check what is lowered here.
+            let start = Instant::now();
+            let lowered = steps::lower_body(b, hir, table, res);
+            let lowering = start.elapsed();
             let start = Instant::now();
             let mut found = steps::ties::check(b, &program);
             found.dedup_by(|a, b| a.code == b.code && a.span == b.span);
-            if own {
-                time += start.elapsed();
+            let checking = start.elapsed().saturating_sub(lowering);
+            let of_whom = &mut times[usize::from(!own)];
+            of_whom[0] += lowering;
+            of_whom[1] += checking;
+            if tell_times {
+                let blocks: usize = lowered.iter().map(|s| s.blocks.len()).sum();
+                eprintln!("{} {} {blocks} {of}", lowering.as_micros(), checking.as_micros());
             }
             if own && words {
                 for d in steps::ties::tell(b, table, res, &found) {
@@ -148,7 +162,7 @@ fn one(
         let start = Instant::now();
         let found = steps::ties::check_impl(i, &program);
         if own {
-            time += start.elapsed();
+            times[0][1] += start.elapsed();
         }
         if own && words {
             for d in steps::ties::tell_impl(i, &program, &found) {
@@ -163,6 +177,8 @@ fn one(
         }
     }
     dz_diag::emit_to_stderr(&analysis.map, &diags);
-    let _ = writeln!(out, "time {}", time.as_micros());
+    let _ = writeln!(out, "time {}", (times[0][0] + times[0][1]).as_micros());
+    let [own, std] = times.map(|t| t.map(|t| t.as_micros()));
+    let _ = writeln!(out, "parts own {} {} std {} {}", own[0], own[1], std[0], std[1]);
     out
 }

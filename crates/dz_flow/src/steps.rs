@@ -494,6 +494,28 @@ impl Op {
         }
     }
 
+    /// Does `f` with each name it says.
+    pub fn each_name(&self, mut f: impl FnMut(NameId)) {
+        if let Some(p) = self.place() {
+            f(p.root);
+        }
+        if let Some(to) = self.to() {
+            f(to);
+        }
+        match self {
+            Op::Write { value: n, .. } | Op::Use { name: n } => f(*n),
+            Op::Call { args, .. } => args.iter().for_each(|n| f(*n)),
+            Op::Make { parts, .. } => {
+                for (_, given) in parts {
+                    if let Given::Value(n) = given {
+                        f(*n);
+                    }
+                }
+            }
+            Op::Borrow { .. } | Op::Read { .. } | Op::End { .. } | Op::Parallel { .. } => {}
+        }
+    }
+
     pub fn place(&self) -> Option<&Path> {
         match self {
             Op::Borrow { place, .. }
@@ -506,6 +528,18 @@ impl Op {
 }
 
 impl Terminator {
+    /// Does `f` with each name it says.
+    pub fn each_name(&self, mut f: impl FnMut(NameId)) {
+        match self {
+            Terminator::Branch { on: Some(n), .. } | Terminator::Return(Some(n)) => f(*n),
+            Terminator::Switch { on, .. } => f(on.root),
+            Terminator::Jump(_)
+            | Terminator::Branch { on: None, .. }
+            | Terminator::Return(None)
+            | Terminator::Stop => {}
+        }
+    }
+
     pub fn targets(&self) -> Vec<BlockId> {
         match self {
             Terminator::Jump(b) => vec![*b],

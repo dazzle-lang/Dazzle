@@ -24,9 +24,18 @@ impl Lower<'_> {
         if let Some(found) = self.sigs.borrow().get(&e) {
             return found.clone();
         }
-        let (table, res) = (self.table, self.res);
-        let found = crate::ties::call_signature(self.body, callee, args, e, table, res);
-        let found = found.map(|s| Rc::new(s.sig));
+        // The same for all the calls that are told by the same.
+        let call = self.known.call(self.table, self.body, e);
+        let known = call.as_ref().and_then(|c| self.known.lowered_sigs.borrow().get(c).cloned());
+        let found = known.unwrap_or_else(|| {
+            let (table, res) = (self.table, self.res);
+            let found = crate::ties::call_signature(self.body, callee, args, e, table, res);
+            let found = found.map(|s| Rc::new(s.sig));
+            if let Some(call) = call {
+                self.known.lowered_sigs.borrow_mut().insert(call, found.clone());
+            }
+            found
+        });
         self.sigs.borrow_mut().insert(e, found.clone());
         found
     }

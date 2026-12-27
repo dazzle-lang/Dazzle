@@ -11,6 +11,7 @@ use dz_hir::{self as hir, Body, BodyOwner, ExprId, Hir, LocalId, StmtId};
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::Span;
 
+use super::ties::known::Known;
 use super::types::{self, is_pointer};
 use super::{
     settle, tidy, Block, BlockId, Callee, Element, Given, Instr, Made, Name, NameId, NameKind, Old,
@@ -125,6 +126,7 @@ pub(super) struct Lower<'a> {
     pub deferring: Vec<StmtId>,
     /// The signature each call is of: asked for by whoever needs its type, and by the call.
     pub sigs: RefCell<HashMap<ExprId, Option<Rc<FnSig>>>>,
+    pub known: Rc<Known>,
 }
 
 impl<'a> Lower<'a> {
@@ -170,6 +172,7 @@ impl<'a> Lower<'a> {
             at: (body.span, Origin::Body),
             deferring: Vec::new(),
             sigs: RefCell::new(HashMap::new()),
+            known: Known::of(table),
         }
     }
 

@@ -23,6 +23,7 @@ is marked with that the new check accepts, which must be none, and the good prog
 | the walk over a body, each instruction, a use, a write, an end | `crates/dz_flow/src/steps/ties.rs` |
 | what a place is, how places are numbered | `steps/ties/place.rs` |
 | the slots of a type: which places keep a view | `steps/ties/slots.rs` |
+| what is kept of a type and of a call for every body | `steps/ties/known.rs` |
 | the state: what each slot views, loads, stores, joins | `steps/ties/state.rs` |
 | what an event ends of what a view is of | `steps/ties/ends.rs` |
 | a signature, with the types of the call and as written | `steps/ties/callee.rs` |
@@ -56,7 +57,7 @@ After r508. "Not counted" is a mark that is not this check's to find, or that st
 | closures | 107 | 2497 | 0 | 39 | 0 | also refused elsewhere 34, guards 965, others 44 |
 | held | 6336 | 3156 | 0 | 3156 | 0 | good, and refused before 1320, good, and refused by both 12, not checked 24 |
 
-Over `examples/roguelike`, 2199 bodies: 0.50 s, built with `opt-level = 1` and nothing made faster yet. The whole of `dz check` there is 1.3 s, optimised.
+Over `examples/roguelike`, 2199 bodies: 0.14 s in a release build, 0.34 s before T-1420, whose file has the rest of its times.
 
 ## Good programs still refused
 
@@ -100,4 +101,3 @@ Each entry of `SAFE` in `tools/steps_compare.py`, run under AddressSanitizer, wi
 - the guards of an `Rc` and a `Weak`: what replaces a handle, over the whole program (T-1365)
 - what a closure keeps, statics, and threads (`DZ0424`, `DZ0430` and on)
 - the messages: what each finding says to a user, with its two places
-- its time: each body's fixpoint clones whole states

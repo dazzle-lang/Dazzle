@@ -5,15 +5,17 @@
 //! its place (`resolve`). So the steps are fields, parts, elements, payloads, and the two that go
 //! into memory that dies apart from what holds it ([`Hop::Owned`], [`Hop::Inline`]).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
 use dz_resolve::{Resolution, SymbolId};
 
-use crate::steps::{types, Element, End, NameId, NameKind, Step, Steps};
+use super::known::{Known, Map, Shared, Type};
+use super::slots::Slot;
+use super::state::View;
+use crate::steps::{Element, End, NameId, NameKind, Step, Steps};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Place(pub u32);
@@ -90,15 +92,56 @@ impl Hop {
     pub fn is_unknown(&self) -> bool {
         matches!(self, Hop::Under(_) | Hop::Within(_))
     }
+
+    /// Whether it leads to one place, whichever way the body went.
+    fn is_one(&self) -> bool {
+        match self {
+            Hop::Field(_) | Hop::Part(_) | Hop::Some | Hop::Payload(_) | Hop::Ok => true,
+            Hop::Overlaid(_)
+            | Hop::AnyField
+            | Hop::Parts(..)
+            | Hop::AnyPart
+            | Hop::Element(_)
+            | Hop::Key(..)
+            | Hop::Range
+            | Hop::Error
+            | Hop::Owned
+            | Hop::Inline
+            | Hop::Under(_)
+            | Hop::Within(_) => false,
+        }
+    }
 }
 
 struct Node {
     parent: Option<(Place, Hop)>,
     root: Root,
-    ty: Ty,
+    ty: Rc<Type>,
     /// Whether it is a sequence itself, rather than where a view of one is kept.
     memory: bool,
     depth: u32,
+    /// Whether every step to it is one that [`Places::is_one`] says is one place.
+    one: bool,
+    /// Whether a step to it has a number that an instruction gives again, and whether one is an
+    /// element known by a name's number: only such a place is another once those change.
+    pub(super) numbered: bool,
+    pub(super) by_name: bool,
+    /// The place that the first step no one knows is under, if there is one.
+    unknown_under: Option<Place>,
+    /// What is somewhere under it, [`Hop::Under`] 0, one place for each type.
+    somewhere: RefCell<Vec<Place>>,
+    kept: Kept,
+}
+
+/// What was asked of a place before. No answer changes, since a place's steps and type never do.
+#[derive(Default)]
+struct Kept {
+    hops: OnceCell<Shared<Hop>>,
+    above: OnceCell<Shared<Place>>,
+    slot: OnceCell<Place>,
+    slots: OnceCell<Shared<(Place, Slot)>>,
+    lenders: OnceCell<Shared<View>>,
+    given: OnceCell<Option<View>>,
 }
 
 /// Every place met in one body.
@@ -106,14 +149,17 @@ pub struct Places<'a> {
     pub table: &'a TypeTable,
     pub res: &'a Resolution,
     pub steps: &'a Steps,
+    pub(super) known: Rc<Known>,
     nodes: RefCell<Vec<Node>>,
-    hops: RefCell<HashMap<(Place, Hop), Place>>,
+    hops: RefCell<Map<(Place, Hop), Place>>,
     /// Those a step that names none leads to, each of a type of its own: two that are somewhere under
-    /// one place are the same place only if they are of one type.
-    unnamed: RefCell<HashMap<(Place, Hop), Vec<Place>>>,
-    roots: RefCell<HashMap<Root, Place>>,
+    /// one place are the same place only if they are of one type. Those of no number are in the node.
+    unnamed: RefCell<Map<(Place, Hop), Vec<Place>>>,
+    roots: RefCell<Map<Root, Place>>,
+    /// The place of each name, once one is asked for.
+    names: Vec<Cell<Option<Place>>>,
     /// Each [`Hop::Under`]'s number, by what gave it.
-    unknown: RefCell<HashMap<(Site, u32, Place), u32>>,
+    unknown: RefCell<Map<(Site, u32, Place), u32>>,
     /// Which instruction gave each.
     given: RefCell<Vec<Site>>,
     types: RefCell<Vec<Ty>>,
@@ -133,10 +179,12 @@ impl<'a> Places<'a> {
             table,
             res,
             steps,
+            known: Known::of(table),
             nodes: RefCell::default(),
             hops: RefCell::default(),
             unnamed: RefCell::default(),
             roots: RefCell::default(),
+            names: vec![Cell::new(None); steps.names.len()],
             unknown: RefCell::default(),
             given: RefCell::new(vec![(u32::MAX, u32::MAX)]),
             types: RefCell::default(),
@@ -154,7 +202,19 @@ impl<'a> Places<'a> {
         if let Some(p) = self.roots.borrow().get(&root) {
             return *p;
         }
-        let p = self.push(Node { parent: None, root, ty: ty.clone(), memory, depth: 0 });
+        let p = self.push(Node {
+            parent: None,
+            root,
+            ty: self.known.get(ty),
+            memory,
+            depth: 0,
+            one: true,
+            numbered: false,
+            by_name: false,
+            unknown_under: None,
+            somewhere: RefCell::default(),
+            kept: Kept::default(),
+        });
         self.roots.borrow_mut().insert(root, p);
         p
     }
@@ -173,6 +233,15 @@ impl<'a> Places<'a> {
 
     /// The storage of the name `n`.
     pub fn name(&self, n: NameId) -> Place {
+        let known = &self.names[n.index()];
+        known.get().unwrap_or_else(|| {
+            let p = self.name_at(n);
+            known.set(Some(p));
+            p
+        })
+    }
+
+    fn name_at(&self, n: NameId) -> Place {
         let name = &self.steps.names[n.index()];
         match name.kind {
             NameKind::Static(sym) => self.root(Root::Static(sym), &name.ty, false),
@@ -188,6 +257,11 @@ impl<'a> Places<'a> {
     }
 
     pub fn ty(&self, p: Place) -> Ty {
+        self.nodes.borrow()[p.0 as usize].ty.ty.clone()
+    }
+
+    /// The same type, with all that is known of it.
+    pub(super) fn known_ty(&self, p: Place) -> Rc<Type> {
         self.nodes.borrow()[p.0 as usize].ty.clone()
     }
 
@@ -203,29 +277,100 @@ impl<'a> Places<'a> {
         self.nodes.borrow()[p.0 as usize].depth
     }
 
-    /// The steps from the root, and the root.
-    pub fn path(&self, p: Place) -> (Root, Vec<Hop>) {
-        let nodes = self.nodes.borrow();
-        let mut out = Vec::new();
-        let mut at = &nodes[p.0 as usize];
-        while let Some((up, hop)) = &at.parent {
-            out.push(hop.clone());
-            at = &nodes[up.0 as usize];
+    /// What `find` says of `p`, asked of it once.
+    fn once<T: Clone>(
+        &self,
+        p: Place,
+        at: impl Fn(&Kept) -> &OnceCell<T>,
+        find: impl FnOnce() -> T,
+    ) -> T {
+        if let Some(known) = at(&self.nodes.borrow()[p.0 as usize].kept).get() {
+            return known.clone();
         }
-        out.reverse();
-        (at.root, out)
+        // Nothing is borrowed while it is found: that may make other places.
+        let found = find();
+        at(&self.nodes.borrow()[p.0 as usize].kept).get_or_init(|| found).clone()
+    }
+
+    /// The steps from the root, and the root.
+    pub fn path(&self, p: Place) -> (Root, Shared<Hop>) {
+        let hops = self.once(
+            p,
+            |k| &k.hops,
+            || {
+                let nodes = self.nodes.borrow();
+                let mut out = Vec::new();
+                let mut at = &nodes[p.0 as usize];
+                while let Some((up, hop)) = &at.parent {
+                    out.push(hop.clone());
+                    at = &nodes[up.0 as usize];
+                }
+                out.reverse();
+                out.into()
+            },
+        );
+        (self.root_of(p), hops)
     }
 
     /// `p` and each place it is in, the outermost first.
-    pub fn above(&self, p: Place) -> Vec<Place> {
-        let mut out = vec![p];
+    pub fn above(&self, p: Place) -> Shared<Place> {
+        self.once(
+            p,
+            |k| &k.above,
+            || {
+                let nodes = self.nodes.borrow();
+                let mut out = vec![p];
+                let mut at = p;
+                while let Some((up, _)) = &nodes[at.0 as usize].parent {
+                    out.push(*up);
+                    at = *up;
+                }
+                out.reverse();
+                out.into()
+            },
+        )
+    }
+
+    /// Whether `p` is `up`, or in it.
+    pub(super) fn is_at_or_in(&self, p: Place, up: Place) -> bool {
+        let nodes = self.nodes.borrow();
+        let depth = nodes[up.0 as usize].depth;
         let mut at = p;
-        while let Some((up, _)) = self.parent(at) {
-            out.push(up);
-            at = up;
+        while nodes[at.0 as usize].depth > depth {
+            at = nodes[at.0 as usize].parent.as_ref().expect("it has steps").0;
         }
-        out.reverse();
-        out
+        at == up
+    }
+
+    /// The slots there are at `p` and under it ([`super::Walk::slots_at`]).
+    pub(super) fn slots_once(
+        &self,
+        p: Place,
+        find: impl FnOnce() -> Shared<(Place, Slot)>,
+    ) -> Shared<(Place, Slot)> {
+        self.once(p, |k| &k.slots, find)
+    }
+
+    pub(super) fn lenders_once(
+        &self,
+        p: Place,
+        find: impl FnOnce() -> Shared<View>,
+    ) -> Shared<View> {
+        self.once(p, |k| &k.lenders, find)
+    }
+
+    pub(super) fn given_once(&self, p: Place, find: impl FnOnce() -> Option<View>) -> Option<View> {
+        self.once(p, |k| &k.given, find)
+    }
+
+    /// Whether a step to `p` has a number that an instruction gives again.
+    pub(super) fn is_numbered(&self, p: Place) -> bool {
+        self.nodes.borrow()[p.0 as usize].numbered
+    }
+
+    /// Whether a step to `p` is an element known by a name's number.
+    pub(super) fn is_by_name(&self, p: Place) -> bool {
+        self.nodes.borrow()[p.0 as usize].by_name
     }
 
     /// Whether nothing under this root can end, and nothing in it is the body's to follow.
@@ -275,13 +420,22 @@ impl<'a> Places<'a> {
         }
         if hop.is_unknown() {
             let (ty, memory) = hint.unwrap_or((&Ty::Error, false));
+            let nodes = self.nodes.borrow();
             let of_type = |c: &&Place| {
-                let node = &self.nodes.borrow()[c.0 as usize];
-                node.memory == memory && node.ty == *ty
+                let node = &nodes[c.0 as usize];
+                node.memory == memory && node.ty.ty == *ty
             };
-            let known = self.unnamed.borrow().get(&(p, hop.clone())).cloned().unwrap_or_default();
-            if let Some(c) = known.iter().find(of_type) {
-                return *c;
+            let known = match hop {
+                Hop::Under(0) => {
+                    nodes[p.0 as usize].somewhere.borrow().iter().find(of_type).copied()
+                }
+                _ => {
+                    let unnamed = self.unnamed.borrow();
+                    unnamed.get(&(p, hop.clone())).and_then(|all| all.iter().find(of_type).copied())
+                }
+            };
+            if let Some(c) = known {
+                return c;
             }
         } else if let Some(c) = self.hops.borrow().get(&(p, hop.clone())) {
             return *c;
@@ -313,16 +467,34 @@ impl<'a> Places<'a> {
         }
         let (ty, memory) = self.type_after(p, &hop, hint);
         // A node in a node in a node is somewhere under the first: a walk down one has no end.
-        if matches!(ty, Ty::Named { .. }) && !hop.is_unknown() {
+        if matches!(ty.ty, Ty::Named { .. }) && !hop.is_unknown() {
             let above = self.above(p);
             let mut same = above.iter().filter(|a| self.is_a(**a, &ty));
             if let (Some(first), Some(_)) = (same.next(), same.next()) {
-                return self.child(*first, Hop::Under(0), Some((&ty, memory)));
+                return self.child(*first, Hop::Under(0), Some((&ty.ty, memory)));
             }
         }
-        let depth = self.depth(p) + 1;
-        let root = self.root_of(p);
-        let c = self.push(Node { parent: Some((p, hop.clone())), root, ty, memory, depth });
+        let node = {
+            let up = &self.nodes.borrow()[p.0 as usize];
+            Node {
+                parent: Some((p, hop.clone())),
+                root: up.root,
+                ty,
+                memory,
+                depth: up.depth + 1,
+                one: up.one && hop.is_one(),
+                numbered: up.numbered || matches!(hop, Hop::Under(n) | Hop::Within(n) if n != 0),
+                by_name: up.by_name || matches!(hop, Hop::Element(Element::Name { .. })),
+                unknown_under: up.unknown_under.or(hop.is_unknown().then_some(p)),
+                somewhere: RefCell::default(),
+                kept: Kept::default(),
+            }
+        };
+        let c = self.push(node);
+        if hop == Hop::Under(0) {
+            self.nodes.borrow()[p.0 as usize].somewhere.borrow_mut().push(c);
+            return c;
+        }
         if hop.is_unknown() {
             self.unnamed.borrow_mut().entry((p, hop)).or_default().push(c);
             return c;
@@ -340,18 +512,29 @@ impl<'a> Places<'a> {
         c
     }
 
-    fn is_a(&self, p: Place, ty: &Ty) -> bool {
+    fn is_a(&self, p: Place, ty: &Type) -> bool {
         let node = &self.nodes.borrow()[p.0 as usize];
-        !node.memory && node.ty == *ty
+        !node.memory && node.ty.ty == ty.ty
     }
 
-    fn type_after(&self, p: Place, hop: &Hop, hint: Option<(&Ty, bool)>) -> (Ty, bool) {
-        let given = hint.map(|(t, m)| (t.clone(), m));
-        let (ty, memory) = (self.ty(p), self.memory(p));
-        let step = match hop {
+    fn type_after(&self, p: Place, hop: &Hop, hint: Option<(&Ty, bool)>) -> (Rc<Type>, bool) {
+        let memory = self.memory(p);
+        let said = match self.step_of(hop) {
+            Some(step) => self.known_ty(p).after(self.table, &self.known, memory, &step),
+            None if *hop == Hop::Owned => self.known_ty(p).owned(&self.known).map(|t| (t, true)),
+            None => None,
+        };
+        said.unwrap_or_else(|| match hint {
+            Some((t, m)) => (self.known.get(t), m),
+            None => (self.known.get(&Ty::Error), false),
+        })
+    }
+
+    /// The step of a lowered path that `hop` is, where its type says what is there.
+    fn step_of(&self, hop: &Hop) -> Option<Step> {
+        Some(match hop {
             Hop::Field(n) => Step::Field(n.clone()),
             Hop::Overlaid(n) => Step::Overlaid(n.clone()),
-            Hop::AnyField => return given.unwrap_or((Ty::Error, false)),
             Hop::Part(i) => Step::Part(*i),
             Hop::Parts(a, b) => Step::Parts(*a, *b),
             Hop::AnyPart => Step::AnyPart,
@@ -361,38 +544,18 @@ impl<'a> Places<'a> {
             Hop::Some => Step::Some,
             Hop::Ok => Step::Ok,
             Hop::Error => Step::Error,
-            Hop::Owned => {
-                // The memory is a sequence, whatever its length.
-                return match ty {
-                    Ty::OwnPtr { inner, .. } | Ty::Ptr { inner, .. } => {
-                        (Ty::Slice { mutable: true, elem: inner }, true)
-                    }
-                    _ => given.unwrap_or((Ty::Error, false)),
-                };
-            }
-            Hop::Inline | Hop::Key(..) | Hop::Under(_) | Hop::Within(_) => {
-                return given.unwrap_or((Ty::Error, false));
-            }
-        };
-        match types::step_type(self.table, &ty, memory, &step) {
-            Ok((t, m)) if !matches!(t, Ty::Error) => (t, m),
-            _ => given.unwrap_or((Ty::Error, false)),
-        }
+            Hop::AnyField
+            | Hop::Owned
+            | Hop::Inline
+            | Hop::Key(..)
+            | Hop::Under(_)
+            | Hop::Within(_) => return None,
+        })
     }
 
     /// Whether field `name` of what is at `p` is plain bytes a tie names, `tie @text = m_store`.
     fn is_text_like(&self, p: Place, name: &str) -> bool {
-        let Ty::Named { sym, args } = self.ty(p) else { return false };
-        let named = |s: &dz_check::TieSig| {
-            s.name.is_some() && s.paths.iter().any(|t| t.root.name == name && t.steps.is_empty())
-        };
-        if !dz_check::ties::tie_decls(self.table, sym).iter().any(|t| named(t)) {
-            return false;
-        }
-        let Some(s) = self.table.struct_sig(sym) else { return false };
-        let Some(at) = s.fields.iter().position(|f| f.name == name) else { return false };
-        let tys = self.table.field_types(sym, &args, &s.fields);
-        tys.get(at).is_some_and(plain_bytes)
+        self.known_ty(p).texts(self.table).iter().any(|t| **t == *name)
     }
 
     /// A step of a lowered path that is not one through a reference.
@@ -446,7 +609,20 @@ impl<'a> Places<'a> {
 
     /// Each slot that is somewhere under `p` and no one knows where, one for each type.
     pub fn slots_somewhere(&self, p: Place) -> Vec<Place> {
-        self.unnamed.borrow().get(&(p, Hop::Under(0))).cloned().unwrap_or_default()
+        self.nodes.borrow()[p.0 as usize].somewhere.borrow().clone()
+    }
+
+    /// The place above the first step to `p` that names none, if one does.
+    pub(super) fn unknown_under(&self, p: Place) -> Option<Place> {
+        self.nodes.borrow()[p.0 as usize].unknown_under
+    }
+
+    /// Where `p` is somewhere under one place by a number of its own, that place.
+    pub(super) fn numbered_under(&self, p: Place) -> Option<Place> {
+        match &self.nodes.borrow()[p.0 as usize].parent {
+            Some((up, Hop::Under(n))) if *n != 0 => Some(*up),
+            _ => None,
+        }
     }
 
     /// Whether the instruction at `site` gave any number, and whether it gave `n`.
@@ -473,33 +649,20 @@ impl<'a> Places<'a> {
     /// The slot that keeps what is kept at `p`: elements share one, and so do the places a
     /// number stands for.
     pub fn slot(&self, p: Place) -> Place {
-        self.map(p, &|h| match h {
+        let map = |h: &Hop| match h {
             Hop::Element(Element::Any) => None,
             Hop::Element(_) | Hop::Range => Some(Hop::Element(Element::Any)),
             Hop::Under(0) => None,
             Hop::Under(_) | Hop::Within(_) => Some(Hop::Under(0)),
             _ => None,
-        })
+        };
+        self.once(p, |k| &k.slot, || self.map(p, &map))
     }
 
     /// Whether `p` is one place, whichever way the body went: a write of it leaves nothing of
     /// what it held.
     pub fn is_one(&self, p: Place) -> bool {
-        self.path(p).1.iter().all(|h| match h {
-            Hop::Field(_) | Hop::Part(_) | Hop::Some | Hop::Payload(_) | Hop::Ok => true,
-            Hop::Overlaid(_)
-            | Hop::AnyField
-            | Hop::Parts(..)
-            | Hop::AnyPart
-            | Hop::Element(_)
-            | Hop::Key(..)
-            | Hop::Range
-            | Hop::Error
-            | Hop::Owned
-            | Hop::Inline
-            | Hop::Under(_)
-            | Hop::Within(_) => false,
-        })
+        self.nodes.borrow()[p.0 as usize].one
     }
 
     /// `p` as a person reads it.

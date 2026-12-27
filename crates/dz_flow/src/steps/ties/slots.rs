@@ -1,12 +1,12 @@
 //! What the check asks of a type, and of nothing else: where in it the views are ([`slots`]),
 //! what of another type may be in it, and what writing one over lets go.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::Ty;
 
+use super::known::{Asked, Known, Shared, Type};
 use super::place::Hop;
 use crate::steps::{types, Element, Step};
 
@@ -14,7 +14,7 @@ use crate::steps::{types, Element, Step};
 #[derive(Clone, Debug)]
 pub struct Slot {
     /// The steps to it from the value.
-    pub hops: Vec<Hop>,
+    pub hops: Shared<Hop>,
     /// The view's type; [`Ty::Error`] where it may be of any.
     pub ty: Ty,
     /// Whether it stands for every view there is further in, of a type that holds itself.
@@ -25,12 +25,10 @@ pub struct Slot {
 const DEEPEST: usize = 14;
 const MOST: usize = 96;
 
-/// Answers about types, each worked out once.
+/// Answers about types, each worked out once ([`Known`]).
 pub struct Types<'a> {
     pub table: &'a TypeTable,
-    #[allow(clippy::type_complexity)]
-    slots: RefCell<Vec<(Ty, bool, Rc<Vec<Slot>>)>>,
-    lets_go: RefCell<Vec<(Ty, bool, bool)>>,
+    known: Rc<Known>,
     /// `Rc` and `Weak`.
     counted: Vec<dz_resolve::SymbolId>,
 }
@@ -41,26 +39,28 @@ pub type Seen = (Ty, bool);
 impl<'a> Types<'a> {
     pub fn new(table: &'a TypeTable, res: &dz_resolve::Resolution) -> Self {
         let counted = ["Rc", "Weak"].iter().filter_map(|n| res.lookup(res.prelude, n)).collect();
-        Types { table, slots: RefCell::default(), lets_go: RefCell::default(), counted }
+        Types { table, known: Known::of(table), counted }
     }
 
     /// Where the views in a value of `ty` are; in what a view of a sequence is of, if `memory`.
-    pub fn slots(&self, ty: &Ty, memory: bool) -> Rc<Vec<Slot>> {
-        let known = self.slots.borrow().iter().find(|(t, m, _)| t == ty && *m == memory).cloned();
-        if let Some((_, _, s)) = known {
-            return s;
-        }
+    pub fn slots(&self, ty: &Ty, memory: bool) -> Shared<Slot> {
+        self.slots_of(&self.known.get(ty), memory)
+    }
+
+    pub(super) fn slots_of(&self, of: &Type, memory: bool) -> Shared<Slot> {
+        of.slots[usize::from(memory)].get_or_init(|| self.slots_in(&of.ty, memory)).clone()
+    }
+
+    fn slots_in(&self, ty: &Ty, memory: bool) -> Shared<Slot> {
         let mut out = Vec::new();
         self.find(ty, memory, true, &mut Vec::new(), &mut Vec::new(), &mut out);
         if out.iter().all(|s| s.rest) && !matches!(ty, Ty::Error) {
             out.clear();
         }
         if out.len() > MOST {
-            out = vec![Slot { hops: Vec::new(), ty: Ty::Error, rest: true }];
+            out = vec![Slot { hops: Vec::new().into(), ty: Ty::Error, rest: true }];
         }
-        let out = Rc::new(out);
-        self.slots.borrow_mut().push((ty.clone(), memory, out.clone()));
-        out
+        out.into()
     }
 
     /// `followed`: whether a raw pointer here is one the check follows, a local's or a field
@@ -76,7 +76,7 @@ impl<'a> Types<'a> {
     ) {
         macro_rules! slot {
             ($rest:expr, $ty:expr) => {
-                out.push(Slot { hops: at.clone(), ty: $ty.clone(), rest: $rest })
+                out.push(Slot { hops: at.clone().into(), ty: $ty.clone(), rest: $rest })
             };
         }
         // The same of a part, `hops` on.
@@ -157,7 +157,7 @@ impl<'a> Types<'a> {
                         if is_base && self.table.is_view_struct(*sym) {
                             let mut hops = at.clone();
                             hops.push(Hop::AnyField);
-                            out.push(Slot { hops, ty: Ty::Error, rest: false });
+                            out.push(Slot { hops: hops.into(), ty: Ty::Error, rest: false });
                         }
                     }
                     Some(ItemSig::Union { variants, .. }) => {
@@ -207,6 +207,15 @@ impl<'a> Types<'a> {
 
     /// What a view of type `view` is of.
     pub fn seen(&self, view: &Ty) -> Seen {
+        let (of, memory) = self.seen_of(&self.known.get(view));
+        (of.ty.clone(), memory)
+    }
+
+    pub(super) fn seen_of(&self, view: &Type) -> (Rc<Type>, bool) {
+        view.seen(&self.known, || self.seen_by(&view.ty))
+    }
+
+    fn seen_by(&self, view: &Ty) -> Seen {
         let step = match view {
             Ty::Ptr { .. } => Step::Raw,
             Ty::RawCStr => return (Ty::Str, true),
@@ -263,6 +272,16 @@ impl<'a> Types<'a> {
         }
     }
 
+    /// The same, of two that are known.
+    pub(super) fn known_may_be(&self, a: &Type, b: &Type) -> bool {
+        // Whatever it is, it may be itself.
+        a.id == b.id || self.known.pair(Asked::MayBe, a.id, b.id, || self.may_be(&a.ty, &b.ty))
+    }
+
+    pub(super) fn known_alike(&self, a: &Type, b: &Type) -> bool {
+        a.id == b.id || self.known.pair(Asked::Alike, a.id, b.id, || self.alike(&a.ty, &b.ty))
+    }
+
     /// Whether they are the same but for what a view of one says of writing and of ending.
     pub fn alike(&self, a: &Ty, b: &Ty) -> bool {
         let (a, b) = (one_view(a), one_view(b));
@@ -298,16 +317,28 @@ impl<'a> Types<'a> {
     /// Whether what a `t` holds and owns may hold a `seen` in it: itself, a part, what an owning
     /// pointer has. Not what a view in it is of. True where nothing says.
     pub fn holds(&self, t: &Seen, seen: &Seen) -> bool {
-        self.holds_at(&t.0, t.1, seen, true, &mut Vec::new())
+        self.holds_once(t, seen, true)
+    }
+
+    fn holds_once(&self, t: &Seen, seen: &Seen, itself: bool) -> bool {
+        let (a, b) = (self.known.get(&t.0), self.known.get(&seen.0));
+        let asked = Asked::Holds { memory: t.1, of_memory: seen.1, itself };
+        self.known
+            .pair(asked, a.id, b.id, || self.holds_at(&t.0, t.1, seen, itself, &mut Vec::new()))
     }
 
     /// The same, but itself.
     pub fn holds_within(&self, t: &Seen, seen: &Seen) -> bool {
-        self.holds_at(&t.0, t.1, seen, false, &mut Vec::new())
+        self.holds_once(t, seen, false)
     }
 
     /// Whether something of type `seen` may have another in it: a node has the next one.
     pub fn nests(&self, seen: &Seen) -> bool {
+        let of = self.known.get(&seen.0);
+        *of.nests[usize::from(seen.1)].get_or_init(|| self.nests_at(seen))
+    }
+
+    fn nests_at(&self, seen: &Seen) -> bool {
         match (seen.0.element(), seen.1) {
             (Some(e), true) => {
                 self.nests(&(e.clone(), false)) || { self.holds_within(&(e.clone(), false), seen) }
@@ -421,13 +452,12 @@ impl<'a> Types<'a> {
     }
 
     fn lets_go_but(&self, t: &Ty, counted: bool) -> bool {
-        let known = |k: &&(Ty, bool, bool)| k.0 == *t && k.1 == counted;
-        if let Some((.., known)) = self.lets_go.borrow().iter().find(known) {
-            return *known;
-        }
-        let found = self.lets_go_in(t, counted, &mut Vec::new());
-        self.lets_go.borrow_mut().push((t.clone(), counted, found));
-        found
+        self.lets_go_of(&self.known.get(t), counted)
+    }
+
+    pub(super) fn lets_go_of(&self, t: &Type, counted: bool) -> bool {
+        *t.lets_go[usize::from(counted)]
+            .get_or_init(|| self.lets_go_in(&t.ty, counted, &mut Vec::new()))
     }
 
     fn lets_go_in(&self, t: &Ty, counted: bool, inside: &mut Vec<Ty>) -> bool {
@@ -475,6 +505,10 @@ impl<'a> Types<'a> {
         self.table.is_view_struct(*sym) && self.drops_itself(t)
     }
 
+    pub(super) fn is_guard_of(&self, t: &Type) -> bool {
+        *t.is_guard.get_or_init(|| self.is_guard(&t.ty))
+    }
+
     /// The same, or a type that one may be given for (T-1119); or an owner of what it gives views
     /// of, which ends as one does.
     pub fn may_be_guard(&self, t: &Ty) -> bool {
@@ -498,7 +532,11 @@ impl<'a> Types<'a> {
     /// Whether a `drop` that runs as a `t` ends may read the views in it: one of a view struct
     /// in it does. A list of views only frees its array.
     pub fn drop_reads(&self, t: &Ty) -> bool {
-        self.drop_reads_at(t, &mut Vec::new())
+        self.drop_reads_of(&self.known.get(t))
+    }
+
+    pub(super) fn drop_reads_of(&self, t: &Type) -> bool {
+        *t.drop_reads.get_or_init(|| self.drop_reads_at(&t.ty, &mut Vec::new()))
     }
 
     fn drop_reads_at(&self, t: &Ty, inside: &mut Vec<Ty>) -> bool {
