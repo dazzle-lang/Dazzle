@@ -114,16 +114,26 @@ fn target<'d>(
     match one.then(|| declared.get(&name)).flatten() {
         Some(Declared::Struct { file: f, item: i, params }) => Some(((*f, *i), params)),
         Some(Declared::Other(what)) => {
+            // What each may be given methods by: only a union's body holds any (spec §7.3).
+            let help = match *what {
+                "an enum" => format!(
+                    "an enum has no methods of its own: a trait gives it some, `impl Trait for \
+                     {name} {{ … }}`, or write a function that takes one (spec §7.3, §7.6)"
+                ),
+                "a trait" => "a trait's methods are declared in its own body, where a default \
+                              has its body too (spec §7.6)"
+                    .to_owned(),
+                _ => "write its methods in its own body: an `impl` with no trait adds to a struct \
+                      of the same module (spec §7.3)"
+                    .to_owned(),
+            };
             diags.push(
                 Diagnostic::error(
                     codes::IMPL_BLOCK_NOT_A_STRUCT,
                     format!("`{name}` is {what}, and only a struct's methods are written in an `impl` block"),
                 )
                 .at(file, block.self_ty.span, format!("{what}, not a struct"))
-                .with_help(
-                    "write its methods in its own body, where a union's and an enum's are; an \
-                     `impl` with no trait adds to a struct of the same module (spec §7.3)",
-                ),
+                .with_help(help),
             );
             None
         }

@@ -325,7 +325,9 @@ impl World {
 - A struct may have any number of blocks.
 - **A type of another module**, a dependency's or `std`'s, gains methods through a trait
   instead (`DZ0320`, §7.6).
-- **A union's or an enum's methods stay in its body** (`DZ0321`).
+- **A union's methods stay in its body** (`DZ0321`). **An enum has no methods of its own**: its
+  body holds its variants only (§7.4), and a trait gives it methods, `impl Turn for Dir { … }`
+  (§7.6).
 
 See D-0139.
 

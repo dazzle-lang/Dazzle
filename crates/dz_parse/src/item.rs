@@ -1524,6 +1524,26 @@ impl Parser<'_> {
                 let v_start = self.start();
                 let docs = self.eat_docs();
                 self.skip_terminators();
+                // A method, as a union's body holds. Said once and read past, or each of its
+                // tokens was "expected a name" (T-1372).
+                if self.at(TokenKind::Fn)
+                    || (self.at(TokenKind::Pub) && self.peek_at(1) == TokenKind::Fn)
+                {
+                    let span = self.peek_token().span;
+                    let of = &name.name;
+                    self.error_help(
+                        codes::EXPECTED_ITEM,
+                        span,
+                        "an enum's body holds its variants only, and this is a method",
+                        "not a variant",
+                        format!(
+                            "an enum has no methods of its own: a trait gives it some, `impl Trait \
+                             for {of} {{ … }}`, or write a function that takes one (spec §7.3, §7.6)"
+                        ),
+                    );
+                    self.parse_member(&name.name, false);
+                    continue;
+                }
                 let v_name = self.parse_ident_or_error();
                 let value = if self.eat(TokenKind::Eq) { Some(self.parse_expr()) } else { None };
                 variants.push(EnumVariant {

@@ -406,8 +406,9 @@ fn main() {
 
 ## DZ0321
 
-Only a struct's methods may be written outside its body (spec §7.3). A union's and an enum's
-methods are few, and stay in the body with the variants they switch on.
+Only a struct's methods may be written outside its body (spec §7.3). A union's are few, and stay
+in the body with the variants they switch on. An enum has none of its own: a trait gives it
+methods, as it may any type (spec §7.6).
 
 ```dz
 enum Dir {
@@ -430,22 +431,26 @@ fn main() {
 ```
 
 ```dz
-struct Compass {
-    pub north: bool
-
-    pub fn flipped(&self) -> Compass {
-        return Compass{ north: !north }
-    }
+enum Dir {
+    North
+    South
 }
 
-impl Compass {
-    pub fn is_north(&self) -> bool {
-        return north
+trait Turn {
+    fn flipped(&self) -> Self
+}
+
+impl Turn for Dir {
+    fn flipped(&self) -> Dir {
+        return switch self {
+            case North { Dir::South }
+            case South { Dir::North }
+        }
     }
 }
 
 fn main() {
-    println!("{}", Compass{ north: true }.flipped().is_north())
+    println!("{}", Dir::North.flipped() == Dir::South)
 }
 ```
 

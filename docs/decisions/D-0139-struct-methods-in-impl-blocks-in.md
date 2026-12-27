@@ -25,8 +25,9 @@ struct's body they became free functions taking `world: &mut World`.
   generic struct's block repeats its parameters by the same names and in the same order,
   `impl<T> Grid<T> { … }`, with no bounds of its own: the struct's hold (`DZ0323`).
 
-**Also, not asked:** only a struct's methods are written this way; a union's and an enum's
-stay in their body (`DZ0321`). A struct may have any number of blocks, in any files of its
+**Also, not asked:** only a struct's methods are written this way; a union's stay in its body
+(`DZ0321`). (This said "and an enum's" until T-1372: an enum's body has never held a method,
+§7.4 and §20, and a trait gives it one.) A struct may have any number of blocks, in any files of its
 module. A method declared twice, in the body and a block or in two blocks, is `DZ0537` as
 before.
 
