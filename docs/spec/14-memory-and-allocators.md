@@ -798,7 +798,8 @@ fn main() {}
 
 **While the value is used, it cannot be freed.** `or` and `if let` on an `Rc` or a `Weak`
 first take a strong `Rc` of their own, held until the `if let` block ends, or for `or` until
-the enclosing block does. Whatever the code does meanwhile — sets the handle to `null`, or
+the enclosing block does, or in a `while` condition until it runs again (§6.5).
+Whatever the code does meanwhile — sets the handle to `null`, or
 removes the last other `Rc` from a map — the value outlives the reference:
 
 ```dz

@@ -602,6 +602,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                 }
                 let v = self.expr(init);
+                // A `while`'s condition, or the right of an `&&` or an `or`: what is declared
+                // there is gone before the block that drops it ends (T-1396).
+                let around = self.scopes.iter().rposition(|s| s.lp.is_none()).unwrap_or(0);
+                if self.scopes.get(around).is_some_and(|s| s.at < self.out.len()) {
+                    self.names[guard.index()] = self.built_there(&gty, v, "guard", around);
+                    return self.expr(value);
+                }
                 self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
                 if let Some(glue) = self.g.drop_glue(&gty) {
                     self.drop_local(guard, Expr::raw(name).addr(), glue);

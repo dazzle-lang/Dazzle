@@ -5187,3 +5187,12 @@ The lowering keeps an operand without a copy where it "can be read twice and giv
 program, a `let mut` that the code in between assigns. A loop over a slice was the reported one. Looking at every use of the question found it in receivers too, where
 it was a use after free by itself: the ties check takes a call's result to be in the object that the reference was, and the C read the reference after the
 arguments had given it another. `rewritten.rs` answers for the program, and says "may" where it cannot tell; the benchmarks' C is what says that it is not asked too much.
+
+## What a condition holds (T-1396, r505; 2026-12-27)
+
+A lowering puts a drop in the innermost scope, and declares what is dropped in the innermost list of statements. The two are not the same place in a
+`while`'s condition, nor on the right of `&&`, `||` and `or`: a scope there is the block's, or the loop's, which never ends. `held`, for `&make()`, had
+learnt it in T-0994; `or`'s guard had not, so it leaked in the one and did not build in the others. They share `built_at` now.
+
+Dropping the last pass's value where the next one is made looked the natural place, and was wrong twice: the condition may leave before it gets there,
+and what runs in between may still read it, which the ties check never said. A pass drops first, then runs its condition.

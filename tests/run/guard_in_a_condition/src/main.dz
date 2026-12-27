@@ -1,0 +1,286 @@
+// What `or` holds on an `Rc` lives until its block ends. In a `while`'s condition, or on the right
+// of an `&&`, an `||` or an `or`, it was never dropped, or its C did not build: it goes as the
+// condition takes another, or as the block around ends, on every way out (spec §14.5, T-1396).
+struct Noisy {
+    pub n: i32
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", self.n)
+    }
+}
+
+impl Noisy {
+    pub fn val(&self) -> i32 {
+        return self.n
+    }
+
+    pub fn me(&self) -> &Noisy in self {
+        return &self
+    }
+}
+
+fn noisy(n: i32) -> Noisy {
+    return Noisy{ n: n }
+}
+
+fn maybe(n: i32) -> Noisy? {
+    if n > 90 {
+        return none
+    }
+    return Noisy{ n: n }
+}
+
+fn read(n: &Noisy) -> i32 {
+    return n.n
+}
+
+// The way out is the guard's own.
+fn ends(h: &mut Rc<Noisy>) {
+    while (h or return).n > 0 {
+        h = null
+        println!("body")
+    }
+    println!("never")
+}
+
+// The condition says no.
+fn refreshed(h: &mut Rc<Noisy>) {
+    let mut i = 10
+    while (h or return).n > 0 {
+        i += 1
+        if i == 13 {
+            h = Rc(Noisy{ n: 0 })
+            continue
+        }
+        h = Rc(Noisy{ n: i })
+    }
+    println!("ended")
+}
+
+fn returned(h: &mut Rc<Noisy>) -> i32 {
+    let mut i = 0
+    while (h or return 0).n > i {
+        i += 1
+        if i == 2 {
+            h = null
+            return 7
+        }
+    }
+    return i
+}
+
+fn broken(h: &mut Rc<Noisy>) -> i32 {
+    let mut i = 0
+    while (h or return 0).n > i {
+        i += 1
+        if i == 2 {
+            h = null
+            break
+        }
+    }
+    println!("broken")
+    return i
+}
+
+fn labelled(h: &mut Rc<Noisy>) {
+    outer: loop {
+        while (h or break).n > 0 {
+            h = null
+            break outer
+        }
+    }
+    println!("labelled")
+}
+
+fn nested(h: &mut Rc<Noisy>, k: &mut Rc<Noisy>) {
+    let mut i = 0
+    while (h or return).n > i {
+        i += 1
+        while (k or break).n > 0 {
+            k = null
+            println!("inner")
+        }
+        println!("outer")
+    }
+    println!("nested")
+}
+
+fn weak() {
+    let mut r = Rc(Noisy{ n: 60 })
+    let w = Weak(&r)
+    while (w or return).n > 0 {
+        r = null
+        println!("let go of")
+    }
+}
+
+fn right_of_and(h: &mut Rc<Noisy>) {
+    let mut i = 0
+    while i < 3 && (h or return).n > 0 {
+        i += 1
+        h = null
+    }
+    println!("never")
+}
+
+fn right_of_or(h: &mut Rc<Noisy>) {
+    let mut i = 0
+    while i < 1 || (h or return).n > i {
+        i += 1
+        if i == 2 {
+            h = null
+        }
+        println!("pass {}", i)
+    }
+    println!("never")
+}
+
+fn in_an_if(h: &mut Rc<Noisy>, k: bool) {
+    if k && (h or return).n > 0 {
+        h = null
+        println!("in")
+    }
+    println!("out")
+}
+
+fn in_a_let(h: &mut Rc<Noisy>, k: bool) {
+    let q = k && (h or return).n > 0
+    h = null
+    println!("held {}", q)
+}
+
+fn in_a_block(h: &mut Rc<Noisy>, k: bool) {
+    {
+        let q = !k || (h or return).n > 0
+        h = null
+        println!("held {}", q)
+    }
+    println!("let go of")
+}
+
+fn in_an_or(h: &mut Rc<Noisy>, x: i32?) {
+    let n = x or (h or return).n
+    h = null
+    println!("n {}", n)
+}
+
+fn two(h: &mut Rc<Noisy>, k: &mut Rc<Noisy>) {
+    while (h or return).n > 0 && (k or return).n > 0 {
+        h = null
+        k = null
+        println!("both")
+    }
+}
+
+// The way out comes before what the last pass lent is made again.
+fn lent_after(h: &mut Rc<Noisy>) {
+    while (h or return).n > 0 && read(&noisy(20)) > 0 {
+        h = null
+        println!("lent after")
+    }
+}
+
+fn shown(h: &mut Rc<Noisy>) {
+    while format!("{}", (h or return).n).as_str() != "" {
+        h = null
+        println!("shown")
+    }
+}
+
+// What a condition makes with no guard: each goes on its own pass.
+fn temporaries() {
+    let mut i = 0
+    while read(&noisy(i)) < 2 {
+        i += 1
+        if i == 1 {
+            continue
+        }
+        println!("lent")
+    }
+    i = 0
+    while (maybe(i) or return).n < 1 {
+        i += 1
+    }
+    i = 0
+    while {
+        let t = noisy(i)
+        t.n < 1
+    } {
+        i += 1
+    }
+    i = 0
+    while if let n = maybe(i) {
+        n.n < 1
+    } else {
+        false
+    } {
+        i += 1
+    }
+    i = 0
+    while switch noisy(i).n {
+        case 0 { true }
+        default { false }
+    } {
+        i += 1
+    }
+    i = 0
+    while noisy(i).me().val() < 1 && noisy(i + 10).val() < 12 {
+        i += 1
+    }
+    i = 0
+    while i < 1 || noisy(i).val() < 2 {
+        i += 1
+    }
+    i = 0
+    while maybe(i) != none {
+        i += 1
+        if i > 1 {
+            return
+        }
+    }
+}
+
+fn main() {
+    let mut r = Rc(Noisy{ n: 1 })
+    ends(&mut r)
+    r = Rc(Noisy{ n: 2 })
+    refreshed(&mut r)
+    r = Rc(Noisy{ n: 3 })
+    println!("{}", returned(&mut r))
+    r = Rc(Noisy{ n: 4 })
+    println!("{}", broken(&mut r))
+    r = Rc(Noisy{ n: 5 })
+    labelled(&mut r)
+    r = Rc(Noisy{ n: 1 })
+    let mut s = Rc(Noisy{ n: 6 })
+    nested(&mut r, &mut s)
+    weak()
+    r = Rc(Noisy{ n: 7 })
+    right_of_and(&mut r)
+    r = Rc(Noisy{ n: 8 })
+    right_of_or(&mut r)
+    r = Rc(Noisy{ n: 9 })
+    in_an_if(&mut r, true)
+    in_an_if(&mut r, false)
+    r = Rc(Noisy{ n: 10 })
+    in_a_let(&mut r, true)
+    r = Rc(Noisy{ n: 11 })
+    in_a_let(&mut r, false)
+    r = Rc(Noisy{ n: 12 })
+    in_a_block(&mut r, true)
+    r = Rc(Noisy{ n: 13 })
+    in_an_or(&mut r, none)
+    r = Rc(Noisy{ n: 14 })
+    in_an_or(&mut r, 5)
+    r = Rc(Noisy{ n: 15 })
+    s = Rc(Noisy{ n: 16 })
+    two(&mut r, &mut s)
+    r = Rc(Noisy{ n: 17 })
+    shown(&mut r)
+    r = Rc(Noisy{ n: 18 })
+    lent_after(&mut r)
+    temporaries()
+    println!("done")
+}

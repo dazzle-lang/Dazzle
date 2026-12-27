@@ -1,0 +1,68 @@
+body
+drop 1
+drop 2
+drop 11
+drop 12
+ended
+drop 0
+drop 3
+7
+broken
+drop 4
+2
+drop 5
+labelled
+inner
+drop 6
+outer
+nested
+let go of
+drop 60
+drop 1
+drop 7
+pass 1
+pass 2
+drop 8
+in
+out
+drop 9
+out
+held true
+drop 10
+drop 11
+held false
+held true
+drop 12
+let go of
+n 13
+drop 13
+drop 14
+n 5
+both
+drop 16
+drop 15
+shown
+drop 17
+lent after
+drop 20
+drop 18
+drop 0
+lent
+drop 1
+drop 0
+drop 1
+drop 0
+drop 1
+drop 0
+drop 1
+drop 0
+drop 1
+drop 10
+drop 0
+drop 1
+drop 1
+drop 2
+drop 0
+drop 1
+drop 2
+done

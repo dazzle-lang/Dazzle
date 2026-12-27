@@ -272,6 +272,22 @@ impl Analysis<'_> {
         value
     }
 
+    /// What the condition of a `while` lent on its last pass, and the guards its `or`s took, end
+    /// before it runs again (spec §6.5, T-1396).
+    fn last_pass_ends(&mut self, held: &[Exit], span: Span) {
+        for exit in held.iter().rev() {
+            match *exit {
+                Exit::Drop(local) => {
+                    self.drop_reads(local, span);
+                    self.local_dropped(local, span, &mut Value::default());
+                    self.kill(Place::local(local), span, KillKind::Drop);
+                }
+                Exit::Guard(guard) => self.guard_ends(guard, span, &mut Value::default()),
+                Exit::Defer(_) => {}
+            }
+        }
+    }
+
     pub(super) fn loop_body(
         &mut self,
         cond: Option<ExprId>,
@@ -309,6 +325,7 @@ impl Analysis<'_> {
         let mut exit = entry;
         let mut held_exit = held_header.clone();
         let mut exit_live = true;
+        let mut held_by_cond = Vec::new();
         for iteration in 0..32 {
             self.loops[frame].breaks.clear();
             self.loops[frame].continues.clear();
@@ -317,7 +334,11 @@ impl Analysis<'_> {
             self.scopes = scope_entry.clone();
             self.live = true;
             if let Some(cond) = cond {
+                self.last_pass_ends(&held_by_cond, self.body.expr(cond).span);
+                let around = self.scopes.last().map_or(0, Vec::len);
                 self.on_its_own(cond);
+                held_by_cond =
+                    self.scopes.last().and_then(|s| s.get(around..)).unwrap_or_default().to_vec();
             }
             let mut names = Vec::new();
             if let (Some(key), Some(walk)) = (iterator_key, &walk) {

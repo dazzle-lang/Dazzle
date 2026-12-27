@@ -311,6 +311,8 @@ any path since the view was made has been applied to them:
 - **A loop goes over what it was given at its start** (§10.4, T-1395), whatever the body puts where
   that was kept: the iterator's origins are the state's own, and no assignment changes them. The C
   must copy what the body may write, or it reads a slice this never saw.
+- **What a `while` condition lends or holds ends as the condition begins again** (§6.5, T-1396), and not where it
+  is made again: the C drops it there, before the condition's first call, on every pass but the first.
 - **Loops run to a fixed point.** A loop body is walked again from the merged state until
   nothing changes. A loop that does not settle within 32 passes, or whose provenance exceeds
   64 places, is marked incomplete, and incomplete safe code is refused (`DZ0436`) rather

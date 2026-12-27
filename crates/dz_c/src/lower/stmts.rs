@@ -15,10 +15,33 @@ impl<'g, 'a> Lower<'g, 'a> {
         let outer = (self.stmt_out_depth, self.stmt_scope_depth);
         self.stmt_out_depth = self.out.len();
         self.stmt_scope_depth = self.scopes.len();
-        let in_cond = std::mem::take(&mut self.in_while_cond);
         f(self);
-        self.in_while_cond = in_cond;
         (self.stmt_out_depth, self.stmt_scope_depth) = outer;
+    }
+
+    /// What a `while`'s condition holds to the end of the block around it, the drops of that
+    /// block from `held` on, is made again by each pass: the last pass's is dropped before the
+    /// condition runs again (spec §6.5, T-0987). First of all, and not where it is made again:
+    /// the condition may leave the function before it gets there (T-1396).
+    fn last_pass_ends(&mut self, held: usize) {
+        let Some(around) = self.scopes.len().checked_sub(2) else { return };
+        let mut ends = Vec::new();
+        for (place, glue) in self.scopes[around].drops[held..].iter().rev() {
+            let Some((flag, _)) = glue.strip_prefix(HELD).and_then(|g| g.split_once(HELD_GLUE))
+            else {
+                continue;
+            };
+            let mut drop = self.drop_stmt(place, glue);
+            if let Stmt::If { then, .. } = &mut drop {
+                then.push(Stmt::Assign {
+                    place: Expr::raw(flag),
+                    op: "=",
+                    value: Expr::raw("false"),
+                });
+            }
+            ends.push(drop);
+        }
+        self.out.last_mut().expect("the loop's own statements").splice(0..0, ends);
     }
 
     /// Once the `let` after a `parallel` block has moved a call's result out of the local
@@ -111,10 +134,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let cond = *cond;
                 let body = *body;
                 let stmts = self.nested(|l| {
+                    let held = l.scopes.last().map_or(0, |s| s.drops.len());
                     l.open_scope(Some(info));
-                    let outer = std::mem::replace(&mut l.in_while_cond, true);
                     let c = l.expr(cond);
-                    l.in_while_cond = outer;
+                    l.last_pass_ends(held);
                     // The condition's value is kept before its temporaries are dropped:
                     // `while item.label().len() > n` reads the `String` it then drops, and
                     // `while next(n) != none` a field of the `T?` (T-1037).

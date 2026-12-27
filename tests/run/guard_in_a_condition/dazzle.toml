@@ -1,0 +1,9 @@
+[module]
+name    = "guard_in_a_condition"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

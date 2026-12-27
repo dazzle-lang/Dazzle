@@ -257,6 +257,8 @@ struct Scope {
     /// How many of `stmt_drops` were there when it opened: the temporaries of the statements
     /// around it, which outlive what it drops (`Lower::drop_on_exit`).
     temps: usize,
+    /// How many statement lists were open in it as it opened, the last of them its own.
+    at: usize,
     /// A loop's id, for `break` and `continue` (`LoopLabel::id`), and its labels if a jump
     /// from further in has needed them.
     lp: Option<LoopInfo>,
@@ -397,8 +399,6 @@ struct Lower<'g, 'a> {
     /// The depth of `out` and of `scopes` where the statement being lowered began.
     stmt_out_depth: usize,
     stmt_scope_depth: usize,
-    /// While a `while`'s condition is lowered: what a pass holds takes the last pass's place.
-    in_while_cond: bool,
     /// Set by `parallel` for the call it lowers next: `call` then leaves the C type of each
     /// argument it passes in `call_arg_tys`, for the job's argument struct.
     want_arg_tys: bool,
@@ -562,7 +562,6 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         ctor_init_targets: Vec::new(),
         stmt_out_depth: 1,
         stmt_scope_depth: 0,
-        in_while_cond: false,
         fn_c_name: name.to_owned(),
         lifted: String::new(),
         lifted_count: 0,

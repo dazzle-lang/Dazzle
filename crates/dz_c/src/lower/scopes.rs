@@ -29,7 +29,7 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// What dropping one entry of a scope runs: its drop function on its place, or, for a
     /// `defer`, the deferred statement (spec §10.5).
-    fn drop_stmt(&self, place: &Expr, glue: &str) -> Stmt {
+    pub(super) fn drop_stmt(&self, place: &Expr, glue: &str) -> Stmt {
         if let Some(k) = glue.strip_prefix(DEFER) {
             return Stmt::Block(self.defers[k.parse::<usize>().unwrap_or(0)].clone());
         }
@@ -48,7 +48,12 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// Opens a scope inside the ones there are.
     pub(super) fn open_scope(&mut self, lp: Option<LoopInfo>) {
-        self.scopes.push(Scope { drops: Vec::new(), temps: self.stmt_drops.len(), lp });
+        self.scopes.push(Scope {
+            drops: Vec::new(),
+            temps: self.stmt_drops.len(),
+            at: self.out.len(),
+            lp,
+        });
     }
 
     /// Before a jump out of the statements being lowered, a `return`, a `break` or a

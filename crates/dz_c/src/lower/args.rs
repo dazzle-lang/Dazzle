@@ -546,8 +546,26 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             return Expr::raw(name).addr();
         }
+        self.built_at(name.clone(), &ty, v, depth - 1, scope);
+        Expr::raw(name).addr()
+    }
+
+    /// The name of a local of type `ty`, built from `v` here and dropped, where it was built, with
+    /// the scope numbered `scope`, which is around the statements being lowered.
+    pub(super) fn built_there(&mut self, ty: &Ty, v: Expr, hint: &str, scope: usize) -> String {
+        let name = self.fresh(hint);
+        let list = self.scopes.get(scope).map_or(0, |s| s.at.saturating_sub(1));
+        self.built_at(name.clone(), ty, v, list, scope);
+        name
+    }
+
+    /// Declares `name` in the statement list numbered `list`, builds it here from `v`, and has
+    /// the scope numbered `scope` drop it if it was built.
+    fn built_at(&mut self, name: String, ty: &Ty, v: Expr, list: usize, scope: usize) {
+        let c = self.g.c_ty(ty);
+        let glue = self.g.drop_glue(ty);
         let flag = format!("{name}_built");
-        let outer = &mut self.out[depth - 1];
+        let outer = &mut self.out[list];
         outer.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
         if glue.is_some() {
             outer.push(Stmt::Decl {
@@ -556,16 +574,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 init: Some(Expr::raw("false")),
             });
         }
-        // A `while`'s condition makes one on each pass: the last pass's is dropped first (T-0987).
-        if let (Some(glue), true) = (&glue, self.in_while_cond) {
-            let last = Expr::raw(name.clone()).addr();
-            self.push(Stmt::If {
-                cond: Expr::raw(flag.clone()),
-                then: vec![Stmt::Expr(Expr::call(glue.clone(), vec![last]))],
-                els: Vec::new(),
-            });
-        }
-        self.put_in(&ty, Expr::raw(name.clone()), v);
+        self.put_in(ty, Expr::raw(name.clone()), v);
         if let Some(glue) = glue {
             self.push(Stmt::Assign {
                 place: Expr::raw(flag.clone()),
@@ -573,13 +582,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 value: Expr::raw("true"),
             });
             if let Some(sc) = self.scopes.get_mut(scope) {
-                sc.drops.push((
-                    Expr::raw(name.clone()).addr(),
-                    format!("{HELD}{flag}{HELD_GLUE}{glue}"),
-                ));
+                sc.drops.push((Expr::raw(name).addr(), format!("{HELD}{flag}{HELD_GLUE}{glue}")));
             }
         }
-        Expr::raw(name).addr()
     }
 
     /// `e` as a place: something whose address can be taken. A value that is no place is

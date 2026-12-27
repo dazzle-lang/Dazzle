@@ -1,0 +1,95 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
+//
+// What a `while`'s condition lends, and the guard an `or` in it takes, end before the condition
+// runs again, so a view kept from one pass is of nothing at the next (spec §6.5, §14.5, T-1396).
+
+struct Item {
+    pub name: String
+}
+
+impl Drop for Item {
+    fn drop(&mut self) {}
+}
+
+fn make(i: i32) -> Item {
+    return Item{ name: format!("a name, number {}", i) }
+}
+
+fn next(p: &mut &str, v: &str) -> bool sends v to p {
+    p = v
+    return true
+}
+
+fn named(p: &mut &str, v: &Item) -> bool sends v to p {
+    p = v.name.as_str()
+    return true
+}
+
+fn ok(p: &str) -> bool {
+    return p != ""
+}
+
+fn found(i: i32) -> Rc<Item> {
+    if i > 3 {
+        return null
+    }
+    return Rc(make(i))
+}
+
+fn guarded() {
+    let mut p: &str = "none"
+    let mut i = 0
+    while next(&mut p, (found(i) or return).name.as_str()) {
+        i += 1
+    }
+}
+
+fn guarded_before() {
+    let mut p: &str = "none"
+    let mut i = 0
+    while ok(p) && next(&mut p, (found(i) or return).name.as_str()) {
+        i += 1
+    }
+}
+
+fn lent() {
+    let mut p: &str = "none"
+    let mut i = 0
+    while named(&mut p, &make(i)) && i < 3 {
+        i += 1
+    }
+}
+
+fn lent_before() {
+    let mut p: &str = "none"
+    let mut i = 0
+    while ok(p) && named(&mut p, &make(i)) && i < 3 {
+        i += 1
+    }
+}
+
+// Read on the pass that took it, and after the loop where the block goes on: both are there.
+fn read_in_time() {
+    let mut p: &str = "none"
+    let mut i = 0
+    while i < 3 {
+        let mut q: &str = "none"
+        while named(&mut q, &make(i)) && i < 3 {
+            println!("{}", q)
+            q = "none"
+            i += 1
+        }
+        println!("{}", q)
+    }
+    println!("{}", p)
+    p = "some"
+    println!("{}", p)
+}
+
+fn main() {
+    guarded()
+    guarded_before()
+    lent()
+    lent_before()
+    read_in_time()
+}
