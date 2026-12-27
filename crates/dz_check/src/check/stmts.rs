@@ -454,6 +454,11 @@ impl Body<'_, '_> {
                     }
                 }
                 if let ([Some(local)], Some(init)) = (locals.as_slice(), &l.init) {
+                    let of_self = matches!(&init.kind, ExprKind::Path(p)
+                        if matches!(p.segments.as_slice(), [s] if s.name.name == "self"));
+                    if of_self && l.mutable && l.ty.is_none() {
+                        self.made_of_self.push((self.at, *local));
+                    }
                     if let Some(how) = self.lent_by(*local, init) {
                         self.lent.insert((self.at, *local), how);
                     }
@@ -543,7 +548,9 @@ impl Body<'_, '_> {
                 {
                     break 'assign self.assign_through_trait(*op, &t, target, value, s.span);
                 }
-                if *op == AssignOp::Assign && self.points_elsewhere(target, value) {
+                if *op == AssignOp::Assign
+                    && (self.points_elsewhere(target, value) || self.walks_from_self(target, value))
+                {
                     break 'assign hir::StmtKind::Error;
                 }
                 let v = self.expr(value, Some(&t.ty));

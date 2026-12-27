@@ -153,6 +153,8 @@ struct Body<'a, 'c> {
     diags_from: usize,
     /// The variables a write to was refused, each with where the first was.
     read_only_said: Vec<(OwnLocal, Span)>,
+    /// The variables a `let mut at = self` made, each the value and no reference to it.
+    made_of_self: Vec<OwnLocal>,
     /// How a `let` that holds a `&` would hold a `&mut`, for the help of a write through it.
     lent: HashMap<OwnLocal, String>,
     /// The number of the body being checked, the function's or a closure's in it, and the last one
@@ -373,6 +375,7 @@ impl<'a, 'c> Body<'a, 'c> {
             read_only_said: Vec::new(),
             at: 0,
             last_at: 0,
+            made_of_self: Vec::new(),
             lent: HashMap::new(),
             scopes: Vec::new(),
             env: 0,

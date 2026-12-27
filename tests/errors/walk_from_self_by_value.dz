@@ -1,0 +1,44 @@
+// expect: DZ0501
+// `self` is the value (spec §7.3), so `let mut at = self` is no reference to walk with: said once,
+// at what is assigned, with the `let` that is wanted (T-1389).
+
+struct Node {
+    pub name: String
+    pub children: List<Box<Node>> = List<Box<Node>>()
+
+    pub fn child(&self, name: &str) -> (&Node)? in self@* {
+        for &c in children {
+            if let &n = c {
+                if n.name.as_str() == name {
+                    return n
+                }
+            }
+        }
+        return none
+    }
+
+    pub fn find(&self, path: &str) -> (&Node)? in self@* {
+        let mut at = self
+        for part in path.split("/") {
+            let next = at.child(part) or return none
+            at = next
+        }
+        return at
+    }
+
+    // The one that works.
+    pub fn found(&self, path: &str) -> (&Node)? in self@* {
+        let mut at: (&Node)? = &self
+        for part in path.split("/") {
+            let here = at or return none
+            let next = here.child(part) or return none
+            at = next
+        }
+        return at
+    }
+}
+
+fn main() {
+    let root = Node{ name: String("a") }
+    println!("{} {}", root.find("b") == none, root.found("b") == none)
+}

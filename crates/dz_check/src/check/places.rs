@@ -110,6 +110,44 @@ impl Body<'_, '_> {
         true
     }
 
+    /// `at = next`, a `&Node`, where `at` was made by `let mut at = self`: `self` is the value
+    /// (spec §7.3), so `at` is no reference to walk with, and what is wrong is that `let` (T-1389).
+    /// `at` has no type from here on, so that no use of it is a second error for the one mistake.
+    pub(super) fn walks_from_self(&mut self, target: &Expr, value: &Expr) -> bool {
+        let ExprKind::Path(p) = &target.kind else { return false };
+        let [seg] = p.segments.as_slice() else { return false };
+        let name = seg.name.name.clone();
+        let Some(Local { slot: Slot::Local(id), ty, .. }) = self.local(&name) else { return false };
+        let (id, ty) = (*id, ty.clone());
+        if !self.made_of_self.contains(&(self.at, id)) || self.cx.table.plain(&ty) {
+            return false;
+        }
+        let Ty::Ref { mutable, inner } = self.expr_quiet(value) else { return false };
+        if *inner != ty {
+            return false;
+        }
+        self.expr(value, None);
+        let t = self.cx.name_of(&ty);
+        let r = if mutable { "&mut " } else { "&" };
+        let new = r.trim_end();
+        let made = self.hir.local_span(id);
+        let d = Diagnostic::error(
+            codes::TYPE_MISMATCH,
+            format!("`{name}` is a `{t}`, and this is a `{r}{t}`"),
+        )
+        .at(self.cx.file, value.span, format!("this is `{r}{t}`"))
+        .with_secondary(self.cx.file, made, "made of `self`, which is the value, not a reference")
+        .with_help(format!(
+            "to walk from `self`, declare an optional, `let mut {name}: ({r}{t})? = {r}self`, which \
+             is assigned a new `{new}`, and take the `{new}` out of it with `or` (spec §5.2, §7.3, §9.4)"
+        ));
+        self.cx.diags.push(d);
+        if let Some(l) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) {
+            l.ty = Ty::Error;
+        }
+        true
+    }
+
     /// Where `name` is, a name around a closure being where it is out there, with the number of
     /// the body it is in: a local's id means nothing in another ([`OwnLocal`]).
     fn slot_of(&self, name: &str) -> Option<(u32, Slot)> {
