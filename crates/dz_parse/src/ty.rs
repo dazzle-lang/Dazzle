@@ -544,7 +544,8 @@ impl<'a> Parser<'a> {
                         | TokenKind::Hash
                         | TokenKind::Move
                 );
-                if !operand {
+                // What the next line starts with is no operand of this one's.
+                if !operand || self.prev_hid_line_end() {
                     return args;
                 }
             }

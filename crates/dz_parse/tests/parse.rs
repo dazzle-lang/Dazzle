@@ -216,6 +216,90 @@ fn a_type_ending_in_a_question_mark_or_two_closing_angles_ends_its_line() {
     assert_eq!(expr_shape("a >>\n    2"), "binary >> path a int 2");
 }
 
+/// The same where the type is a cast's, whose value the next line could go on (spec §2.2, T-1439):
+/// whatever that line starts with, it is read as it is after a type that ends in one `>`, where the
+/// lexer ends the line. An open range ends its line too.
+#[test]
+fn no_line_goes_on_a_cast_that_ended_its_own() {
+    let starts = [
+        "q^.clear()",
+        "f(1)",
+        "(f)(1)",
+        "[1, 2]",
+        "x = 2",
+        "-x",
+        "&x",
+        "&mut x",
+        "*x",
+        "!x",
+        "~x",
+        "^x",
+        ".y()",
+        "..3",
+        "3",
+        "\"s\"",
+        "'c'",
+        "true",
+        "self.x()",
+        "null",
+        "none",
+        "move x",
+        "as u8",
+        "or y",
+        "== y",
+        "> y",
+        "< y",
+        ">> y",
+        "&& y",
+        "if x { }",
+        "return",
+        "}",
+        "",
+    ];
+    let after = |value: &str, next: &str| {
+        let p = parse_str(&format!("fn f() {{\n    let q = {value}\n    {next}\n}}"));
+        let depth = |l: &str| l.len() - l.trim_start().len();
+        let mut lines = p.dump.lines().skip_while(|l| !l.trim_start().starts_with("let q"));
+        let of_let = lines.next().map_or(0, depth);
+        let rest: Vec<String> =
+            lines.skip_while(|l| depth(l) > of_let).map(|l| l.trim().to_owned()).collect();
+        (p.codes, rest)
+    };
+    for next in starts {
+        let expected = after("n as List<i32>", next);
+        for value in [
+            "n as List<List<i32>>",
+            "n as ^mut List<List<i32>>",
+            "a + n as List<List<i32>>",
+            "n as A<B<C<D<i32>>>>",
+            "n as i32?",
+            "3..",
+        ] {
+            assert_eq!(after(value, next), expected, "`{value}` and then `{next}`");
+        }
+    }
+    let p = parse_str("fn f() {\n    let q = n as ^mut List<List<i32>>\n    q^.clear()\n}");
+    assert!(p.codes.is_empty(), "{:?}\n{}", p.codes, p.dump);
+}
+
+/// On one line, or inside parentheses that close on the next, a cast to nested arguments is a value
+/// like any other (T-1439).
+#[test]
+fn a_cast_to_nested_arguments_is_an_operand() {
+    let cast = "cast Vec<Vec<i32>> path x";
+    assert_eq!(expr_shape("(x as Vec<Vec<i32>>)"), cast);
+    assert_eq!(expr_shape("(\n    x as Vec<Vec<i32>>\n)"), cast);
+    assert_eq!(expr_shape("f(x as Vec<Vec<i32>>, 2)"), format!("call path f {cast} int 2"));
+    assert_eq!(expr_shape("f(\n    x as Vec<Vec<i32>>\n)"), format!("call path f {cast}"));
+    assert_eq!(expr_shape("x as Vec<Vec<i32>> or y"), format!("or {cast} path y"));
+    assert_eq!(expr_shape("x as Vec<Vec<i32>> == y"), format!("binary == {cast} path y"));
+    assert_eq!(expr_shape("x as Vec<Vec<i32>> > y"), format!("binary > {cast} path y"));
+    assert_eq!(expr_shape("x as Vec<Vec<i32>> ==\n    y"), format!("binary == {cast} path y"));
+    // A shift that ends its line still goes on, after a cast's less-than too.
+    let shift = "binary < cast T path x binary >> path a int 2";
+    assert_eq!(expr_shape("x as T < a >>\n    2"), shift);
+}
+
 /// `a ^ b` is C's xor, read as `^^` with a help that names only what `^` is in Dazzle, the
 /// postfix dereference: there is no prefix `^`, so offering `^x` sent a reader to a second
 /// error (spec §11.1, T-0597).

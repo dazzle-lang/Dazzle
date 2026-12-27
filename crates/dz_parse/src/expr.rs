@@ -90,6 +90,11 @@ impl<'a> Parser<'a> {
         let mut lhs_op: Option<BinaryOp> = None;
 
         loop {
+            // What is whole at its line's end is not carried on by the next line, though the lexer
+            // wrote no terminator there: `let q = n as i32?` and then `-x` are two statements.
+            if self.prev_hid_line_end() {
+                break;
+            }
             let mut op_kind = self.peek();
             // `a ^ b` is xor in C, C++ and Rust; in Dazzle `^` after a value dereferences it,
             // and xor is `^^` (spec §11.1). Named, mended, and read as the xor it was meant
@@ -349,7 +354,7 @@ impl<'a> Parser<'a> {
     /// The type's `<` is generic arguments only if they close, so `k as i64 < max` compares.
     fn parse_casts(&mut self, mut lhs: Expr) -> Expr {
         let start = lhs.span.start;
-        while self.at(TokenKind::As) {
+        while self.at(TokenKind::As) && !self.prev_hid_line_end() {
             self.bump();
             let outer = std::mem::replace(&mut self.cast_type, true);
             let ty = self.parse_type();

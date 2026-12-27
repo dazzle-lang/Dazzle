@@ -153,3 +153,12 @@ fn fields<T>(x: &T) {
     }
     #for f: ser::Write<T> in Map<K, V>::fields {}
 }
+
+fn lines_that_end_in_a_type(n: usize) {
+    let q = n  as  ^mut List<List<i32>>
+    q^.clear()
+    let a = n as i32?
+    -one()
+    let r = 3..
+    &r
+}

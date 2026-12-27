@@ -605,6 +605,9 @@ impl<'a> Parser<'a> {
     /// - a `>>` that closed two type argument lists, `List<Box<Node>>`, which is two `>`,
     ///   each of which ends a line (§2.2): a shift takes its operand before a statement's end
     ///   is asked for, so a `>>` consumed by then closed types (T-0583).
+    ///
+    /// It is asked where an expression could go on too, not only where its statement ends
+    /// (T-1439).
     pub(crate) fn prev_hid_line_end(&self) -> bool {
         if self.texts.is_some() || self.pending_gt.is_some() || self.pos == 0 {
             return false;

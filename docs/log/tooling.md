@@ -5208,3 +5208,9 @@ A `&` of a text is the text in C, so an object of one has no address to keep. A 
 `fn f(x: &&str) -> &Named in x` would have returned the copy's. The checker says the conversion in the tree now, `object_of_a_copy` says of it whether there is a place, and
 the ties check and the lowering ask the same question, so the copy the C makes is the temporary the check knows of. For a `view T` the answer is a copy whatever `T` is at an
 instance: a signature that holds for one and not for another would be an error in the caller of a generic function.
+
+## A cast that ends its line ends its statement (T-1439; 2026-12-27)
+
+T-0583 taught the parser that a type ending in `>>` or `?` ends its line, and asked it only at a statement's end. A cast has its value read on before that: the next line's first token made the `<` of `List<List<i32>>` a less-than,
+or, where it is also an infix operator, went on with the value and said nothing, so `let a = n as i32?` and `-b` were one subtraction. The error was reported; the silent half was found by putting every start of a line
+after each ending and comparing the tree with the one after a single `>`, where the lexer ends the line. That comparison is the test. An expansion has no lines to ask of, so a macro's body still has the fault.
