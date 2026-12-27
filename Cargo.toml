@@ -25,7 +25,7 @@ members = [
 [workspace.package]
 # Of a release, `0.6.0`; between two, the next one's with `-dev`, so no build of `master` says it
 # is the release before it. The commit after a release sets the next.
-version = "0.6.0-dev"
+version = "0.6.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT"

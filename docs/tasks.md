@@ -19,6 +19,12 @@ at random and look for more: run them on a change to the checker, the ties or th
 
 **Next**: T-1148, a loop over a map's values that grows them is refused, then the questions left for the user.
 
+**0.6 is released (2026-12-27, `v0.6.0`, at r511)**, the user's call: what the audits found, the second
+reference checker (T-1390 to T-1441), which the user put before the release, and most of what 0.5 had
+moved to it. Its notes are `docs/releases/v0.6.0.md`. **0.7 has no plan yet**; the user sets it. What
+0.6 moved to it is `docs/roadmap.md`'s parts. After the release the user wants deeper audits, and then
+to make a game in Dazzle.
+
 **0.5 is released (2026-12-17, `v0.5.0`, at r296)**, the user's call: the web, the
 roguelike, safe code that was wrong and the spec's findings done, every bug open that day
 fixed, and the rest of the plan moved to 0.6 ("move those to 0.6 and we will release v0.5
@@ -34,7 +40,7 @@ The audit would fix the first four, T-0784 to T-0787, before any other work, and
 a 0.5.1: they are in 0.4.1 and 0.5.0 too. Those four and T-0788 were fixed the same day, and
 T-0895, a leak the placement fuzzer found on the way; whether to release them is the user's call.
 
-**0.6 has no plan yet**; the user sets it. What 0.5 moved to it is `docs/roadmap.md`'s parts:
+**What 0.5 moved to 0.6** was `docs/roadmap.md`'s parts until 0.6 was released:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
 (T-0029, done), `As<T>` (T-0088, done), static and shared libraries (T-0083, done), two regions in turn
 (T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
@@ -452,7 +458,7 @@ from M12's open tasks. Later, by the roadmap: fetched packages (M16), hot reload
 the release workflow and installer (T-0076).
 
 **When asked what there is to work on**, answer from any open bug first (`CLAUDE.md`), then
-what 0.5 moved to 0.6, at the top of this section, until the user sets 0.6's plan. Other
+what 0.6 moved to 0.7, at the top of this section, until the user sets 0.7's plan. Other
 milestones' open tasks come after.
 
 ## M2 — Projects, modules, imports, visibility (2 open)

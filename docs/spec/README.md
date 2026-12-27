@@ -1,6 +1,6 @@
 # The Dazzle Language Specification
 
-**Version:** 0.5 (released 2026-12-17), revision 511
+**Version:** 0.6 (released 2026-12-27), revision 511
 **Status:** Dazzle programs compile to C and run, on the desktop and, through Emscripten, in
 a browser. They own, move and drop their resources
 deterministically, have no undefined behaviour outside `unsafe`, data races included (§1.1,
@@ -13,9 +13,9 @@ jobs with dependencies (§22), some editor features (§17.4), and the Cranelift 
 `docs/tasks.md`; what was built, and why, is in `docs/log/`.
 **Releases:** 0.1 on 2026-11-04 (revision 117), 0.2 on 2026-11-17 (revision 143), 0.3 on
 2026-12-02 (revision 186), 0.4 on 2026-12-07 (revision 230), 0.4.1 on 2026-12-12
-(revision 258), and 0.5 on 2026-12-17 (revision 296). This document is revised,
+(revision 258), 0.5 on 2026-12-17 (revision 296), and 0.6 on 2026-12-27 (revision 511). This document is revised,
 not versioned: each revision in §21 is a change to the language, and each compiler release
-(`v0.5.0`, …) carries one revision.
+(`v0.6.0`, …) carries one revision.
 **Target:** a light, safe systems language that builds fast, for the places C++ is used
 today: games and engines, embedded systems, tools, and real-time code. Its output is C,
 built by any C compiler (clang, GCC, MSVC, TCC), and its foreign interface is C's; a

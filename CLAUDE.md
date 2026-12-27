@@ -22,14 +22,13 @@ hook (`.claude/settings.json`) runs `git pull --ff-only` and prints the result; 
 the pull failed, or the pull cannot fast-forward cleanly (uncommitted changes, a conflict, a
 diverged branch), stop and tell the user rather than stashing, rebasing or resolving it.
 
-Where it stands: 0.5 is released (2026-12-17, at r296; 0.4.1 was 2026-12-12 at r258, 0.4
-2026-12-07 at r230, 0.3 2026-12-02 at r186, 0.2 2026-11-17, 0.1 2026-11-04). M0–M8, M10,
+Where it stands: 0.6 is released (2026-12-27, at r511; 0.5 was 2026-12-17 at r296, 0.4.1
+2026-12-12 at r258, 0.4 2026-12-07 at r230, 0.3 2026-12-02 at r186, 0.2 2026-11-17, 0.1 2026-11-04). M0–M8, M10,
 M11, M14 and M15 are done, and M21's tasks; most of M9 (`dz lsp` and the VS Code extension)
-was pulled forward; what 0.3, 0.4 and 0.5 were is in the `## Now` section of
-`docs/tasks/README.md`. **The next release is 0.6**, whose plan the user has not set yet: it
-starts with what 0.5 moved to it (the user's call, 2026-12-17), in `docs/roadmap.md`: the
-profiler in the language, `#for` over a type's fields and two speed tasks (`As<T>` and static
-and shared libraries are done). On `master` the code's version is `0.6.0-dev` until the user asks for the
+was pulled forward; what 0.3 to 0.6 were is in the `## Now` section of
+`docs/tasks/README.md`. **The next release is 0.7**, whose plan the user has not set yet: it
+starts with what 0.6 moved to it, in `docs/roadmap.md`: help for libraries made for an older
+Dazzle, two speed tasks and the threads work not built. On `master` the code's version is `0.7.0-dev` until the user asks for the
 release. **`docs/tasks.md` is the backlog** — what is next, and every open task by
 milestone. Spec §19 is the roadmap.
 
@@ -116,20 +115,21 @@ section, append rather than shift.
 The user drives language design; Claude writes the compiler. Propose alternatives freely,
 but design changes are the user's call, not something to slip into an implementation.
 
-### The version is 0.5
+### The version is 0.6
 
-**0.5 was released on 2026-12-17** (`v0.5.0`, at revision 296), 0.4.1 on 2026-12-12
+**0.6 was released on 2026-12-27** (`v0.6.0`, at revision 511), 0.5 on 2026-12-17
+(`v0.5.0`, at revision 296), 0.4.1 on 2026-12-12
 (`v0.4.1`, at revision 258), 0.4 on 2026-12-07 (`v0.4.0`, at revision 230), 0.3 on
 2026-12-02 (`v0.3.0`, at revision 186), 0.2 on 2026-11-17 (`v0.2.0`, at revision 143) and
 0.1 on 2026-11-04 (`v0.1.0`, at revision 117), each the user's decision. A compiler release
-is a tag, `v0.5.N`, built and published by `.github/workflows/release.yml`, with
+is a tag, `v0.6.N`, built and published by `.github/workflows/release.yml`, with
 `docs/releases/<tag>.md`, when there is one, as its notes; tag one only when the user asks
 for a release.
 
 **Between releases `Cargo.toml` says the next one with `-dev`** (T-1364, the user's call,
-2026-12-26), so a `dz` built from `master` says `0.6.0-dev+2511047 (2026-12-26)`, and never that
+2026-12-26), so a `dz` built from `master` says `0.7.0-dev+2511047 (2026-12-26)`, and never that
 it is the release before. A release's commit takes the `-dev` off, which the workflow checks
-against the tag, and the commit after it sets the next, `0.7.0-dev`.
+against the tag, and the commit after it sets the next, `0.8.0-dev`.
 
 **Do not bump the version number** otherwise: the next version is the user's call. The spec
 is *revised*, not versioned: `r1`, `r2`, … in §21. If a change feels big enough to deserve a

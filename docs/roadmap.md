@@ -1,8 +1,8 @@
 ---
-description: Dazzle 0.5 is out. What 0.5 moved to 0.6: the profiler in the language, #for over a type's fields, conversions written with as, libraries built from Dazzle and speed, with the threads work not built yet, then what comes after.
+description: Dazzle 0.6 is out. What it moved to 0.7: help for libraries made for an older Dazzle, fewer values on the heap and the threads work not built yet, then what comes after.
 ---
 
-# 0.6, and what comes after
+# 0.7, and what comes after
 
 <!-- The website's roadmap page, on the development docs (`/next/`) alone, and its "not built
      yet" tables are made from this file (its scripts/sync.mjs), so write it for a user of
@@ -20,48 +20,20 @@ description: Dazzle 0.5 is out. What 0.5 moved to 0.6: the profiler in the langu
      page about it (the Threads part's is the threads page's, so the part stays while that
      page imports it). `python3 tools/track.py check` holds the format. -->
 
-**0.5 was released on 17 December 2026**: games in a browser, built by `dz build --target web` from the source that runs on the desktop, a program of eleven thousand lines finished, safe code that was wrong fixed, and the specification and the compiler brought in step. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.5.0) say what it brought.
+**0.6 was released on 27 December 2026**: references checked twice, by two checkers written apart, and what the audits of safe code found fixed; a profiler that reads memory, a log, `#for` over a type's fields, conversions written with `as`, and libraries C can link. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.6.0) say what it brought.
 
-**The plan for 0.6 is not set yet.** It starts with what 0.5 moved to it, below, what a new release does for libraries made for an older one, and the threads work not built yet. A part is done when every row in it is.
+**The plan for 0.7 is not set yet.** It starts with what 0.6 moved to it, below, and the threads work not built yet. A part is done when every row in it is.
 
 The [backlog](tasks.md) has every open task.
 
-## The profiler, in the language
-
-0.5 has `--profile`, which times every function of a program and reports at exit. The rest reads memory too, and answers a running program.
-
-| What | Tasks |
-|---|---|
-| Memory by line: peaks, what was live at the peak, each region's, and leaks | T-0511 |
-| An API a running program reads, `Profile::now`, and its own zones, `#profile("physics") { … }` | T-0512 |
-| Logging, `log_info!` and its neighbours, with `panic!` through the log | T-0513 |
-| A trace for Perfetto, and two profiles compared | T-0514 |
-| Lock waits, what threads cost to start, and drops per type | T-0515 |
-
-## The language, as decided for 0.4
-
-What was settled on 6 December 2026 and not built in time for 0.4 or 0.5.
-
-| What | Tasks |
-|---|---|
-| `#for` over a type's fields, so a trait's default can walk them in place of a derive | T-0029 |
-| `As<T>`: conversions of a program's own, written with `as` | T-0088 |
-
 ## Libraries made for an older Dazzle
 
-A module says which Dazzle it is for, `dazzle = "0.5"`. A release that changes the language uses that line to help the libraries written before it, instead of refusing them all. Code found to be unsafe is refused whatever the line says.
+A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not build with a newer `dz` says so once, above its errors. A release that changes the language is to use that line to help the libraries written before it. Code found to be unsafe is refused whatever the line says.
 
 | What | Tasks |
 |---|---|
-| A library made for an older Dazzle that does not build says so once, above its errors | T-0937 |
 | A keyword or spelling a release removes still works in a module made for an older one, or `dz fix` rewrites it | T-0938 |
 | Code a release gives another meaning is a warning in a module made for an older one, or keeps its old meaning there | T-0939 |
-
-## Tools and libraries
-
-| What | Tasks |
-|---|---|
-| Static and shared libraries built from Dazzle, with an init and a shutdown | T-0083 |
 
 ## Speed
 
@@ -80,7 +52,7 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 | Jobs a program hands the pool of workers, with dependencies between them | T-0444 |
 | A choice of how many workers run parallel code | T-0474 |
 
-## After 0.6
+## After 0.7
 
 - **The Cranelift backend**, beside C: code generated inside `dz`, with no C compiler, for faster builds and debug builds that run faster than unoptimised C, and a JIT that compiles straight into memory.
 - **Hot reload:** a rebuilt module swapped into a running game, keeping its state, through Cranelift's JIT or a shared library the C backend rebuilds, with the stable ids of trait tables it needs.
