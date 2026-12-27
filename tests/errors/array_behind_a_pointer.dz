@@ -1,0 +1,45 @@
+// Reading or writing through a `^T` is written in `unsafe`: an element of an array behind one,
+// and a loop over what one points at, as much as `p^` and `p.x` (spec §5.2, T-1401).
+//
+// expect: DZ0528, DZ0528, DZ0528, DZ0528, DZ0528, DZ0528
+
+fn read(q: ^[2]i32) -> i32 {
+    return q[0]
+}
+
+fn write(q: ^mut [2]i32) {
+    q[0] = 1
+}
+
+fn sum(q: ^[2]i32) -> i32 {
+    let mut n = 0
+    for x in q {
+        n += x
+    }
+    return n
+}
+
+fn clear(q: ^mut [2]i32) {
+    for &mut x in q {
+        x = 0
+    }
+}
+
+fn of_a_slice(q: ^&[]i32) {
+    for x in q {
+        let _ = x
+    }
+}
+
+fn of_a_list(q: ^List<i32>) {
+    for &x in q {
+        let _ = x
+    }
+}
+
+fn main() {
+    let mut xs = [1, 2]
+    write(&mut xs)
+    clear(&mut xs)
+    println!("{} {}", read(&xs), sum(&xs))
+}

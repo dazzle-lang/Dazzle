@@ -603,8 +603,8 @@ tests/run/or_copies
   src/main.dz:111:45 Rc<Mood>  heap: a `Weak` can outlive the scope
   src/main.dz:132:12 made  heap: made by a `while` condition, on every pass
 tests/run/or_return
-  src/main.dz:87:36 big  heap: used by an operator
-  src/main.dz:88:16 big  heap: taken out by `if let`
+  src/main.dz:89:36 big  heap: used by an operator
+  src/main.dz:90:16 big  heap: taken out by `if let`
 tests/run/own_trait_methods
   src/main.dz:937:15 String  heap: stored in `l` on every pass of a loop
   src/main.dz:941:15 String  heap: stored in `l` on every pass of a loop

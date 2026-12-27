@@ -766,7 +766,9 @@ impl Body<'_, '_> {
                     }
                     _ => None,
                 };
-                if pointee.is_some() {
+                // An array's or a slice's own element, of one behind a pointer, is read through it
+                // no less (T-1401).
+                if matches!(b.ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                     self.require_unsafe(e.span, "indexing a `^T`");
                 }
                 let ty = match pointee.as_ref().or(b.ty.element()) {

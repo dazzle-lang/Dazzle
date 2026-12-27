@@ -289,7 +289,8 @@ unsafe {
 }
 ```
 
-These, and only these, are unsafe: `p^`, `.` and `[i]` through a `^T`; a pointer cast
+These, and only these, are unsafe: `p^`, `.` and `[i]` through a `^T`, and a `for` over what
+one points at; a pointer cast
 (§10.6); `construct`, `destroy`, `move_out`, `memcpy` and `memmove` (§14.3); calling an
 `unsafe fn`, or through a value of an `unsafe fn(…)` type, which a function pointer from C has
 (§5.4); and turning an untied pointer into a reference (below). Everything else is safe:
@@ -438,6 +439,8 @@ the first element as a pointer, and indexing that is pointer arithmetic, inside 
 never checked, because a pointer carries no length to check against, which is why it is
 `unsafe` (§5.2). This is what a container's `m_data[i]` over its `own ^mut T` is (§8.3). A
 `^T` is not a sequence, so `for x in p` is an error (`DZ0501`); make a slice when you want one.
+Of a pointer to an array or a slice, `p[i]` is an element of that, checked against its length, and
+`for x in p` goes over it, as it does over a collection behind a pointer: both in `unsafe` (T-1401).
 
 **A slice of part of a sequence** is written with a range: `xs[a..b]`, `xs[a..]`, `xs[..b]`.
 It works on an array, a slice, or a type that implements `Slice` (§11.2), which `List` does.

@@ -45,6 +45,12 @@ impl Body<'_, '_> {
         subject = self.read_to_one(subject_ast.span, subject);
         self.endless_head = endless;
         self.reaching_into = reached_into;
+        // Each pass reads through the pointer, whatever it points at gives (§5.2, T-1401).
+        if let Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } = subject.ty.peeled_refs() {
+            if inner.element().is_some() || matches!(**inner, Ty::Named { .. } | Ty::Range(_)) {
+                self.require_unsafe(subject_ast.span, "going over what a `^T` points at");
+            }
+        }
         // A loop that binds each element of an array it owns by value, when the elements
         // are not plain, takes them out of it: the array is moved into the loop, as any
         // value is that is used by value (D-0106). Anywhere else such a binding would be a
