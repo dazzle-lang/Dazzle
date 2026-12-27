@@ -1,0 +1,10 @@
+3 ana none
+3 false true
+rui
+eva
+true
+a second third
+2 rui
+4 not 3
+20
+3 false true

@@ -1,0 +1,30 @@
+// expect: DZ0413, DZ0413, DZ0413
+//
+// What `get`, `slice` and `get_mut` hand back from a slice of views is in the slice, and what is
+// read through it points where the element does (spec §5.3, §6.7, T-1375).
+
+fn main() {
+    // An element written through `get_mut` outlives the text it was given.
+    let mut views = ["a", "b"]
+    if true {
+        let s = format!("{} a text that is long enough to be on the heap", 1)
+        if let &mut e = views[..].get_mut(0) {
+            e = s.as_str()
+        }
+    }
+    println!("{}", views[0])
+
+    // An element of a list that is cleared.
+    let t = format!("{} a text that is long enough to be on the heap", 2)
+    let mut names = List<&str>()
+    names.push(t.as_str())
+    let first = names[..].get(0) or return
+    names.clear()
+    println!("{}", first)
+
+    // A slice of a list that grows.
+    names.push(t.as_str())
+    let part = names[..].slice(0, 1) or return
+    names.push("more")
+    println!("{}", part[0])
+}

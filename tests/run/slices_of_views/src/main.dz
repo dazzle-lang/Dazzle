@@ -1,0 +1,68 @@
+// The methods of a slice whose elements are views (spec §5.3, T-1375): `len`, `is_empty`, `get`,
+// `slice`, `get_mut` and `slice_mut`, on slices of texts, of slices and of view structs, in plain
+// and generic code. `rows.len()` was "`usize` is not callable".
+
+view struct Word {
+    pub text: &str
+    pub at:   usize
+}
+
+fn count(rows: &[]&str) -> usize {
+    return rows.len()
+}
+
+fn first(rows: &[]&str) -> &str in rows@* {
+    let r = rows.get(0) or return "none"
+    return r
+}
+
+fn sizes<view T>(xs: &[]T) {
+    println!("{} {} {}", xs.len(), xs.is_empty(), xs.get(xs.len()) == none)
+}
+
+fn set_second(rows: &mut []&str) {
+    if let &mut r = rows[..].get_mut(1) {
+        r = "second"
+    }
+}
+
+fn main() {
+    let names = ["ana", "rui", "eva"]
+    println!("{} {} {}", count(&names), first(&names), first(names[3..]))
+    sizes(names[..])
+    if let part = names[..].slice(1, 3) {
+        for &p in part {
+            println!("{}", p)
+        }
+    }
+    println!("{}", names[..].slice(2, 5) == none)
+
+    // Elements written through the slice.
+    let mut views = ["a", "b", "c"]
+    set_second(&mut views)
+    if let &mut part = views[..].slice_mut(2, 3) {
+        part[0] = "third"
+    }
+    println!("{} {} {}", views[0], views[1], views[2])
+
+    // A slice of slices.
+    let grid = [names[..], names[1..]]
+    println!("{} {}", grid[..].len(), (grid[..].get(1) or unreachable)[0])
+
+    // A slice of view structs, out of a list of them.
+    let line = String("to be or not")
+    let mut words = List<Word>()
+    for w in line.as_str().split(" ") {
+        words.push(Word{ text: w, at: words.len() })
+    }
+    let last = words[..].get(3) or return
+    println!("{} {} {}", words[..].len(), last.text, last.at)
+
+    // And one whose elements are none, as before.
+    let mut ns = [1, 2, 3]
+    if let &mut n = ns[..].get_mut(1) {
+        n = 20
+    }
+    println!("{}", ns[1])
+    sizes<i32>(ns[..])
+}

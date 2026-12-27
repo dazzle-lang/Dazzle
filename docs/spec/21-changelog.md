@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r500 | 2026-12-26 | **A slice of views has a slice's methods** (§5.3, T-1375). `rows.len()`, of `rows: &[]&str`, was "`usize` is not callable", and `is_empty`, `get`, `slice`, `get_mut` and `slice_mut` were not found on a slice of texts, of slices or of view structs. What they hand back is tied as from any slice. |
 | r499 | 2026-12-26 | **§7.3 said an enum's methods stay in its body, and an enum has none** (§7.3, T-1372). Its body holds its variants only, as §7.4 and the grammar say and the compiler has always had it; a trait gives an enum methods, `impl Turn for Dir { … }`. No program changes; the message for `impl Dir { … }` said to write them in the body. |
 | r498 | 2026-12-26 | **A trait's method is the implementation's, whatever a built-in one is called** (§7.6, T-1371). `trait Meter { fn clamp(&self, lo: i32, hi: i32) -> i32 }`, implemented for `i32`, and called on a `T: Meter`, as `Meter::clamp(&x, …)` or in the trait's own default, was the number's own `clamp`, with no message; so with every name a number, a `bool`, a `char`, a text or an enum has a method of. On the number itself, `x.clamp(…)` is the number's own, as before. |
 | r497 | 2026-12-26 | **`#[no_heap]` accepts the default of a type parameter** (§14.6, T-1170). `let x: T` in a generic function was `DZ0437`, at an `i32` too. What `T` allocates in its default goes in the region of `x`'s block, as for `let x: Bag`, and not on the heap. |
