@@ -547,7 +547,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (24 open)
+## M22 — Placement finished (26 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -573,6 +573,8 @@ milestones' open tasks come after.
 - **[T-1391](tasks/T-1391-reference-view-taken-by-value-leaves.md)** A reference to a view taken by value leaves the function in a struct, a tuple or a list · bug, flow
 - **[T-1392](tasks/T-1392-plain-field-view-struct-made-where.md)** A plain field of a view struct made where it is used is read after its block · bug, flow
 - **[T-1393](tasks/T-1393-generic-body-does-not-know-that.md)** A generic body does not know that its result may refer into its own parameter · bug, flow
+- **[T-1403](tasks/T-1403-view-kept-in-another-field-outlives.md)** A view of a list, kept by a method in another field of its view struct, outlives the list's storage · bug, ties
+- **[T-1404](tasks/T-1404-self-got-from-local-in-default.md)** A trait's default that returns a `Self` got from a local one is not asked what its `drop` gives back · bug, ties
 
 ## none — not scheduled (35 open)
 
