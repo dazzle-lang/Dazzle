@@ -283,7 +283,7 @@ impl P<'_> {
         };
         match s {
             Step::Field(n) | Step::Overlaid(n) => format!(".{n}"),
-            Step::AnyField | Step::AnyPart => "._".into(),
+            Step::AnyField(_) | Step::AnyPart => "._".into(),
             Step::Part(i) => format!(".{i}"),
             Step::Parts(a, b) => format!(".({}..{})", end(a), end(b)),
             Step::Element(Element::Literal(i)) => format!("[{i}]"),

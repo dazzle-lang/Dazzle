@@ -6,7 +6,7 @@ use dz_hir::{Callee as HirCallee, ExprId, ExprKind, LocalId};
 
 use super::lower::{Exit, Lower, Place};
 use super::types::{self, is_pointer, is_view, lends_view};
-use super::{Callee, Element, Ending, NameId, NameKind, Origin, Path, Step, Why};
+use super::{Callee, Element, FieldTy, NameId, NameKind, Origin, Path, Step, Why};
 
 impl Place {
     pub fn of(root: NameId) -> Place {
@@ -74,7 +74,7 @@ impl Lower<'_> {
                 let (b, _) = self.through(b, self.ty(*base));
                 b.then(Step::Part(*index))
             }
-            ExprKind::Index { base, index } => self.element(*base, *index),
+            ExprKind::Index { base, index } => self.element(e, *base, *index),
             ExprKind::Deref(inner) => {
                 let p = self.place(*inner);
                 self.through_one(p, self.ty(*inner)).0
@@ -88,11 +88,11 @@ impl Lower<'_> {
     }
 
     /// `base[index]`.
-    fn element(&mut self, base: ExprId, index: ExprId) -> Place {
+    fn element(&mut self, e: ExprId, base: ExprId, index: ExprId) -> Place {
         let b = self.place(base);
         if let ExprKind::FieldIndex(_) = self.body.expr(index).kind {
             let (b, _) = self.through(b, self.ty(base));
-            return b.then(Step::AnyField);
+            return b.then(Step::AnyField(FieldTy(self.ty(e).clone().into())));
         }
         let (b, t) = self.memory(b, self.ty(base));
         // A pointer is to the first of its elements.
@@ -269,12 +269,23 @@ impl Lower<'_> {
     /// statement is in.
     pub fn held(&mut self, e: ExprId) -> NameId {
         let ty = self.ty(e).clone();
-        let h = self.bare(ty);
-        if self.in_cond {
-            // A `while`'s condition makes one on each pass, once the last pass's has ended.
-            self.end_name(h, Ending::Drop);
-        }
+        let h = self.name(NameKind::Temp, ty, self.at.0);
         let v = self.value_to(e, Some(h));
+        self.store(h, v);
+        self.hold_name(h);
+        h
+    }
+
+    /// The text or the slice that `e` is a `&` of, in a name that lives as long.
+    pub fn copy_of_a_view(&mut self, e: ExprId) -> NameId {
+        let of = match self.ty(e).peeled() {
+            t if is_view(t.peeled_refs()) => t.peeled_refs().clone(),
+            t => t.clone(),
+        };
+        let h = self.name(NameKind::Temp, of.clone(), self.at.0);
+        // Of a type parameter's value, its bits: whose it is drops it.
+        self.out.names[h.index()].owns = false;
+        let v = self.value_as(e, &of, Some(h));
         self.store(h, v);
         self.hold_name(h);
         h

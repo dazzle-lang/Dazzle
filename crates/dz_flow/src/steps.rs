@@ -38,6 +38,7 @@ mod scopes;
 mod settle;
 mod stmts;
 mod tidy;
+pub mod ties;
 mod types;
 mod values;
 
@@ -137,8 +138,8 @@ pub enum Step {
     /// A member of a C union, or of an anonymous union in a C struct: it shares its memory with
     /// the others.
     Overlaid(Rc<str>),
-    /// The field a `#for` is at: any of them.
-    AnyField,
+    /// The field a `#for` is at, of the type it is there: any of them.
+    AnyField(FieldTy),
     /// Part `n` of a tuple.
     Part(usize),
     /// A run of a tuple's parts, before a pack's length is known.
@@ -163,6 +164,18 @@ pub enum Step {
     Raw,
     /// Somewhere at or beside the place before it. [`Steps::unknown`] says why.
     Unknown,
+}
+
+/// The type of a `#for`'s field, `f::Type`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldTy(pub Rc<Ty>);
+
+impl std::hash::Hash for FieldTy {
+    fn hash<H: std::hash::Hasher>(&self, to: &mut H) {
+        if let Ty::Param(p) = &*self.0 {
+            p.id.hash(to);
+        }
+    }
 }
 
 /// One end of a [`Step::Parts`], [`TupleEnd`] with an order for a key.
@@ -208,6 +221,9 @@ pub struct Instr {
     pub from: Origin,
     /// Whether it is in an `unsafe` block, or in the body of an `unsafe fn`.
     pub is_unsafe: bool,
+    /// Of a container's `xs[i]`, a call of its `index`, which element `i` is, where that is known;
+    /// of its `xs[i..]`, a call of its `cut`, the same of the first.
+    pub index: Option<Element>,
 }
 
 /// The node of the HIR an instruction came from, the innermost.

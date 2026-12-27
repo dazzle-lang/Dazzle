@@ -6,7 +6,7 @@ use dz_hir::{ExprId, LocalId, StmtId, StmtKind};
 
 use super::loops::ForStmt;
 use super::lower::{Dest, Exit, Lower, Place};
-use super::types::lends_view;
+use super::types::{is_view, lends_view};
 use super::{Made, Old, Op, Origin, Step};
 
 impl Lower<'_> {
@@ -99,8 +99,15 @@ impl Lower<'_> {
         // binds its field (spec §5.2, §6.7); where that is a reference and one is given, it is
         // that reference that is written (T-0916).
         let given_ref = matches!(self.ty(value), Ty::Ref { .. });
-        let holds_ref = matches!(&ty, Ty::Ref { mutable: true, inner }
-            if matches!(**inner, Ty::Ref { .. }));
+        // An optional one that a `&` of another type converts to is as that reference is (T-1405).
+        let holds_ref = match (&ty, self.ty(value)) {
+            (Ty::Ref { mutable: true, inner }, given) => match &**inner {
+                Ty::Ref { .. } => true,
+                Ty::Optional(_) => !matches!(given, Ty::Ref { inner: g, .. } if g == inner),
+                t => is_view(t),
+            },
+            _ => false,
+        };
         let through = matches!(ty, Ty::Ref { .. }) && (!given_ref || holds_ref) && !bind;
         let into = match &ty {
             Ty::Ref { inner, .. } if through && given_ref => (**inner).clone(),

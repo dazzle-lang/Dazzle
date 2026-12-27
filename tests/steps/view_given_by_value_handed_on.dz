@@ -1,0 +1,43 @@
+view struct W {
+    pub r: &&[]i32
+}
+
+fn kept(a: &[]i32) -> W in a {
+    return W{ r: &a }
+}
+
+fn paired(a: &[]i32) -> (&&[]i32, i32) in a {
+    return (&a, 1)
+}
+
+view struct Peek {
+    pub at:   usize
+    pub text: &[]i32
+
+    pub fn num(&self) -> &usize in self.at {
+        return &at
+    }
+}
+
+fn number(p: Peek) -> &usize in p.at {
+    return &p.at
+}
+
+fn apply<view T, view U>(mut x: T, f: fn(p: &mut T) -> U in p) -> U in x@* {
+    return f(&mut x)
+}
+
+fn main() {
+    let a = [1, 2, 3]
+    let other: usize = 1
+    let mut ns = List<&usize>()
+    {
+        ns.push(Peek{ at: 7, text: a[..] }.num())
+    }
+    let n = if a[0] == 1 {
+        Peek{ at: 7, text: a[..] }.num()
+    } else {
+        &other
+    }
+    println!("{} {}", ns[0], n)
+}

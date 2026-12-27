@@ -205,8 +205,9 @@ impl Checker<'_> {
             for i in &b.instrs {
                 let Some(p) = i.op.place() else { continue };
                 let Some(ty) = self.walk_path(p, i.span) else { continue };
-                if let Op::Read { moved: false, .. } = i.op {
-                    if types::owns(self.table, &ty) {
+                if let Op::Read { moved: false, to, .. } = i.op {
+                    let keeps = steps.names.get(to.index()).is_none_or(|n| n.owns);
+                    if keeps && types::owns(self.table, &ty) {
                         self.fault("a value that owns is copied", self.path(p), i.span);
                     }
                 }

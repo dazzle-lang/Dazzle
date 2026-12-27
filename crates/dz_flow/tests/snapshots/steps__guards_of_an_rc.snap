@@ -52,12 +52,13 @@ b1:
     %4 = make as &mut Noisy { %3 }
     %5 = %4*.n
     %6 = make value { %5, 0 }
-    drop _guard
     if %6 then b2 else b3
 b2:
     h* <- lit
+    drop _guard
     go b0
 b3:
+    drop _guard
     return
 b4:
     drop _guard

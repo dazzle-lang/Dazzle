@@ -1,0 +1,39 @@
+// A guard gives what is in the mutex by a tie shorter than that, and a cast in `unsafe` answers for it. A raw
+// pointer kept in a field that no tie names says nothing of where it points.
+struct Kept<T> {
+    m_v: T
+
+    pub fn value(&self) -> ^mut T in self {
+        let p: ^T = &m_v
+        return unsafe {
+            p as ^mut T
+        }
+    }
+}
+
+pub view struct Guard<T> {
+    m:      &Kept<T>
+    m_held: bool = false
+    tie @held = m_held
+    tie @m = m
+
+    pub Guard(m: &Kept<T> into @m) {
+        self.m = m
+    }
+
+    pub fn get(&self) -> &T in self@held {
+        return unsafe {
+            m.value() as ^T or unreachable
+        }
+    }
+}
+
+struct Arena {
+    m_chunk: ^mut u8 = null
+
+    pub fn enter(&mut self, chunk: ^mut u8) {
+        m_chunk = chunk
+    }
+}
+
+fn main() {}

@@ -125,7 +125,8 @@ pub fn step_type(
         Step::Deref => match t {
             Ty::Ref { mutable, inner } => Ok(((**inner).clone(), !mutable && is_view(inner))),
             t if is_view(t) && !memory => Ok((t.clone(), true)),
-            t if is_c_text(t) => whole(Ty::Error),
+            // C's text is text: bytes, and nothing else.
+            t if is_c_text(t) => Ok((Ty::Str, true)),
             _ => Err("a `*` of what is no reference"),
         },
         Step::Owned => match t {
@@ -160,7 +161,7 @@ pub fn step_type(
             Ty::Tuple(_) | Ty::Param(_) => whole(Ty::Error),
             _ => Err("some parts of what is no tuple"),
         },
-        Step::AnyField => whole(Ty::Error),
+        Step::AnyField(t) => whole((*t.0).clone()),
         Step::Field(name) | Step::Overlaid(name) => field_type(table, t, name),
         Step::Payload(index) => match t {
             Ty::Named { sym, args } => match table.get(*sym) {

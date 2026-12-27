@@ -1,0 +1,37 @@
+// A type parameter that is an iterator is moved on by its own methods alone, so nothing of the function beside it
+// goes into it, and nothing of it into the function.
+view struct Keep<view I: Iterate> {
+    m_inner: I
+    m_keep:  view fn(I::Item) -> bool
+    tie @inner = m_inner
+    tie @keep = m_keep
+
+    pub Keep(inner: I into @inner, keep: view fn(I::Item) -> bool into @keep) {
+        m_inner = inner
+        m_keep = keep
+        self.skip()
+    }
+
+    fn skip(&mut self) {
+        while m_inner.valid() {
+            if m_keep(m_inner.get()) {
+                return
+            }
+            m_inner.advance()
+        }
+    }
+}
+
+struct Bag<T> {
+    m_values: List<T> = List<T>()
+    m_places: List<usize> = List<usize>()
+
+    // What is taken out is in the result, whatever the other list then does.
+    pub fn take(&mut self, i: usize) -> T in self@home kills self {
+        let v = m_values.swap_remove_at(i)
+        let _ = m_places.swap_remove_at(i)
+        return v
+    }
+}
+
+fn main() {}

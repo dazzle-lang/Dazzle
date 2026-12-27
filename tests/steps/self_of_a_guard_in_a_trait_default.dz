@@ -1,0 +1,35 @@
+// A default body gives a `Self` got from another that ends in it: where `Self` is a view struct with
+// a `drop`, that one has given back what the result views. By hand, in a function over the type,
+// the same is DZ0413.
+trait Grown {
+    fn grow(&self, by: i32) -> Self
+    fn twice(&self) -> Self {
+        let once = self.grow(1)
+        return once.grow(2)
+    }
+}
+
+view struct W {
+    pub s:    &i32
+    pub mine: i32
+    tie @s = s
+}
+
+impl Drop for W {
+    fn drop(&mut self) {
+        println!("drop {}", mine)
+    }
+}
+
+impl Grown for W {
+    fn grow(&self, by: i32) -> W in self {
+        return W{ s: s, mine: by }
+    }
+}
+
+fn main() {
+    let mut k = 3
+    let a = W{ s: &mut k, mine: 4 }
+    let b = a.twice()
+    println!("{}", b.s)
+}

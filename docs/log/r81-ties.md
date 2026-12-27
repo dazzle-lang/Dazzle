@@ -3190,4 +3190,21 @@ The checker of ties walks the typed tree, so each rule is written once for each 
 The lowering writes an end for whatever a scope holds, and `settle.rs` then works out which ends happen, once every move is known, as rustc does. `check.rs` asks the same question
 another way, each name by itself over every way through the body, so a mistake in one is not repeated in the other; a test spoils a good graph one instruction at a time to see that it notices.
 Reading the graphs beside the C found two things no test had: a `while` whose condition takes an `Rc`'s guard never drops it, and a `for` over a local slice reads the local again on each pass,
-so a body that puts another slice there and frees its list has the next pass read freed memory. The graph says what the C does of the second, since a checker that is told of a copy cannot see it.
+so a body that puts another slice there and frees its list has the next pass read freed memory. Both are fixed in the compiler since (r504, r505), and the graph follows.
+
+## The check over those instructions (T-1394; 2026-12-27)
+
+`crates/dz_flow/src/steps/ties/` is the second stage: a map from each place that keeps a reference to what it may view, carried over the graph, a union where two ways meet. An event ends
+views by one function, `ends(kind, event, pointee)`, whose table of tests was written from the spec before it. A call is known by its signature alone, and a body is held to its own by the function that
+its callers use, so the two cannot drift. `dz check --steps` prints it beside today's check; nothing else runs it yet.
+
+What was learned, in the order it was met:
+
+- **A clause has to be read twice**, with the types of the call and with those written in the signature. `T` given a `&i32` hides a view that the signature speaks of nowhere, and the caller is the only
+  one who can say where it goes.
+- **What a value of a type parameter's type may do is what its bounds say it may.** With that, and the rules for raw pointers, the bodies of `std` that are refused went from 29 to 7.
+- **A view given by value ends with the callee**, unless the callee gives it back.
+- **A clause that names more than one place does not say which reference is of which** (T-1406, T-1407). It is the one thing found that no checker can settle: the signature has to say it.
+
+`tools/steps_compare.py` runs both checks over every corpus. It accepts none of the marked mistakes, and the programs found on the way that today's check accepts are T-1403, T-1404, T-1406 to T-1409
+and T-1411. `tests/steps` keeps those that need no C. A refusal was made to go away only by a rule that could be written in one sentence where it is applied; what had none is listed in the task.

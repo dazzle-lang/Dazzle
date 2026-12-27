@@ -13,6 +13,7 @@ mod api;
 mod bind;
 mod build;
 mod cbuild;
+mod check_steps;
 mod checked;
 #[cfg(feature = "cranelift")]
 mod clif;
@@ -209,6 +210,19 @@ fn dz_main() -> ExitCode {
         }
     }
     match args.first().map(String::as_str) {
+        Some("check") if args.iter().any(|a| a.starts_with("--steps")) => {
+            let std = args.iter().any(|a| a == "--steps=std");
+            let states = args.iter().find_map(|a| a.strip_prefix("--steps=states:"));
+            let states = states.map(str::to_owned);
+            let rest: Vec<String> =
+                args.into_iter().filter(|a| !a.starts_with("--steps")).collect();
+            match build_args(&rest) {
+                Ok(b) => {
+                    check_steps::cmd(&b.path, &b.options, b.compilers(), std, states.as_deref())
+                }
+                Err(code) => code,
+            }
+        }
         Some("check") => match build_args(&args).and_then(one_file) {
             Ok(b) if b.json => cmd_check_json(&b.path, &b.options, b.compilers()),
             Ok(b) => cmd_check(&b.path, &b.options, b.compilers(), b.timings),

@@ -133,6 +133,9 @@ fn renumber_names(steps: &mut Steps) {
     steps.params.iter_mut().for_each(&mut new);
     for b in &mut steps.blocks {
         for i in &mut b.instrs {
+            if let Some(Element::Name { name, .. }) = &mut i.index {
+                new(name);
+            }
             match &mut i.op {
                 Op::Borrow { to, place, .. } | Op::Read { to, place, .. } => {
                     path(place, &mut new);

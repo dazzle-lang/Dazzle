@@ -1,0 +1,24 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: out
+---
+constructor_calls_what_swaps_its_ties
+    DZ0414 line 8, in Pair::init
+good_cast_answers_for_where
+good_container_grown_by_hand
+good_iterator_moved_on_by_its_own_methods
+self_of_a_guard_in_a_trait_default
+    DZ0413 line 8, in Grown::twice
+trait_default_gives_more_than_in_self
+    DZ0414 line 6, in Named::short
+    DZ0413 line 25, in main
+two_references_of_a_result_to_one_place
+    DZ0420 line 29, in main
+view_field_kept_of_another_field
+    DZ0421 line 7, in W::a
+view_given_by_value_handed_on
+    DZ0413 line 23, in number
+    DZ0414 line 27, in apply
+    DZ0413 line 42, in main
+view_of_itself_kept_by_a_method
+    DZ0421 line 6, in S::f

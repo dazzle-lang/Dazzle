@@ -583,3 +583,39 @@ fn t_mix(flag: bool, p: Pair) -> Noisy {
         insta::assert_snapshot!("the_rules_see_a_mistake", format!("{found:#?}"));
     });
 }
+
+/// What the check over these graphs says of `tests/steps` (T-1394): each program there is a mistake that
+/// the check it takes the place of lets through, or a good one that a rule is needed to accept.
+#[test]
+fn what_the_check_says_of_its_corpus() {
+    on_a_large_stack(|| {
+        let mut out = String::new();
+        for path in sources(&root().join("tests/steps")) {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let a = analyse_source(&name, &std::fs::read_to_string(&path).unwrap());
+            let (Some(hir), Some(table), Some(res)) = (&a.hir, &a.table, &a.resolution) else {
+                panic!("{name} is not a program: {:?}", a.diags);
+            };
+            let mut said = Vec::new();
+            for (_, body) in hir.bodies() {
+                let Some(file) = a.map.try_get(body.file).filter(|f| !f.name().starts_with("<"))
+                else {
+                    continue;
+                };
+                let of = print::owner_name(&body.owner, table, res);
+                for b in body.with_closures() {
+                    for f in steps::ties::check(b, hir, table, res) {
+                        let line = file.location(f.span.start as usize).line;
+                        said.push((line, format!("    {} line {line}, in {of}\n", f.code)));
+                    }
+                }
+            }
+            said.sort();
+            said.dedup();
+            assert_eq!(said.is_empty(), name.starts_with("good_"), "{name}: {said:?}");
+            out += &format!("{name}\n");
+            out.extend(said.into_iter().map(|(_, s)| s));
+        }
+        insta::assert_snapshot!(out);
+    });
+}

@@ -1,0 +1,796 @@
+//! The reference check over simple instructions (T-1394): whether each view used is still good
+//! (spec §6.7).
+//!
+//! At each point of a body, every [`slots::Slot`], a place that keeps a view, has a set of what
+//! it may view ([`state::View`]), each a path from a root with nothing on the way looked through
+//! ([`place::Place`]). An instruction changes the sets by the types and the signatures it has and
+//! nothing else; what any does is read off three functions:
+//!
+//! - [`Walk::resolve`]: where a path is, going through each reference by what it may view;
+//! - [`ends::ends`]: whether an event at one path ends a view of what is at another;
+//! - [`Walk::take`] and [`Walk::give`]: the views in a value go with it, slot by slot.
+//!
+//! Where nothing says what a view is of, it is lost, and a use of it is refused (`DZ0436`).
+//!
+//! The files: `place.rs` is paths, `ends.rs` the events, `slots.rs` what a type says, `state.rs`
+//! the sets and the three functions; `calls.rs` is what a call does by its signature, whose
+//! clauses `clauses.rs` turns into places, `callee.rs` finding it; `own.rs` holds a body to its
+//! own; `builtins.rs` is the table of what the compiler writes itself.
+
+mod builtins;
+mod callee;
+mod calls;
+mod clauses;
+mod ends;
+mod own;
+mod place;
+mod slots;
+mod state;
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::BTreeSet;
+
+use dz_check::TypeTable;
+use dz_diag::codes;
+use dz_hir::{Body, BodyOwner, Hir};
+use dz_resolve::Resolution;
+use dz_span::Span;
+
+use self::ends::Kind;
+use self::place::{Hop, Place, Places, Root, Site};
+use self::slots::Types;
+use self::state::{Carried, State, View};
+use super::{
+    Element, Ending, Given, Instr, Made, NameId, NameKind, Old, Op, Step, Steps, Terminator,
+};
+
+/// Something the check refuses.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Finding {
+    pub code: &'static str,
+    pub span: Span,
+    pub text: String,
+}
+
+/// Everything wrong in `body` and in the defaults of its parameters; a closure in it is a body of
+/// its own.
+pub fn check(body: &Body, hir: &Hir, table: &TypeTable, res: &Resolution) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for steps in super::lower_body(body, hir, table, res) {
+        out.extend(check_steps(&steps, body, hir, table, res));
+    }
+    out
+}
+
+/// What each slot is known to view after each instruction of `body`, for whoever works on this.
+pub fn states(body: &Body, hir: &Hir, table: &TypeTable, res: &Resolution) -> String {
+    let mut out = String::new();
+    for steps in super::lower_body(body, hir, table, res) {
+        let walk = Walk::new(&steps, body, hir, table, res);
+        walk.shown.replace(Some(String::new()));
+        walk.run();
+        out += &walk.shown.take().unwrap_or_default();
+    }
+    out
+}
+
+pub fn check_steps(
+    steps: &Steps,
+    body: &Body,
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+) -> Vec<Finding> {
+    let walk = Walk::new(steps, body, hir, table, res);
+    walk.run();
+    let mut out = walk.reports.into_inner();
+    out.sort_by_key(|f| (f.span.start, f.span.end, f.code));
+    out.dedup();
+    out
+}
+
+pub(crate) struct Walk<'a> {
+    steps: &'a Steps,
+    body: &'a Body,
+    #[allow(dead_code)]
+    hir: &'a Hir,
+    places: Places<'a>,
+    types: Types<'a>,
+    /// What ended a view: the instruction, and what it did.
+    reasons: RefCell<Vec<(Site, &'static str)>>,
+    reports: RefCell<Vec<Finding>>,
+    /// Whether what is wrong is reported, once the sets are what they will be.
+    telling: Cell<bool>,
+    own: OnceCell<own::Own>,
+    /// The states as the last walk had them, where someone asked ([`states`]).
+    shown: RefCell<Option<String>>,
+}
+
+/// Where a walk is.
+#[derive(Clone, Copy)]
+pub(crate) struct At<'i> {
+    site: Site,
+    instr: Option<&'i Instr>,
+    span: Span,
+    is_unsafe: bool,
+    /// Whether the place written was reached by a raw pointer that no tie names, in `unsafe`,
+    /// which answers for what ends there (spec §1.1).
+    vouched: bool,
+    /// Whether it is a call that leaves each element at its number ([`Sig::keeps_order`]).
+    in_order: bool,
+}
+
+impl<'a> Walk<'a> {
+    fn new(
+        steps: &'a Steps,
+        body: &'a Body,
+        hir: &'a Hir,
+        table: &'a TypeTable,
+        res: &'a Resolution,
+    ) -> Self {
+        Walk {
+            steps,
+            body,
+            hir,
+            places: Places::new(steps, table, res),
+            types: Types::new(table, res),
+            reasons: RefCell::new(vec![((u32::MAX, u32::MAX), "nothing")]),
+            reports: RefCell::default(),
+            telling: Cell::new(false),
+            own: OnceCell::new(),
+            shown: RefCell::new(None),
+        }
+    }
+
+    fn is_literal(&self, n: NameId) -> bool {
+        matches!(self.steps.names[n.index()].kind, NameKind::Literal(_) | NameKind::Const(_))
+    }
+
+    /// Runs the body to a fixed point, then once more to say what is wrong.
+    fn run(&self) {
+        let count = self.steps.blocks.len();
+        let order = self.order();
+        let mut rank = vec![usize::MAX; count];
+        for (i, b) in order.iter().enumerate() {
+            rank[*b] = i;
+        }
+        let mut before: Vec<Option<State>> = vec![None; count];
+        before[self.steps.entry.index()] = Some(State::default());
+        let mut todo: BTreeSet<usize> = BTreeSet::from([0]);
+        let mut turns = vec![0u32; count];
+        while let Some(r) = todo.pop_first() {
+            let b = order[r];
+            turns[b] += 1;
+            // The sets only grow, in a lattice with no end; this is far past what any body takes.
+            if turns[b] > 400 {
+                self.telling.set(true);
+                self.say(codes::UNFOLLOWED, self.body.span, "the views here have no end".into());
+                return;
+            }
+            let mut st = before[b].clone().expect("a block is walked once something reaches it");
+            self.block(b, &mut st);
+            for to in self.steps.blocks[b].end.targets() {
+                let to = to.index();
+                let next = match &before[to] {
+                    None => st.clone(),
+                    Some(old) => self.join(old, &st),
+                };
+                if before[to].as_ref().is_none_or(|old| !same(old, &next)) {
+                    before[to] = Some(next);
+                    todo.insert(rank[to]);
+                }
+            }
+        }
+        self.telling.set(true);
+        for b in order {
+            if let Some(mut st) = before[b].take() {
+                self.block(b, &mut st);
+            }
+        }
+    }
+
+    /// The blocks, each after those that lead to it but for a loop's.
+    fn order(&self) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut seen = vec![false; self.steps.blocks.len()];
+        let mut stack = vec![(self.steps.entry.index(), 0)];
+        seen[self.steps.entry.index()] = true;
+        while let Some((b, i)) = stack.pop() {
+            let targets = self.steps.blocks[b].end.targets();
+            match targets.get(i) {
+                Some(to) => {
+                    stack.push((b, i + 1));
+                    if !std::mem::replace(&mut seen[to.index()], true) {
+                        stack.push((to.index(), 0));
+                    }
+                }
+                None => out.push(b),
+            }
+        }
+        out.reverse();
+        out
+    }
+
+    fn is_constant(&self) -> bool {
+        matches!(
+            self.body.owner,
+            BodyOwner::Const(_) | BodyOwner::Static(_) | BodyOwner::AssocConst { .. }
+        )
+    }
+
+    /// What may hold where two ways meet.
+    fn join(&self, a: &State, b: &State) -> State {
+        let mut out = a.clone();
+        for (kind, q, why) in &b.past {
+            if !out.past.iter().any(|(k, p, _)| (k, p) == (kind, q)) {
+                out.past.push((*kind, *q, *why));
+            }
+        }
+        out.past.sort_unstable();
+        for (s, held) in &a.slots {
+            if !b.slots.contains_key(s) {
+                let other = self.unread(b, *s);
+                out.slots.insert(*s, state::union(held, &other));
+            }
+        }
+        for (s, held) in &b.slots {
+            let mine = match a.slots.get(s) {
+                Some(mine) => mine.clone(),
+                None => self.unread(a, *s),
+            };
+            out.slots.insert(*s, state::union(&mine, held));
+        }
+        out
+    }
+
+    fn block(&self, b: usize, st: &mut State) {
+        let block = &self.steps.blocks[b];
+        for (i, instr) in block.instrs.iter().enumerate() {
+            let site = (b as u32, i as u32);
+            let mut at = At {
+                site,
+                instr: Some(instr),
+                span: instr.span,
+                is_unsafe: instr.is_unsafe,
+                vouched: false,
+                in_order: false,
+            };
+            if let Op::Read { place, .. } | Op::Write { place, .. } | Op::End { place, .. } =
+                &instr.op
+            {
+                at.vouched = at.is_unsafe && self.is_vouched(st, place);
+            }
+            // What this gave the last time it ran is not what it gives now.
+            if self.places.gives(site) {
+                self.rename(st, &|h| match h {
+                    Hop::Under(n) if *n != 0 && self.places.is_of(*n, site) => Some(Hop::Under(0)),
+                    Hop::Within(n) if *n != 0 && self.places.is_of(*n, site) => {
+                        Some(Hop::Within(0))
+                    }
+                    _ => None,
+                });
+            }
+            self.op(st, at, &instr.op);
+            if self.telling.get() && self.shown.borrow().is_some() {
+                self.show(st, site, instr);
+            }
+        }
+        let last = block.instrs.last();
+        let at = At {
+            site: (b as u32, block.instrs.len() as u32),
+            instr: None,
+            span: last.map_or(self.body.span, |i| i.span),
+            is_unsafe: false,
+            vouched: false,
+            in_order: false,
+        };
+        match &block.end {
+            Terminator::Jump(_) | Terminator::Stop => {}
+            Terminator::Branch { on, .. } => {
+                if let Some(n) = on {
+                    self.uses(st, at, *n);
+                }
+            }
+            Terminator::Switch { on, .. } => {
+                self.place_of(st, at, on);
+            }
+            Terminator::Return(n) => {
+                for (i, _) in self.steps.names.iter().enumerate().filter(|(_, n)| n.handed) {
+                    let at_name = self.places.name(NameId(i as u32));
+                    self.happens(st, at, Kind::Gone, at_name, "it was returned");
+                }
+                if let Some(n) = n {
+                    self.gives_back(st, at, *n);
+                }
+                self.returns(st, at, *n);
+            }
+        }
+    }
+
+    fn show(&self, st: &State, site: Site, instr: &Instr) {
+        use std::fmt::Write as _;
+        let mut shown = self.shown.borrow_mut();
+        let Some(out) = shown.as_mut() else { return };
+        let _ = writeln!(out, "b{}.{}: {:?}", site.0, site.1, instr.op);
+        for (slot, held) in &st.slots {
+            let views = held.iter().map(|v| {
+                let mark = if v.lender { "by " } else { "" };
+                let dead = if v.dead != 0 { " DEAD" } else { "" };
+                let (ty, memory) = (self.places.ty(v.at), self.places.memory(v.at));
+                let ty = match std::env::var_os("DZ_STEPS_TYPES") {
+                    Some(_) => format!(" : {ty:?}{}", if memory { " memory" } else { "" }),
+                    None => String::new(),
+                };
+                format!("{mark}{}{dead}{ty}", self.places.show(v.at))
+            });
+            let views: Vec<String> = views.collect();
+            let _ = writeln!(out, "      {} -> {}", self.places.show(*slot), views.join(", "));
+        }
+    }
+
+    fn op(&self, st: &mut State, at: At<'_>, op: &Op) {
+        match op {
+            Op::Borrow { to, place, mutable: _ } => {
+                let found = self.place_of(st, at, place);
+                let to = self.places.name(*to);
+                self.forget(st, to);
+                for (slot, _) in self.slots_at(to) {
+                    let views = self.as_kept(st, slot, found.clone());
+                    self.store(st, slot, views, true);
+                }
+            }
+            Op::Read { to, place, moved } => {
+                let found = self.place_of(st, at, place);
+                let carried = self.take_from(st, &found);
+                // What a view struct lent is still there when it has ended, so to hand a view on
+                // is no use of it: a `return` may, of one that was given (`Walk::gives_back`).
+                for (_, _, views) in &carried.slots {
+                    let of_places = views.iter().filter(|v| !v.lender).copied();
+                    self.used(at, &of_places.collect::<Vec<_>>());
+                }
+                // A `defer` may still read a local that a `return` hands back, where it was
+                // (T-0945): it goes as the body does.
+                let is_handed =
+                    place.steps.is_empty() && self.steps.names[place.root.index()].handed;
+                if *moved && !is_handed {
+                    for v in found.iter().filter(|v| !v.lender) {
+                        self.goes(st, at, place, v.at, Some(*to), "it was moved");
+                    }
+                }
+                self.gives(st, *to, &carried);
+            }
+            Op::Write { place, value, old } => {
+                self.uses(st, at, *value);
+                let found = self.place_of(st, at, place);
+                let mut carried = self.take(st, self.places.name(*value));
+                if place.steps.is_empty() && self.is_returned(place.root) {
+                    self.answered_for(*value, &mut carried);
+                }
+                let whole = found.iter().filter(|v| !v.lender).count() == 1;
+                let through = self.led_by(place).map(|slot| (slot, self.load(st, slot)));
+                for v in found.iter().filter(|v| !v.lender) {
+                    match old {
+                        Old::None => {}
+                        Old::Value | Old::Maybe => {
+                            self.dropped(st, at, v.at);
+                            self.happens(st, at, Kind::Written, v.at, "it was written over");
+                            if let Some((slot, held)) = &through {
+                                st.slots.insert(*slot, held.clone());
+                            }
+                        }
+                    }
+                    self.kept(st, at, v.at, &carried);
+                    if whole && self.is_one_place(v.at) {
+                        self.forget(st, v.at);
+                    }
+                    self.give(st, v.at, &carried, false);
+                }
+            }
+            Op::Call { to, callee, args, why } => self.call(st, at, *to, callee, args, *why),
+            Op::Make { to, what, parts } => self.make(st, at, *to, what, parts),
+            // What a constant is made of is there as long as the program is.
+            Op::End { how: Ending::Gone, .. } if self.is_constant() => {}
+            Op::End { place, how, maybe: _ } => {
+                let found = self.place_of(st, at, place);
+                for v in found.iter().filter(|v| !v.lender) {
+                    match how {
+                        Ending::Drop | Ending::DropRest => self.dropped(st, at, v.at),
+                        Ending::Gone => {}
+                    }
+                    self.goes(st, at, place, v.at, None, "it went out of scope");
+                }
+                if place.steps.is_empty() {
+                    let ended = place.root;
+                    self.forget(st, self.places.name(ended));
+                    // Its number is another's from here, on a loop's next pass.
+                    if matches!(self.steps.names[ended.index()].ty, dz_hir::ty::Ty::Int(_)) {
+                        self.rename(st, &|h| match h {
+                            Hop::Element(Element::Name { name, .. }) if *name == ended => {
+                                Some(Hop::Element(Element::Any))
+                            }
+                            _ => None,
+                        });
+                    }
+                }
+            }
+            Op::Use { name } => self.uses(st, at, *name),
+            // What runs at the same time is stage 4's.
+            Op::Parallel { begins: _ } => {}
+        }
+    }
+
+    /// The slot whose view leads to `path`, where every step after it is in the bytes of what that
+    /// view is of, or in memory those own: that is in nothing it owns, so what is written there
+    /// ends nothing of the view it is written through, whichever of several that is.
+    fn led_by(&self, path: &super::Path) -> Option<Place> {
+        let known = |s: &Step| {
+            matches!(s, Step::Field(_) | Step::Part(_) | Step::Some | Step::Ok | Step::Payload(_))
+        };
+        let at = path.steps.iter().position(|s| *s == Step::Deref)?;
+        let (before, after) = (&path.steps[..at], &path.steps[at + 1..]);
+        let is_owned = |s: &Step| known(s) || matches!(s, Step::Owned | Step::Element(_));
+        if !before.iter().all(known) || after.is_empty() || !after.iter().all(is_owned) {
+            return None;
+        }
+        let root = self.places.name(path.root);
+        Some(before.iter().fold(root, |p, s| self.places.child(p, self.places.hop_of(s), None)))
+    }
+
+    /// A value put together: each part's views where the part goes, and none where nothing does.
+    fn make(
+        &self,
+        st: &mut State,
+        at: At<'_>,
+        to: NameId,
+        what: &Made,
+        parts: &[(Option<Step>, Given)],
+    ) {
+        let mut taken = Vec::with_capacity(parts.len());
+        for (step, given) in parts {
+            match given {
+                Given::Value(n) => {
+                    self.uses(st, at, *n);
+                    taken.push((step.clone(), Some(self.take(st, self.places.name(*n)))));
+                }
+                Given::Later => taken.push((step.clone(), None)),
+            }
+        }
+        let place = self.places.name(to);
+        self.forget(st, place);
+        let mut later = Vec::new();
+        for (step, carried) in &taken {
+            let part = match step {
+                Some(step) => {
+                    // A payload's parts are the fields of what the union holds.
+                    let holder = match what {
+                        Made::Variant(i) => self.places.child(place, Hop::Payload(*i), None),
+                        Made::Struct
+                        | Made::Tuple
+                        | Made::Pack
+                        | Made::Array
+                        | Made::Range
+                        | Made::Some
+                        | Made::Ok
+                        | Made::Error
+                        | Made::Closure(_)
+                        | Made::Convert
+                        | Made::Operator
+                        | Made::Len
+                        | Made::Count => place,
+                    };
+                    match step {
+                        Step::Payload(_) => {
+                            self.places.child(place, self.places.hop_of(step), None)
+                        }
+                        _ => self.places.child(holder, self.places.hop_of(step), None),
+                    }
+                }
+                None => place,
+            };
+            let Some(carried) = carried else {
+                later.push(part);
+                continue;
+            };
+            match (step, what) {
+                // A constructor's base: each view of its goes to the field of the same name.
+                (None, Made::Struct) => {
+                    for (hops, ty, views) in &carried.slots {
+                        let slot = self.child(place, hops, ty);
+                        self.store(st, slot, views.clone(), false);
+                    }
+                }
+                _ => self.give(st, part, carried, false),
+            }
+        }
+        for (slot, _) in self.slots_at(place) {
+            let kept = self.places.slot(slot);
+            let is_later = later.iter().any(|l| self.places.above(slot).contains(l));
+            if !is_later && !st.slots.contains_key(&kept) {
+                self.store(st, slot, self.forever(), false);
+            }
+        }
+    }
+
+    fn forever(&self) -> state::Set {
+        state::set(vec![View::of(self.places.forever())])
+    }
+
+    // --- what an instruction does, in parts --------------------------------------------
+
+    /// [`Walk::resolve`], with every view on the way used.
+    fn place_of(&self, st: &mut State, at: At<'_>, path: &super::Path) -> state::Set {
+        let mut used = Vec::new();
+        let found = self.resolve(st, path, &mut used);
+        self.used(at, &used);
+        found
+    }
+
+    /// The views of the value at any of `found`, with what lent the way there.
+    fn take_from(&self, st: &mut State, found: &state::Set) -> Carried {
+        let mut out: Option<Carried> = None;
+        for v in found.iter().filter(|v| !v.lender) {
+            let got = self.take(st, v.at);
+            out = Some(match out {
+                None => got,
+                Some(o) => o.or(got),
+            });
+        }
+        let mut out = out.unwrap_or_default();
+        let lent = state::set(found.iter().filter(|v| v.lender).copied().collect());
+        for (_, _, views) in &mut out.slots {
+            *views = state::union(views, &lent);
+        }
+        out
+    }
+
+    /// `to` is given a value with the views `carried`.
+    fn gives(&self, st: &mut State, to: NameId, carried: &Carried) {
+        let to = self.places.name(to);
+        self.forget(st, to);
+        self.give(st, to, carried, false);
+    }
+
+    /// The value of `n` is used: each view in it has to be good.
+    fn uses(&self, st: &mut State, at: At<'_>, n: NameId) {
+        if self.is_literal(n) {
+            return;
+        }
+        for (slot, _) in self.slots_at(self.places.name(n)) {
+            let held = self.load(st, slot);
+            if held.iter().all(|v| v.lender) {
+                self.used(at, &[View::of(self.nothing_known(slot))]);
+            }
+            self.used(at, &held);
+        }
+    }
+
+    /// Each of `views` is used at `at`.
+    fn used(&self, at: At<'_>, views: &[View]) {
+        if !self.telling.get() {
+            return;
+        }
+        for v in views {
+            if v.dead != 0 {
+                let (_, why) = self.reasons.borrow()[v.dead as usize];
+                self.say(
+                    codes::USE_AFTER_KILL,
+                    at.span,
+                    format!("a view of {} is used, and {why}", self.places.show(v.at)),
+                );
+            } else if self.places.root_of(v.at) == Root::Lost && !at.is_unsafe {
+                self.say(codes::UNFOLLOWED, at.span, "nothing says what this views".into());
+            }
+        }
+    }
+
+    fn say(&self, code: &'static str, span: Span, text: String) {
+        if self.telling.get() {
+            self.reports.borrow_mut().push(Finding { code, span, text });
+        }
+    }
+
+    /// What is at `p` is dropped: a `drop` in it may read the views it has.
+    fn dropped(&self, st: &mut State, at: At<'_>, p: Place) {
+        if self.places.is_outside(p) || !self.types.drop_reads(&self.places.ty(p)) {
+            return;
+        }
+        for (slot, _) in self.slots_at(p) {
+            let held = self.load(st, slot);
+            self.used(at, &held);
+        }
+    }
+
+    /// The number of what the instruction at `site` did to a view.
+    fn reason(&self, site: Site, what: &'static str) -> u32 {
+        let mut reasons = self.reasons.borrow_mut();
+        let key = (site, what);
+        reasons.iter().position(|r| *r == key).unwrap_or_else(|| {
+            reasons.push(key);
+            reasons.len() - 1
+        }) as u32
+    }
+
+    /// Whether `path` goes through a raw pointer that is no parameter, which a clause names what it
+    /// points at of, and no field that a tie names.
+    fn is_vouched(&self, st: &mut State, path: &super::Path) -> bool {
+        let raw = path.steps.iter().enumerate().filter(|(_, s)| matches!(s, Step::Raw));
+        raw.map(|(i, _)| super::Path { root: path.root, steps: path.steps[..i].to_vec() })
+            .collect::<Vec<_>>()
+            .iter()
+            .any(|to| {
+                let found = self.resolve(st, to, &mut Vec::new());
+                found.iter().any(|v| {
+                    let field = self.places.parent(self.places.slot(v.at));
+                    let is_followed = match field {
+                        Some((_, Hop::Field(_) | Hop::Overlaid(_))) => {
+                            self.is_tied_pointer(self.places.slot(v.at))
+                        }
+                        Some(_) => false,
+                        None => matches!(self.places.root_of(v.at),
+                            Root::Name(n) if self.steps.params.contains(&n)),
+                    };
+                    !v.lender && !is_followed
+                })
+            })
+    }
+
+    /// The value at `path`, which is `q`, goes. Behind a reference its bytes stay, whoever's they
+    /// are, for the next one: `destroy(p)`, `move_out(p)`. So `p` may be written through again, and
+    /// any other view of the value is of one that went: what is still a local's under its own name
+    /// has no `p` that may.
+    ///
+    /// One moved to `to` and from there to another place of the same memory, as a `swap` does, has
+    /// its bytes moved, as growing does: what it owns stays that container's.
+    fn goes(
+        &self,
+        st: &mut State,
+        at: At<'_>,
+        path: &super::Path,
+        q: Place,
+        to: Option<NameId>,
+        what: &'static str,
+    ) {
+        let last = path.steps.iter().rposition(|s| matches!(s, Step::Deref | Step::Raw));
+        let Some(last) = last else { return self.happens(st, at, Kind::Gone, q, what) };
+        let is_local = matches!(self.places.root_of(q), Root::Name(_))
+            && !self.places.path(q).1.iter().any(|h| matches!(h, Hop::Owned));
+        let through = super::Path { root: path.root, steps: path.steps[..last].to_vec() };
+        let found = self.resolve(st, &through, &mut Vec::new());
+        let slots = found.iter().filter(|v| !v.lender).map(|v| self.places.slot(v.at));
+        let kept: Vec<_> = slots.filter_map(|s| Some((s, st.slots.get(&s)?.clone()))).collect();
+        let owned = path.steps.iter().rposition(|s| matches!(s, Step::Owned));
+        let stays = owned.zip(to).is_some_and(|(i, to)| {
+            self.goes_back(
+                to,
+                &super::Path { root: path.root, steps: path.steps[..=i].to_vec() },
+                0,
+            )
+        });
+        self.allowed(at, if stays { Kind::Memory } else { Kind::Written }, q);
+        self.event(st, Kind::Gone, q, self.reason(at.site, what));
+        if !is_local {
+            st.slots.extend(kept);
+        }
+    }
+
+    /// Whether all that is done with the value of `n` is to put it, whole, somewhere in `memory`.
+    fn is_returned(&self, n: NameId) -> bool {
+        self.steps.blocks.iter().any(|b| matches!(b.end, Terminator::Return(Some(r)) if r == n))
+    }
+
+    /// Whether what the raw pointer `p` points at becomes that memory: it is written where the
+    /// pointer to that is kept, as a container that grows does, and no value is taken out of it.
+    fn becomes(&self, p: NameId, memory: &super::Path) -> bool {
+        let p = self.origin(p);
+        let Some((Step::Owned, kept)) = memory.steps.split_last() else { return false };
+        let instrs = || self.steps.blocks.iter().flat_map(|b| &b.instrs);
+        let is_kept = instrs().any(|i| match &i.op {
+            Op::Write { place, value, .. } => {
+                place.root == memory.root && place.steps == kept && self.origin(*value) == p
+            }
+            _ => false,
+        });
+        let is_taken = instrs().any(|i| match &i.op {
+            Op::Read { place, moved: true, .. } | Op::End { place, .. } => {
+                place.steps.first() == Some(&Step::Raw) && self.origin(place.root) == p
+            }
+            _ => false,
+        });
+        is_kept && !is_taken
+    }
+
+    /// The name that `n` is a copy of, or the same pointer as another type.
+    fn origin(&self, n: NameId) -> NameId {
+        let mut at = n;
+        for _ in 0..8 {
+            let mut from = Vec::new();
+            for i in self.steps.blocks.iter().flat_map(|b| &b.instrs) {
+                match &i.op {
+                    Op::Read { to, place, .. } if *to == at => {
+                        from.push(place.steps.is_empty().then_some(place.root));
+                    }
+                    Op::Write { place, value, .. }
+                        if place.root == at && place.steps.is_empty() =>
+                    {
+                        from.push(Some(*value));
+                    }
+                    Op::Make { to, what: Made::Convert, parts } if *to == at => match parts[..] {
+                        [(_, Given::Value(n))] => from.push(Some(n)),
+                        _ => from.push(None),
+                    },
+                    Op::Make { to, .. } | Op::Borrow { to, .. } | Op::Call { to: Some(to), .. }
+                        if *to == at =>
+                    {
+                        from.push(None);
+                    }
+                    _ => {}
+                }
+            }
+            match from[..] {
+                [Some(n)] => at = n,
+                _ => break,
+            }
+        }
+        at
+    }
+
+    fn goes_back(&self, n: NameId, memory: &super::Path, depth: usize) -> bool {
+        let mut puts = 0;
+        for i in self.steps.blocks.iter().flat_map(|b| &b.instrs) {
+            let is_back = match &i.op {
+                Op::Write { place, value, .. } if *value == n => {
+                    if place.steps.is_empty() && depth < 4 {
+                        self.goes_back(place.root, memory, depth + 1)
+                    } else {
+                        place.root == memory.root && place.steps.starts_with(&memory.steps)
+                            || place.steps.first() == Some(&Step::Raw)
+                                && self.becomes(place.root, memory)
+                    }
+                }
+                Op::Read { to, place, moved: true } if place.root == n => {
+                    place.steps.is_empty() && depth < 4 && self.goes_back(*to, memory, depth + 1)
+                }
+                Op::Read { place, .. } | Op::Borrow { place, .. } if place.root == n => continue,
+                Op::End { place, how: Ending::Gone, .. } if place.root == n => continue,
+                Op::End { place, .. } if place.root == n => false,
+                Op::Make { parts, .. }
+                    if parts.iter().any(|(_, g)| matches!(g, Given::Value(v) if *v == n)) =>
+                {
+                    false
+                }
+                Op::Call { args, .. } if args.contains(&n) => false,
+                _ => continue,
+            };
+            if !is_back {
+                return false;
+            }
+            puts += 1;
+        }
+        puts > 0
+    }
+
+    /// `kind` happens at `q` ([`Walk::event`]), which the body's own `kills` has to allow.
+    fn happens(&self, st: &mut State, at: At<'_>, kind: Kind, q: Place, what: &'static str) {
+        if !self.is_event(kind, q) {
+            return;
+        }
+        self.allowed(at, kind, q);
+        let why = self.reason(at.site, what);
+        self.event(st, kind, q, why);
+        if kind == Kind::Memory {
+            let beside = self.beside(q);
+            for other in &beside {
+                self.event(st, kind, *other, why);
+            }
+            if !at.in_order {
+                for moved in beside.into_iter().chain([q]) {
+                    self.moved_about(st, moved);
+                }
+            }
+        }
+    }
+}
+
+fn same(a: &State, b: &State) -> bool {
+    a.past.len() == b.past.len() && a.slots == b.slots
+}

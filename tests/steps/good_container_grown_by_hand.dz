@@ -1,0 +1,61 @@
+// Growing moves each element to memory that then is the container's: what an element owns stays where it was, so
+// `kills self@items` says it all.
+struct Box2<T> {
+    m_data: own ^mut T = null
+    m_len:  usize = 0
+    m_cap:  usize = 0
+    tie @items = m_data
+    tie [*] = m_data[*]
+    fn grow(&mut self) kills self@items {
+        let cap = m_cap * 2 + 4
+        let fresh = unsafe {
+            alloc(cap * sizeof(T), alignof(T)) as ^mut T
+        }
+        for i in 0..m_len {
+            unsafe {
+                construct(fresh[i], move_out(m_data[i]))
+            }
+        }
+        if m_data != null {
+            free(unsafe {
+                m_data as ^mut u8
+            }, m_cap * sizeof(T), alignof(T))
+        }
+        m_data = unsafe {
+            fresh
+        }
+        m_cap = cap
+    }
+}
+
+impl<T> Drop for Box2<T> {
+    fn drop(&mut self) {
+        for i in 0..m_len {
+            unsafe {
+                destroy(m_data[i])
+            }
+        }
+        free(unsafe {
+            m_data as ^mut u8
+        }, m_cap * sizeof(T), alignof(T))
+    }
+}
+
+impl<T> Index<usize> for Box2<T> {
+    type Output = T
+    fn index(&self, i: usize, _loc: SourceLocation) -> &T in self@items {
+        return unsafe {
+            &m_data[i]
+        }
+    }
+}
+
+fn alloc(_n: usize, _a: usize) -> ^mut u8 {
+    return null
+}
+
+fn free(_p: ^mut u8, _n: usize, _a: usize) {}
+
+fn main() {
+    let _b = Box2<i32>{}
+}

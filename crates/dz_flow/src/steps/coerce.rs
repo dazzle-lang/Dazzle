@@ -2,6 +2,7 @@
 //! has it: what it makes of one where the two are not the same to C. Everything else, a `&mut T`
 //! given for a `&T` say, is the same value, and has no instruction.
 
+use dz_check::storage;
 use dz_hir::ty::Ty;
 use dz_hir::ExprId;
 
@@ -209,7 +210,17 @@ impl Lower<'_> {
         if matches!(how, How::Same) {
             return self.value_to(e, want);
         }
-        if self.is_control(e) && !self.body.is_clone(e) && !matches!(how, How::Slice | How::Lend) {
+        // What is lent for a `(&T)?` is as what is lent for a `&T`.
+        if let (How::Wrap, Ty::Optional(inner), false) = (&how, to, self.is_control(e)) {
+            if matches!(self.how(&from, inner), How::Lend | How::Slice) {
+                let v = self.value_as(e, inner, None);
+                let n = self.want(want, to);
+                let parts = vec![(Some(Step::Some), Given::Value(v))];
+                self.op(Op::Make { to: n, what: Made::Some, parts });
+                return n;
+            }
+        }
+        if self.is_control(e) && !self.body.is_clone(e) && !matches!(how, How::Lend) {
             // Each way through it gives its value as a `to`.
             let n = want.unwrap_or_else(|| self.bare(to.clone()));
             self.value_into(e, &Dest::Into(n, to.clone()));
@@ -237,7 +248,14 @@ impl Lower<'_> {
             let lent = self.borrow(None, r.clone(), p.path, mutable);
             return self.coerce(lent, &r, to, want);
         }
-        let v = self.value(e);
+        // An array made here and viewed is there to the end of the statement's block (spec §5.3),
+        // unless it owns something and nobody keeps the view.
+        let is_kept =
+            |l: &Self| !l.owns(&from) || storage::arrays_viewed(l.body, l.table).contains(&e);
+        let v = match how {
+            How::Slice if matches!(from, Ty::Array { .. }) && is_kept(self) => self.held(e),
+            _ => self.value(e),
+        };
         self.coerce(v, &from, to, want)
     }
 }

@@ -1,11 +1,12 @@
 //! Each kind of expression, as a value.
 
+use dz_check::storage;
 use dz_hir::ty::Ty;
 use dz_hir::{BinaryOp, ExprId, ExprKind, UnaryOp};
 
 use super::lower::{Dest, Lower, Place};
-use super::types;
-use super::{Callee, Ending, Given, Made, NameId, NameKind, Op, Origin, Step, Why};
+use super::types::{self, is_pointer};
+use super::{Callee, Element, Ending, Given, Made, NameId, NameKind, Op, Origin, Step, Why};
 
 impl Lower<'_> {
     pub fn value(&mut self, e: ExprId) -> NameId {
@@ -93,13 +94,23 @@ impl Lower<'_> {
             ExprKind::SliceRange { base, start, end } => {
                 self.hold_root(*base, true);
                 let p = self.place(*base);
-                let (p, _) = self.memory(p, self.ty(*base));
+                let (p, t) = self.memory(p, self.ty(*base));
+                // A pointer is to the first of its elements.
+                let (p, _) = if is_pointer(&t) { self.through_one(p, &t) } else { (p, t) };
                 for bound in [start, end].into_iter().flatten() {
                     let v = self.value(*bound);
                     self.used(v);
                 }
                 let mutable = matches!(ty, Ty::Slice { mutable: true, .. });
-                self.borrow(want, ty.clone(), p.path.then(Step::Range), mutable)
+                // One from the first of them on counts them as what it is of does.
+                let from_first = start.is_none_or(|s| {
+                    matches!(self.known_index(s), Some(Element::Literal(0)))
+                });
+                let path = match from_first && p.memory {
+                    true => p.path,
+                    false => p.path.then(Step::Range),
+                };
+                self.borrow(want, ty.clone(), path, mutable)
             }
             ExprKind::DataPtr(inner) => {
                 let p = self.place(*inner);
@@ -108,7 +119,8 @@ impl Lower<'_> {
             }
             ExprKind::Len(inner) => {
                 if matches!(self.ty(*inner).peeled_refs(), Ty::Array { .. }) {
-                    // Known as the program is built: what makes the array does not run.
+                    // Known as the program is built; what makes the array runs all the same (r506).
+                    self.place(*inner);
                     return self.literal(ty, None);
                 }
                 let view = self.view_value(*inner, None);
@@ -140,6 +152,22 @@ impl Lower<'_> {
                 let a = self.operand(*lhs);
                 let b = self.operand(*rhs);
                 self.worked_out(ty, want, &[a, b])
+            }
+            // The object is of where the text is kept, or of a copy of the view that lives to the
+            // end of the block (spec §7.6, r507).
+            ExprKind::Cast { operand, .. } if self.is_object_of_a_view(ty, *operand) => {
+                let copied = storage::object_of_a_copy(self.table, self.res, body, e);
+                let p = match (copied, &body.expr(*operand).kind) {
+                    (None, ExprKind::Ref { place, .. }) => match body.expr(*place).kind {
+                        ExprKind::AssocConst { .. } => {
+                            let of = self.ty(*place).clone();
+                            Place::of(self.name(NameKind::Const(*place), of, self.at.0))
+                        }
+                        _ => self.place(*place),
+                    },
+                    _ => Place::of(self.copy_of_a_view(*operand)),
+                };
+                self.borrow(want, ty.clone(), p.path, false)
             }
             ExprKind::Cast { operand, .. } => {
                 let v = self.value(*operand);
@@ -176,7 +204,7 @@ impl Lower<'_> {
             ExprKind::Call { .. } if self.reads_through(e) => self.read_expr(e, want, false),
             ExprKind::Call { callee, args } => self.call_expr(e, callee, args, want).0,
             ExprKind::Closure { index, env } => {
-                let parts: Vec<NameId> = env.iter().map(|c| self.value(*c)).collect();
+                let parts: Vec<NameId> = env.iter().map(|c| self.captured(*c)).collect();
                 let to = self.want(want, ty);
                 self.make(to, Made::Closure(*index), &parts);
                 to
@@ -214,6 +242,21 @@ impl Lower<'_> {
                 self.nothing()
             }
         }
+    }
+
+    /// What a closure keeps of `e`: where that is. Of one that is a view itself C keeps the view, or
+    /// the place where it may change after this (§7.8), in an array that each pass of a loop
+    /// writes over: a closure that outlives the name is not one of what it viewed.
+    fn captured(&mut self, e: ExprId) -> NameId {
+        let ExprKind::Ref { place, mutable, .. } = self.body.expr(e).kind else {
+            return self.value(e);
+        };
+        if !types::lends_view(self.ty(e)) && !types::ref_to_ref(self.table, self.ty(e)) {
+            return self.value(e);
+        }
+        let p = self.place(place);
+        let r = Ty::reference(mutable, self.ty(place).clone());
+        self.borrow(None, r, p.path, mutable)
     }
 
     /// What control flow gives, each way through it writing the one name.
@@ -310,6 +353,13 @@ impl Lower<'_> {
             true => self.value(e),
             false => self.lent(e),
         }
+    }
+
+    /// Whether `of`, made a `to`, is a `&` of a text or a slice made a trait object.
+    fn is_object_of_a_view(&self, to: &Ty, of: ExprId) -> bool {
+        matches!(self.ty(of), Ty::Ref { mutable: false, inner }
+            if storage::may_be_text(self.table, inner))
+            && storage::is_object(self.res, to)
     }
 
     /// `e` lent for as long as the statement.

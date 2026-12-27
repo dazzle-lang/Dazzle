@@ -48,6 +48,9 @@ fn find_kept(steps: &mut Steps) {
             if let Some(p) = i.op.place() {
                 by_place(p);
             }
+            if let Some(Element::Name { name, .. }) = i.index {
+                by_place(&Path::of(name).then(Step::Element(Element::Name { name, plus: 0 })));
+            }
         }
         if let Terminator::Switch { on, .. } = &b.end {
             by_place(on);
@@ -317,8 +320,8 @@ impl<'t> Places<'t> {
     // --- what each instruction becomes --------------------------------------------------
 
     fn settled(&self, steps: &Steps, state: &State, i: Instr, out: &mut Vec<Instr>) {
-        let (span, from, is_unsafe) = (i.span, i.from, i.is_unsafe);
-        let mut push = |op: Op| out.push(Instr { op, span, from, is_unsafe });
+        let Instr { span, from, is_unsafe, index, .. } = i;
+        let mut push = |op: Op| out.push(Instr { op, span, from, is_unsafe, index });
         match i.op {
             Op::End { place, how, maybe } => {
                 let Found::Node(node) = self.find(&place) else {

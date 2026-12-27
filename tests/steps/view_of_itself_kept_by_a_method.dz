@@ -1,0 +1,19 @@
+// A method keeps, in a view struct, a view of the struct's own list, which goes when the struct does or moves.
+view struct S {
+    pub list: List<i32>
+    pub v:    &[]i32
+    pub fn f(&mut self) {
+        v = list[..]
+    }
+}
+
+fn main() {
+    let other = [1, 2]
+    let mut l = List<i32>()
+    l.push(5)
+    let mut s = S{ list: l, v: other[..] }
+    s.f()
+    let w = s.v
+    s.list.reserve(1000)
+    println!("{}", w[0])
+}

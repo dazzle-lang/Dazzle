@@ -27,14 +27,16 @@ pub(super) struct ForStmt<'a> {
 impl Lower<'_> {
     pub fn while_loop(&mut self, cond: ExprId, body: HirBlock, label: Option<u32>) {
         let (head, inside, after) = (self.new_block(), self.new_block(), self.new_block());
+        let again = self.new_block();
         let temps = self.temps.len();
-        self.open(Some(Loop { id: label, after, next: head, temps }));
+        let around = self.stmt_scope.min(self.scopes.len().saturating_sub(1));
+        let held = |l: &Self| l.scopes.get(around).map_or(&[][..], |s| &s.exits[..]).to_vec();
+        let before = held(self).len();
+        self.open(Some(Loop { id: label, after, next: again, temps }));
         self.go(head);
         self.start(head);
         let mark = self.temps.len();
-        // What the condition lends ends with the pass that made it.
         self.open(None);
-        let outer = std::mem::replace(&mut self.in_cond, true);
         let kind = &self.body.expr(cond).kind;
         let test = match kind {
             // A `loop`: only a `break` leaves it.
@@ -46,12 +48,20 @@ impl Lower<'_> {
                 Terminator::Branch { on: Some(c), yes: inside, no: after }
             }
         };
-        self.in_cond = outer;
         self.flush(mark);
-        self.close();
+        // What the condition lends, and the guards its `or`s take, are there until it runs again,
+        // or the block around the loop ends (spec §6.5, r505).
+        let guards = self.scopes.pop().map(|s| s.exits).unwrap_or_default();
+        if let Some(around) = self.scopes.get_mut(around) {
+            around.exits.extend(guards);
+        }
+        let lent = held(self).split_off(before);
         self.end(test);
         self.start(inside);
         self.block_into(body, &Dest::None);
+        self.go(again);
+        self.start(again);
+        self.leave_exits(&lent);
         self.go(head);
         self.scopes.pop();
         self.start(after);
@@ -104,10 +114,8 @@ impl Lower<'_> {
             Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. } => {
                 let elem = (**elem).clone();
                 let is_array = matches!(looked, Ty::Array { .. });
-                let at = if !is_array && !f.parallel && self.read_each_pass(f.subject) {
-                    let p = self.place(f.subject);
-                    self.memory(p, &ty).0
-                } else if !is_array {
+                let at = if !is_array {
+                    // A copy of it, which is the loop's own, whatever the body puts there.
                     let v = self.view_value(f.subject, None);
                     self.memory(Place::of(v), &looked).0
                 } else if consuming && !behind {
@@ -121,7 +129,20 @@ impl Lower<'_> {
                     Place::of(to)
                 } else {
                     let p = self.place(f.subject);
-                    self.through(p, &ty).0
+                    let p = self.through(p, &ty).0;
+                    if p.path.steps.iter().any(|s| matches!(s, Step::Deref | Step::Raw)) {
+                        // It goes over the array it found, whatever the body then gives what it
+                        // was found through (spec §10.4, r504).
+                        let gives = |l: &LocalId| {
+                            matches!(body.local(*l).ty, Ty::Ref { mutable: true, .. })
+                        };
+                        let mutable = f.bindings.iter().flatten().any(gives);
+                        let of = Ty::reference(mutable, looked.clone());
+                        let found = self.borrow(None, of, p.path, mutable);
+                        Place::of(found).then(Step::Deref)
+                    } else {
+                        p
+                    }
                 };
                 self.keep_temps(mark);
                 let at = at.then(Step::Element(Element::Any));
@@ -134,23 +155,6 @@ impl Lower<'_> {
                 self.iterator(f, &ty, &looked, mark);
             }
             _ => self.unknown("a `for` over what nothing walks"),
-        }
-    }
-
-    /// Whether a `for` over the slice `e` keeps no copy of it, and so reads the place `e` names
-    /// again on every pass: the C does of a local and of a field of one, where the body may have
-    /// put another slice (`Expr::is_simple` in `dz_c`).
-    fn read_each_pass(&self, e: ExprId) -> bool {
-        if self.body.is_clone(e) {
-            return false;
-        }
-        match &self.body.expr(e).kind {
-            ExprKind::Local(_) | ExprKind::Static(_) => true,
-            ExprKind::Field { base, .. } | ExprKind::TupleIndex { base, .. } => {
-                self.read_each_pass(*base)
-            }
-            ExprKind::Deref(inner) => matches!(self.body.expr(*inner).kind, ExprKind::Local(_)),
-            _ => false,
         }
     }
 

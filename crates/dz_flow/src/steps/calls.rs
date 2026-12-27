@@ -120,7 +120,15 @@ impl Lower<'_> {
             Some(n) if *self.name_ty(n) == ret => n,
             _ => self.temp(ret.clone()),
         };
+        let index = match &self.body.expr(call).kind {
+            // The element, or where a run of them starts.
+            ExprKind::Call { args, .. } if why == Why::Index && !args.is_empty() => {
+                self.known_index(args[0])
+            }
+            _ => None,
+        };
         self.call(Some(to), callee, given, why);
+        self.is_of_element(index);
         (to, ret)
     }
 
@@ -151,7 +159,7 @@ impl Lower<'_> {
             _ => return if self.in_format { Why::Format } else { Why::Written },
         };
         match self.table.prelude_names_of(owner) {
-            Some("Index" | "IndexMut") => Why::Index,
+            Some("Index" | "IndexMut" | "Slice" | "SliceMut") => Why::Index,
             Some(
                 "Add" | "Sub" | "Mul" | "Div" | "Rem" | "Neg" | "Not" | "BitAnd" | "BitOr"
                 | "BitXor" | "Shl" | "Shr" | "Eq" | "Ord" | "AddAssign" | "SubAssign" | "MulAssign"
@@ -420,7 +428,14 @@ impl Lower<'_> {
                 self.value_as(*first, ty, want)
             }
             _ => {
-                let given = self.in_order(e, args, |_| None);
+                // None takes an array: one is given as the slice of it.
+                let body = self.body;
+                let given = self.in_order(e, args, |i| match body.ty(args[i]) {
+                    Ty::Array { elem, .. } => {
+                        Some(Ty::Slice { mutable: false, elem: elem.clone() })
+                    }
+                    _ => None,
+                });
                 let callee = Callee::Builtin(name.into());
                 match ty {
                     Ty::Never => {

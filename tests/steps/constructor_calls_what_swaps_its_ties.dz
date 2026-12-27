@@ -1,0 +1,35 @@
+// A constructor binds each tie, then calls a method that swaps what they view: its `into @a` and
+// `into @b` are no longer true, and the caller keeps the text of `y` as if it were that of `x`.
+view struct Pair {
+    m_a: &str
+    m_b: &str
+    tie @a = m_a
+    tie @b = m_b
+    pub Pair(a: &str into @a, b: &str into @b) {
+        m_a = a
+        m_b = b
+        self.swap()
+    }
+    fn swap(&mut self) {
+        let t = m_a
+        m_a = m_b
+        m_b = t
+    }
+    pub fn first(&self) -> &str in self@a {
+        return m_a
+    }
+}
+
+fn text(n: i32) -> String {
+    return format!("text number {}, long enough to be on the heap", n)
+}
+
+fn main() {
+    let x = text(1)
+    let mut r: &str = ""
+    {
+        let y = text(2)
+        r = Pair(x.as_str(), y.as_str()).first()
+    }
+    println!("{}", r)
+}

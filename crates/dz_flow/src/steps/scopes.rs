@@ -41,7 +41,7 @@ impl Lower<'_> {
         self.op(Op::End { place: Path::of(n), how, maybe: false });
     }
 
-    fn leave_exits(&mut self, exits: &[Exit]) {
+    pub fn leave_exits(&mut self, exits: &[Exit]) {
         for exit in exits.iter().rev() {
             if self.block.is_none() {
                 return;
@@ -182,9 +182,7 @@ impl Lower<'_> {
     /// Does `f` as one statement of the innermost scope.
     pub fn of_a_statement(&mut self, f: impl FnOnce(&mut Self)) {
         let outer = std::mem::replace(&mut self.stmt_scope, self.scopes.len().saturating_sub(1));
-        let in_cond = std::mem::take(&mut self.in_cond);
         f(self);
-        self.in_cond = in_cond;
         self.stmt_scope = outer;
     }
 

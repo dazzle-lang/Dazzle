@@ -1,0 +1,30 @@
+// A result with two `&mut` fields is `in (a, b)`, which does not say which is of which: the caller has to take it
+// that each may be of either, and one that writes both ends the other.
+view struct Merge {
+    pub into: &mut List<i32>
+    pub from: &mut List<i32>
+
+    pub fn both(&mut self) kills self.into@items {
+        let r = &from[0]
+        into.reserve(1000)
+        println!("{}", r)
+    }
+}
+
+struct Ed {
+    pub a: List<i32>
+    pub b: List<i32>
+    pub fn begin(&mut self) -> Merge in (self.a, self.b) {
+        return Merge{ into: &mut a, from: &mut a }
+    }
+    pub fn fill(&mut self) kills self {
+        a.push(1)
+    }
+}
+
+fn main() {
+    let mut a = Ed{}
+    a.fill()
+    let mut m = a.begin()
+    m.both()
+}

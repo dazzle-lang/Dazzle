@@ -4,13 +4,16 @@ expression: "lowered(stringify! (loops_over_things),\nr#\"\nfn t_slice(xs: &[]No
 ---
 fn `t_slice`(xs: []Noisy)
 b0:
-    if another then b1 else b2
+    %0 = xs
+    go b1
 b1:
-    x = &xs*[_]
-    %0 = x
-    %1 = call `see`(%0)
-    go b0
+    if another then b2 else b3
 b2:
+    x = &%0*[_]
+    %1 = x
+    %2 = call `see`(%1)
+    go b1
+b3:
     return
 
 fn `t_list`(xs: &List<Noisy>)
@@ -63,18 +66,19 @@ fn `t_other_slice`(first: []i32, second: []i32)
 b0:
     xs = first
     sum := 0
+    %0 = xs
     go b1
 b1:
     if another then b2 else b3
 b2:
-    x = xs*[_]
-    %0 = x
-    %1 = sum
-    %2 = make value { %1, %0 }
-    sum <- %2
-    %3 = second
-    xs <- %3
+    x = %0*[_]
+    %1 = x
+    %2 = sum
+    %3 = make value { %2, %1 }
+    sum <- %3
+    %4 = second
+    xs <- %4
     go b1
 b3:
-    %4 = sum
-    return %4
+    %5 = sum
+    return %5

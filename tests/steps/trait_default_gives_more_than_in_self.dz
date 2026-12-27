@@ -1,0 +1,26 @@
+// A default body of a trait gives what is anywhere under `self`, and its `in self` says only
+// its own bytes: the caller keeps the text across what ends it.
+pub trait Named {
+    fn label(&self) -> &str in self@*
+    fn short(&self) -> &str in self {
+        return self.label()
+    }
+}
+
+struct Sign {
+    pub words: List<String> = List<String>()
+}
+
+impl Named for Sign {
+    fn label(&self) -> &str in self@* {
+        return words[0].as_str()
+    }
+}
+
+fn main() {
+    let mut s = Sign{}
+    s.words.push(String("a text long enough to be kept on the heap, as it is"))
+    let t = s.short()
+    s.words.clear()
+    println!("{}", t)
+}

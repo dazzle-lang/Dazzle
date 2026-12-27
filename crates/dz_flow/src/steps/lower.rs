@@ -107,8 +107,6 @@ pub(super) struct Lower<'a> {
     pub temps: Vec<NameId>,
     /// The scope of the innermost statement: what `&make()` makes lives as long.
     pub stmt_scope: usize,
-    /// In a `while`'s condition, which makes what the scope around holds again on each pass.
-    pub in_cond: bool,
     /// Values already made, that a place is about to be reached through.
     pub roots: HashMap<ExprId, Place>,
     /// The fields a constructor's opening statements build, by the statement's target.
@@ -161,7 +159,6 @@ impl<'a> Lower<'a> {
             scopes: Vec::new(),
             temps: Vec::new(),
             stmt_scope: 0,
-            in_cond: false,
             roots: HashMap::new(),
             opening: HashSet::new(),
             ctor_self: None,
@@ -409,11 +406,22 @@ impl<'a> Lower<'a> {
         let Some(b) = self.block else { return };
         let (span, from) = self.at;
         let is_unsafe = self.unsafe_depth > 0;
-        self.out.blocks[b.index()].instrs.push(Instr { op, span, from, is_unsafe });
+        self.out.blocks[b.index()].instrs.push(Instr { op, span, from, is_unsafe, index: None });
     }
 
     pub fn call(&mut self, to: Option<NameId>, callee: Callee, args: Vec<NameId>, why: Why) {
         self.op(Op::Call { to, callee, args, why });
+    }
+
+    /// The call just written is of the element `index`, if it was written.
+    pub fn is_of_element(&mut self, index: Option<Element>) {
+        let Some(b) = self.block else { return };
+        if let Some(Element::Name { name, .. }) = index {
+            self.out.names[name.index()].kept = true;
+        }
+        if let Some(last) = self.out.blocks[b.index()].instrs.last_mut() {
+            last.index = index;
+        }
     }
 
     /// `n` made as `what`, of `parts` in order, none of which has a place in it.
