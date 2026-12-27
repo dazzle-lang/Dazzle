@@ -49,11 +49,11 @@ LATER = {"DZ0424", "DZ0430"}
 # Said by the type checker, which the new check takes the place of nothing in.
 OTHERS = {"DZ0439", "DZ0562", "DZ0568", "DZ0572", "DZ0573", "DZ0584", "DZ0909"}
 
-# Read and judged to read no freed memory: the check there is refuses each for a rule that is wider
+# Judged to read no freed memory, and each run with the sanitizer (T-1394 has how each ended): the check there is refuses each for a rule that is wider
 # than it need be. A program or a program and a function, each with why.
 VIEW_IS_ITSELF = "a `&` of a text, a slice or a reference is that view itself (T-0449), so where it was kept may go"
 SAFE = {
-    "b38_a10 main": "moving an element out of the list is the mistake (DZ0402): no program is made",
+    "b38_a10 main": "moving an element out of the list is the mistake (DZ0402), and it does read freed memory if that is let through",
     "b4_a13 main": "the closure refers to the list, and finds its array again on each pass",
     "b40_a7 main": VIEW_IS_ITSELF,
     "b40_a21 main": VIEW_IS_ITSELF,
@@ -74,7 +74,7 @@ ONE_MISTAKE = {"audit"}
 # The generator knows which of its programs read freed memory: `bad_` ones do, `good_` ones do not.
 KNOWN = {"nest", "held"}
 # A `Cursor` keeps a reference to the list, and finds its array again at each read: one that is empty
-# panics, and none reads freed memory (54 of them run with the sanitizer, T-1394).
+# panics, and none reads freed memory: of 54 run with the sanitizer 21 ended clean and 33 in that panic (T-1394).
 SAFE_WALKS = re.compile(r"_cursor_(fn|or|two)_")
 
 TOML = '[module]\nname = "app"\nsources = ["src/**/*.dz"]\n\n[dependencies]\nstd = { open = true }\n'

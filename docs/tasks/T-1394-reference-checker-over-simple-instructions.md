@@ -76,6 +76,25 @@ Over `examples/roguelike`, 2199 bodies: 0.50 s, built with `opt-level = 1` and n
 A cast and what C gives are untied (§5.2), and "checked by nobody" (§6.7). This check follows a pointer through both, so it refuses `strchr`'s pointer read after the text was written over, which
 is allowed and reads freed memory, in `unsafe`. No good program of the corpora is refused for it. The user decides which it is to be; until then it is no hole of today's check.
 
+## The programs judged safe, run
+
+Each entry of `SAFE` in `tools/steps_compare.py`, run under AddressSanitizer, with and without the region stack. "Clean" is a run that started, printed what is said, and ended with 0.
+
+| Program | How it ended |
+|---|---|
+| `b4_a13` | clean, `0 1 2 3` |
+| `b26_a4` | clean, `1` |
+| `b40_a7`, `b40_a21`, `b40_a23` | clean, `0`, `0`, `1`. The last had not been run when it was first called safe |
+| `guard_handed_on` `by_a_value` | clean, `unlocked 2` |
+| `list_kept_in_a_view_struct_changed` `its_own_element` | clean, `0` |
+| `reference_to_a_view_handed_on` | clean, `6 5 5 5 9 8` |
+| `loop_kills_its_container` `rehash_while_walking` | clean, `400` |
+| `result_in_two_homes` | clean, `1 2`, first run only for this table |
+| `tuple_of_static_views_taken_apart` `through_a_pointer` | clean, with a caller whose texts are on the heap; first run only for this table |
+| `container_by_hand_clauses_cut_short` `Names::pop` | **the first run failed**, access violation, and was reported as judged by reading, which it was not. The memory was the program's mistake: it frees with C what the region gave. With `malloc`, and `push` saying `kills self@items`, it is clean, `ab 8 a name…`, and a caller that keeps a text across `pop` is refused |
+| `b38_a10` | **heap-use-after-free.** The compiler refuses the program for the element moved out of a list (`DZ0402`); the run was of one made by letting that error through. It was reported only as not makeable |
+| the 54 `cursor_*` walks | 21 clean; 33 stop with `index 0 is out of bounds`, a panic and no freed memory read; run without the region stack only |
+
 ## What stage 4 needs
 
 - the guards of an `Rc` and a `Weak`: what replaces a handle, over the whole program (T-1365)
