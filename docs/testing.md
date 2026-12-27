@@ -485,6 +485,17 @@ python3 tools/fuzz_views.py --count=300 --seed=7     # as many at random
 python3 tools/fuzz_views.py --count=0                # all of them
 ```
 
+**`tools/fuzz_std_views.py`** (T-1421) reads the methods of `std` from its sources and takes every one whose result holds a view, over containers
+of eighteen kinds of thing, twelve with a view in them. It ends the container, or what its elements view, and reads what the method gave, and asks `dz check` and the check over
+simple instructions by itself. What either accepts is run under AddressSanitizer. Run it after a change to `std`'s clauses, or to either check. It says how many right
+programs are refused, too, and `--list` names them:
+
+```bash
+cargo build --release -p dz
+python3 tools/fuzz_std_views.py target/release/dz --jobs 4                # all of it, some two minutes
+python3 tools/fuzz_std_views.py target/release/dz --sample 200 --seed 7   # every method once, and more at random
+```
+
 ## Fuzzing the threads checks
 
 **`tools/fuzz_closures.py`** (T-1365, T-1366, T-1368) runs closures in twenty ways, called by name, handed on, kept in a view struct, given to

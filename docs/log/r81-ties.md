@@ -3242,3 +3242,13 @@ asked the same questions at each instruction. So the first step was to ask each 
 - **A test of the findings alone would have passed too soon.** What a slot nothing reads again views is now let go of. To know that nothing does read it, a build that says so where it happens ran over every
   corpus; the first such build cried wolf, for it did not tell one state from another.
 - **The order of the walk shows in the text for whoever works on the check**: places are numbered as they are met. The comparison was made with builds that write what each number stands for.
+
+## What std's methods give a view of, read after it ended (T-1421; 2026-12-27)
+
+`tools/fuzz_std_views.py` asks what the corpora had not, which is how T-1433 got past them: every method of `std` whose result holds a view, over containers of views, 32185 programs. It finds that hole in a `dz` from before
+its fix, 74 times, and none in either check now.
+
+- **It showed what deciding by both checks costs** (T-1434): 236 right programs that were accepted are refused, such as a `&str` taken out of a `HashMap` that is cleared after. Of the tests, the benchmarks and the examples only one was lost, so
+  a count over those says little of the containers.
+- **A second way to call the check was a second check.** `dz check --steps` had come to lower and check a body by itself to time the two, and so left out what `ties::check` does for a trait's default (T-1404): nine programs
+  had a finding there that `dz check` does not have. What checks one lowered body is private now.
