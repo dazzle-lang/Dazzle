@@ -446,7 +446,8 @@ pub struct Owner {
     }
 
     // An `own` handed over by `take` leaves the other owner empty, so it needs no `unsafe`.
-    pub fn from(other: &mut Owner) -> Owner {
+    // What `other` pointed at goes with the pointer, so a reference into it ends.
+    pub fn from(other: &mut Owner) -> Owner kills other {
         let mut o = Owner(null)
         o.m_slot = take(&mut other.m_slot)
         return o

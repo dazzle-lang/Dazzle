@@ -1,28 +1,32 @@
 // A growable array written from scratch, to show what the standard library's `List` is
 // made of: an `own` pointer, raw memory from C's heap, the three special members (a
-// constructor, `drop` and `copy`), and moves. `dz cpp .` writes the C++ this becomes into
-// `build/cpp/`.
+// constructor, `drop` and `clone`), and moves. `dz c .` writes the C this becomes into
+// `build/c/`.
 
 /// Books on a shelf that grows as it fills.
 struct Shelf<T> {
     pub label: const &str
     // `own`: a Shelf frees this pointer itself. That makes Shelf move-only unless it says
-    // how to copy, and it is a compile error for Shelf not to have a `drop`. Storing a
+    // how to be cloned, and it is a compile error for Shelf not to have a `drop`. Storing a
     // pointer here says it is the shelf's alone, so that store is `unsafe` (spec §6.3).
     m_data:    own ^mut T
     m_len:     usize
     m_cap:     usize
 
+    // The memory the books are in, which `push` may leave for another: that ends every
+    // reference to a book, and `kills self@items` says so to the caller (spec §6.7).
+    tie @items = m_data
+
     // The constructor: named after the struct, no return type.
     pub Shelf(label: const &str, cap: usize) {
         self.label = label
         m_data = unsafe {
-            self.take(cap)
+            Shelf<T>::room(cap)
         }
         m_cap = cap
     }
 
-    pub fn push(&mut self, v: T) sends v to self {
+    pub fn push(&mut self, v: T) kills self@items sends v to self {
         if m_len == m_cap {
             self.grow()
         }
@@ -36,7 +40,7 @@ struct Shelf<T> {
         return m_len
     }
 
-    pub fn get(&self, i: usize) -> &T in self@* {
+    pub fn get(&self, i: usize) -> &T in self@items {
         if i >= m_len {
             panic!("index {} out of range for a shelf of {}", i, m_len)
         }
@@ -45,13 +49,13 @@ struct Shelf<T> {
         }
     }
 
-    fn grow(&mut self) {
+    fn grow(&mut self) kills self@items {
         let cap = if m_cap == 0 {
             4
         } else {
             m_cap * 2
         }
-        let data = self.take(cap)
+        let data = Shelf<T>::room(cap)
         unsafe {
             // `move_out` leaves the old slot raw, as `destroy` would, so nothing is
             // dropped twice.
@@ -68,8 +72,8 @@ struct Shelf<T> {
 
     /// Room for `cap` books, from C's `malloc`. Dazzle code names no allocator, so a
     /// container written outside `std` takes its raw memory from C (spec §14.6). Nothing
-    /// else holds what it returns, so the shelf may take it as its own.
-    fn take(&mut self, cap: usize) -> ^mut T in self@* {
+    /// else holds what it returns, and it takes no shelf, so no `in` says that it points into one.
+    fn room(cap: usize) -> ^mut T {
         if cap == 0 {
             return null
         }
@@ -83,7 +87,7 @@ struct Shelf<T> {
     }
 
     /// Hand the current memory back to C.
-    fn give_back(&mut self) {
+    fn give_back(&mut self) kills self@items {
         if m_data == null {
             return
         }
@@ -109,13 +113,13 @@ impl<T> Drop for Shelf<T> {
     }
 }
 
-// The copy constructor, for the shelves whose books can be copied. It always runs on a
+// What `.clone()` runs, for the shelves whose books can be cloned. It always runs on a
 // defaults-initialised `self`, so returning early would leave a valid, empty shelf.
 impl<T: Clone> Clone for Shelf<T> {
     fn clone(&mut self, other: &Self) {
         label = other.label
         m_data = unsafe {
-            self.take(other.m_cap)
+            Shelf<T>::room(other.m_cap)
         }
         unsafe {
             for i in 0..other.m_len {
@@ -138,12 +142,12 @@ fn main() {
     fiction.push(Book{ title: "Solaris", year: 1961 })
     fiction.push(Book{ title: "Hyperion", year: 1989 })
 
-    // A copy: Book is copyable, so `impl<T: Clone> Copy` covers Shelf<Book>.
+    // A copy, written out: Book can be cloned, so `impl<T: Clone> Clone` covers Shelf<Book>.
     let mut backup = fiction.clone()
     backup.label = "backup"
 
     // A move: `fiction` is reset to its defaults, and reading it again would not compile
-    // (DZ0401). `let shelved = fiction` would be another copy.
+    // (DZ0401).
     let shelved = fiction
 
     for i in 0..shelved.len() {

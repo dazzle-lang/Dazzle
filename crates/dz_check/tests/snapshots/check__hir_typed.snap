@@ -22492,10 +22492,12 @@ body impl#177 method alloc -> ^mut u8
                 block
                   local _5 p: ^mut u8
     return: !
-      call-method OwnerArena::alloc_slow: ^mut u8
-        local _0 self: OwnerArena
-        local _1 size: usize
-        local _2 align: usize
+      block-value: ^mut u8
+        block
+          call-method OwnerArena::alloc_slow: ^mut u8
+            local _0 self: OwnerArena
+            local _1 size: usize
+            local _2 align: usize
 body impl#177 method realloc -> ^mut u8
   param _0 self: OwnerArena
   param _1 p: ^mut u8
@@ -24066,10 +24068,12 @@ body impl#178 method alloc -> ^mut u8
                 block
                   local _5 p: ^mut u8
     return: !
-      call-method ScopeArena::alloc_slow: ^mut u8
-        local _0 self: ScopeArena
-        local _1 size: usize
-        local _2 align: usize
+      block-value: ^mut u8
+        block
+          call-method ScopeArena::alloc_slow: ^mut u8
+            local _0 self: ScopeArena
+            local _1 size: usize
+            local _2 align: usize
 body impl#178 method realloc -> ^mut u8
   param _0 self: ScopeArena
   param _1 p: ^mut u8
@@ -27126,7 +27130,9 @@ body impl#181 method alloc -> ^mut u8
     call-method SharedArena::unlock: void
       local _0 self: SharedArena
     return: !
-      local _4 p: ^mut u8
+      block-value: ^mut u8
+        block
+          local _4 p: ^mut u8
 body impl#181 method realloc -> ^mut u8
   param _0 self: SharedArena
   param _1 p: ^mut u8

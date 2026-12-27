@@ -415,7 +415,9 @@ impl Allocator for SharedArena {
         self.lock()
         let p = self.alloc_locked(size, align)
         self.unlock()
-        return p
+        return unsafe {
+            p
+        }
     }
 
     fn realloc(

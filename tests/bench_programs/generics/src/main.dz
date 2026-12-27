@@ -212,6 +212,8 @@ struct TreeMap<K: Ord + Digest, V: Tally + Digest> {
     m_root:  i32 = -1
 
     tie @items = m_nodes@items
+    // What the entries own, which `add` ends where it writes over a value.
+    tie @values = m_nodes[*]
 
     pub fn len(&self) -> usize {
         return m_nodes.len()
@@ -250,7 +252,11 @@ struct TreeMap<K: Ord + Digest, V: Tally + Digest> {
     }
 
     /// `value` under `key`: a new entry, or tallied with the value already there.
-    pub fn add(&mut self, key: K, value: V) kills self@items sends key to self, value to self {
+    pub fn add(
+        &mut self,
+        key: K,
+        value: V
+    ) kills self@items, self@values sends key to self, value to self {
         if let &mut old = self.find_mut(&key) {
             old = old.plus(&value)
             return
@@ -478,7 +484,32 @@ fn run<K: Ord + Digest, V: Tally + Digest>(
     return sum
 }
 
-const SYLLABLES: [24]&str = ["ka", "lo", "mi", "ra", "ten", "sho", "vu", "en", "dar", "is", "po", "qua", "zel", "ne", "fi", "gor", "ul", "be", "tha", "xo", "rin", "ma", "cu", "dei"]
+const SYLLABLES: [24]&str = [
+    "ka",
+    "lo",
+    "mi",
+    "ra",
+    "ten",
+    "sho",
+    "vu",
+    "en",
+    "dar",
+    "is",
+    "po",
+    "qua",
+    "zel",
+    "ne",
+    "fi",
+    "gor",
+    "ul",
+    "be",
+    "tha",
+    "xo",
+    "rin",
+    "ma",
+    "cu",
+    "dei",
+]
 
 /// A word for `r`: its digits in base 24, a syllable each, the lowest first.
 fn word(r: u64) -> String {

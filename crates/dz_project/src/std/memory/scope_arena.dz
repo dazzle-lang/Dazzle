@@ -617,7 +617,9 @@ impl Allocator for ScopeArena {
                 }
             }
         }
-        return self.alloc_slow(size, align)
+        return unsafe {
+            self.alloc_slow(size, align)
+        }
     }
 
     fn realloc(

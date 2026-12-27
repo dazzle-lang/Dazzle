@@ -190,7 +190,7 @@ impl Allocator for OwnerArena {
                 return unsafe { p }
             }
         }
-        return self.alloc_slow(size, align)
+        return unsafe { self.alloc_slow(size, align) }
     }
 
     fn realloc(

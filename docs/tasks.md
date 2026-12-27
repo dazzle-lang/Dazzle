@@ -580,7 +580,7 @@ milestones' open tasks come after.
 - **[T-1407](tasks/T-1407-two-references-result-in-b-may.md)** Two references of a result in (a, b) may be to one place, and a method is told that they are not · bug, ties
 - **[T-1408](tasks/T-1408-method-keeps-in-view-struct-view.md)** A method keeps in a view struct a view of the struct's own list, and nothing says so · bug, ties
 - **[T-1409](tasks/T-1409-method-takes-another-own-pointer-says.md)** A method takes another's own pointer and says no kills · bug, ties
-- **[T-1411](tasks/T-1411-ownership-example-shelf-frees-what-reference.md)** The ownership example's shelf frees what a reference to a book views, and push says no kills · bug, examples
+- **[T-1410](tasks/T-1410-container-with-no-tie-may-free-unsaid.md)** A container by hand with no tie may free what a reference views, and nothing asks it to say so · bug, ties
 
 ## none — not scheduled (35 open)
 
