@@ -3,8 +3,8 @@
 //! which tells of what both find.
 
 use dz_ast::Vis;
-use dz_check::TypeTable;
-use dz_diag::Diagnostic;
+use dz_check::{type_name_in_file, TypeTable};
+use dz_diag::{Diagnostic, Label};
 use dz_hir::ty::Ty;
 use dz_hir::{Body, BodyOwner};
 use dz_resolve::Resolution;
@@ -12,7 +12,7 @@ use dz_span::Span;
 
 use super::place::{Hop, Place, Root};
 use super::state::View;
-use super::{Finding, Walk};
+use super::{Finding, OfDefault, Program, Walk};
 use crate::steps::print::owner_name;
 use crate::steps::{Element, NameId, NameKind};
 
@@ -82,6 +82,37 @@ pub fn tell(
         }
     }
     told.into_iter().map(|f| one(body, table, res, f)).collect()
+}
+
+/// The findings in the defaults that the implementation numbered `imp` takes, each told there.
+pub fn tell_impl(imp: usize, program: &Program<'_>, found: &[OfDefault]) -> Vec<Diagnostic> {
+    let (table, res) = (program.table, program.res);
+    let at = &table.impls()[imp];
+    let mut out = Vec::new();
+    for f in found {
+        let Some(body) = program.body(&f.of) else { continue };
+        let default = match &f.of {
+            BodyOwner::Closure { parent, .. } => parent,
+            owner => owner,
+        };
+        let (taken, ty) =
+            (owner_name(default, table, res), type_name_in_file(res, at.file, &at.self_ty));
+        let mut d = one(body, table, res, &f.finding);
+        d.message = format!("`{ty}` takes the default `{taken}`, and {}", d.message);
+        for l in &mut d.labels {
+            l.primary = false;
+        }
+        let name = taken.rsplit("::").next().unwrap_or(&taken);
+        let label = format!("`{ty}` has no `{name}` of its own");
+        let label = Label::primary(at.file, at.span, label);
+        d.labels.insert(0, label);
+        d.notes = vec![format!(
+            "help: a trait's default is checked for each type that takes it, and this one is right for a type \
+             with nothing to end: write the method in this `impl`, for what `{ty}` is (spec §6.7, §7.6)"
+        )];
+        out.push(d);
+    }
+    out
 }
 
 fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnostic {

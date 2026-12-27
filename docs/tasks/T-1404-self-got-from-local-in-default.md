@@ -41,3 +41,8 @@ fn main() {
     println!("{}", b.s)
 }
 ```
+
+The new checker asks each default of a type no one knows, as it does any generic body: right for that, it is right for all, by the clauses every implementation is held to. One that is not is asked of
+each type that takes it, and told at that `impl` (`crates/dz_flow/src/steps/ties/defaults.rs`, `check_impl` and `tell_impl`); only what is wrong for a type with no view and no `drop` as well is told where the
+default is written. So `Grown::grown_twice` and `Flip::twice` of `tests/run` are accepted, and this is `DZ0413` at `impl Grown for W` (`tests/steps/default_wrong_for_one_type.dz`). It closes when that
+checker decides in `dz check`, which has to call `check_impl` for each implementation, as no body stands for one that takes every default.

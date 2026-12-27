@@ -611,6 +611,17 @@ fn what_the_check_says_of_its_corpus() {
                     }
                 }
             }
+            for (i, imp) in table.impls().iter().enumerate() {
+                let Some(file) = a.map.try_get(imp.file).filter(|f| !f.name().starts_with("<"))
+                else {
+                    continue;
+                };
+                for f in steps::ties::check_impl(i, &program) {
+                    let line = file.location(imp.span.start as usize).line;
+                    let (code, of) = (f.finding.code, print::owner_name(&f.of, table, res));
+                    said.push((line, format!("    {code} line {line}, by taking {of}\n")));
+                }
+            }
             said.sort();
             said.dedup();
             assert_eq!(said.is_empty(), name.starts_with("good_"), "{name}: {said:?}");
@@ -630,6 +641,14 @@ fn what_each_finding_says() {
             panic!("not a program: {:?}", a.diags);
         };
         let mut out = String::new();
+        let mut show = |file: &dz_span::SourceFile, d: &dz_diag::Diagnostic| {
+            out += &format!("{}: {}\n", d.code.unwrap_or("-"), d.message);
+            for l in &d.labels {
+                let at = &WORDS[l.span.start as usize..l.span.end as usize];
+                let line = file.location(l.span.start as usize).line;
+                out += &format!("    line {line}, {}: {}\n", at.replace('\n', " "), l.message);
+            }
+        };
         let program = steps::ties::Program::of(hir, table, res);
         for (_, body) in hir.bodies() {
             let Some(file) = a.map.try_get(body.file).filter(|f| !f.name().starts_with("<")) else {
@@ -638,14 +657,17 @@ fn what_each_finding_says() {
             for b in body.with_closures() {
                 let found = steps::ties::check(b, &program);
                 for d in steps::ties::tell(b, table, res, &found) {
-                    out += &format!("{}: {}\n", d.code.unwrap_or("-"), d.message);
-                    for l in &d.labels {
-                        let at = &WORDS[l.span.start as usize..l.span.end as usize];
-                        let line = file.location(l.span.start as usize).line;
-                        out +=
-                            &format!("    line {line}, {}: {}\n", at.replace('\n', " "), l.message);
-                    }
+                    show(file, &d);
                 }
+            }
+        }
+        for (i, imp) in table.impls().iter().enumerate() {
+            let Some(file) = a.map.try_get(imp.file).filter(|f| !f.name().starts_with("<")) else {
+                continue;
+            };
+            let found = steps::ties::check_impl(i, &program);
+            for d in steps::ties::tell_impl(i, &program, &found) {
+                show(file, &d);
             }
         }
         insta::assert_snapshot!(out);
@@ -760,6 +782,24 @@ static KEPT: List<String> = List<String>()
 
 fn empties_a_static(xs: &List<String>) {
     each(xs, fn(_) { KEPT.clear() })
+}
+
+trait Again {
+    fn again(&self) -> Self
+    fn twice(&self) -> Self {
+        let once = self.again()
+        return once.again()
+    }
+}
+view struct Noisy {
+    of: &Team
+    tie @of = of
+}
+impl Drop for Noisy {
+    fn drop(&mut self) { println!("drop") }
+}
+impl Again for Noisy {
+    fn again(&self) -> Noisy in self { return Noisy{ of: of } }
 }
 
 fn main() {

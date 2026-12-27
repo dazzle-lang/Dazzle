@@ -24,6 +24,7 @@ mod builtins;
 mod callee;
 mod calls;
 mod clauses;
+mod defaults;
 mod ends;
 mod handles;
 mod own;
@@ -40,12 +41,13 @@ use dz_diag::codes;
 use dz_hir::{Body, BodyOwner};
 use dz_span::Span;
 
+pub use self::defaults::{check_impl, OfDefault};
 use self::ends::Kind;
 use self::place::{Hop, Place, Places, Root, Site};
 pub use self::program::Program;
 use self::slots::Types;
 use self::state::{Carried, State, View};
-pub use self::words::{tell, Told};
+pub use self::words::{tell, tell_impl, Told};
 use super::{
     Element, Ending, Given, Instr, Made, NameId, NameKind, Old, Op, Step, Steps, Terminator,
 };
@@ -62,7 +64,23 @@ pub struct Finding {
 
 /// Everything wrong in `body` and in the defaults of its parameters; a closure in it is a body of
 /// its own.
+///
+/// A trait's default is asked of a type that has nothing to ask about; what is wrong for the types
+/// that take it, [`check_impl`] says.
 pub fn check(body: &Body, program: &Program<'_>) -> Vec<Finding> {
+    let mut out = check_body(body, program);
+    if out.is_empty() {
+        return out;
+    }
+    if let Some(plain) = defaults::as_the_plainest(body, program) {
+        let of_plain = check_body(&plain, program);
+        out.retain(|f| of_plain.iter().any(|g| (g.code, g.span) == (f.code, f.span)));
+    }
+    out
+}
+
+/// The same of `body` as it is, where a `Self` is a type that no one knows.
+fn check_body(body: &Body, program: &Program<'_>) -> Vec<Finding> {
     let mut out = Vec::new();
     for steps in super::lower_body(body, program.hir, program.table, program.res) {
         out.extend(check_steps(&steps, body, program));

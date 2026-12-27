@@ -107,6 +107,8 @@ pub struct Program<'a> {
     /// The types of those given to a function of C's.
     given_to_c: OnceCell<Vec<Ty>>,
     births: OnceCell<Birthplaces>,
+    /// Whether nothing is wrong in a default, or a closure in one, of a type no one knows.
+    right_for_all: RefCell<HashMap<BodyOwner, bool>>,
 }
 
 /// The names of `std` that this is about.
@@ -160,6 +162,7 @@ impl<'a> Program<'a> {
             values: OnceCell::new(),
             given_to_c: OnceCell::new(),
             births: OnceCell::new(),
+            right_for_all: RefCell::default(),
         }
     }
 
@@ -338,8 +341,17 @@ impl<'a> Program<'a> {
         }
     }
 
+    pub(super) fn is_right_for_all(&self, default: &Body) -> bool {
+        if let Some(known) = self.right_for_all.borrow().get(&default.owner) {
+            return *known;
+        }
+        let is_right = super::check_body(default, self).is_empty();
+        self.right_for_all.borrow_mut().insert(default.owner.clone(), is_right);
+        is_right
+    }
+
     /// The body `owner` has, a closure's in the one it is written in.
-    fn body(&self, owner: &BodyOwner) -> Option<&'a Body> {
+    pub(super) fn body(&self, owner: &BodyOwner) -> Option<&'a Body> {
         match owner {
             BodyOwner::Closure { parent, index } => self.body(parent)?.closures.get(*index),
             _ => self.hir.find(owner),

@@ -8,6 +8,8 @@ closure_ends_what_it_captured
     DZ0568 line 31, in beyond_its_type
 constructor_calls_what_swaps_its_ties
     DZ0414 line 8, in Pair::init
+default_wrong_for_one_type
+    DZ0413 line 20, by taking Grown::twice
 elements_end_under_an_iterator
     DZ0413 line 10, in by_indexed
     DZ0413 line 11, in by_indexed
@@ -37,12 +39,12 @@ rc_value_freed_by_what_runs
     DZ0420 line 92, in gives
     DZ0420 line 107, in ends_what_it_looks_at
 self_of_a_guard_in_a_trait_default
-    DZ0413 line 8, in Grown::twice
+    DZ0413 line 24, by taking Grown::twice
 slice_whose_element_is_written_over
     DZ0420 line 18, in main
     DZ0420 line 19, in main
 trait_default_gives_more_than_in_self
-    DZ0414 line 6, in Named::short
+    DZ0414 line 14, by taking Named::short
     DZ0413 line 25, in main
 two_references_of_a_result_to_one_place
     DZ0420 line 29, in main

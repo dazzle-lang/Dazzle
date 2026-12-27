@@ -1,0 +1,47 @@
+// A default is checked for each type that takes it: `once` ends as `twice` returns, which ends what a view
+// struct with a `drop` gave. `N` and `V` have nothing to end, and take it too (T-1404).
+trait Grown {
+    fn grow(&self, by: i32) -> Self
+    fn twice(&self) -> Self {
+        let once = self.grow(1)
+        return once.grow(2)
+    }
+}
+view struct W {
+    pub s: &i32
+    pub mine: i32
+    tie @s = s
+}
+impl Drop for W {
+    fn drop(&mut self) {
+        println!("drop {}", mine)
+    }
+}
+impl Grown for W {
+    fn grow(&self, by: i32) -> W in self {
+        return W{ s: s, mine: by }
+    }
+}
+struct N {
+    pub n: i32
+}
+impl Grown for N {
+    fn grow(&self, by: i32) -> N {
+        return N{ n: n + by }
+    }
+}
+view struct V {
+    pub s: &i32
+    tie @s = s
+}
+impl Grown for V {
+    fn grow(&self, by: i32) -> V in self@s {
+        return V{ s: s }
+    }
+}
+fn main() {
+    let mut k = 3
+    let a = W{ s: &mut k, mine: 4 }
+    let b = a.twice()
+    println!("{}", b.s)
+}

@@ -375,7 +375,12 @@ impl Walk<'_> {
             }
             BodyOwner::ImplMethod { imp, name } => {
                 let imp = table.impls().get(*imp as usize)?;
-                let sig = imp.methods.get(name)?;
+                // One it takes from the trait is held to what the trait says of it.
+                let taken = match imp.methods.contains_key(name) {
+                    true => None,
+                    false => table.trait_method(&imp.trait_ref, &imp.self_ty, name),
+                };
+                let sig = taken.as_ref().or_else(|| imp.methods.get(name))?;
                 Sig {
                     sig: Rc::new(self.at_types(sig, &HashMap::new(), Some(&imp.self_ty))),
                     module: imp.module,

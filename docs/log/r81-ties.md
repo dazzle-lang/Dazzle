@@ -3222,3 +3222,7 @@ caller's side.
 
 A closure is held to its own words (T-1432): it has no clause, so what it ends of what it captured is `DZ0438`, and the rest `DZ0568`. The new checker's `DZ0415` there hid that today's check misses a kill by a method of
 a captured `self`, which no caller is told of.
+
+A trait's default is a generic body, asked of a type no one knows; where that is refused, of each type that takes it, and told at its `impl` (T-1404). The other way about, each type asked first, was tried and
+refuses `indexed`, `map` and `filter` of the five containers of `std`: with `T` unknown in `List<T>`, what an element refers to is in none of what `self@*` names. Their callers are told of it all the same, by the types they
+have: of 40 programs over them, the 20 that end the text too soon are refused and the others are not.

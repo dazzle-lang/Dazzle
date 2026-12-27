@@ -44,3 +44,6 @@ DZ0568: this closure kills `KEPT@items`, which its type does not allow
     line 108, KEPT.clear(): kills `KEPT@items`
 DZ0568: this closure kills `KEPT[*]`, which its type does not allow
     line 108, KEPT.clear(): kills `KEPT[*]`
+DZ0413: `Noisy` takes the default `Again::twice`, and this returns a view into `once`, which dies as the function returns
+    line 125, Again: `Noisy` has no `twice` of its own
+    line 115, return once.again(): points into `once`

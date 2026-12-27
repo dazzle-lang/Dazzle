@@ -139,6 +139,29 @@ fn one(
             }
         }
     }
+    // What a type has wrong by taking a trait's default is told at its `impl`.
+    for (i, imp) in table.impls().iter().enumerate().filter(|_| states.is_none()) {
+        let own = analysis.map.try_get(imp.file).is_some_and(|f| f.path().is_file());
+        if !own && !with_std {
+            continue;
+        }
+        let start = Instant::now();
+        let found = steps::ties::check_impl(i, &program);
+        if own {
+            time += start.elapsed();
+        }
+        if own && words {
+            for d in steps::ties::tell_impl(i, &program, &found) {
+                diags.push(d);
+            }
+        }
+        for f in found {
+            let who = if own { "new" } else { "std" };
+            let of = steps::print::owner_name(&f.of, table, res).replace(' ', "_");
+            let (at, f) = (line(imp.file, imp.span), f.finding);
+            let _ = writeln!(out, "{who} {} {at} {of} for its type, {}", f.code, f.text);
+        }
+    }
     dz_diag::emit_to_stderr(&analysis.map, &diags);
     let _ = writeln!(out, "time {}", time.as_micros());
     out
