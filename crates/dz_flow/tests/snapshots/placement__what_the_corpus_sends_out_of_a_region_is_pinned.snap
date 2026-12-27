@@ -351,6 +351,30 @@ tests/run/gathered_references
 tests/run/generic_arrays
   src/main.dz:80:22 String  heap: stored in `m` on every pass of a loop
   src/main.dz:80:72 String  heap: stored in `m` on every pass of a loop
+tests/run/guard_in_a_condition
+  src/main.dz:54:17 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:57:13 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:111:17 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:186:11 String  heap: made by a `while` condition, on every pass
+  src/main.dz:246:17 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:248:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:250:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:252:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:254:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:256:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:257:17 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:260:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:262:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:264:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:267:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:269:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:271:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:273:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:275:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:277:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:278:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:280:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
+  src/main.dz:282:9 Rc<Noisy>  heap: a `Weak` can outlive the scope
 tests/run/guards_read_at_once
   src/main.dz:13:30 List<i32>  heap: passed to `Mutex<List<i32>>`
 tests/run/handle_null_through_reference
@@ -539,6 +563,8 @@ tests/run/last_statement_drops
   src/main.dz:80:16 maybe  heap: taken out by `if let`
   src/main.dz:276:17 Rc<Loud>  heap: a `Weak` can outlive the scope
   src/main.dz:276:26 make  heap: passed to `Rc<Loud>`
+tests/run/length_of_a_call
+  src/main.dz:75:12 Rc<Row>  heap: a `Weak` can outlive the scope
 tests/run/lent_part
   src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
   src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
@@ -1111,4 +1137,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-393 programs, 48 importing C++ or fetching with git left out
+397 programs, 48 importing C++ or fetching with git left out

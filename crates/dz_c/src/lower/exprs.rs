@@ -441,6 +441,20 @@ impl<'g, 'a> Lower<'g, 'a> {
                         return int_literal(wrap_int(v, *i, bits), &ty);
                     }
                 }
+                // A trait object of a text or a slice: where it is kept, or a copy held to the
+                // end of the block (spec §7.6, T-1377).
+                if self.g.trait_object(&ty).is_some() {
+                    let copied =
+                        storage::object_of_a_copy(self.g.table, self.g.res, self.body, e).is_some();
+                    let v = self.expr(operand);
+                    let v = if lends_view(&from) && (copied || !is_lvalue(&v)) {
+                        let text = from.peeled_refs().clone();
+                        self.held_value(&text, v).deref()
+                    } else {
+                        v
+                    };
+                    return self.cast(v, &from, &ty);
+                }
                 // `&Vec3` as `&Vec2`, which it begins with: the same address as the base's
                 // pointer, how `Vec2::eq(self, rhs)` reaches the base's implementation (spec
                 // §7.3, T-0619).

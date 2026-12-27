@@ -627,15 +627,26 @@ impl Analysis<'_> {
         if !self.table.placed_as_view(ty.peeled()) {
             return false;
         }
+        // A reference to a view, or an object of one, which says of its type only that it is some.
+        let refers = matches!(returned, Ty::Ref { inner, .. } | Ty::Ptr { inner, .. }
+            if self.table.placed_as_view(inner))
+            || dz_check::storage::is_object(self.res, returned);
+        // `self` is lent too, though its type does not say so.
+        let lent = matches!(ty, Ty::Ref { .. }) || self.self_local() == Some(p.local);
+        // `&x.name`, of a struct that is this body's own (T-1377).
+        let own_part = p.steps.iter().try_fold(ty.clone(), |t, step| match step {
+            Step::Field(name) if !matches!(t, Ty::Ref { .. }) => {
+                crate::ties::field_of(self.table, &t, name)
+            }
+            _ => None,
+        });
         match p.steps.first() {
-            // `self` is lent too, though its type does not say so.
-            None => matches!(
-                returned,
-                Ty::Ref { inner, .. } | Ty::Ptr { inner, .. }
-                    if self.table.placed_as_view(inner)
-                        && !((matches!(ty, Ty::Ref { .. }) || self.self_local() == Some(p.local))
-                            && self.callers_know_of_the_place())
-            ),
+            None => refers && !(lent && self.callers_know_of_the_place()),
+            Some(_)
+                if refers && !lent && own_part.is_some_and(|f| self.table.placed_as_view(&f)) =>
+            {
+                true
+            }
             Some(Step::Field(name)) => crate::ties::field_of(self.table, ty, name)
                 .is_some_and(|f| !dz_check::ties::holds_view(self.table, &f, true)),
             Some(_) => false,

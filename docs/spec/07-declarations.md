@@ -961,6 +961,12 @@ struct TraitPtr {
 }
 ```
 
+**An object of a text or a slice** keeps the address of where the view is, as any object does:
+`show(&v)` of a `v: &str` is of `v`. Where what it is made of does not say where that is, `&"text"`, an
+`x: &&str`, or an `x: &T` of a `view T`, it is of a copy that lives to the end of the block, as what
+`&make()` lends does, and may not be handed on past it (`DZ0413`). So a trait's default that hands on an
+object of its `&self` is not one that an `impl` for `&str` may take: it writes the method (`DZ0532`).
+
 **The vtable lives in static storage, and the object carries nothing**: no vtable pointer,
 no header, no size change. A `Vec3` implementing `Drawable` is still 12 bytes. This is the
 principle reflection follows too (§13): metadata sits beside the data, never inside it. (D-0006)

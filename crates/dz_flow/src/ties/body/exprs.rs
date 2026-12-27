@@ -926,7 +926,16 @@ impl Analysis<'_> {
                 Value::default()
             }
             hir::ExprKind::Cast { operand, explicit } => {
-                let value = self.expr(operand);
+                let mut value = self.expr(operand);
+                // A trait object refers to what the reference it is made of does, and to the copy
+                // where it is of one (spec §7.6, T-1377).
+                if dz_check::storage::is_object(self.res, &node.ty)
+                    && matches!(self.body.ty(operand), Ty::Ref { .. })
+                {
+                    let views = value.views.clone();
+                    value.views.extend(self.temporary_holding(id, &views));
+                    return value;
+                }
                 // The checker dropping `mut`, or a `str` read as its bytes, is the same
                 // memory. A pointer made by a cast is unchecked, as §6.7 says: written
                 // `as`, it is `unsafe`, and it is how a body keeps the old allocation

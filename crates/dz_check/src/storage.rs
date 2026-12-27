@@ -12,7 +12,7 @@ use dz_hir::ty::{IntTy, Ty};
 use dz_hir::{AssignOp, BlockId, Body, BodyOwner, ExprId, ExprKind, Hir, OrClause, StmtKind};
 use dz_span::Span;
 
-use dz_resolve::SymbolId;
+use dz_resolve::{Resolution, SymbolId, SymbolKind};
 
 use crate::{ItemSig, TypeTable};
 
@@ -202,6 +202,76 @@ pub fn temporary_root(hir: &Hir, table: &TypeTable, body: &Body, place: ExprId) 
         | ExprKind::Switch { .. }
         | ExprKind::Or { .. } => Some(place),
         _ => None,
+    }
+}
+
+/// Whether `t` is a trait object, a `&Trait` or a `^Trait` (spec §7.6).
+pub fn is_object(res: &Resolution, t: &Ty) -> bool {
+    let (Ty::Ref { inner, .. } | Ty::Ptr { inner, .. }) = t else { return false };
+    matches!(&**inner, Ty::Named { sym, .. } if res.symbol(*sym).kind == SymbolKind::Trait)
+        && !inner.is_own_self()
+}
+
+/// Whether `t` is a text or a slice, or may be: a `view` type parameter, or an associated type
+/// declared `view`. A reference to one is, in C, the view itself, and says nothing of where that is
+/// kept.
+pub fn may_be_text(table: &TypeTable, t: &Ty) -> bool {
+    match t.peeled_refs() {
+        Ty::Str | Ty::ConstStr | Ty::Slice { .. } | Ty::ConstSlice(_) => true,
+        t @ (Ty::Param(_) | Ty::Assoc(_)) => table.placed_as_view(t),
+        _ => false,
+    }
+}
+
+/// The view that the cast `e` makes a trait object of, where the object is of a copy of it: the
+/// object keeps an address, and only a reference written where a text or a slice is kept, `&name`
+/// and `&self.name`, says one. The copy lives to the end of the block, as what `&make()` refers to
+/// does (spec §7.6, T-1377).
+pub fn object_of_a_copy(
+    table: &TypeTable,
+    res: &Resolution,
+    body: &Body,
+    e: ExprId,
+) -> Option<ExprId> {
+    let ExprKind::Cast { operand, .. } = body.expr(e).kind else { return None };
+    let Ty::Ref { mutable: false, inner } = body.ty(operand) else { return None };
+    let of_text = is_object(res, body.ty(e)) && may_be_text(table, inner);
+    (of_text && !text_is_kept(table, body, operand)).then_some(operand)
+}
+
+/// Whether `e` is a `&` of a place that holds a text or a slice, and C has its address.
+fn text_is_kept(table: &TypeTable, body: &Body, e: ExprId) -> bool {
+    let ExprKind::Ref { place, .. } = body.expr(e).kind else { return false };
+    if matches!(body.ty(place), Ty::Ref { .. }) {
+        return false;
+    }
+    let mut at = place;
+    loop {
+        match body.expr(at).kind {
+            ExprKind::Static(_) => return true,
+            // What a constant or a default views is one object for the whole program (T-0771).
+            ExprKind::AssocConst { ref name, .. } => return crate::lift::is_lifted_name(name),
+            // A method of a text is lent it as the text itself.
+            ExprKind::Local(l) => {
+                let local = body.local(l);
+                return local.name != "self" || !may_be_text(table, &local.ty);
+            }
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Index { base, .. } => match body.ty(base) {
+                Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Slice { .. } => {
+                    return true
+                }
+                _ => at = base,
+            },
+            ExprKind::Deref(base) => {
+                return matches!(
+                    body.ty(base),
+                    Ty::Ref { mutable: true, .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }
+                )
+            }
+            _ => return false,
+        }
     }
 }
 

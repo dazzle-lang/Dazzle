@@ -617,17 +617,12 @@ impl Body<'_, '_> {
                     return c.id;
                 }
                 self.expect(elem, &borrowed, a.span);
-                return self
-                    .hir
-                    .expr(
-                        a.span,
-                        borrowed,
-                        hir::ExprKind::Ref { mutable: false, place: c.id, temporary: false },
-                    )
-                    .id;
+                let kind = hir::ExprKind::Ref { mutable: false, place: c.id, temporary: false };
+                let lent = self.hir.expr(a.span, borrowed, kind);
+                return self.object_of_a_view(lent, elem, a.span).id;
             }
             self.expect(elem, &c.ty, a.span);
-            return c.id;
+            return self.object_of_a_view(c, elem, a.span).id;
         }
         let c = self.expr(a, Some(elem));
         self.expect(elem, &c.ty, a.span);

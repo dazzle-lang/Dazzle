@@ -523,6 +523,18 @@ pub fn holds_view(table: &TypeTable, t: &Ty, generic: bool) -> bool {
     holds(table, t, generic, &points, true, 0)
 }
 
+/// Whether what `sig` hands on may be a trait object made of its `&self`: its result, or what it
+/// `sends`, holds one and is in `self`.
+pub fn hands_on_object_of_self(table: &TypeTable, res: &Resolution, sig: &crate::FnSig) -> bool {
+    let object = |t: &Ty| crate::storage::is_object(res, t);
+    let holds_one = |t: &Ty| holds(table, t, false, &object, false, 0);
+    let lent = sig.takes_self.is_some() && !sig.is_mut;
+    let in_self = sig.ret_ties.is_empty() || sig.ret_ties.iter().any(|p| p.root.name == "self");
+    let sent = sig.sends.iter().any(|s| s.what.root.name == "self")
+        && sig.params.iter().any(|p| holds_one(p.ty.peeled()));
+    lent && (sent || (in_self && holds_one(&sig.ret)))
+}
+
 /// Whether something may be changed through a value of `t`: it holds a `&mut`, a mutable slice, or
 /// a closure, which may have captured one, itself or in what it refers to, `&[1]&mut T`.
 pub fn holds_mutable_view(table: &TypeTable, t: &Ty) -> bool {

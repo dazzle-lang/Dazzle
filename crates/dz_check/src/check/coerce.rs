@@ -57,6 +57,29 @@ impl Body<'_, '_> {
         }
     }
 
+    /// `c` made the `&Trait` that `want` is, where it is a `&` of a text or a slice, or of a `view`
+    /// type parameter, which may be one: C holds such a reference as the view itself, so where
+    /// the view is kept has to be known here. A cast says it, and `storage::object_of_a_copy`
+    /// whether what is made an object is a copy (spec §7.6, T-1377). Any other `c` as it is.
+    pub(super) fn object_of_a_view(&mut self, c: Checked, want: &Ty, span: Span) -> Checked {
+        let want = match self.subst(want) {
+            Ty::Optional(inner) => (*inner).clone(),
+            t => t,
+        };
+        if !crate::storage::is_object(self.cx.res, &want) {
+            return c;
+        }
+        let have = self.subst(&c.ty);
+        let Ty::Ref { mutable: false, inner } = &have else { return c };
+        if !crate::storage::may_be_text(&self.cx.table, inner)
+            || !self.base_convertible(&want, &have)
+        {
+            return c;
+        }
+        self.expect(&want, &have, span);
+        self.hir.expr(span, want, hir::ExprKind::Cast { operand: c.id, explicit: false })
+    }
+
     /// Is `base<ba>` an ancestor of `derived<da>` — the struct, and at those arguments?
     /// `Button : Panel<i32>` is a `Panel<i32>` and not a `Panel<f32>` (spec §7.3, T-0035).
     pub(super) fn is_base_of(

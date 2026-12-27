@@ -5201,3 +5201,10 @@ and what runs in between may still read it, which the ties check never said. A p
 
 `ExprKind::Len` of an array wrote the number and never lowered what it was asked of. `effects.rs` is not what says when to: it answers for loops, where a
 `return` is no effect, and `(x or return 9).len` has no call in it. `run` leaves out names and their parts, and lowers everything else.
+
+## A text as a trait object (T-1377, r507; 2026-12-27)
+
+A `&` of a text is the text in C, so an object of one has no address to keep. A copy at the call was the easy answer and a use after free by another name:
+`fn f(x: &&str) -> &Named in x` would have returned the copy's. The checker says the conversion in the tree now, `object_of_a_copy` says of it whether there is a place, and
+the ties check and the lowering ask the same question, so the copy the C makes is the temporary the check knows of. For a `view T` the answer is a copy whatever `T` is at an
+instance: a signature that holds for one and not for another would be an error in the caller of a generic function.

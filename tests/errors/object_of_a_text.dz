@@ -1,0 +1,116 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0414, DZ0414, DZ0414, DZ0414, DZ0414
+//
+// A trait object of a text or a slice keeps the address of where it is kept. Where the reference it
+// is made of does not say that, it is of a copy, which goes as the block ends; and the caller's
+// view given by value is this function's own (spec §7.6, T-1377).
+
+trait Named {
+    fn size(&self) -> i32
+}
+
+impl Named for &str {
+    fn size(&self) -> i32 {
+        return self.byte_len as i32
+    }
+}
+
+impl Named for i32 {
+    fn size(&self) -> i32 {
+        return self
+    }
+}
+
+view struct Label {
+    pub text: &str
+    pub at:   &Named
+}
+
+view struct Kept {
+    pub at: &Named
+}
+
+// Copies.
+fn of_a_reference(x: &&str) -> &Named in x {
+    return x
+}
+
+fn of_a_view_type<view T: Named>(x: &T) -> &Named in x {
+    return x
+}
+
+fn or_none<view T: Named>(x: &T) -> (&Named)? in x {
+    return x
+}
+
+fn of_an_element(xs: &List<&str>) -> &Named in xs {
+    return &xs[0]
+}
+
+fn kept_too_long(x: &&str) {
+    let one = 1
+    let mut k = Kept{ at: &one }
+    {
+        k = Kept{ at: x }
+    }
+    println!("{}", k.at.size())
+}
+
+fn kept_from_a_pass(xs: &[]&str) {
+    let one = 1
+    let mut k = Kept{ at: &one }
+    for &x in xs {
+        k = Kept{ at: x }
+    }
+    println!("{}", k.at.size())
+}
+
+// This function's own.
+fn of_a_parameter(x: &str) -> &Named in x {
+    return &x
+}
+
+fn through_a_local<view T: Named>(x: T) -> &Named in x {
+    let o: &Named = &x
+    return o
+}
+
+fn of_a_field(x: Label) -> &Named in x {
+    return &x.text
+}
+
+fn field_through_a_local(x: Label) -> &Named in x {
+    let o: &Named = &x.text
+    return o
+}
+
+fn a_field_itself(x: Outer) -> &Label in x {
+    return &x.label
+}
+
+view struct Outer {
+    pub label: Label
+}
+
+// Where the text is kept is the caller's, or outlives what the object is given to.
+fn in_a_slice(xs: &[]&str) -> &Named in xs {
+    return &xs[0]
+}
+
+fn in_a_struct(x: &Label) -> &Named in x {
+    return &x.text
+}
+
+fn the_field(x: Label) -> &Named in x {
+    return x.at
+}
+
+fn no_view<T: Named>(x: &T) -> &Named in x {
+    return x
+}
+
+fn used_here(x: &&str) -> i32 {
+    let o: &Named = x
+    return o.size()
+}
+
+fn main() {}

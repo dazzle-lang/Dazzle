@@ -14,7 +14,7 @@
 
 use std::borrow::Cow;
 
-use dz_check::storage::{hands_on_places, temporary_root};
+use dz_check::storage::{hands_on_places, object_of_a_copy, temporary_root};
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
 use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, Local, LocalId, LocalKind, StmtKind};
@@ -51,6 +51,8 @@ pub fn with_held<'a>(
             {
                 root(id)
             }
+            // A trait object of a text that is kept nowhere C can say is of a copy.
+            ExprKind::Cast { .. } => object_of_a_copy(table, res, body, id),
             // The captures of a closure, where one is a view, which the closure is in what it
             // views through and not in the local (T-1214).
             ExprKind::Closure { ref env, .. } if env.iter().any(|c| captures_view(body, *c)) => {
@@ -87,6 +89,17 @@ pub fn with_held<'a>(
     };
     for (viewer, value) in held {
         let id = local(&mut body, value);
+        // The copy an object is of, and not the reference to what was copied.
+        if let (ExprKind::Cast { .. }, Ty::Ref { inner, .. }) =
+            (&body.expr(viewer).kind, body.ty(value))
+        {
+            let ty = (**inner).clone();
+            let of = &mut body.locals[id.index()];
+            of.ty = ty;
+            if of.name != UNNAMED {
+                of.name = format!("a copy of {}", of.name.trim_start_matches('&'));
+            }
+        }
         body.held.push((viewer, id));
     }
     for value in made {

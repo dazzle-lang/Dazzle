@@ -547,7 +547,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (28 open)
+## M22 — Placement finished (27 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -558,7 +558,6 @@ milestones' open tasks come after.
 - **[T-1196](tasks/T-1196-cast-to-a-headers-typedef-vouches-once.md)** A cast to a header's function pointer typedef vouches for it once · feature, interop
 - **[T-1241](tasks/T-1241-hook-put-back-without-same-thread.md)** A hook read from a C global and put back asks for `same_thread` · feature, interop
 - **[T-1374](tasks/T-1374-dz-fix-writes-what-is-written.md)** `dz fix` writes a clause that is written already, on every pass · bug, cli
-- **[T-1377](tasks/T-1377-text-or-slice-as-a-trait-object.md)** A text or a slice made a trait object does not compile in C · bug, codegen
 - **[T-1378](tasks/T-1378-optional-in-a-map-item-kills-the-item.md)** What an item's optional owns, changed in a loop over a map, ends the item · bug, flow
 - **[T-1379](tasks/T-1379-view-struct-field-copied-to-a-local.md)** A view struct kept in a view struct cannot be copied to a local · bug, flow
 - **[T-1380](tasks/T-1380-view-struct-that-owns-a-string-and-its-drop.md)** A view struct that owns a `String` is said to read its views when it is dropped · bug, flow

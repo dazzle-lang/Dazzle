@@ -1,0 +1,213 @@
+// A text and a slice as a trait object (spec §7.6, T-1377). The object keeps an address, and C holds
+// a `&` of a text as the text: it is the address of where the text is kept where that is said,
+// `&v`, and of a copy that lives to the end of the block where it is not.
+trait Named {
+    fn size(&self) -> i32
+
+    fn twice(&self) -> i32 {
+        return self.size() * 2
+    }
+
+    // An object of `self` in a default, which does not leave it.
+    fn shown(&self) {
+        show(&self)
+    }
+}
+
+impl Named for &str {
+    fn size(&self) -> i32 {
+        return self.byte_len as i32
+    }
+}
+
+impl Named for &[]i32 {
+    fn size(&self) -> i32 {
+        return self.len as i32
+    }
+}
+
+impl Named for i32 {
+    fn size(&self) -> i32 {
+        return self
+    }
+}
+
+struct Big {
+    pub name: String
+}
+
+impl Named for Big {
+    fn size(&self) -> i32 {
+        return self.name.as_str().byte_len as i32
+    }
+}
+
+view struct Label {
+    pub text: &str
+    pub at:   &Named
+}
+
+view struct Kept {
+    pub text: &str
+}
+
+impl Kept {
+    pub fn named(&self) -> &Named in self {
+        return &self.text
+    }
+}
+
+// In a constant and in a default, one object for the whole program.
+const GREETING: &str = "greeting"
+
+const ONE: &Named = &"one"
+
+const BOTH: [2]&Named = [&"both", &GREETING]
+
+fn show_or(x: &Named = &"a default") {
+    show(x)
+}
+
+fn show(x: &Named) {
+    println!("{} {}", x.size(), x.twice())
+}
+
+fn maybe(x: (&Named)?) {
+    if let &n = x {
+        println!("some {}", n.size())
+    } else {
+        println!("none")
+    }
+}
+
+fn all(xs: ..&Named) {
+    for &x in xs {
+        print!("{} ", x.size())
+    }
+    println!("")
+}
+
+fn told<view T: Named>(x: &T) {
+    show(x)
+    let o: &Named = x
+    println!("{}", o.size())
+}
+
+fn first(xs: &List<&str>) -> &str in xs {
+    return xs[0]
+}
+
+fn through(x: &&str) {
+    show(x)
+}
+
+fn chosen(k: bool, a: &str, b: &str) -> i32 {
+    let o: &Named = if k {
+        &a
+    } else {
+        &b
+    }
+    return o.size()
+}
+
+fn loops(xs: &[]&str) {
+    for &x in xs {
+        show(x)
+    }
+    for x in xs {
+        let o: &Named = &x
+        print!("{} ", o.size())
+    }
+    println!("")
+    let mut i = 0
+    while size_of(&xs[i]) > 1 {
+        i += 1
+    }
+    println!("i {}", i)
+}
+
+fn size_of(x: &Named) -> i32 {
+    return x.size()
+}
+
+fn main() {
+    let v: &str = "text"
+    show(&v)
+    show(&"literal")
+    let xs = [1, 2, 3]
+    let s: &[]i32 = xs[..]
+    show(&s)
+    show(&xs[1..])
+    let o: &Named = &v
+    println!("{}", o.size())
+    v.shown()
+
+    // The object is of the place, and sees what is put there.
+    let mut w: &str = "one"
+    {
+        let p: &Named = &w
+        println!("{}", p.size())
+    }
+    w = "three"
+    let p: &Named = &w
+    println!("{}", p.size())
+
+    let k = 4
+    let objects: [4]&Named = [&v, &s, &k, &"in an array"]
+    for &a in objects {
+        print!("{} ", a.size())
+    }
+    println!("")
+    let mut list = List<&Named>()
+    list.push(&v)
+    list.push(&s)
+    list.push(&k)
+    for a in list {
+        print!("{} ", a.size())
+    }
+    println!("")
+
+    maybe(&v)
+    maybe(&"abc")
+    maybe(none)
+    all(&v, 7, "ab", s, &w, Big{ name: String("a name") })
+    told(&v)
+    told(&s)
+    told(&k)
+    told(&Big{ name: String("of a struct") })
+    through(&v)
+
+    let mut texts = List<&str>()
+    texts.push("a")
+    texts.push("bcd")
+    show(&texts[1])
+    show(&first(&texts))
+    loops(["ab", "cde", "f"])
+    println!("{} {}", chosen(true, "a", "bc"), chosen(false, "a", "bc"))
+
+    let l = Label{ text: "label", at: &v }
+    show(&l.text)
+    show(l.at)
+    let kept = Kept{ text: "kept" }
+    show(kept.named())
+    let pair = ("pair", 1)
+    show(&pair.0)
+    let of: (&str)? = "held"
+    if let &t = of {
+        show(t)
+    }
+    show(&GREETING)
+    show(ONE)
+    show(BOTH[1])
+    show_or()
+    let owned = String("of a string")
+    show(&owned.as_str())
+    let f = fn() { show(&v) }
+    f()
+    let q = v.byte_len > 3 && size_of(&owned.as_str().cut_bytes(0, 2)) == 2
+    println!("{}", q)
+    let mut m: &str = "changed"
+    let r = &mut m
+    show(r)
+    show(&r)
+}

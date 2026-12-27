@@ -534,9 +534,14 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// only if the branch runs, and dropped at the block's end only if it was.
     pub(super) fn held(&mut self, e: ExprId, v: Expr) -> Expr {
         let ty = self.ty(e).clone();
-        let c = self.g.c_ty(&ty);
+        self.held_value(&ty, v)
+    }
+
+    /// [`Self::held`] of `v`, a `ty`.
+    pub(super) fn held_value(&mut self, ty: &Ty, v: Expr) -> Expr {
+        let c = self.g.c_ty(ty);
         let name = self.fresh("held");
-        let glue = self.g.drop_glue(&ty);
+        let glue = self.g.drop_glue(ty);
         let depth = self.stmt_out_depth.clamp(1, self.out.len());
         let scope = self.stmt_scope_depth.clamp(1, self.scopes.len().max(1)) - 1;
         if depth == self.out.len() {
@@ -546,7 +551,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             return Expr::raw(name).addr();
         }
-        self.built_at(name.clone(), &ty, v, depth - 1, scope);
+        self.built_at(name.clone(), ty, v, depth - 1, scope);
         Expr::raw(name).addr()
     }
 

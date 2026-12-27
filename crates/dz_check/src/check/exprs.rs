@@ -65,6 +65,9 @@ impl Body<'_, '_> {
             .filter(|_| self.literals_only(e));
         let expected = number.as_ref().or(expected);
         let mut checked = self.expr_inner(e, expected);
+        if let Some(want) = expected {
+            checked = self.object_of_a_view(checked, want, e.span);
+        }
         // A `const &str` read where no `const &str` is wanted is a plain `str`: one C++ type,
         // so nothing converts, and every operation on text applies (spec §5.3). Where a place
         // of it is written, its type is kept (`assign`, `&mut`).

@@ -205,6 +205,10 @@ one, for a slice of its array, and for a constant array that is made at each use
 have storage of their own is decided in one place, `dz_check::storage`, which the checks and
 the C both read, so the two cannot disagree on what dies (T-0769).
 
+A trait object of a text or a slice is of a temporary too, where the reference it is made of does not say
+where the view is kept: C holds that reference as the view, so the object is of a copy
+(`storage::object_of_a_copy`, T-1377). It is so of an `x: &T` of a `view T` whatever its `T` is.
+
 A value used where it is made, `make()` in `make().first()`, dies sooner: with its statement, or
 with the branch, `or`, condition or block value it is made in, each a C block of its own. It is a
 root too, for as long (`Body::made`, T-0910). Here the two could disagree: `on_its_own` in the ties

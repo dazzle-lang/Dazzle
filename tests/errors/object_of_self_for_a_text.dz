@@ -1,0 +1,26 @@
+// expect: DZ0532
+//
+// A trait's default that hands on an object of its `&self` is not for a type C holds as a view: the
+// address of the text is gone when it returns (spec §7.6, T-1377).
+
+trait Shown {
+    fn width(&self) -> i32
+
+    fn shown(&self) -> &Shown in self {
+        return &self
+    }
+}
+
+impl Shown for &str {
+    fn width(&self) -> i32 {
+        return self.byte_len as i32
+    }
+}
+
+impl Shown for i32 {
+    fn width(&self) -> i32 {
+        return self
+    }
+}
+
+fn main() {}

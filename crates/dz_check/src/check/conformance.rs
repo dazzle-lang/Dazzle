@@ -251,6 +251,25 @@ fn check_impl_conformance(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &st
         // f32)` rather than for `Rhs` (spec §11.2).
         let Some(want) = cx.table.trait_method(r, &imp.self_ty, method) else { continue };
         match imp.methods.get(method) {
+            // A reference to a text is the text, in C and to a method of one: there is no address
+            // for the object to keep once the default returns (T-1377).
+            None if spec.methods[method].has_body
+                && crate::storage::may_be_text(&cx.table, &imp.self_ty)
+                && crate::ties::hands_on_object_of_self(&cx.table, cx.res, &want) =>
+            {
+                cx.error_help(
+                    codes::MISSING_TRAIT_MEMBER,
+                    imp.span,
+                    format!("`impl {trait_name} for {me}` cannot take the default `{method}`"),
+                    format!("`{trait_name}::{method}` hands on an object of its `&self`"),
+                    format!(
+                        "a trait object keeps the address of what it is made of, and a method of \
+                         a `{me}` is lent the `{me}` itself, which has none once it returns: write \
+                         `{method}` here, or wrap the `{me}` in a `view struct` and implement \
+                         `{trait_name}` for that (spec §7.6)"
+                    ),
+                );
+            }
             None if spec.methods[method].has_body => {}
             None => {
                 let shown = signature_of(cx, method, &want);

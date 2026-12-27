@@ -1,0 +1,9 @@
+[module]
+name    = "text_as_an_object"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

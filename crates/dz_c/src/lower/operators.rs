@@ -289,6 +289,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 return Expr::Compound(handle, vec![Expr::raw("NULL"); words]);
             }
             let data = match from {
+                // What a `&` of a text is in C is the text (`lends_view`).
+                Ty::Ref { .. } if lends_view(from) => v.addr(),
                 Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. } => v,
                 _ => v.addr(),
             };
