@@ -1,0 +1,61 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (loops_and_their_jumps),\nr#\"\nfn t_labels(n: i32) {\n    outer: while n > 0 {\n        let a = make(1)\n        while true {\n            let b = make(2)\n            if see(&b) { break outer }\n            if see(&a) { continue outer }\n            if n == 3 { break }\n        }\n    }\n}\nfn t_count(n: i32) -> i32 {\n    let mut sum = 0\n    for i in 0..n { sum += i }\n    return sum\n}\n\"#)"
+---
+fn `t_labels`(n: i32)
+b0:
+    %0 = n
+    %1 = make value { %0, 0 }
+    if %1 then b1 else b9
+b1:
+    a = call `make`(1)
+    go b2
+b2:
+    b = call `make`(2)
+    %2 = &b
+    %3 = call `see`(%2)
+    if %3 then b3 else b4
+b3:
+    drop b
+    drop a
+    go b9
+b4:
+    %4 = &a
+    %5 = call `see`(%4)
+    if %5 then b5 else b6
+b5:
+    drop b
+    drop a
+    go b0
+b6:
+    %6 = n
+    %7 = make value { %6, 3 }
+    if %7 then b7 else b8
+b7:
+    drop b
+    drop a
+    go b0
+b8:
+    drop b
+    go b2
+b9:
+    return
+
+fn `t_count`(n: i32)
+b0:
+    sum := 0
+    %0 = n
+    use %0
+    go b1
+b1:
+    if another then b2 else b3
+b2:
+    i = make count { }
+    %1 = i
+    %2 = sum
+    %3 = make value { %2, %1 }
+    sum <- %3
+    go b1
+b3:
+    %4 = sum
+    return %4

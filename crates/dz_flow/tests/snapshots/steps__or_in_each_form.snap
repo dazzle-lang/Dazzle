@@ -1,0 +1,94 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (or_in_each_form),\nr#\"\nfn t_value(n: i32) -> Noisy { return maybe(n) or make(2) }\nfn t_return(n: i32) !-> bool {\n    let a = make(1)\n    let b = risky(n) or return\n    return see(&b)\n}\nfn t_block(n: i32) -> bool {\n    let b = risky(n) or { e ->\n        println!(\"{}\", e.message)\n        return false\n    }\n    return take(b)\n}\nfn t_ignore(n: i32) { risky(n) or ignore }\nfn t_unreachable(n: i32) -> bool {\n    let b = maybe(n) or unreachable\n    return see(&b)\n}\n\"#)"
+---
+fn `t_value`(n: i32)
+b0:
+    %0 = n
+    %1 = call `maybe`(%0)
+    switch %1 { holds b1, empty b2 }
+b1:
+    %2 = move %1<some>
+    go b3
+b2:
+    gone %1
+    %2 = call `make`(2)
+    go b3
+b3:
+    return %2
+
+fn `t_return`(n: i32)
+b0:
+    a = call `make`(1)
+    %0 = n
+    %1 = call `risky`(%0)
+    switch %1 { holds b1, empty b2 }
+b1:
+    b = move %1<ok>
+    %2 = &b
+    %3 = call `see`(%2)
+    %4 = make ok { <ok>: %3 }
+    drop b
+    drop a
+    return %4
+b2:
+    %5 = move %1<error>
+    %6 = make error { <error>: %5 }
+    drop a
+    return %6
+
+fn `t_block`(n: i32)
+b0:
+    %0 = n
+    %1 = call `risky`(%0)
+    switch %1 { holds b1, empty b2 }
+b1:
+    b = move %1<ok>
+    %2 = move b
+    %3 = call `take`(%2)
+    return %3
+b2:
+    e = move %1<error>
+    %4 = &e.message
+    arg· := %4
+    fmt· = call `Formatter::stream`(0) [format]
+    %5 = &mut fmt·
+    call `Formatter::begin_arg`(%5, lit, lit) [format]
+    %6 = &arg·*
+    %7 = &mut fmt·
+    call `Format::format`(%6, %7) [format]
+    %8 = &mut fmt·
+    call `Formatter::finish`(%8, lit) [format]
+    drop fmt·
+    %9 := lit
+    drop e
+    return %9
+
+fn `t_ignore`(n: i32)
+b0:
+    %0 = n
+    %1 = call `risky`(%0)
+    switch %1 { holds b1, empty b2 }
+b1:
+    drop %1
+    go b3
+b2:
+    drop %1
+    go b3
+b3:
+    return
+
+fn `t_unreachable`(n: i32)
+b0:
+    %0 = n
+    %1 = call `maybe`(%0)
+    switch %1 { holds b1, empty b2 }
+b1:
+    b = move %1<some>
+    %2 = &b
+    %3 = call `see`(%2)
+    drop b
+    return %3
+b2:
+    gone %1
+    stop

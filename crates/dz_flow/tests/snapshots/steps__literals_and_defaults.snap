@@ -1,0 +1,31 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (literals_and_defaults),\nr#\"\nstruct Sized { pub n: i32 = 7; pub of: Noisy = make(1); pub m: i32 }\nfn left(n: i32, by: i32 = 4, of: &str = \"x\") -> i32 { return n * by }\nfn t_fields() -> Sized { return Sized{ m: 1 } }\nfn t_call() -> i32 { return left(2) }\nfn t_union() -> Shape { return Shape::Named{ name: String(\"a\") } }\nfn t_array() -> [2]Noisy {\n    let a = make(1)\n    return [a, make(2)]\n}\n\"#)"
+---
+fn `t_fields`()
+b0:
+    %0 = call `Sized::of`() [default]
+    %1 = make struct { .n: 7, .of: %0, .m: 1 }
+    return %1
+
+fn `t_call`()
+b0:
+    %0 = call the default 1 of `left`() [default]
+    %1 = call the default 2 of `left`() [default]
+    %2 = call `left`(2, %0, %1)
+    return %2
+
+fn `t_union`()
+b0:
+    %0 = call the default 1 of `String`() [default]
+    %1 = call `String`(lit, %0)
+    %2 = make Named { .name: %1 }
+    return %2
+
+fn `t_array`()
+b0:
+    a = call `make`(1)
+    %0 = move a
+    %1 = call `make`(2)
+    %2 = make array { [0]: %0, [1]: %1 }
+    return %2

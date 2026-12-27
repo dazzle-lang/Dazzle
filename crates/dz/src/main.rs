@@ -185,14 +185,14 @@ fn dz_main() -> ExitCode {
     // after their edit, and the server for as long as it runs, so they keep it.
     if matches!(
         args.first().map(String::as_str),
-        Some("check" | "placements" | "hir" | "test" | "bench" | "api" | "query")
+        Some("check" | "placements" | "hir" | "steps" | "test" | "bench" | "api" | "query")
     ) {
         dz_driver::analyse_once();
     }
     // These make no C++, so memory is placed only where something reads it.
     if matches!(
         args.first().map(String::as_str),
-        Some("check" | "placements" | "hir" | "api" | "query")
+        Some("check" | "placements" | "hir" | "steps" | "api" | "query")
     ) {
         dz_driver::generates_no_code();
     }
@@ -220,6 +220,11 @@ fn dz_main() -> ExitCode {
         },
         Some("placements") => match build_args(&args) {
             Ok(b) => cmd_placements(&b.path, &b.options, b.compilers(), b.json, b.heap),
+            Err(code) => code,
+        },
+        // Not in the usage: it shows what the compiler makes of a body, for whoever works on it.
+        Some("steps") => match build_args(&args).and_then(one_file) {
+            Ok(b) => cmd_steps(&b.path, &b.options, b.compilers(), b.function.as_deref()),
             Err(code) => code,
         },
         Some("hir") => match build_args(&args) {
@@ -727,6 +732,61 @@ fn with_the_files_line_ends<'a>(new: &'a str, file: &str) -> std::borrow::Cow<'a
         return new.into();
     }
     new.replace("\r\n", "\n").replace('\n', "\r\n").into()
+}
+
+/// `dz steps`: each body of the project as the graph of simple instructions the reference
+/// checker reads (T-1390), and what its own checks say of it. With `function`, only those of
+/// that name, `add` or `World::step`, `std`'s among them.
+fn cmd_steps(
+    entry: &str,
+    options: &dz_driver::BuildOptions,
+    compilers: cbuild::Compilers<'_>,
+    function: Option<&str>,
+) -> ExitCode {
+    use dz_flow::steps;
+    let analysis = analyse_for_build(entry, options, compilers);
+    let errors = analysis.diags.has_errors();
+    if errors {
+        dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
+    }
+    let (Some(hir), Some(table), Some(res)) =
+        (&analysis.hir, &analysis.table, &analysis.resolution)
+    else {
+        return failure(&analysis.diags);
+    };
+    let own = |b: &dz_hir::Body| analysis.map.try_get(b.file).is_some_and(|f| f.path().is_file());
+    let mut wrong = false;
+    for (_, body) in hir.bodies() {
+        let name = steps::print::owner_name(&body.owner, table, res);
+        let wanted = match function {
+            Some(f) => name == f || name.rsplit("::").next() == Some(f),
+            None => own(body),
+        };
+        if !wanted {
+            continue;
+        }
+        for b in body.with_closures() {
+            for s in steps::lower_body(b, hir, table, res) {
+                let printer = steps::print::Printer { body: b, table, res };
+                println!("{}", printer.print(&s));
+                for (why, _) in &s.unknown {
+                    println!("unknown: {why}");
+                }
+                for f in steps::check::check(&s, table) {
+                    println!("fault: b{}: {}: {}", f.block.0, f.what, f.about);
+                    wrong = true;
+                }
+            }
+        }
+    }
+    if errors {
+        return failure(&analysis.diags);
+    }
+    if wrong {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 /// `dz placements`: where each allocation goes, a scope's region, the caller's result
@@ -1242,6 +1302,8 @@ struct BuildArgs {
     cranelift: bool,
     /// `dz placements --heap`: only the sites on the heap or in a shared region.
     heap: bool,
+    /// `dz steps --fn name`: only the bodies of that name.
+    function: Option<String>,
     /// `dz run`, after `--`: what the program is given.
     program_args: Vec<String>,
 }
@@ -1271,6 +1333,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         cc: None,
         cranelift: false,
         heap: false,
+        function: None,
         program_args: Vec::new(),
     };
     let mut named = false;
@@ -1296,6 +1359,13 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--" if args[0] == "run" => out.program_args = rest.by_ref().cloned().collect(),
             "--dry-run" if args[0] == "fix" => out.dry_run = true,
             "--heap" if args[0] == "placements" => out.heap = true,
+            "--fn" if args[0] == "steps" => match rest.next() {
+                Some(f) => out.function = Some(f.clone()),
+                None => {
+                    eprintln!("error: `--fn` needs the name of a function\n{HELP}");
+                    return Err(ExitCode::FAILURE);
+                }
+            },
             "--no-line-directives" => out.line_directives = false,
             "--timings" => out.timings = true,
             "--backend" => {

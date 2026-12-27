@@ -1,0 +1,17 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "format!(\"{found:#?}\")"
+---
+{
+    "a `maybe` that is certain": 21,
+    "a place in what is not there": 13,
+    "a place that was moved out": 1,
+    "a value that owns is copied": 5,
+    "a write that ends what is not there": 1,
+    "a write that forgets what was there": 1,
+    "an end of what is not there": 16,
+    "left without ending": 24,
+    "made where it still is": 10,
+    "read before it is there, or after it ended": 7,
+    "storage gone with a value in it": 4,
+}

@@ -1,0 +1,80 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (loops_over_things),\nr#\"\nfn t_slice(xs: &[]Noisy) {\n    for &x in xs { see(x) }\n}\nfn t_list(xs: &List<Noisy>) {\n    for &x in xs { see(x) }\n}\nfn t_consumed() {\n    let xs = [make(1), make(2)]\n    for x in xs {\n        if see(&x) { break }\n        take(x)\n    }\n}\nfn t_other_slice(first: &[]i32, second: &[]i32) -> i32 {\n    let mut xs = first\n    let mut sum = 0\n    for x in xs { sum += x; xs = second }\n    return sum\n}\n\"#)"
+---
+fn `t_slice`(xs: []Noisy)
+b0:
+    if another then b1 else b2
+b1:
+    x = &xs*[_]
+    %0 = x
+    %1 = call `see`(%0)
+    go b0
+b2:
+    return
+
+fn `t_list`(xs: &List<Noisy>)
+b0:
+    %0 = &xs*
+    %1 = call `Iterable::iter`(%0)
+    go b1
+b1:
+    %2 = &%1
+    %3 = call `valid`(%2) [loop]
+    if %3 then b2 else b3
+b2:
+    %4 = &mut %1
+    x = call `get`(%4) [loop]
+    %5 = x
+    %6 = call `see`(%5)
+    %7 = &mut %1
+    call `advance`(%7) [loop]
+    go b1
+b3:
+    gone %1
+    return
+
+fn `t_consumed`()
+b0:
+    %0 = call `make`(1)
+    %1 = call `make`(2)
+    xs = make array { [0]: %0, [1]: %1 }
+    %2 = move xs
+    go b1
+b1:
+    if another then b2 else b5
+b2:
+    x = move %2[_]
+    %3 = &x
+    %4 = call `see`(%3)
+    if %4 then b3 else b4
+b3:
+    drop x
+    go b5
+b4:
+    %5 = move x
+    %6 = call `take`(%5)
+    go b1
+b5:
+    drop rest %2
+    return
+
+fn `t_other_slice`(first: []i32, second: []i32)
+b0:
+    xs = first
+    sum := 0
+    go b1
+b1:
+    if another then b2 else b3
+b2:
+    x = xs*[_]
+    %0 = x
+    %1 = sum
+    %2 = make value { %1, %0 }
+    sum <- %2
+    %3 = second
+    xs <- %3
+    go b1
+b3:
+    %4 = sum
+    return %4

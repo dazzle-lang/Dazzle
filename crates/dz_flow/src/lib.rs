@@ -41,6 +41,7 @@ pub mod no_heap;
 pub mod placement;
 pub mod rc_writes;
 pub mod release;
+pub mod steps;
 pub(crate) mod storing;
 pub(crate) mod thread_reads;
 pub mod ties;

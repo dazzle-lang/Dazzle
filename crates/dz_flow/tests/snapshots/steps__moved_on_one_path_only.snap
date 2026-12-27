@@ -1,0 +1,45 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (moved_on_one_path_only),\nr#\"\nfn t_one_path(flag: bool) {\n    let a = make(1)\n    if flag { take(a) }\n}\nfn t_field(flag: bool, p: Pair) {\n    if flag { take(p.a) }\n}\nfn t_put_back(flag: bool) {\n    let mut a = make(1)\n    if flag { take(a) }\n    a = make(2)\n}\n\"#)"
+---
+fn `t_one_path`(flag: bool)
+b0:
+    a = call `make`(1)
+    %0 = flag
+    if %0 then b1 else b2
+b1:
+    %1 = move a
+    %2 = call `take`(%1)
+    go b2
+b2:
+    drop? a
+    return
+
+fn `t_field`(flag: bool, p: Pair)
+b0:
+    %0 = flag
+    if %0 then b1 else b2
+b1:
+    %1 = move p.a
+    %2 = call `take`(%1)
+    go b2
+b2:
+    drop p.b
+    drop? p.a
+    gone p
+    return
+
+fn `t_put_back`(flag: bool)
+b0:
+    a = call `make`(1)
+    %0 = flag
+    if %0 then b1 else b2
+b1:
+    %1 = move a
+    %2 = call `take`(%1)
+    go b2
+b2:
+    %3 = call `make`(2)
+    a <-? %3
+    drop a
+    return

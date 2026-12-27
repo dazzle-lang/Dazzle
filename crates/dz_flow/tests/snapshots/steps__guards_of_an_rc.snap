@@ -1,0 +1,64 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (guards_of_an_rc),\nr#\"\nstruct Sprite { pub skin: Rc<Noisy> = null }\nfn t_if_let(s: &mut Sprite) -> i32 {\n    if let &t = s.skin {\n        s.skin = null\n        return t.n\n    }\n    return 0\n}\nfn t_or(h: &Rc<Noisy>) -> bool {\n    let t = h or return false\n    return see(t)\n}\nfn t_while(h: &mut Rc<Noisy>) {\n    while (h or return).n > 0 { h = null }\n}\n\"#)"
+---
+fn `t_if_let`(s: &mut Sprite)
+b0:
+    %0 = &s*.skin
+    _guard = call `Nullable::guard`(%0)
+    %1 = &_guard
+    %2 = call `Nullable::ptr`(%1)
+    switch %2 { holds b1, empty b2 }
+b1:
+    %3 = %2
+    t = make as &Noisy { %3 }
+    s*.skin <- lit
+    %4 = t*.n
+    drop _guard
+    return %4
+b2:
+    drop _guard
+    %5 := 0
+    return %5
+
+fn `t_or`(h: &Rc<Noisy>)
+b0:
+    %0 = &h*
+    _guard = call `Nullable::guard`(%0)
+    %1 = &_guard
+    %2 = call `Nullable::ptr`(%1)
+    switch %2 { holds b1, empty b2 }
+b1:
+    %3 = %2
+    t = make as &Noisy { %3 }
+    %4 = t
+    %5 = call `see`(%4)
+    drop _guard
+    return %5
+b2:
+    %6 := lit
+    drop _guard
+    return %6
+
+fn `t_while`(h: &mut Rc<Noisy>)
+b0:
+    %0 = &h*
+    _guard = call `Nullable::guard`(%0)
+    %1 = &_guard
+    %2 = call `Nullable::ptr`(%1)
+    switch %2 { holds b1, empty b4 }
+b1:
+    %3 = %2
+    %4 = make as &mut Noisy { %3 }
+    %5 = %4*.n
+    %6 = make value { %5, 0 }
+    drop _guard
+    if %6 then b2 else b3
+b2:
+    h* <- lit
+    go b0
+b3:
+    return
+b4:
+    drop _guard
+    return

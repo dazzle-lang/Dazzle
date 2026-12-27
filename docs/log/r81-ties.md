@@ -3182,3 +3182,12 @@ accepted and prints nothing is to be read before it is called harmless.
 
 `dz_check` numbers a closure's locals and the function's from zero each, and kept both in the same maps, so what was noted of an outer local was read as said of a closure's. Valid code
 was refused, a wrong type was given, and one program was a panic. Each map is keyed by whose local it is (`OwnLocal`).
+
+## A body lowered to simple instructions (T-1390; 2026-12-27)
+
+The checker of ties walks the typed tree, so each rule is written once for each construct, and what one forgot is a hole. This is the first stage of the one that replaces it:
+`crates/dz_flow/src/steps/` turns a body into a graph of borrows, reads, writes, calls, makes and ends, with everything a line does not show written out. Nothing depends on it yet.
+The lowering writes an end for whatever a scope holds, and `settle.rs` then works out which ends happen, once every move is known, as rustc does. `check.rs` asks the same question
+another way, each name by itself over every way through the body, so a mistake in one is not repeated in the other; a test spoils a good graph one instruction at a time to see that it notices.
+Reading the graphs beside the C found two things no test had: a `while` whose condition takes an `Rc`'s guard never drops it, and a `for` over a local slice reads the local again on each pass,
+so a body that puts another slice there and frees its list has the next pass read freed memory. The graph says what the C does of the second, since a checker that is told of a copy cannot see it.

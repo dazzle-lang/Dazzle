@@ -1,0 +1,43 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (if_let_on_each_kind),\nr#\"\nfn t_made(n: i32) -> bool {\n    if let v = maybe(n) { return take(v) }\n    return false\n}\nfn t_lent(v: &Noisy?) -> bool {\n    if let &x = v { return see(x) } else { return false }\n}\nfn t_reference(v: &Noisy?) -> i32 {\n    return if let &x = v { x.n } else { 0 }\n}\n\"#)"
+---
+fn `t_made`(n: i32)
+b0:
+    %0 = n
+    %1 = call `maybe`(%0)
+    switch %1 { holds b1, empty b2 }
+b1:
+    v = move %1<some>
+    %2 = move v
+    %3 = call `take`(%2)
+    return %3
+b2:
+    gone %1
+    %4 := lit
+    return %4
+
+fn `t_lent`(v: &Noisy?)
+b0:
+    switch v* { holds b1, empty b2 }
+b1:
+    x = &v*<some>
+    %0 = x
+    %1 = call `see`(%0)
+    return %1
+b2:
+    %2 := lit
+    return %2
+
+fn `t_reference`(v: &Noisy?)
+b0:
+    switch v* { holds b1, empty b2 }
+b1:
+    x = &v*<some>
+    %0 = x*.n
+    go b3
+b2:
+    %0 := 0
+    go b3
+b3:
+    return %0

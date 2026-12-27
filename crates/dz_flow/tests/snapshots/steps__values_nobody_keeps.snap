@@ -1,0 +1,43 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (values_nobody_keeps),\nr#\"\nfn t_dropped() {\n    make(1)\n    let _ = make(2)\n    let (a, _) = (make(3), make(4))\n    see(&a)\n}\nfn t_part() -> i32 { return make(1).n }\nfn two(a: Noisy, b: Noisy) -> bool { return a.n > b.n }\nfn t_leaves_in_the_middle(n: i32) -> bool { return two(make(1), maybe(n) or return false) }\n\"#)"
+---
+fn `t_dropped`()
+b0:
+    %0 = call `make`(1)
+    drop %0
+    %1 = call `make`(2)
+    drop %1
+    %2 = call `make`(3)
+    %3 = call `make`(4)
+    %4 = make tuple { .0: %2, .1: %3 }
+    a = move %4.0
+    drop %4.1
+    gone %4
+    %5 = &a
+    %6 = call `see`(%5)
+    drop a
+    return
+
+fn `t_part`()
+b0:
+    %0 = call `make`(1)
+    %1 = %0.n
+    drop %0
+    return %1
+
+fn `t_leaves_in_the_middle`(n: i32)
+b0:
+    %0 = call `make`(1)
+    %1 = n
+    %2 = call `maybe`(%1)
+    switch %2 { holds b1, empty b2 }
+b1:
+    %3 = move %2<some>
+    %4 = call `two`(%0, %3)
+    return %4
+b2:
+    gone %2
+    %5 := lit
+    drop %0
+    return %5

@@ -1,0 +1,51 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (blocks_that_are_values),\nr#\"\nfn t_values(flag: bool) -> bool {\n    let a = if flag { make(1) } else { let t = make(2); take(t); make(3) }\n    let b = { let q = make(4); see(&q) }\n    return see(&a) && b\n}\nfn t_or(n: i32) -> Noisy? {\n    let a = maybe(n) or maybe(2)\n    return a\n}\n\"#)"
+---
+fn `t_values`(flag: bool)
+b0:
+    %0 = flag
+    if %0 then b1 else b2
+b1:
+    a = call `make`(1)
+    go b3
+b2:
+    t = call `make`(2)
+    %1 = move t
+    %2 = call `take`(%1)
+    a = call `make`(3)
+    go b3
+b3:
+    q = call `make`(4)
+    %3 = &q
+    b = call `see`(%3)
+    drop q
+    %4 = &a
+    %5 = call `see`(%4)
+    if %5 then b4 else b5
+b4:
+    %6 = b
+    go b6
+b5:
+    %6 := lit
+    go b6
+b6:
+    drop a
+    return %6
+
+fn `t_or`(n: i32)
+b0:
+    %0 = n
+    %1 = call `maybe`(%0)
+    switch %1 { holds b1, empty b2 }
+b1:
+    %2 = move %1<some>
+    a = make some { <some>: %2 }
+    go b3
+b2:
+    gone %1
+    a = call `maybe`(2)
+    go b3
+b3:
+    %3 = move a
+    return %3

@@ -1,0 +1,28 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (defers_and_early_returns),\nr#\"\nfn t_defers(n: i32) -> bool {\n    let mut a = make(1)\n    defer touch(&mut a)\n    if n > 1 { return see(&a) }\n    let b = make(2)\n    defer see(&b)\n    return n == 0\n}\n\"#)"
+---
+fn `t_defers`(n: i32)
+b0:
+    a = call `make`(1)
+    %0 = n
+    %1 = make value { %0, 1 }
+    if %1 then b1 else b2
+b1:
+    %2 = &a
+    %3 = call `see`(%2)
+    %4 = &mut a
+    call `touch`(%4)
+    drop a
+    return %3
+b2:
+    b = call `make`(2)
+    %5 = n
+    %6 = make value { %5, 0 }
+    %7 = &b
+    %8 = call `see`(%7)
+    drop b
+    %9 = &mut a
+    call `touch`(%9)
+    drop a
+    return %6

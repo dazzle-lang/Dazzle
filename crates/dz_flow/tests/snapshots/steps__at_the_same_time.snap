@@ -1,0 +1,13 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (at_the_same_time),\nr#\"\nfn t_parallel(p: &mut Pair) lends p {\n    parallel {\n        touch(&mut p.a)\n        touch(&mut p.b)\n    }\n}\n\"#)"
+---
+fn `t_parallel`(p: &mut Pair)
+b0:
+    %0 = &mut p*.a
+    %1 = &mut p*.b
+    together {
+    call `touch`(%0)
+    call `touch`(%1)
+    }
+    return

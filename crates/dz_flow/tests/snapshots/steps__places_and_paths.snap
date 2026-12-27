@@ -1,0 +1,21 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (places_and_paths),\nr#\"\nstruct Grid { pub rows: List<Pair>; pub at: [4]Pair; pub one: Box<Noisy> }\nfn t_paths(g: &mut Grid, i: usize) kills g.at[*].a {\n    touch(&mut g.at[i].a)\n    g.at[i + 1].b.n = 3\n    touch(&mut g.at[2].b)\n    touch(&mut g.rows[i].a)\n    g.at[i].a = make(1)\n}\n\"#)"
+---
+fn `t_paths`(g: &mut Grid, i: usize)
+b0:
+    %0 = &mut g*.at[i].a
+    call `touch`(%0)
+    g*.at[i+1].b.n <- 3
+    %1 = &mut g*.at[2].b
+    call `touch`(%1)
+    %2 = &mut g*.rows
+    %3 = i
+    %4 = call the default 1 of `IndexMut::index_mut`() [default]
+    %5 = call `IndexMut::index_mut`(%2, %3, %4) [index]
+    %6 = &mut %5*.a
+    call `touch`(%6)
+    %7 = call `make`(1)
+    g*.at[i].a <- %7
+    gone i
+    return

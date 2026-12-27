@@ -1,0 +1,45 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (formatting),\nr#\"\nfn t_format(a: &Noisy, n: i32) -> String {\n    println!(\"{} of {}\", a.n, make(n).n)\n    return format!(\"{}\", n)\n}\n\"#)"
+---
+fn `t_format`(a: &Noisy, n: i32)
+b0:
+    %0 = &a*.n
+    %1 = n
+    %2 = call `make`(%1)
+    %3 = &%2.n
+    arg· := %0
+    arg·'2 := %3
+    fmt· = call `Formatter::stream`(0) [format]
+    %4 = &mut fmt·
+    call `Formatter::begin_arg`(%4, lit, lit) [format]
+    %5 = &arg·*
+    %6 = &mut fmt·
+    call `Format::format`(%5, %6) [format]
+    %7 = &mut fmt·
+    call `Formatter::begin_arg`(%7, lit, lit) [format]
+    %8 = &arg·'2*
+    %9 = &mut fmt·
+    call `Format::format`(%8, %9) [format]
+    %10 = &mut fmt·
+    call `Formatter::finish`(%10, lit) [format]
+    drop fmt·
+    drop %2
+    %11 = &n
+    arg·'3 := %11
+    %12 = call the default 1 of `String`() [default]
+    text· = call `String`(lit, %12) [format]
+    %13 = &mut text·
+    %14 = call the default 1 of `Formatter::string`() [default]
+    fmt·'2 = call `Formatter::string`(%13, %14) [format]
+    %15 = &mut fmt·'2
+    call `Formatter::begin_arg`(%15, lit, lit) [format]
+    %16 = &arg·'3*
+    %17 = &mut fmt·'2
+    call `Format::format`(%16, %17) [format]
+    %18 = &mut fmt·'2
+    call `Formatter::finish`(%18, lit) [format]
+    drop fmt·'2
+    %19 = move text·
+    gone n
+    return %19

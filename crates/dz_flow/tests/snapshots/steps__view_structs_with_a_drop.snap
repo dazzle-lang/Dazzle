@@ -1,0 +1,17 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: "lowered(stringify! (view_structs_with_a_drop),\nr#\"\nview struct Lock { pub of: &mut Noisy }\nimpl Drop for Lock { fn drop(&mut self) { of.n = 0 } }\nimpl Pair {\n    pub fn lock(&mut self) -> Lock in self.a { return Lock{ of: &mut self.a } }\n}\nfn t_lock(p: &mut Pair) {\n    touch(p.lock().of)\n    let l = p.lock()\n    touch(l.of)\n}\n\"#)"
+---
+fn `t_lock`(p: &mut Pair)
+b0:
+    %0 = &mut p*
+    %1 = call `Pair::lock`(%0)
+    %2 = %1.of
+    call `touch`(%2)
+    drop %1
+    %3 = &mut p*
+    l = call `Pair::lock`(%3)
+    %4 = l.of
+    call `touch`(%4)
+    drop l
+    return
