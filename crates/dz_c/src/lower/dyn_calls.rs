@@ -59,7 +59,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             self.expr(object)
         };
-        let p = if p.is_simple() { p } else { self.temp_of(&pty, p) };
+        let written = self.receiver_written(object, false, args);
+        let p = if p.is_simple() && !written { p } else { self.temp_of(&pty, p) };
         let mut vals = vec![p.clone()];
         let given = self.args_in_order(args);
         for ((v, item), want) in given.into_iter().zip(self.flat_items(args)).zip(&params) {
@@ -112,7 +113,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let handle = self.dyn_handle_of(recv).expect("a trait object receiver");
         let hty = self.ty(handle).clone();
         let h = self.expr(handle);
-        let h = if h.is_simple() { h } else { self.temp_of(&hty, h) };
+        // The table and the object are read by the call, after the arguments (T-1395).
+        let written = self.receiver_written(handle, false, args);
+        let h = if h.is_simple() && !written { h } else { self.temp_of(&hty, h) };
         let h = match &hty {
             Ty::Ref { inner, .. } if self.g.trait_object(&hty).is_none() => {
                 let inner = (**inner).clone();

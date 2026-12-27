@@ -171,6 +171,13 @@ for i, &e in entities.indexed() { ... } // a pass count, then the element
 for id, &btn, &mut state in query { ... } // a tuple element, taken apart
 ```
 
+**What it goes over is evaluated once**, before the first pass, and the loop goes over that,
+whatever the body does with where it was kept: `for x in xs { xs = other }` runs over the slice
+`xs` was when the loop began, and `for x in p.cells { p = q }` over the first array. The body may
+not free the first one's memory, even once `xs` is another (`DZ0413`, §6.7). The elements are
+read as each pass reaches them, so what the body writes in an array it is looping over, `cells = other`
+of a local included, later passes see.
+
 ### Ranges
 
 **A range's bounds are evaluated once**, before the first pass: the start, then the end

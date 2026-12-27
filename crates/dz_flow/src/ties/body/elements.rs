@@ -263,6 +263,14 @@ impl Analysis<'_> {
                 }
                 None => vec![origin.clone()],
             };
+            // Read through a reference, `xs: &mut &[]T`, it may be one this body put there (T-1395).
+            let mut held = held;
+            if self.follows_views()
+                && self.is_param(origin.target.local)
+                && matches!(self.body.ty(subject), Ty::Ref { .. })
+            {
+                held.extend(self.contents(origin.target.local));
+            }
             for mut o in held {
                 // What it gives may be a slice of any part, `for row in xs.chunks(2)`.
                 o.shifted = true;

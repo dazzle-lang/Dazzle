@@ -104,8 +104,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                             (_, true) => r,
                             (_, false) => r.addr(),
                         };
+                        let mark = self.out.last().map_or(0, Vec::len);
+                        let given = self.args_in_order(args);
+                        let r = match name.as_str() {
+                            "has" => self.before_args(r, *recv, &recv_ty, mark, args, &given),
+                            _ => r,
+                        };
                         let mut vals = vec![r];
-                        vals.extend(self.args_in_order(args));
+                        vals.extend(given);
                         return Expr::call(f, vals);
                     }
                     if built_in && matches!(recv_ty, Ty::Int(_) | Ty::Float(_)) {
@@ -124,8 +130,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                         let r = self.one_reference(r, &rt);
                         let r =
                             if matches!(self.ty(*recv), Ty::Ref { .. }) { r.deref() } else { r };
+                        let before = self.out.last().map_or(0, Vec::len);
+                        let given = self.args_in_order(args);
+                        let r = self.before_args(r, *recv, &recv_ty, before, args, &given);
                         let mut operands = vec![r];
-                        operands.extend(self.args_in_order(args));
+                        operands.extend(given);
                         // `2.0 * v`: an operator whose right operand is no number is the
                         // number's implementation for that type, `impl Mul<Vec2> for f32`,
                         // called as any other is (spec §11.2, T-0753).
@@ -272,7 +281,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 C::Value(f) => {
                     let f = *f;
                     let fv = self.expr(f);
+                    let mark = self.out.last().map_or(0, Vec::len);
                     let vals = self.args_in_order(args);
+                    let ft = self.ty(f).clone();
+                    let fv = self.before_args(fv, f, &ft, mark, args, &vals);
                     // Each argument as the function type's parameter: a variadic function
                     // as a value takes its slice, which `[5, 6]` becomes (spec §8.7).
                     let vals = match self.ty(f).peeled().clone() {
@@ -366,14 +378,29 @@ impl<'g, 'a> Lower<'g, 'a> {
         });
         if (!args.is_empty() || defaults_call) && !vals.is_empty() {
             let r = vals.pop().unwrap();
-            let r = if r.is_simple() {
+            let rt = self.ty(recv.unwrap()).clone();
+            let by_ref = callee_body.as_deref().is_some_and(self_behind_pointer);
+            // A view or a pointer an argument gives another value is read before it (T-1395).
+            let through = !by_ref && matches!(rt, Ty::Ref { .. }) && !lends_view(&rt);
+            // The object a pointer is read for, `p^.m()`, or its own where the method is lent it.
+            let kept = match self.body.expr(recv.unwrap()).kind {
+                ExprKind::Deref(p) if by_ref => Some(p),
+                _ if by_ref
+                    && !matches!(rt, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) =>
+                {
+                    None
+                }
+                _ => recv,
+            };
+            let written = kept.is_some_and(|k| self.receiver_written(k, through, args));
+            let r = if r.is_simple() && !written {
                 r
             } else {
                 // The receiver is evaluated before the arguments.
-                let rt = self.ty(recv.unwrap()).clone();
-                let by_ref = callee_body.as_deref().is_some_and(self_behind_pointer);
                 let rc = if by_ref {
                     format!("{}*", self.g.c_ty(rt.peeled()))
+                } else if is_view(rt.peeled_refs()) {
+                    self.g.c_ty(rt.peeled_refs())
                 } else {
                     self.g.c_ty(&rt)
                 };
@@ -669,7 +696,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Ty::Ptr { .. } | Ty::OwnPtr { .. } => self.expr(r),
                 _ => self.pointer_to(r),
             };
-            let p = if p.is_simple() {
+            let p = if p.is_simple() && !self.receiver_written(r, false, args) {
                 p
             } else {
                 let rt = self.ty(r).peeled().clone();

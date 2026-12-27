@@ -1,0 +1,508 @@
+// What a loop goes over, and what a call is made on, is read once: what runs after may write the
+// place it was read from (spec §7.2, §10.4, T-1395).
+
+view struct Walk {
+    pub at: &[]i32
+    pub n:  i32
+}
+
+impl Walk {
+    pub fn sum(&mut self, other: &[]i32) -> i32 sends other to self {
+        let mut t = 0
+        for x in self.at {
+            t += x
+            self.at = other
+        }
+        return t
+    }
+}
+
+fn moved(first: &[]i32, second: &[]i32) {
+    let mut xs = first
+    print!("moved:")
+    for x in xs {
+        print!(" {}", x)
+        xs = second
+    }
+    println!("")
+}
+
+fn by_ref(first: &[]i32, second: &[]i32) {
+    let mut xs = first
+    print!("by_ref:")
+    for &x in xs {
+        print!(" {}", x)
+        xs = second
+    }
+    println!("")
+}
+
+fn counted(first: &[]i32, second: &[]i32) {
+    let mut xs = first
+    print!("counted:")
+    for i, x in xs.indexed() {
+        print!(" {}:{}", i, x)
+        xs = second
+    }
+    println!("")
+}
+
+fn through_mut(first: &[]i32, second: &[]i32) {
+    let mut xs = first
+    print!("through_mut:")
+    for x in xs {
+        print!(" {}", x)
+        put(&mut xs, second)
+    }
+    println!("")
+}
+
+fn put(t: &mut &[]i32, v: &[]i32) sends v to t {
+    t = v
+}
+
+fn lent(xs: &mut &[]i32, second: &[]i32) sends second to xs {
+    print!("lent:")
+    for x in xs {
+        print!(" {}", x)
+        xs = second
+    }
+    println!("")
+}
+
+fn a_range() {
+    let mut r = 0..4
+    print!("range:")
+    for i in r {
+        print!(" {}", i)
+        r = 0..2
+    }
+    println!("")
+    let mut q = 0..4
+    print!("range indexed:")
+    for i, v in q.indexed() {
+        print!(" {}:{}", i, v)
+        q = 0..2
+    }
+    println!("")
+}
+
+view struct Grid {
+    pub cells: &[3]i32
+}
+
+fn array_ref() {
+    let a = [1, 2, 3]
+    let b = [7, 8, 9]
+    let mut r = Grid{ cells: &a }
+    print!("array ref:")
+    for x in r.cells {
+        print!(" {}", x)
+        r = Grid{ cells: &b }
+    }
+    println!("")
+    let mut c = [1, 2, 3]
+    print!("array:")
+    for x in c {
+        print!(" {}", x)
+        c = b
+    }
+    println!("")
+}
+
+fn text() {
+    let mut t = "abcd"
+    print!("text:")
+    for c in t {
+        print!(" {}", c)
+        t = "xy"
+    }
+    println!("")
+}
+
+fn field(first: &[]i32, second: &[]i32) {
+    let mut w = Walk{ at: first, n: 0 }
+    print!("field:")
+    for x in w.at {
+        print!(" {}", x)
+        w.at = second
+    }
+    println!("")
+    let mut v = Walk{ at: first, n: 0 }
+    print!("whole:")
+    for x in v.at {
+        print!(" {}", x)
+        v = Walk{ at: second, n: 1 }
+    }
+    println!("")
+    let mut u = Walk{ at: first, n: 0 }
+    println!("self: {}", u.sum(second))
+}
+
+struct Noisy {
+    pub n: i32
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", self.n)
+    }
+}
+
+struct Holder {
+    pub cells: [2]i32
+}
+
+fn make(n: i32) -> [2]Noisy {
+    return [Noisy{ n: n }, Noisy{ n: n + 1 }]
+}
+
+fn consumed() {
+    let mut a = make(1)
+    for x in a {
+        println!("got {}", x.n)
+        a = make(x.n * 10)
+    }
+    a = make(5)
+    println!("left {} {}", a[0].n, a[1].n)
+}
+
+fn pointers() {
+    let a = Holder{ cells: [1, 2] }
+    let b = Holder{ cells: [8, 9] }
+    unsafe {
+        let mut p: ^Holder = &a
+        for x in p.cells {
+            println!("ptr {}", x)
+            p = &b
+        }
+        p = &a
+        for x in p^.cells {
+            println!("ptr^ {}", x)
+            p = &b
+        }
+        p = &a
+        for i, x in p.cells.indexed() {
+            println!("ptr {} {}", i, x)
+            p = &b
+        }
+        let mut q: ^[2]i32 = &a.cells
+        for x in q {
+            println!("arr {}", x)
+            q = &b.cells
+        }
+        q = &a.cells
+        for x in q^ {
+            println!("arr^ {}", x)
+            q = &b.cells
+        }
+    }
+}
+
+view struct See {
+    pub at: &Holder
+}
+
+fn seen() {
+    let a = Holder{ cells: [1, 2] }
+    let b = Holder{ cells: [8, 9] }
+    let mut s = See{ at: &a }
+    for x in s.at.cells {
+        println!("see {}", x)
+        s = See{ at: &b }
+    }
+}
+
+fn blocks(first: &[]i32, second: &[]i32) {
+    let mut xs = first
+    for x in {
+        xs
+    } {
+        println!("block {}", x)
+        xs = second
+    }
+    xs = first
+    for x in xs {
+        println!("paren {}", x)
+        xs = second
+    }
+    xs = first
+    for x in if first.len > 1 {
+        xs
+    } else {
+        second
+    } {
+        println!("if {}", x)
+        xs = second
+    }
+    xs = first
+    for x in unsafe {
+        xs
+    } {
+        println!("unsafe {}", x)
+        xs = second
+    }
+    let mut o: (&[]i32)? = first
+    if let v = o {
+        for x in v {
+            println!("opt {}", x)
+            o = second
+        }
+    }
+    let mut ws: [2]&[]i32 = [first, second]
+    for x in ws[0] {
+        println!("arr of {}", x)
+        ws[0] = second
+    }
+    let mut t = (first, 1)
+    for x in t.0 {
+        println!("tuple {}", x)
+        t = (second, 2)
+    }
+}
+
+// The slice the loop goes over is freed after it, and the one put in its place inside it.
+fn some(n: i32) -> List<i32> {
+    let mut l = List<i32>()
+    for i in 0..40 {
+        l.push(n + i)
+    }
+    return l
+}
+
+fn over_a_list() {
+    let list = some(1)
+    let mut xs = list.as_slice()
+    let empty: [0]i32 = []
+    let mut sum = 0
+    for x in xs {
+        let mut other = some(1000)
+        xs = other.as_slice()
+        sum += x + xs[0]
+        xs = empty[..]
+        other = List<i32>()
+    }
+    println!("{}", sum)
+}
+
+fn say(n: i32) -> i32 {
+    print!("{}, ", n)
+    return n
+}
+
+fn one(n: i32) -> i32 {
+    return n + 1
+}
+
+fn ten(n: i32) -> i32 {
+    return n * 10
+}
+
+fn swap(f: &mut fn(i32) -> i32) -> i32 {
+    f = ten
+    return 5
+}
+
+struct Two {
+    pub f: fn(i32) -> i32
+    pub n: i32
+}
+
+impl Two {
+    pub fn turn(&mut self) -> i32 {
+        self.f = ten
+        self.n = 9
+        return 5
+    }
+    pub fn call(&mut self) -> i32 {
+        return self.f(self.turn())
+    }
+    pub fn least(&mut self) -> i32 {
+        return self.n.min(self.turn() + 100)
+    }
+}
+
+fn before_the_arguments() {
+    println!("{}", say(1).max(say(2)))
+    println!("{}", say(3).clamp(say(1), say(2)))
+    let mut f: fn(i32) -> i32 = one
+    println!("{}", f(swap(&mut f)))
+    f = one
+    println!("{}", f({
+        f = ten
+        5
+    }))
+    let mut t = Two{ f: one, n: 1 }
+    println!("{}", t.call())
+    t = Two{ f: one, n: 1 }
+    println!("{}", t.least())
+    unsafe {
+        let a = [1, 2, 3]
+        let b = [7, 8, 9]
+        let mut p: ^i32 = &a[0]
+        println!("{}", p[{
+            p = &b[0]
+            1
+        }])
+        p = &a[0]
+        let s = p[0..{
+            p = &b[0]
+            3
+        }]
+        println!("{} {}", s[0], s[2])
+        let mut q: ^[3]i32 = &a
+        println!("{}", q[{
+            q = &b
+            1
+        }])
+        let mut m = [1, 2, 3]
+        let mut w: ^mut i32 = &mut m[0]
+        let mut o = [4, 5, 6]
+        w[1] = {
+            w = &mut o[0]
+            50
+        }
+        println!("{} {} {} {}", m[0], m[1], o[0], o[1])
+        w = &mut m[0]
+        w[1] += {
+            w = &mut o[0]
+            50
+        }
+        println!("{} {} {} {}", m[0], m[1], o[0], o[1])
+        w = &mut m[0]
+        w^ = {
+            w = &mut o[0]
+            77
+        }
+        println!("{} {} {} {}", m[0], m[1], o[0], o[1])
+    }
+}
+
+fn set(x: &mut i32, v: i32) -> i32 {
+    x = v
+    return v
+}
+
+fn setu(x: &mut usize, v: usize) -> usize {
+    x = v
+    return v
+}
+
+fn numbers() {
+    let first = [1, 2, 3, 4]
+    let mut a = 1 as usize
+    println!("{}", first[a..setu(&mut a, 3)].len)
+    let mut n = 1
+    println!("{}", n.max(set(&mut n, 0)))
+    n = 6
+    println!("{}", n.min(set(&mut n, 9)))
+    n = 6
+    println!("{}", n.clamp(set(&mut n, 0), 3))
+}
+
+trait Named {
+    fn name(&self, x: i32) -> i32
+}
+
+struct A {
+    pub n: i32
+}
+
+impl Named for A {
+    fn name(&self, x: i32) -> i32 {
+        return self.n + x
+    }
+}
+
+struct B {
+    pub n: i32
+}
+
+impl Named for B {
+    fn name(&self, x: i32) -> i32 {
+        return self.n * 100 + x
+    }
+}
+
+view struct H {
+    pub o: &Named
+}
+
+impl A {
+    pub fn whole(&self, _k: i32) -> &A in self {
+        return &self
+    }
+    pub fn plus(&self, x: i32) -> i32 {
+        return self.n + x
+    }
+}
+
+view struct R {
+    pub a: &A
+}
+
+fn receivers() {
+    let a = A{ n: 1 }
+    let b = B{ n: 2 }
+    let c = A{ n: 50 }
+    let mut h = H{ o: &a }
+    println!("1 {}", h.o.name({
+        h = H{ o: &b }
+        5
+    }))
+    let mut r = R{ a: &a }
+    println!("2 {}", r.a.plus({
+        r = R{ a: &c }
+        5
+    }))
+    unsafe {
+        let mut p: ^A = &a
+        println!("3 {}", p.plus({
+            p = &c
+            5
+        }))
+        let mut q: ^A = &a
+        println!("4 {}", q.n + {
+            q = &c
+            5
+        })
+    }
+}
+
+// `y` is in the object the receiver was, which is what its tie says.
+fn tied() {
+    let mut list = List<A>()
+    list.push(A{ n: 7 })
+    let kept = A{ n: 3 }
+    let mut r = R{ a: &kept }
+    let y = r.a.whole({
+        r = R{ a: &list[0] }
+        0
+    })
+    list = List<A>()
+    println!("{}", y.n)
+}
+
+fn main() {
+    let first = [1, 2, 3, 4]
+    let second = [50, 60, 70, 80, 90]
+    moved(first[..], second[..])
+    by_ref(first[..], second[..])
+    counted(first[..], second[..])
+    through_mut(first[..], second[..])
+    let mut xs = first[..]
+    lent(&mut xs, second[..])
+    a_range()
+    array_ref()
+    text()
+    field(first[..], second[..])
+    consumed()
+    pointers()
+    seen()
+    blocks(first[..2], second[..])
+    over_a_list()
+    before_the_arguments()
+    numbers()
+    receivers()
+    tied()
+}

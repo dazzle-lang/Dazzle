@@ -5180,3 +5180,10 @@ already said. The clang pin is a range now too. Not measured on Linux or macOS.
 ## The version between releases (T-1364; 2026-12-26)
 
 A build of `master` says the next release's number with `-dev`, its commit and the commit's day. No count of commits, as Zig has: a shallow clone cannot count them, and the day says as much.
+
+## Read once (T-1395, r504; 2026-12-27)
+
+The lowering keeps an operand without a copy where it "can be read twice and give the same value", which was asked of the C, a name, and not of the
+program, a `let mut` that the code in between assigns. A loop over a slice was the reported one. Looking at every use of the question found it in receivers too, where
+it was a use after free by itself: the ties check takes a call's result to be in the object that the reference was, and the C read the reference after the
+arguments had given it another. `rewritten.rs` answers for the program, and says "may" where it cannot tell; the benchmarks' C is what says that it is not asked too much.

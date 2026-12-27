@@ -50,9 +50,12 @@ mod parallel;
 mod places;
 mod regions;
 mod returns;
+mod rewritten;
 mod scopes;
 mod stmts;
 mod switch;
+
+use rewritten::{kept_in, Runs};
 
 /// Marks a local's name as a pointer to it, read as `*p`: a local a `parallel for`'s pass
 /// function reaches in the function it was lifted from.

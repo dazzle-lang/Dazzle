@@ -1,0 +1,107 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// A loop goes on over the slice it was given at its start, whatever its body puts where that slice
+// was kept (spec §10.4, T-1395): so the memory of the first may not be freed in the body, even once
+// nothing else views it. The last three go over a slice this body put behind a reference.
+
+view struct Walk {
+    pub at: &[]i32
+}
+
+struct Cells {
+    pub c: [3]i32
+}
+
+view struct See {
+    pub at: &Cells
+}
+
+fn swap(xs: &mut &[]i32, other: &[]i32) sends other to xs {
+    xs = other
+}
+
+fn a_local(list: &mut List<i32>, other: &[]i32) kills list {
+    let mut xs = list.as_slice()
+    for x in xs {
+        xs = other
+        list.push(x)
+    }
+}
+
+fn replaced(list: &mut List<i32>, other: &[]i32) kills list {
+    let mut xs = list.as_slice()
+    for i, &x in xs.indexed() {
+        xs = other
+        list = List<i32>()
+    }
+}
+
+fn a_field(list: &mut List<i32>, other: &[]i32) kills list {
+    let mut w = Walk{ at: list.as_slice() }
+    for x in w.at {
+        w = Walk{ at: other }
+        list.push(x)
+    }
+}
+
+fn an_array(list: &mut List<Cells>, other: &Cells) kills list {
+    let mut s = See{ at: &list[0] }
+    for x in s.at.c {
+        s = See{ at: other }
+        list.push(Cells{ c: [x, x, x] })
+    }
+}
+
+fn swapped(list: &mut List<i32>, other: &[]i32) kills list {
+    let mut xs = list.as_slice()
+    for x in xs {
+        swap(&mut xs, other)
+        list.push(x)
+    }
+}
+
+fn lent(
+    xs: &mut &[]i32,
+    list: &mut List<i32>,
+    other: &[]i32
+) kills list sends other to xs, list to xs {
+    xs = list.as_slice()
+    for x in xs {
+        xs = other
+        list.push(x)
+    }
+}
+
+fn lent_and_kept(
+    xs: &mut &[]i32,
+    list: &mut List<i32>,
+    other: &[]i32
+) kills list sends other to xs, list to xs {
+    xs = list.as_slice()
+    for x in xs {
+        list.push(x)
+    }
+    xs = other
+}
+
+fn a_text(t: &mut &str, text: &mut String, other: &str) kills text sends other to t, text to t {
+    t = text.as_str()
+    for c in t {
+        t = other
+        text.push(c)
+    }
+}
+
+// The memory of what was put there last is not the loop's.
+fn another(list: &mut List<i32>, other: &[]i32) kills list {
+    let mut xs = list.as_slice()
+    xs = other
+    for x in xs {
+        list.push(x)
+    }
+}
+
+fn main() {
+    let mut list = List<i32>()
+    another(&mut list, [1, 2][..])
+}

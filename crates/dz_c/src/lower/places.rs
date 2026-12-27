@@ -60,8 +60,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             let bty = self.ty(base).clone();
             let at = if matches!(bty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+                // One that is a `mut` local may be given another before the place is read again.
                 let v = self.expr(base);
-                if v.is_simple() {
+                let fixed = |l: LocalId| !self.body.local(l).mutable;
+                if v.is_simple() && kept_in(self.body, base).is_some_and(fixed) {
                     v
                 } else {
                     self.hold(v, &bty)
@@ -249,13 +251,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         // place's address.
         let lifted = self.out.last().map_or(0, Vec::len) > before;
         let view = is_view(bty.peeled_refs());
+        // A pointer is copied as a view is, `p[{ p = q; 0 }]`, where the index writes it (T-1395).
+        let pointer = matches!(bty, Ty::Ptr { .. });
         let rewritten = |l: &mut Self| {
-            view && names_place(l.body, base)
-                && l.may_be_written(&[ArgItem::Expr(base), ArgItem::Expr(index)], &bty)
+            names_place(l.body, base)
+                && (view && l.may_be_written(&[ArgItem::Expr(base), ArgItem::Expr(index)], &bty)
+                    || pointer && l.given_another(base, &Runs::expr(l.body, index)))
         };
         let b = if (lifted || i.has_call()) && (b.has_call() || (lifted && rewritten(self))) {
             let work: Vec<Stmt> = self.out.last_mut().unwrap().drain(before..).collect();
-            let b = if !view && is_lvalue(&b) {
+            let b = if !view && !pointer && is_lvalue(&b) {
                 self.pointer_temp(&bty, b).deref()
             } else {
                 let t = self.hold(b, &bty);
@@ -372,7 +377,11 @@ impl<'g, 'a> Lower<'g, 'a> {
         let s = match start {
             Some(s) => {
                 let v = self.expr(s);
-                if v.is_simple() {
+                // The end runs after it, and may write what it is read from (T-1395).
+                let items: Vec<ArgItem> =
+                    [Some(s), end].into_iter().flatten().map(ArgItem::Expr).collect();
+                let written = !is_constant(&v) && self.may_be_written(&items, &usize_ty);
+                if v.is_simple() && !written {
                     v
                 } else {
                     self.temp_of(&usize_ty, v)

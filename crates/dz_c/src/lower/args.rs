@@ -324,7 +324,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     /// The receiver of a call of a `&mut self` method.
-    fn writes_receiver(&self, callee: &hir::Callee) -> Option<ExprId> {
+    pub(super) fn writes_receiver(&self, callee: &hir::Callee) -> Option<ExprId> {
         let (hir::Callee::Method { recv, owner, name, .. }
         | hir::Callee::BaseMethod { recv, owner, name }) = callee
         else {
@@ -338,6 +338,12 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// given a `&mut`, a pointer or a function, or, `anywhere`, one of the program's, which may write a static or go through
     /// an `Rc`.
     fn has_writer(&self, e: ExprId, anywhere: bool) -> bool {
+        self.has_writer_of(e, anywhere, None)
+    }
+
+    /// [`Self::has_writer`], not counting a method of `std`'s called on a field beside `place`,
+    /// which writes no more than its `self`: `keep(inner.get())` leaves `keep` as it was.
+    pub(super) fn has_writer_of(&self, e: ExprId, anywhere: bool, place: Option<ExprId>) -> bool {
         let kind = &self.body.expr(e).kind;
         if let ExprKind::Call { callee, args } = kind {
             let owner = match callee {
@@ -369,7 +375,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             };
             if owner.is_none()
                 || (anywhere && of_program)
-                || self.writes_receiver(callee).is_some()
+                || self
+                    .writes_receiver(callee)
+                    .is_some_and(|r| of_program || !place.is_some_and(|p| self.beside(p, r)))
                 || args.iter().any(hands_over)
             {
                 return true;
@@ -377,10 +385,56 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let mut found = false;
         let looked = hir::remap_children(kind, &mut |c| {
-            found = found || self.has_writer(c, anywhere);
+            found = found || self.has_writer_of(c, anywhere, place);
             c
         });
         found || looked.is_none()
+    }
+
+    /// Whether `a` and `b` are two fields of one local, or of what it refers to.
+    fn beside(&self, a: ExprId, b: ExprId) -> bool {
+        let field = |e: ExprId| match self.body.expr(e).kind {
+            ExprKind::Field { base, index } => match self.body.expr(base).kind {
+                ExprKind::Local(l) => Some((l, index)),
+                _ => None,
+            },
+            _ => None,
+        };
+        matches!((field(a), field(b)), (Some((x, i)), Some((y, j))) if x == y && i != j)
+    }
+
+    /// `v`, the value of `e` of type `ty`, which is evaluated before `args`, whose own values are
+    /// `vals` and whose work begins at `mark` of the statements: in a local above that work where
+    /// both call something, or where they may write what `e` reads. `n.max(set(&mut n, 9))` asks
+    /// `n` as it was (spec §7.2, T-1395).
+    pub(super) fn before_args(
+        &mut self,
+        v: Expr,
+        e: ExprId,
+        ty: &Ty,
+        mark: usize,
+        args: &[ExprId],
+        vals: &[Expr],
+    ) -> Expr {
+        let lifted = self.out.last().map_or(0, Vec::len) > mark;
+        if !lifted && !vals.iter().any(Expr::has_call) {
+            return v;
+        }
+        let mut items = vec![ArgItem::Expr(e)];
+        items.extend(args.iter().map(|a| ArgItem::Expr(*a)));
+        let written = !is_constant(&v)
+            && self.may_be_written(&items, ty)
+            && args.iter().any(|a| self.has_writer_of(*a, true, Some(e)));
+        // Of two calls the order shows only where one may do more than answer.
+        let ordered = v.has_call()
+            && (lifted || items.iter().filter_map(item_expr).any(|x| self.has_writer(x, true)));
+        if !ordered && !written {
+            return v;
+        }
+        let work: Vec<Stmt> = self.out.last_mut().unwrap().drain(mark..).collect();
+        let v = self.hold(v, ty);
+        self.out.last_mut().unwrap().extend(work);
+        v
     }
 
     /// `v`, a value of type `ty` on its way to what will own it, in a local that a way out

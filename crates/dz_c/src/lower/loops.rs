@@ -107,13 +107,19 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut taken: Option<String> = None;
         let (init, cond, step, pass) = match &looked {
             Ty::Range(elem) => {
-                // A range held in a variable, or counted with `indexed()`: the value is held
-                // once and its end read on every pass, as written.
+                // A range held in a variable, or counted with `indexed()`: its end is read on
+                // every pass, from a copy where the body may write the variable.
                 let elem = (**elem).clone();
                 let c = self.g.c_ty(&elem);
                 let v = self.expr(subject);
                 let v = if matches!(subject_ty, Ty::Ref { .. }) { v.deref() } else { v };
-                let r = if v.is_simple() { v } else { self.temp_of(subject_ty.peeled_refs(), v) };
+                let r = if v.is_simple()
+                    && !self.given_another(subject, &Runs::block(self.body, body))
+                {
+                    v
+                } else {
+                    self.temp_of(subject_ty.peeled_refs(), v)
+                };
                 let r = r.text();
                 let n = self.fresh("n");
                 let pass =
@@ -163,18 +169,35 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let elem = (**elem).clone();
                 let is_array = matches!(looked, Ty::Array { .. });
                 let s = self.expr(subject);
+                // The subject is evaluated once (spec §10.4): what each pass reads again is a copy
+                // where the body may write it: the slice, or the pointer an array is found
+                // through. The array itself is looped over where it is (T-1395).
+                let simple = s.is_simple();
+                let again = simple && {
+                    let runs = Runs::block(self.body, body);
+                    match is_array && !behind {
+                        true => !self.found_elsewhere(subject, &runs),
+                        false => !self.given_another(subject, &runs),
+                    }
+                };
                 let s = match (behind, is_array) {
+                    (true, true) if simple && !again => self.temp_of(&subject_ty, s).deref(),
                     (true, true) => s.deref(),
                     (true, false) => self.viewed(s, &subject_ty),
                     _ => s,
                 };
-                // The subject is evaluated once.
                 let mut in_place = false;
-                let s = if s.is_simple() {
+                let s = if s.is_simple() && (again || is_array && behind) {
                     s
                 } else if is_array && is_lvalue(&s) {
                     in_place = true;
-                    let p = self.pointer_temp(&looked, s);
+                    // C reads what a `^T` points at as `const`.
+                    let p = if self.through_read_only(subject) {
+                        let ptr = Ty::Ptr { mutable: false, inner: looked.clone().into() };
+                        self.temp_of(&ptr, s.addr())
+                    } else {
+                        self.pointer_temp(&looked, s)
+                    };
                     p.deref()
                 } else {
                     self.temp_of(&looked, s)
