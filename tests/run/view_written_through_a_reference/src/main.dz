@@ -1,0 +1,91 @@
+// A view or an optional one written through a `&mut` that a function is lent, from what converts to
+// it: a `&` of an array for a slice, a `&T` for a `(&T)?`. The caller's is written; the function's own
+// reference was pointed at the value, and the caller saw nothing (spec §5.2, T-1405).
+
+const A: [2]i32 = [7, 8]
+
+const N: i32 = 5
+
+fn a(s: &mut &[]i32) {
+    s = &A
+}
+
+fn b(s: &mut (&[]i32)?) kills s {
+    s = &A
+}
+
+fn c(s: &mut (&i32)?, x: &i32) kills s sends x to s {
+    s = &x
+}
+
+fn d(s: &mut (&i32)?, x: &i32) kills s sends x to s {
+    s = x
+}
+
+fn e(s: &mut &[]i32, x: &[2]i32) sends x to s {
+    s = x
+}
+
+struct Name {
+    pub text: String
+}
+
+fn f(s: &mut &str, x: &Name) sends x to s {
+    s = x.text.as_str()
+}
+
+fn g(s: &mut (&str)?, x: &Name) kills s sends x to s {
+    s = x.text.as_str()
+}
+
+fn h(s: &mut (&Name)?, x: &List<Name>) kills s sends x to s {
+    for &n in x {
+        s = n
+    }
+}
+
+fn main() {
+    let name = Name{ text: String("ada") }
+    let mut t: &str = "none"
+    f(&mut t, &name)
+    println!("{}", t)
+    let mut u: (&str)? = none
+    g(&mut u, &name)
+    println!("{}", u or "nothing")
+    let names = [Name{ text: String("a") }, Name{ text: String("bob") }]
+    let mut all = List<Name>()
+    for &n in names {
+        all.push(Name{ text: n.text.clone() })
+    }
+    let mut w: (&Name)? = none
+    h(&mut w, &all)
+    if let n = w {
+        println!("{}", n.text)
+    }
+    let xs = [1, 2, 3]
+    let n = 9
+    let mut s: &[]i32 = xs[..]
+    a(&mut s)
+    println!("{} {}", s.len(), s[0])
+    let mut o: (&[]i32)? = none
+    b(&mut o)
+    if let v = o {
+        println!("{} {}", v.len(), v[1])
+    }
+    let mut p: (&i32)? = none
+    c(&mut p, &n)
+    println!("{}", p or 0)
+    let mut q: (&i32)? = none
+    d(&mut q, &n)
+    println!("{}", q or 0)
+    let two = [4, 6]
+    e(&mut s, &two)
+    println!("{} {}", s.len(), s[1])
+    let mut grid: List<&[]i32> = List<&[]i32>()
+    grid.push(xs[..])
+    grid[0] = &two
+    let r = &mut grid[0]
+    println!("{} {}", grid[0].len(), r[1])
+    r = &A
+    println!("{} {}", grid[0].len(), grid[0][1])
+}

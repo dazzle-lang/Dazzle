@@ -46,6 +46,13 @@ impl<'g, 'a> Lower<'g, 'a> {
         let given_ref = matches!(self.ty(value), Ty::Ref { .. });
         let holds_ref = matches!(&target_ty, Ty::Ref { mutable: true, inner }
             if matches!(**inner, Ty::Ref { .. }));
+        // Where it is an optional, a slice or a text, and what is given is a `&` of another type, that
+        // converts to it: `s = &x` to a `&mut (&i32)?`, `s = &array` to a `&mut &[]i32` (T-1405).
+        let converts = matches!((&target_ty, self.ty(value)),
+            (Ty::Ref { mutable: true, inner }, Ty::Ref { inner: given, .. })
+                if matches!(**inner, Ty::Optional(_) | Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr)
+                    && inner != given);
+        let holds_ref = holds_ref || converts;
         let through = matches!(target_ty, Ty::Ref { .. }) && (!given_ref || holds_ref) && !bind;
         let ty = match &target_ty {
             Ty::Ref { inner, .. } if through && given_ref => (**inner).clone(),
