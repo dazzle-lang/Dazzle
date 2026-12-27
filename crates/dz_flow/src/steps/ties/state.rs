@@ -221,9 +221,8 @@ impl Walk<'_> {
             if above == s {
                 break;
             }
-            let any = self.places.known_child(above, &Hop::Under(0));
-            if let Some(held) = any.and_then(|a| st.slots.get(&a)) {
-                out.extend(held.iter().copied());
+            for any in self.places.slots_somewhere(above) {
+                out.extend(st.slots.get(&any).into_iter().flat_map(|held| held.iter().copied()));
             }
         }
         if let Some(v) = self.given(s) {
@@ -374,8 +373,13 @@ impl Walk<'_> {
         // Anywhere under a place is every one of those somewhere under it.
         let is_said = |v: &View| {
             let Some((base, Hop::Under(n))) = self.places.parent(v.at) else { return false };
-            let any = self.places.known_child(base, &Hop::Under(0));
-            n != 0 && any.is_some_and(|at| views.binary_search(&View { at, ..*v }).is_ok())
+            // One of its own type, or of none, which may be any.
+            let says = |at: &Place| {
+                let ty = self.places.ty(*at);
+                (ty == Ty::Error || ty == self.places.ty(v.at))
+                    && views.binary_search(&View { at: *at, ..*v }).is_ok()
+            };
+            n != 0 && self.places.slots_somewhere(base).iter().any(says)
         };
         let views = match views.iter().any(is_said) {
             true => set(views.iter().filter(|v| !is_said(v)).copied().collect()),

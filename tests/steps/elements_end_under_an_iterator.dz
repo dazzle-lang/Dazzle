@@ -1,0 +1,72 @@
+// What the elements of a list refer to ends while an iterator over them is in use, one got by each default of
+// `Iterable` too. `filter` and `map` are given a function beside the list, so what they return views two
+// things of different types that are somewhere, and what is known of the one is not said of the other.
+fn by_indexed() {
+    let mut s = String("a text long enough to live on the heap and not in place")
+    let mut xs = List<&str>()
+    xs.push(s.as_str())
+    let mut it = xs.indexed()
+    s = String("other")
+    if it.valid() {
+        let (_, t) = it.get()
+        println!("{}", t)
+    }
+}
+fn by_filter() {
+    let mut s = String("a text long enough to live on the heap and not in place")
+    let mut xs = List<&str>()
+    xs.push(s.as_str())
+    let mut it = xs.filter(fn(_) { return true })
+    s = String("other")
+    if it.valid() {
+        println!("{}", it.get())
+    }
+}
+fn by_map() {
+    let mut s = String("a text long enough to live on the heap and not in place")
+    let mut xs = List<&str>()
+    xs.push(s.as_str())
+    let mut it = xs.map(fn(x) { return x.byte_len })
+    s = String("other")
+    if it.valid() {
+        println!("{}", it.get())
+    }
+}
+fn by_iter() {
+    let mut s = String("a text long enough to live on the heap and not in place")
+    let mut xs = List<&str>()
+    xs.push(s.as_str())
+    let mut it = xs.iter()
+    s = String("other")
+    if it.valid() {
+        println!("{}", it.get())
+    }
+}
+fn list_ended() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let mut it = xs.indexed()
+    xs.push(2)
+    if it.valid() {
+        let (_, t) = it.get()
+        println!("{}", t)
+    }
+}
+fn taken_out() {
+    let mut s = String("a text long enough to live on the heap and not in place")
+    let mut xs = List<&str>()
+    xs.push(s.as_str())
+    let mut it = xs.indexed()
+    let (_, t) = it.get()
+    let kept = t
+    s = String("other")
+    println!("{}", kept)
+}
+fn main() {
+    by_indexed()
+    by_filter()
+    by_map()
+    by_iter()
+    list_ended()
+    taken_out()
+}

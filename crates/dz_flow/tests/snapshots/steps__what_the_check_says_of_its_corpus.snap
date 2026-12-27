@@ -4,6 +4,20 @@ expression: out
 ---
 constructor_calls_what_swaps_its_ties
     DZ0414 line 8, in Pair::init
+elements_end_under_an_iterator
+    DZ0413 line 10, in by_indexed
+    DZ0413 line 11, in by_indexed
+    DZ0413 line 12, in by_indexed
+    DZ0413 line 21, in by_filter
+    DZ0413 line 22, in by_filter
+    DZ0413 line 31, in by_map
+    DZ0413 line 32, in by_map
+    DZ0413 line 41, in by_iter
+    DZ0413 line 42, in by_iter
+    DZ0413 line 50, in list_ended
+    DZ0413 line 51, in list_ended
+    DZ0413 line 52, in list_ended
+    DZ0413 line 63, in taken_out
 good_cast_answers_for_where
 good_container_grown_by_hand
 good_iterator_moved_on_by_its_own_methods

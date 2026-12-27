@@ -108,6 +108,9 @@ pub struct Places<'a> {
     pub steps: &'a Steps,
     nodes: RefCell<Vec<Node>>,
     hops: RefCell<HashMap<(Place, Hop), Place>>,
+    /// Those a step that names none leads to, each of a type of its own: two that are somewhere under
+    /// one place are the same place only if they are of one type.
+    unnamed: RefCell<HashMap<(Place, Hop), Vec<Place>>>,
     roots: RefCell<HashMap<Root, Place>>,
     /// Each [`Hop::Under`]'s number, by what gave it.
     unknown: RefCell<HashMap<(Site, u32, Place), u32>>,
@@ -132,6 +135,7 @@ impl<'a> Places<'a> {
             steps,
             nodes: RefCell::default(),
             hops: RefCell::default(),
+            unnamed: RefCell::default(),
             roots: RefCell::default(),
             unknown: RefCell::default(),
             given: RefCell::new(vec![(u32::MAX, u32::MAX)]),
@@ -269,7 +273,17 @@ impl<'a> Places<'a> {
             }
             _ => {}
         }
-        if let Some(c) = self.hops.borrow().get(&(p, hop.clone())) {
+        if hop.is_unknown() {
+            let (ty, memory) = hint.map_or((&Ty::Error, false), |h| h);
+            let of_type = |c: &&Place| {
+                let node = &self.nodes.borrow()[c.0 as usize];
+                node.memory == memory && node.ty == *ty
+            };
+            let known = self.unnamed.borrow().get(&(p, hop.clone())).cloned().unwrap_or_default();
+            if let Some(c) = known.iter().find(of_type) {
+                return *c;
+            }
+        } else if let Some(c) = self.hops.borrow().get(&(p, hop.clone())) {
             return *c;
         }
         if let (Some((base, last)), Hop::Under(n)) = (&up, &hop) {
@@ -309,6 +323,10 @@ impl<'a> Places<'a> {
         let depth = self.depth(p) + 1;
         let root = self.root_of(p);
         let c = self.push(Node { parent: Some((p, hop.clone())), root, ty, memory, depth });
+        if hop.is_unknown() {
+            self.unnamed.borrow_mut().entry((p, hop)).or_default().push(c);
+            return c;
+        }
         self.hops.borrow_mut().insert((p, hop.clone()), c);
         // A field whose tie is its own bytes is those bytes to whoever views them.
         if let Hop::Field(name) = &hop {
@@ -426,9 +444,9 @@ impl<'a> Places<'a> {
         self.child(p, hop, Some((ty, memory)))
     }
 
-    /// The step `hop` from `p`, if anything has taken it.
-    pub fn known_child(&self, p: Place, hop: &Hop) -> Option<Place> {
-        self.hops.borrow().get(&(p, hop.clone())).copied()
+    /// Each slot that is somewhere under `p` and no one knows where, one for each type.
+    pub fn slots_somewhere(&self, p: Place) -> Vec<Place> {
+        self.unnamed.borrow().get(&(p, Hop::Under(0))).cloned().unwrap_or_default()
     }
 
     /// Whether the instruction at `site` gave any number, and whether it gave `n`.
