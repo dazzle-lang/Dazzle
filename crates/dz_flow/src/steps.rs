@@ -280,9 +280,10 @@ pub enum Op {
         name: NameId,
     },
     /// The calls of a `parallel` block, or the passes of a `parallel for`, are between a
-    /// `true` and a `false`: they run together.
+    /// `true` and a `false`: they run together. `passes` is whether it is a loop's.
     Parallel {
         begins: bool,
+        passes: bool,
     },
 }
 

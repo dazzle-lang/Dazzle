@@ -239,3 +239,39 @@ fn main() {
     assert_eq!(ds.iter().filter(|d| d.contains(": region: `start`")).count(), 2, "{ds:?}");
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }
+
+/// A closure grows nothing that it captured (`DZ0438`), so what a function lends only to closures that
+/// run together stays where its caller has it: `lends` alone, with no `kills`, moves nothing (spec §22.12,
+/// T-1437).
+#[test]
+fn what_only_closures_write_on_another_thread_stays_in_the_region() {
+    let a = analyse(
+        r#"
+fn one_more(xs: &mut List<i32>) {
+    xs[0] += 1
+}
+fn both(a: &mut List<i32>, b: &mut List<i32>) lends a, b {
+    let f = fn() { one_more(&mut a) }
+    let g = fn() { one_more(&mut b) }
+    parallel {
+        f()
+        g()
+    }
+}
+fn start() {
+    let mut first = List<i32>()
+    first.push(1)
+    let mut second = List<i32>()
+    second.push(2)
+    both(&mut first, &mut second)
+}
+fn main() {
+    start()
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    let ds = decisions(&a, &p, "start");
+    assert_eq!(ds, ["List<i32>: region: `start`", "List<i32>: region: `start`"]);
+    assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
+}

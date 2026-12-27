@@ -1,0 +1,30 @@
+// An `index_mut` of the program's own that writes a field: every pass that indexes writes that field.
+struct Grid {
+    pub cells: [4]i32
+    pub hits:  i32
+}
+
+impl Index<usize> for Grid {
+    type Output = i32
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &i32 in self@* {
+        return &self.cells[i]
+    }
+}
+
+impl IndexMut<usize> for Grid {
+    type Output = i32
+    fn index_mut(&mut self, i: usize, loc: SourceLocation = #location) -> &mut i32 in self@* {
+        self.hits += 1
+        return &mut self.cells[i]
+    }
+}
+
+fn main() {
+    let mut g = Grid{ cells: [1, 2, 3, 4], hits: 0 }
+    let mut xs = List<i32>()
+    xs.resize(100000)
+    parallel for &mut x in xs {
+        x += g[0]
+    }
+    println!("{}", g.hits)
+}

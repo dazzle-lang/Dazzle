@@ -44,6 +44,25 @@ DZ0568: this closure kills `KEPT@items`, which its type does not allow
     line 108, KEPT.clear(): kills `KEPT@items`
 DZ0568: this closure kills `KEPT[*]`, which its type does not allow
     line 108, KEPT.clear(): kills `KEPT[*]`
+DZ0424: `adds` writes `xs`, which `counts` reads at the same time
+    line 143, counts(&xs): `counts` reads `xs`
+    line 142, adds(&mut xs): `adds` writes `xs`
+DZ0425: `lends_unsaid` lets another thread change what `xs` reaches, and does not say so
+    line 148, adds(&mut xs): `xs` is lent to another thread here
+DZ0426: `lends_nothing` never lends `xs` to code that runs at the same time
+    line 152, xs: more than the body lends
+DZ0420: this call ends `xs@items`, and another argument points into it
+    line 153, adds_there(&mut xs, &xs): one argument lets the call end `xs@items`, and another points there
+DZ0434: `adds_there` lends `xs` to another thread, and something else it is given reaches it
+    line 153, adds_there(&mut xs, &xs): another thread writes `xs`, and this leads there twice
+DZ0430: every pass of `parallel for` may write `sum`
+    line 157, sum += x: this writes `sum`
+    line 155, parallel for &mut x in xs {         x = 1         sum += x     }: the passes run at the same time
+DZ0433: a pass of `parallel for` reads `xs[0]`, which another pass may write
+    line 161, xs[0]: this reads `xs[0]`
+    line 161, parallel for &mut x in xs { x = xs[0] }: the passes write the elements of this
+DZ0441: a reference into the `#[thread_local]` static `MINE` goes to another thread
+    line 165, counts(&MINE): another thread is given this thread's `MINE`
 DZ0413: `Noisy` takes the default `Again::twice`, and this returns a view into `once`, which dies as the function returns
     line 125, Again: `Noisy` has no `twice` of its own
     line 115, return once.again(): points into `once`

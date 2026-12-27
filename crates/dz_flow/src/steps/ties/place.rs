@@ -6,6 +6,7 @@
 //! into memory that dies apart from what holds it ([`Hop::Owned`], [`Hop::Inline`]).
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use dz_check::TypeTable;
@@ -15,7 +16,7 @@ use dz_resolve::{Resolution, SymbolId};
 use super::known::{Known, Map, Shared, Type};
 use super::slots::Slot;
 use super::state::View;
-use crate::steps::{Element, End, NameId, NameKind, Step, Steps};
+use crate::steps::{Element, End, Made, NameId, NameKind, Op, Step, Steps};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Place(pub u32);
@@ -163,6 +164,7 @@ pub struct Places<'a> {
     /// Which instruction gave each.
     given: RefCell<Vec<Site>>,
     types: RefCell<Vec<Ty>>,
+    pass_numbers: OnceCell<HashSet<NameId>>,
 }
 
 /// An instruction: its block, and its place there.
@@ -188,6 +190,7 @@ impl<'a> Places<'a> {
             unknown: RefCell::default(),
             given: RefCell::new(vec![(u32::MAX, u32::MAX)]),
             types: RefCell::default(),
+            pass_numbers: OnceCell::new(),
         }
     }
 
@@ -229,6 +232,19 @@ impl<'a> Places<'a> {
 
     pub fn lost(&self) -> Place {
         self.root(Root::Lost, &Ty::Error, false)
+    }
+
+    /// Whether `n` is a number that a loop made for its pass, and no program can name.
+    fn is_of_a_pass(&self, n: NameId) -> bool {
+        let made = self.pass_numbers.get_or_init(|| {
+            let ops = self.steps.blocks.iter().flat_map(|b| &b.instrs);
+            let made = ops.filter_map(|i| match &i.op {
+                Op::Make { to, what: Made::Count, .. } => Some(*to),
+                _ => None,
+            });
+            made.filter(|n| self.steps.names[n.index()].kind == NameKind::Temp).collect()
+        });
+        made.contains(&n)
     }
 
     /// The storage of the name `n`.
@@ -402,8 +418,14 @@ impl<'a> Places<'a> {
         let up = self.parent(p);
         match (&up, &hop) {
             // One of a run's elements is any of those the run is of.
-            (Some((of, Hop::Range)), Hop::Element(_)) => {
-                return self.child(*of, Hop::Element(Element::Any), hint);
+            (Some((of, Hop::Range)), Hop::Element(e)) => {
+                // Two elements of a run are two of what it is of, so the number of a pass of a
+                // `parallel for`, which nothing else has, stands for one there too.
+                let e = match e {
+                    Element::Name { name, plus: 0 } if self.is_of_a_pass(*name) => *e,
+                    _ => Element::Any,
+                };
+                return self.child(*of, Hop::Element(e), hint);
             }
             (Some((_, Hop::Range)), Hop::Range) | (Some((_, Hop::Inline)), Hop::Inline) => {
                 return p
@@ -518,6 +540,11 @@ impl<'a> Places<'a> {
     }
 
     fn type_after(&self, p: Place, hop: &Hop, hint: Option<(&Ty, bool)>) -> (Rc<Type>, bool) {
+        // What a closure captured: a place that keeps views as the closure does, itself.
+        let of = self.known_ty(p);
+        if let (Ty::Fn { view: true, .. }, Hop::Part(_)) = (&of.ty, hop) {
+            return (of, true);
+        }
         let memory = self.memory(p);
         let said = match self.step_of(hop) {
             Some(step) => self.known_ty(p).after(self.table, &self.known, memory, &step),
@@ -631,7 +658,12 @@ impl<'a> Places<'a> {
     }
 
     pub fn is_of(&self, n: u32, site: Site) -> bool {
-        self.given.borrow()[n as usize] == site
+        self.site_of(n) == site
+    }
+
+    /// The instruction that gave what the number stands for.
+    pub fn site_of(&self, n: u32) -> Site {
+        self.given.borrow()[n as usize]
     }
 
     /// `p` with each step mapped by `f`; the steps are taken again where one changes.

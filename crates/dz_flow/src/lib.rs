@@ -338,11 +338,15 @@ fn decide(cx: &Program, body: &hir::Body, found: &mut Diagnostics) {
     let is_unfollowed = |d: &Diagnostic| {
         d.code == Some(codes::UNFOLLOWED) && !not_asked.iter().any(|m| d.message.ends_with(m))
     };
+    // What a closure writes through a `&mut` that it captured, only the second sees, so only the second
+    // knows that a `lends` says too much.
+    let is_overstated = |d: &Diagnostic| d.code == Some(codes::LENDS_NEVER_HAPPENS);
     let is_error = |d: &Diagnostic| d.severity == dz_diag::Severity::Error;
-    if found.iter().any(|d| is_error(d) && !is_unfollowed(d)) {
+    if found.iter().any(|d| is_error(d) && !is_unfollowed(d) && !is_overstated(d)) {
         return;
     }
     let second = steps::ties::check(body, cx.second);
+    found.retain(|d| !is_overstated(d));
     if second.iter().any(|f| f.code == codes::UNFOLLOWED) && found.iter().any(is_unfollowed) {
         return;
     }

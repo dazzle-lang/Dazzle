@@ -28,6 +28,9 @@ today's check's own, as before T-1434. Of the 15716 bad ones neither accepts any
 A first version took an `I::Item` itself for one that was given, and accepted what `Indexed` gives of an iterator whose function makes its items. No corpus and no program of the battery said so, for no iterator of `std` is one;
 `tests/steps/made_of_what_a_container_owns.dz` has eleven such programs.
 
+**The first version refused a right body** where a type parameter of which nothing is given makes the `V`: `S::make(…)`, with `S: Make<V>` (found by the coordinator of T-1394, put right with T-1436). The bounds of every type
+parameter in scope are asked now, the function's and its type's.
+
 ## Where the code is
 
 | What | Where |

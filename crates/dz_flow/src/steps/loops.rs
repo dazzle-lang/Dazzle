@@ -145,9 +145,18 @@ impl Lower<'_> {
                     }
                 };
                 self.keep_temps(mark);
-                let at = at.then(Step::Element(Element::Any));
                 self.passes(f, |l, f| {
-                    let pass = Pass { at: at.clone(), ty: elem.clone(), owned: consuming };
+                    // The number of a pass that runs beside others is no other's.
+                    let element = match f.parallel {
+                        true => {
+                            let n = l.bare(Ty::Int(dz_hir::ty::IntTy::Usize));
+                            l.make(n, Made::Count, &[]);
+                            Element::Name { name: n, plus: 0 }
+                        }
+                        false => Element::Any,
+                    };
+                    let at = at.clone().then(Step::Element(element));
+                    let pass = Pass { at, ty: elem.clone(), owned: consuming };
                     l.bind_pass(f, pass);
                 });
             }
@@ -160,7 +169,7 @@ impl Lower<'_> {
 
     /// One pass after another, `bind` making each one's bindings.
     fn passes(&mut self, f: &ForStmt<'_>, mut bind: impl FnMut(&mut Self, &ForStmt<'_>)) {
-        self.together(f.parallel, true);
+        self.together(f.parallel, true, true);
         let (head, inside, after) = (self.new_block(), self.new_block(), self.new_block());
         self.go(head);
         self.start(head);
@@ -169,7 +178,7 @@ impl Lower<'_> {
         self.pass(f, head, after, &mut bind);
         self.go(head);
         self.start(after);
-        self.together(f.parallel, false);
+        self.together(f.parallel, false, true);
     }
 
     /// A pass: its bindings are a scope inside the loop's, so a jump ends them as it does the
@@ -191,9 +200,9 @@ impl Lower<'_> {
         self.scopes.pop();
     }
 
-    fn together(&mut self, parallel: bool, begins: bool) {
+    fn together(&mut self, parallel: bool, begins: bool, passes: bool) {
         if parallel {
-            self.op(Op::Parallel { begins });
+            self.op(Op::Parallel { begins, passes });
         }
     }
 
@@ -231,7 +240,7 @@ impl Lower<'_> {
             let n = self.bare(count.clone());
             self.call(Some(n), Callee::Loop("passes"), vec![of], Why::Loop);
             self.used(n);
-            self.together(true, true);
+            self.together(true, true, true);
             self.open(None);
             let of = self.borrow(None, Ty::reference(false, walked.clone()), Path::of(it), false);
             let bounds = [self.literal(&count, None), self.literal(&count, None)];
@@ -241,7 +250,7 @@ impl Lower<'_> {
             self.holds(part);
             self.walk(f, part, walked);
             self.close();
-            self.together(true, false);
+            self.together(true, false, true);
         } else {
             self.walk(f, it, walked);
         }
@@ -357,7 +366,7 @@ impl Lower<'_> {
                 }
             }
         }
-        self.together(true, true);
+        self.together(true, true, false);
         for (at, call, result) in ready {
             self.at(at.0, at.1, |l| match result {
                 Some(r) => {
@@ -373,6 +382,6 @@ impl Lower<'_> {
                 }
             });
         }
-        self.together(true, false);
+        self.together(true, false, false);
     }
 }

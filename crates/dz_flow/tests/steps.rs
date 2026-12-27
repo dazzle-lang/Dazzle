@@ -837,6 +837,47 @@ impl Again for Noisy {
     fn again(&self) -> Noisy in self { return Noisy{ of: of } }
 }
 
+#[thread_local]
+static MINE: List<i32> = List<i32>()
+
+fn adds(xs: &mut List<i32>) kills xs@items { xs.push(1) }
+fn counts(xs: &List<i32>) { println!("{}", xs.len()) }
+fn adds_there(xs: &mut List<i32>, ys: &List<i32>) kills xs@items lends xs {
+    parallel {
+        adds(&mut xs)
+        counts(ys)
+    }
+}
+fn at_once(xs: &mut List<i32>) kills xs@items lends xs {
+    parallel {
+        adds(&mut xs)
+        counts(&xs)
+    }
+}
+fn lends_unsaid(xs: &mut List<i32>, ys: &List<i32>) kills xs@items {
+    parallel {
+        adds(&mut xs)
+        counts(ys)
+    }
+}
+fn lends_nothing(xs: &mut List<i32>) lends xs { counts(&xs) }
+fn lent_twice(xs: &mut List<i32>) kills xs@items lends xs { adds_there(&mut xs, &xs) }
+fn all_write(xs: &mut List<i32>, sum: &mut i32) lends xs {
+    parallel for &mut x in xs {
+        x = 1
+        sum += x
+    }
+}
+fn all_read(xs: &mut List<i32>) lends xs {
+    parallel for &mut x in xs { x = xs[0] }
+}
+fn gives_its_own(ys: &List<i32>) {
+    parallel {
+        counts(&MINE)
+        counts(ys)
+    }
+}
+
 fn main() {
     let mut h = Rc<Team>(Team{})
     let g = h.clone()

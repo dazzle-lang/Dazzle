@@ -70,6 +70,11 @@ impl Walk<'_> {
         })
     }
 
+    /// The signature that the body is held to, where it has one.
+    pub(super) fn own_signature(&self) -> Option<&Sig> {
+        self.own().sig.as_ref()
+    }
+
     /// `kind` at `q`, if it is memory of the caller's, has to be in the body's `kills`.
     pub(super) fn allowed(&self, at: At<'_>, kind: Kind, q: Place) {
         if !self.telling.get() || at.vouched {

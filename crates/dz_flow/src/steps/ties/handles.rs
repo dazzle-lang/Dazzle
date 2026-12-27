@@ -34,13 +34,14 @@ impl Walk<'_> {
             out.ends.push((*kind, of, hops));
         }
         out.looks.extend(walk.looked.borrow().iter().map(|p| of(*p)));
+        out.writes.extend(walk.wrote.borrow().iter().map(|p| of(*p)));
         let mut one_of_each = Does::default();
         one_of_each.add(&out);
         one_of_each
     }
 
     /// The place that the values `of` are, each a `value`.
-    fn shared_place(&self, of: Shared, value: &Ty) -> Place {
+    pub(super) fn shared_place(&self, of: Shared, value: &Ty) -> Place {
         let mut shared = self.shared.borrow_mut();
         let n = shared.iter().position(|(s, _)| *s == of).unwrap_or(shared.len());
         let at = self.places.root(Root::Shared(n as u32), value, false);

@@ -547,7 +547,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (18 open)
+## M22 — Placement finished (19 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -567,6 +567,7 @@ milestones' open tasks come after.
 - **[T-1388](tasks/T-1388-take-and-replace-of-a-view-struct.md)** `take` and `replace` refuse a view struct · feature, std
 - **[T-1394](tasks/T-1394-reference-checker-over-simple-instructions.md)** The reference checker over simple instructions · feature, flow
 - **[T-1435](tasks/T-1435-text-pushed-through-view-struct-of-self.md)** A text pushed through a view struct made over `self`'s lists goes to the heap · bug, flow
+- **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
 
 ## none — not scheduled (35 open)
 

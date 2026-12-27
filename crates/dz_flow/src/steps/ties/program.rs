@@ -20,11 +20,12 @@ use std::rc::Rc;
 
 use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::Ty;
-use dz_hir::{Body, BodyOwner, Callee as Hir_, ExprId, ExprKind, Hir};
+use dz_hir::{Body, BodyOwner, Callee as Hir_, ExprId, ExprKind, Hir, StmtKind};
 use dz_resolve::{Resolution, SymbolId};
 
 use super::births::{self, Birthplaces, Births};
 use super::ends::Kind;
+use super::given::Given;
 use super::place::Hop;
 use super::Walk;
 use crate::steps::{types, Callee, Ending, NameId, Old, Op, Path, Steps};
@@ -46,6 +47,9 @@ pub struct Does {
     pub ends: Vec<End>,
     /// What of them it has views of in a body that ends some of its caller's.
     pub looks: Vec<(Shared, Vec<Hop>)>,
+    /// What of them it reads, and writes: another thread may do neither meanwhile.
+    pub reads: Vec<(Shared, Vec<Hop>)>,
+    pub writes: Vec<(Shared, Vec<Hop>)>,
     /// The handles it may let go of: the last one of a value drops that.
     pub lets_go: Vec<Shared>,
 }
@@ -61,6 +65,8 @@ impl Does {
         }
         all(&mut self.ends, &other.ends);
         all(&mut self.looks, &other.looks);
+        all(&mut self.reads, &other.reads);
+        all(&mut self.writes, &other.writes);
         all(&mut self.lets_go, &other.lets_go);
     }
 }
@@ -123,7 +129,12 @@ pub struct Program<'a> {
     /// Whether nothing is wrong in a default, or a closure in one, of a type no one knows.
     right_for_all: RefCell<HashMap<BodyOwner, bool>>,
     /// Whether anything was asked that the bodies of other functions say.
-    asked_others: Cell<bool>,
+    pub(super) asked_others: Cell<bool>,
+    /// The handles in a value of a type, and in what those keep.
+    kept: RefCell<Vec<(Ty, Rc<Vec<Shared>>)>>,
+    has_threads: OnceCell<bool>,
+    /// What each body does with its parameters, and `None` for one there is no body of.
+    pub(super) given: RefCell<HashMap<BodyOwner, Option<Rc<Given>>>>,
 }
 
 /// The names of `std` that this is about.
@@ -162,6 +173,8 @@ impl Counted {
 
 /// Past this many bodies, types keep growing with no end: what runs then may be anything.
 const MOST_RUN: usize = 20_000;
+/// Past this many types in one, it is taken to have any handle.
+const MOST_KEPT: usize = 2_000;
 /// How long a path to what ends is kept; a longer one is somewhere under its first steps.
 const LONGEST: usize = 8;
 
@@ -181,6 +194,9 @@ impl<'a> Program<'a> {
             lowered: RefCell::default(),
             right_for_all: RefCell::default(),
             asked_others: Cell::new(false),
+            kept: RefCell::default(),
+            has_threads: OnceCell::new(),
+            given: RefCell::default(),
         }
     }
 
@@ -213,8 +229,140 @@ impl<'a> Program<'a> {
         if self.is_of_std(owner) {
             return None;
         }
+        self.birthplaces().of(owner, n)
+    }
+
+    /// Whether what one thread names may be another's too: the program has a `#[thread_local]`
+    /// static, and code that runs at the same time.
+    pub fn has_threads(&self) -> bool {
+        // The bodies are asked only where there is such a static, which no body says.
+        if !self.table.thread_locals().any(|s| !self.is_std(s)) {
+            return false;
+        }
         self.asked_others.set(true);
-        self.births.get_or_init(|| births::find(self)).of(owner, n)
+        *self.has_threads.get_or_init(|| {
+            let is_parallel = |s: &dz_hir::Stmt| {
+                matches!(s.kind, StmtKind::Parallel { .. } | StmtKind::For { parallel: true, .. })
+            };
+            let of = |b: &Body| b.stmts.iter().any(is_parallel);
+            self.hir.bodies().any(|(_, b)| b.with_closures().into_iter().any(of))
+        })
+    }
+
+    /// The bodies that `run` runs first, each with how many captures it has.
+    pub fn bodies_of(&self, run: &Run) -> Vec<(BodyOwner, usize)> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        let mut todo = vec![run.clone()];
+        while let Some(run) = todo.pop() {
+            match &run {
+                Run::Body { owner, .. } => {
+                    let captures = match owner {
+                        BodyOwner::Closure { .. } => self.body(owner).map_or(0, |b| b.captures),
+                        _ => 0,
+                    };
+                    out.push((owner.clone(), captures));
+                }
+                Run::Method { .. } | Run::Value(_) => {
+                    if seen.insert(format!("{run:?}")) {
+                        todo.extend(self.one(&run).1);
+                    }
+                }
+                Run::Drop(_) | Run::Clone(_) | Run::Default(_) | Run::Foreign => {}
+            }
+        }
+        out
+    }
+
+    /// Those of the handle that a field is, or of one kept where nothing tells them apart.
+    pub fn births_kept(&self, field: Option<(SymbolId, &str)>) -> Births {
+        self.birthplaces().kept(field)
+    }
+
+    /// What the bodies of the program say of where each handle is made.
+    fn birthplaces(&self) -> &Birthplaces {
+        self.asked_others.set(true);
+        self.births.get_or_init(|| births::find(self))
+    }
+
+    /// Every handle that whoever has a `t` may get to: in it, and in the values of those. One that a
+    /// `t` itself is comes first, with no birthplaces known.
+    pub fn handles_in(&self, t: &Ty) -> Rc<Vec<Shared>> {
+        if let Some((_, known)) = self.kept.borrow().iter().find(|(k, _)| k == t) {
+            return known.clone();
+        }
+        let mut out: Vec<Shared> = Vec::new();
+        let mut seen: Vec<(Ty, Births)> = Vec::new();
+        // Each type, and where the handle that it may be is kept.
+        let mut todo: Vec<(Ty, Births)> = vec![(t.clone(), None)];
+        while let Some((t, births)) = todo.pop() {
+            if seen.len() > MOST_KEPT {
+                out.push(Shared { handle: Ty::Error, births: None });
+                break;
+            }
+            if seen.contains(&(t.clone(), births.clone())) {
+                continue;
+            }
+            seen.push((t.clone(), births.clone()));
+            if self.counted.is_handle(&t) {
+                let of = self.counted.handle(&t).expect("it is one");
+                let of = Shared { births, ..of };
+                let Ty::Named { args, .. } = &t else { unreachable!("a handle is a struct") };
+                if !out.contains(&of) {
+                    out.push(of);
+                }
+                todo.extend(args.iter().map(|a| (a.clone(), self.birthplaces().kept(None))));
+                // The value may be of any struct that has this one in it.
+                if let Some(sym) = args.first().and_then(Ty::named) {
+                    let more = self.table.derived_from(sym).into_iter();
+                    let pool = self.birthplaces().kept(None);
+                    todo.extend(more.map(|(sym, args)| (Ty::Named { sym, args }, pool.clone())));
+                }
+                continue;
+            }
+            match &t {
+                Ty::Named { sym, args } => {
+                    for (s, args) in self.with_bases(*sym, args) {
+                        let Some(sig) = self.table.struct_sig(s) else { continue };
+                        let types = self.table.field_types(s, &args, &sig.fields);
+                        for (f, t) in sig.fields.iter().zip(types) {
+                            let at = self.birthplaces().kept(Some((s, &f.name)));
+                            todo.push((t, at));
+                        }
+                    }
+                    if let Some(ItemSig::Union { variants, .. }) = self.table.get(*sym) {
+                        for v in variants {
+                            let types = self.table.payload_types(*sym, args, v);
+                            let pool = self.birthplaces().kept(None);
+                            todo.extend(types.iter().map(|t| (t.clone(), pool.clone())));
+                        }
+                    }
+                    // What a container keeps is behind a pointer to a type of its own.
+                    let pool = self.birthplaces().kept(None);
+                    todo.extend(args.iter().map(|a| (a.clone(), pool.clone())));
+                }
+                Ty::Optional(inner) | Ty::Fallible(inner) => todo.push(((**inner).clone(), births)),
+                Ty::OwnPtr { inner, .. } => {
+                    todo.push(((**inner).clone(), self.birthplaces().kept(None)));
+                }
+                Ty::Array { elem, .. } => {
+                    todo.push(((**elem).clone(), self.birthplaces().kept(None)));
+                }
+                Ty::Tuple(parts) => {
+                    let pool = self.birthplaces().kept(None);
+                    todo.extend(parts.iter().map(|t| (t.clone(), pool.clone())));
+                }
+                _ => {}
+            }
+        }
+        let out = Rc::new(out);
+        self.kept.borrow_mut().push((t.clone(), out.clone()));
+        out
+    }
+
+    fn with_bases(&self, sym: SymbolId, args: &[Ty]) -> Vec<(SymbolId, Vec<Ty>)> {
+        let all = self.table.with_bases(sym).into_iter();
+        all.map(|s| (s, self.table.args_as(sym, args, s))).collect()
     }
 
     /// Whether the values of two handles may be one: of one type, or of a struct and one it
@@ -258,6 +406,7 @@ impl<'a> Program<'a> {
                 let any = Shared { handle: Ty::Error, births: None };
                 out.ends.push((Kind::Gone, any.clone(), Vec::new()));
                 out.looks.push((any.clone(), vec![Hop::Under(0)]));
+                out.writes.push((any.clone(), Vec::new()));
                 out.lets_go.push(any);
                 break;
             }
@@ -327,15 +476,20 @@ impl<'a> Program<'a> {
             Some(Shared { births, ..self.counted.handle(&at(&s.handle))? })
         };
         let ends = node.does.ends.iter();
-        let looks = node.does.looks.iter();
+        let each = |all: &[(Shared, Vec<Hop>)]| {
+            let all = all.iter().filter_map(|(s, hops)| Some((of(s)?, hops.clone())));
+            all.collect::<Vec<_>>()
+        };
         let does = Does {
             ends: ends.filter_map(|(k, s, hops)| Some((*k, of(s)?, hops.clone()))).collect(),
             // Only what a body ends of its caller's can end them while they are there, and its
             // signature says of all it does (spec §6.7).
             looks: match self.has_kills(owner) {
-                true => looks.filter_map(|(s, hops)| Some((of(s)?, hops.clone()))).collect(),
+                true => each(&node.does.looks),
                 false => Vec::new(),
             },
+            reads: each(&node.does.looks),
+            writes: each(&node.does.writes),
             lets_go: Vec::new(),
         };
         let maybe = |t: &Option<Ty>| t.as_ref().map(&at);

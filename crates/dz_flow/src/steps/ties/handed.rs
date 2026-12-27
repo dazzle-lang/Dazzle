@@ -47,6 +47,14 @@ impl Walk<'_> {
         }
         let mut met = Met { open, done: Vec::new(), is_there: false, is_made: false };
         self.meet(open, &mut met);
+        // A bound's function runs with nothing of the type given, `S::make(…)`: the function's own type
+        // parameters and its type's.
+        for p in &sig.sig.generics {
+            self.meet(&Ty::Param(p.param.clone()), &mut met);
+        }
+        if let Some(Ty::Named { args, .. }) = &sig.written_self {
+            args.iter().for_each(|t| self.meet(t, &mut met));
+        }
         met.is_there = false;
         met.done.clear();
         for t in sig.written.iter().chain(&sig.written_self) {

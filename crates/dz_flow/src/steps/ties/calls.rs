@@ -12,7 +12,7 @@ use super::clauses::{Bind, Named, Own, Want};
 use super::ends::{ends, meet, Kind, Lie};
 use super::place::{Hop, Place, Root};
 use super::program::Run;
-use super::slots::Slot;
+use super::slots::{Slot, WRITTEN};
 use super::state::{set, Set, State, View};
 use super::{At, Told, Walk};
 use crate::steps::types::lends_view;
@@ -58,6 +58,12 @@ impl Walk<'_> {
             }
             Callee::Written(_) | Callee::Loop(_) => {}
         }
+        if self.asks_what_crosses() {
+            self.given_on(st, at, callee, args);
+        }
+        if self.gathering.get() && self.telling.get() && !self.is_asked.get() {
+            self.writes_with(st, callee, args, why);
+        }
         let Some(sig) = self.sig_of(callee, args) else {
             self.args_used(st, at, args);
             self.say(
@@ -85,6 +91,9 @@ impl Walk<'_> {
         self.apart(st, at, &bind, &kills, None);
         // No clause says which comes first, so what it keeps may be of what it then ends.
         self.sent(st, at, &sig, &bind);
+        self.lends(st, at, &sig, &bind, || {
+            self.program.run_by(self.body, self.steps, callee, args)
+        });
         self.walked_down(st, at, &sig, &bind);
         let at = At { in_order: self.keeps_order(&sig), ..at };
         for (_, kind, q, _) in &kills {
@@ -112,6 +121,14 @@ impl Walk<'_> {
         let results: Vec<Set> = (slots.iter().enumerate())
             .map(|(i, (slot, s))| {
                 let views = self.result(st, at, &sig, &bind, &s.ty, (*slot, made), i as u32);
+                let views = match callee {
+                    Callee::Loop("get") => self.of_this_pass(at.site, to, views),
+                    _ => views,
+                };
+                let views = match (&s.ty, s.hops.last()) {
+                    (Ty::Fn { .. }, Some(&WRITTEN)) => self.may_be_written(st, &bind, views),
+                    _ => views,
+                };
                 match why {
                     Why::Index => self.indexed(at, &sig, views),
                     _ => views,
@@ -128,8 +145,33 @@ impl Walk<'_> {
         if let Some(views) = opened {
             self.store(st, made, views, false);
         }
+        if matches!(callee, Callee::Loop("get")) {
+            self.pass_is_given(st, at, to);
+        }
         for a in given {
             self.happens(st, at, Kind::Gone, a, "it was given to a call, which dropped it");
+        }
+    }
+
+    /// What a function was given only to read, no closure that it gives back writes.
+    fn may_be_written(&self, st: &mut State, bind: &Bind, views: Set) -> Set {
+        let mut given = Vec::new();
+        for p in bind.all().chain(bind.env.iter().copied()) {
+            given.extend(self.reach(st, p));
+        }
+        let is_read = |v: &View| {
+            let (r, h) = self.places.path(v.at);
+            let meets = |q: Place| {
+                let (qr, qh) = self.places.path(q);
+                !matches!(meet((qr, &qh), (r, &h)), Lie::Apart)
+            };
+            let mut its = given.iter().filter(|(q, _)| meets(*q)).peekable();
+            its.peek().is_some() && its.all(|(_, writes)| !writes)
+        };
+        let kept: Vec<View> = views.iter().filter(|v| !is_read(v)).copied().collect();
+        match kept.is_empty() {
+            true => self.forever(),
+            false => set(kept),
         }
     }
 
@@ -143,7 +185,7 @@ impl Walk<'_> {
     }
 
     /// The place of each argument's value, by the parameter it is for.
-    fn bind(&self, sig: &Sig, args: &[NameId]) -> Bind {
+    pub(super) fn bind(&self, sig: &Sig, args: &[NameId]) -> Bind {
         let mut places = args.iter().map(|a| self.places.name(*a));
         let env = if sig.through_value { places.next().into_iter().collect() } else { Vec::new() };
         let this = match sig.sig.takes_self {

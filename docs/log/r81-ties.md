@@ -3219,7 +3219,6 @@ A place that is somewhere under another, no one knows where, is one place only w
 `xs.filter(f)` lost what the elements refer to. Every corpus was clean with the hole in it. What found it was a sentence about to be written here, that 18 findings in `std` were all false, which had not been tried from the
 caller's side.
 
-
 A closure is held to its own words (T-1432): it has no clause, so what it ends of what it captured is `DZ0438`, and the rest `DZ0568`. The new checker's `DZ0415` there hid that today's check misses a kill by a method of
 a captured `self`, which no caller is told of.
 
@@ -3260,3 +3259,14 @@ one. The first version of the rule had a hole that no corpus showed, an `Indexed
 
 The check over simple instructions reads other bodies for what an `Rc` keeps, and lowered each for that and again for its own check. Keeping them took the roguelike's bodies from 215 to 160 ms, with what each run runs kept too.
 The kept ones are found by where the body is and not by its owner: a trait's default as one type takes it has the same owner as the trait's and other types, and a store by owner would have given one the instructions of the other.
+
+## What runs at the same time (T-1436; 2026-12-27)
+
+The new check answers for threads too, by asking of each call of a block and each pass of a loop what it reaches and whether it may write there.
+
+- **A closure's type says nothing of what it writes, and neither does the type of a capture.** Told by the type, a `&mut` captured by a `&` was "only read", and two closures that both write through it were let run together.
+  Its body is asked instead. The first check has the same hole, and `dz check` had it until this (T-1437).
+- **A mistake was fixed, and a race let through by the fix, with every corpus clean.** Asking what an index does, so that `x += ys[0]` is accepted, also dropped the write of an `index_mut` that counts (T-1438). It was seen
+  only as the program that had shown the race was made a test: a hole is a test on the day that it is found, not on the day its task is done.
+- **Two checks that both decide can leave no way to write a right program.** The second asked for `lends n` and the first said that it is too much, for it does not see what a closure writes. `DZ0426` is the second check's alone
+  now: a code that guards nothing at run time is not one that both must be asked for.

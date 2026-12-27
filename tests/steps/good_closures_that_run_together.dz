@@ -1,0 +1,43 @@
+// A closure that writes through a `&mut` it captured, in one call of a block or given to a function that lends
+// it; two that only read; and passes over a part of an array, each of which has an element of its own there too.
+fn idle() {}
+fn go(f: view fn()) lends f {
+    parallel {
+        idle()
+        f()
+    }
+}
+fn one_runs_it(n: &mut i32) lends n {
+    let again = fn() { n += 1 }
+    parallel {
+        idle()
+        again()
+    }
+}
+fn by_go(n: &mut i32) lends n {
+    go(fn() { n += 1 })
+}
+fn only_read(n: &mut i32) {
+    let a = fn() { println!("{}", n) }
+    parallel {
+        a()
+        a()
+    }
+}
+fn part_of_an_array() {
+    let mut rows = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+    parallel for &mut row in rows[1..] {
+        for &mut c in row {
+            c = 0
+        }
+        row[2] = 1
+    }
+    println!("{}", rows[0][0])
+}
+fn main() {
+    let mut n = 0
+    one_runs_it(&mut n)
+    by_go(&mut n)
+    only_read(&mut n)
+    part_of_an_array()
+}

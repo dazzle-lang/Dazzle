@@ -158,4 +158,41 @@ fn kept_of_them() {
     o.m_all.clear()
     println!("{}", t)
 }
+// A type parameter of which nothing is given has functions all the same.
+trait Make<V> {
+    fn make(x: &String) -> V in x@*
+}
+struct Cut {
+    pub n: i32
+}
+impl Make<&str> for Cut {
+    fn make(x: &String) -> &str in x@* {
+        return x.as_str()
+    }
+}
+struct Kept<view V, S: Make<V>> {
+    pub m_all: List<String>
+    pub m_v: List<V>
+    pub fn first(&self) -> V in self@* {
+        return S::make(&m_all[0])
+    }
+}
+fn made<view V, S: Make<V>>(x: &List<String>, vs: &List<V>) -> V in x@* {
+    return S::make(&x[0])
+}
+fn by_a_type_alone() {
+    let mut k = Kept<&str, Cut>{ m_all: List<String>(), m_v: List<&str>() }
+    k.m_all.push(text())
+    let t = k.first()
+    k.m_all.clear()
+    println!("{}", t)
+}
+fn by_a_type_alone_of_a_function() {
+    let mut xs = List<String>()
+    xs.push(text())
+    let vs = List<&str>()
+    let t: &str = made<&str, Cut>(&xs, &vs)
+    xs.clear()
+    println!("{}", t)
+}
 fn main() {}

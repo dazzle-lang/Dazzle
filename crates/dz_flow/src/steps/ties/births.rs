@@ -7,7 +7,7 @@
 //! A handle that goes anywhere else is in the pool, and one from anywhere else may be any there.
 //! Anywhere else is the case that nothing here has a line for.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use dz_check::ItemSig;
@@ -51,7 +51,20 @@ pub struct Birthplaces {
 impl Birthplaces {
     /// Those of the handle that the name `n` of the body `owner` is, or refers to.
     pub fn of(&self, owner: &BodyOwner, n: NameId) -> Births {
-        self.cells.get(&Cell::Name(owner.clone(), n.0)).and_then(|i| self.sets[*i].clone())
+        self.at(&Cell::Name(owner.clone(), n.0))
+    }
+
+    fn at(&self, c: &Cell) -> Births {
+        self.cells.get(c).and_then(|i| self.sets[*i].clone())
+    }
+
+    /// Those of the handle that the field `name` of a `sym` is; or, with none, of one kept where
+    /// nothing tells them apart.
+    pub fn kept(&self, field: Option<(SymbolId, &str)>) -> Births {
+        match field.map(|(sym, name)| Cell::Field(sym, name.into())) {
+            Some(c) if self.cells.contains_key(&c) => self.at(&c),
+            _ => self.at(&Cell::Pool),
+        }
     }
 }
 
@@ -65,6 +78,10 @@ struct Finder<'p, 'a> {
     arrows: Vec<Vec<usize>>,
     made: Vec<Vec<u32>>,
     next: u32,
+    /// The parameters: one that nothing gives a handle is of what nothing here calls.
+    params: Vec<usize>,
+    /// The fields that something puts a value in, a `null` too.
+    filled: HashSet<usize>,
 }
 
 pub fn find(program: &Program<'_>) -> Birthplaces {
@@ -89,6 +106,8 @@ pub fn find(program: &Program<'_>) -> Birthplaces {
         arrows: Vec::new(),
         made: Vec::new(),
         next: UNSEEN + 1,
+        params: Vec::new(),
+        filled: HashSet::new(),
     };
     let pool = f.cell(Cell::Pool);
     f.made[pool].push(UNSEEN);
@@ -112,7 +131,11 @@ impl Finder<'_, '_> {
 
     /// What is in `from` may be in `to`; and the other way about, where a `ty` refers to it.
     fn goes(&mut self, from: Cell, to: Cell, ty: &Ty) {
+        let is_field = matches!(to, Cell::Field(..));
         let (from, to) = (self.cell(from), self.cell(to));
+        if is_field {
+            self.filled.insert(to);
+        }
         self.arrows[from].push(to);
         if matches!(ty, Ty::Ref { .. }) {
             self.arrows[to].push(from);
@@ -147,6 +170,10 @@ impl Finder<'_, '_> {
         }
         if steps.part == Part::Body {
             for (i, p) in steps.params.iter().enumerate() {
+                if self.is_one(ty(*p)) {
+                    let at = self.cell(own(*p));
+                    self.params.push(at);
+                }
                 if self.is_one(ty(*p)) && i >= body.captures && is_called_unseen {
                     self.lost(own(*p), ty(*p));
                     self.goes(Cell::Pool, own(*p), ty(*p));
@@ -159,8 +186,12 @@ impl Finder<'_, '_> {
             }
             if let Terminator::Return(Some(n)) = &block.end {
                 if self.is_one(ty(*n)) {
+                    // A default says what it is by its value.
+                    let is_default = matches!(owner, BodyOwner::FieldDefault { .. });
                     let to = match steps.part {
-                        Part::Body if self.is_one(&body.ret) => Cell::Result(owner.clone()),
+                        Part::Body if is_default || self.is_one(&body.ret) => {
+                            Cell::Result(owner.clone())
+                        }
                         _ => Cell::Pool,
                     };
                     let is_pool = to == Cell::Pool;
@@ -265,6 +296,14 @@ impl Finder<'_, '_> {
             Op::Make { to, what, parts } => {
                 for (n, (step, given)) in parts.iter().enumerate() {
                     let Given::Value(v) = given else { continue };
+                    if let (Made::Struct, Some(step), false) = (what, step, self.is_one(ty(*v))) {
+                        let path = Path { root: *to, steps: vec![step.clone()] };
+                        let at = self.at(body, steps, &path);
+                        if matches!(at, Cell::Field(..)) {
+                            let at = self.cell(at);
+                            self.filled.insert(at);
+                        }
+                    }
                     if !self.is_one(ty(*v)) {
                         // It is made of a pointer: whose, no cell says.
                         if self.is_one(ty(*to)) {
@@ -441,6 +480,34 @@ impl Finder<'_, '_> {
                 todo.push(i);
             }
         }
+        self.follow(&mut bits, todo);
+        // Whoever will call it may give it any there is.
+        let unfilled = |i: &usize| bits[*i].iter().all(|w| *w == 0);
+        let any: Vec<usize> = self.params.iter().copied().filter(unfilled).collect();
+        for i in &any {
+            for n in 0..self.next {
+                bits[*i][n as usize / 64] |= 1 << (n % 64);
+            }
+        }
+        self.follow(&mut bits, any);
+        let mut sets: Vec<Births> = (bits.iter())
+            .map(|b| {
+                let has = |n: &u32| b[*n as usize / 64] & (1 << (n % 64)) != 0;
+                Some(Rc::new((0..self.next).filter(has).collect()))
+            })
+            .collect();
+        // Nothing is put in a field with none but `null`, where anything is. Of all else with none
+        // nothing is known.
+        for (i, set) in sets.iter_mut().enumerate() {
+            let is_empty = set.as_ref().is_some_and(|b| b.is_empty());
+            if is_empty && !self.filled.contains(&i) {
+                *set = None;
+            }
+        }
+        Birthplaces { cells: self.cells, sets }
+    }
+
+    fn follow(&self, bits: &mut [Vec<u64>], mut todo: Vec<usize>) {
         while let Some(i) = todo.pop() {
             let from = bits[i].clone();
             for &to in &self.arrows[i] {
@@ -454,12 +521,5 @@ impl Finder<'_, '_> {
                 }
             }
         }
-        let set = |b: &Vec<u64>| {
-            let has = |n: &u32| b[*n as usize / 64] & (1 << (n % 64)) != 0;
-            let all: Vec<u32> = (0..self.next).filter(has).collect();
-            // One with none is in what nothing here calls, whose caller may give it any.
-            (!all.is_empty()).then(|| Rc::new(all))
-        };
-        Birthplaces { cells: self.cells, sets: bits.iter().map(set).collect() }
     }
 }

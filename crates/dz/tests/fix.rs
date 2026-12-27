@@ -446,6 +446,28 @@ fn a_new_clause_goes_before_the_clauses_written_after_it() {
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
+/// The `lends` of what only a closure writes, through a `&mut` that it captured, is written too, and one that
+/// says too much is cut to what the body lends (spec §22.12, T-1437).
+#[test]
+fn the_lends_of_what_a_closure_writes_is_written() {
+    let dir = project(
+        "closure_lends",
+        "fn idle() {}\n\nfn grow(n: &mut i32) {\n    n += 1\n}\n\n\
+         fn two(a: &mut i32, b: &mut i32) {\n    let f = fn() { grow(&mut a) }\n    \
+         let g = fn() { grow(&mut b) }\n    parallel {\n        f()\n        g()\n    }\n}\n\n\
+         fn one(a: &mut i32, b: &mut i32) lends a, b {\n    let f = fn() { grow(&mut a) }\n    \
+         parallel {\n        f()\n        idle()\n    }\n    grow(&mut b)\n}\n\n\
+         fn main() {\n    let mut n = 0\n    let mut m = 0\n    two(&mut n, &mut m)\n    \
+         one(&mut n, &mut m)\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let text = source(&dir);
+    assert!(out.status.success(), "{}{text}", String::from_utf8_lossy(&out.stdout));
+    assert!(text.contains("fn two(a: &mut i32, b: &mut i32) lends a, b {"), "{text}");
+    assert!(text.contains("fn one(a: &mut i32, b: &mut i32) lends a {"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
+}
+
 /// A bare call of a method of `self`'s type: fields are in scope bare, methods are not
 /// (spec §7.3), and the fix writes `self.` (T-0305, row 4).
 #[test]

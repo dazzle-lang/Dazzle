@@ -4,7 +4,7 @@
 
 use dz_ast::Vis;
 use dz_check::{type_name_in_file, TypeTable};
-use dz_diag::{Diagnostic, Label};
+use dz_diag::{Diagnostic, Edit, Label};
 use dz_hir::ty::Ty;
 use dz_hir::{Body, BodyOwner};
 use dz_resolve::Resolution;
@@ -16,6 +16,13 @@ use super::{Finding, OfDefault, Program, Walk};
 use crate::steps::print::owner_name;
 use crate::steps::{Element, NameId, NameKind};
 use crate::ties::report::kills_fix;
+
+/// What a clause should say, whole, and where the one written is.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Clause {
+    pub text: String,
+    pub at: Option<Span>,
+}
 
 /// What a finding is of, by the names of the program; a place that has none there is `None`.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -33,6 +40,29 @@ pub enum Told {
     AliasedByHandle { killed: Option<String>, by_value: bool },
     /// The call ends `killed` by its clause, and what it runs opens a handle to that.
     Opened { killed: Option<String> },
+    /// Two calls that run together, of which `writer`, at `writes`, writes `of`.
+    Together {
+        of: Option<String>,
+        writer: String,
+        reader: String,
+        writes: Span,
+        both: bool,
+        rc: Option<String>,
+        /// Whether one of them runs a function value, which is given all that a closure captured.
+        by_value: bool,
+    },
+    /// Every pass of the loop at `passes` writes `of`.
+    PassWrites { of: Option<String>, rc: Option<String>, passes: Span },
+    /// A pass reads `of`, where another pass of the loop at `passes` may write.
+    PassReads { of: Option<String>, rc: Option<String>, passes: Span },
+    /// `callee` gives another thread what its `lent` is, and another argument leads there too.
+    LentTwice { of: Option<String>, callee: String, lent: String, rc: Option<String> },
+    /// The body gives another thread what `lent` is, and its `lends` does not say so.
+    Lends { lent: String, clause: Clause },
+    /// The body's `lends` names `lent`, and nothing gives that to another thread.
+    LendsNever { lent: String, clause: Clause },
+    /// Another thread is given a reference into the `#[thread_local]` static `name`.
+    ThreadLocal { name: String },
     /// A call ends `killed`, and another argument leads into it.
     Aliased { killed: Option<String> },
     /// A closure ends `killed`, which it captured.
@@ -96,14 +126,41 @@ pub fn tell(
     });
     let kills: Option<Vec<&str>> = kills.collect();
     let mut fix = kills.and_then(|k| kills_fix(body, table, res, &k));
+    let mut has_lends = false;
     let said = |f: &Finding| {
         let d = one(body, table, res, f);
-        match fix.take_if(|_| is_kill(f)) {
+        let lends = match &f.told {
+            Told::Lends { clause, .. } | Told::LendsNever { clause, .. } if !has_lends => {
+                has_lends = true;
+                lends_fix(body, clause)
+            }
+            _ => None,
+        };
+        match lends.or_else(|| fix.take_if(|_| is_kill(f))) {
             Some((title, edit)) => d.with_fix(title, vec![edit]),
             None => d,
         }
     };
     told.into_iter().map(said).collect()
+}
+
+/// The `lends` that `body` needs, as a fix; none of a function that a macro wrote, which has every token at
+/// the invocation.
+fn lends_fix(body: &Body, clause: &Clause) -> Option<(String, Edit)> {
+    let start = body.block(body.root).span.start;
+    if start <= body.span.end {
+        return None;
+    }
+    let title = match (clause.text.is_empty(), clause.at) {
+        (true, _) => "remove the clause".to_owned(),
+        (false, Some(_)) => format!("write `{}`", clause.text),
+        (false, None) => format!("add `{}`", clause.text),
+    };
+    let (span, text) = match clause.at {
+        Some(at) => (at, clause.text.clone()),
+        None => (Span::new(start as usize, start as usize), format!("{} ", clause.text)),
+    };
+    Some((title, Edit { file: body.file, span, text }))
 }
 
 /// The findings in the defaults that the implementation numbered `imp` takes, each told there.
@@ -253,6 +310,98 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
              with no block of the same value open (spec §14.5, D-0185)",
                 )
         }
+        Told::Together { of: what, writer, reader, writes, both, rc, by_value } => {
+            let what = of(what, "memory that has no name here");
+            let (message, label) = match both {
+                true => (
+                    format!("`{writer}` and `{reader}` both write {what}, and they run at the same time"),
+                    format!("`{reader}` writes {what}"),
+                ),
+                false => (
+                    format!("`{writer}` writes {what}, which `{reader}` reads at the same time"),
+                    format!("`{reader}` reads {what}"),
+                ),
+            };
+            let d = error(message)
+                .at(file, f.span, label)
+                .with_secondary(file, *writes, format!("`{writer}` writes {what}"))
+                .with_help(
+                    "the calls in `parallel` run at the same time, so a place one of them writes is \
+             touched by no other: give each call memory of its own, or call these two one after the \
+             other (spec §22.3)",
+                );
+            let d = match by_value {
+                true => d.with_note(
+                    "a closure is given to its call with all that it captured, so two that write two fields \
+             of one value both write it: call what writes each field, `parallel { add(&mut p.a)  add(&mut p.b) }` \
+             (spec §22.7)",
+                ),
+                false => d,
+            };
+            with_shared_note(d, rc)
+        }
+        Told::PassWrites { of: what, rc, passes } => {
+            let what = of(what, "memory from outside the loop");
+            let d = error(format!("every pass of `parallel for` may write {what}"))
+                .at(file, f.span, format!("this writes {what}"))
+                .with_secondary(file, *passes, "the passes run at the same time")
+                .with_help(
+                    "a pass writes the element that it is given, and nothing else from outside the loop: write \
+             it before or after the loop, or keep what each pass writes in its own element (spec \
+             §22.3, §22.4)",
+                );
+            with_shared_note(d, rc)
+        }
+        Told::PassReads { of: what, rc, passes } => {
+            let what = of(what, "memory from outside the loop");
+            let d = error(format!("a pass of `parallel for` reads {what}, which another pass may write"))
+                .at(file, f.span, format!("this reads {what}"))
+                .with_secondary(file, *passes, "the passes write the elements of this")
+                .with_help(
+                    "the passes run at the same time, each writing its own element, so none may read \
+             another's, under any name: read what the passes need before the loop (spec §22.3)",
+                );
+            with_shared_note(d, rc)
+        }
+        Told::LentTwice { of: what, callee, lent, rc } => {
+            let what = of(what, "that");
+            let d = error(format!(
+                "`{callee}` lends `{lent}` to another thread, and something else it is given reaches it"
+            ))
+            .at(file, f.span, format!("another thread writes {what}, and this leads there twice"))
+            .with_help(
+                "a function that `lends` a parameter has another thread write what it reaches while the \
+             function runs, and it is checked once, for every caller, with its parameters taken as \
+             separate: give it something no other argument reaches, or a copy (spec §22.3, §22.12)",
+            );
+            with_shared_note(d, rc)
+        }
+        Told::Lends { lent, clause } => error(format!(
+            "{owner} lets another thread change what `{lent}` reaches, and does not say so"
+        ))
+        .at(file, f.span, format!("`{lent}` is lent to another thread here"))
+        .with_help(format!(
+            "a caller reads this clause to keep what it lends apart from its other arguments, since another \
+             thread writes it, and to put it where that thread may grow it: the body needs `{}` (spec §22.12)",
+            clause.text
+        )),
+        Told::LendsNever { lent, .. } => {
+            error(format!("{owner} never lends `{lent}` to code that runs at the same time"))
+                .at(file, f.span, "more than the body lends")
+                .with_help(
+                    "`lends` makes callers put what they give where another thread may grow it, so it says \
+             exactly what one may change (spec §22.12)",
+                )
+        }
+        Told::ThreadLocal { name } => error(format!(
+            "a reference into the `#[thread_local]` static `{name}` goes to another thread"
+        ))
+        .at(file, f.span, format!("another thread is given this thread's `{name}`"))
+        .with_help(format!(
+            "each thread that names `{name}` has its own, and this reference is to the one of the thread it was \
+             taken on, which may write it at the same time: copy the value into a local first and lend that, or \
+             name `{name}` in the code that runs there, for that thread's own (spec §7.7, §22.3)"
+        )),
         Told::GivenBack { of: to, from, ended } => {
             let (to, from) = (of(to, "what the caller lent"), of(from, "a value with no name"));
             let d = error(format!("{to} is left pointing into {from}, which has ended"))
@@ -351,6 +500,13 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
     }
 }
 
+fn with_shared_note(d: Diagnostic, rc: &Option<String>) -> Diagnostic {
+    match rc {
+        Some(rc) => d.with_note(shared_note(rc)),
+        None => d,
+    }
+}
+
 /// Why two handles were taken to be of one value.
 fn shared_note(rc: &str) -> String {
     format!(
@@ -403,7 +559,7 @@ impl Walk<'_> {
     }
 
     /// `ty` as this file writes it, if it is a handle's.
-    fn handle_named(&self, ty: &Ty) -> Option<String> {
+    pub(super) fn handle_named(&self, ty: &Ty) -> Option<String> {
         let named = |ty| dz_check::type_name_in_file(self.places.res, self.body.file, ty);
         self.program.counted.is_handle(ty).then(|| named(ty))
     }

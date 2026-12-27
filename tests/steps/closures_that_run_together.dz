@@ -1,0 +1,68 @@
+// A closure captures a `&mut` by a `&` to it, and writes through that: two calls that run together and both write
+// one thing by it, or one writes it and one reads it, are a race (spec §22.7).
+view struct Holder {
+    pub f: view fn()
+}
+struct Box {
+    pub n: i32 = 0
+    pub m: i32 = 0
+
+    fn both_fields(&mut self) lends self {
+        let a = fn() { self.n += 1 }
+        let b = fn() { self.m += 1 }
+        parallel {
+            a()
+            b()
+        }
+    }
+    fn one_field(&mut self) lends self {
+        let a = fn() { self.n += 1 }
+        let b = fn() { self.n += 1 }
+        parallel {
+            a()
+            b()
+        }
+    }
+    fn writes_and_reads(&mut self) lends self {
+        let a = fn() { self.n += 1 }
+        let b = fn() { println!("{}", self.n) }
+        parallel {
+            a()
+            b()
+        }
+    }
+}
+fn nested(n: &mut i32) lends n {
+    let a = fn() {
+        let c = fn() { n += 1 }
+        c()
+    }
+    parallel {
+        a()
+        a()
+    }
+}
+fn in_a_struct(n: &mut i32) lends n {
+    let h = Holder{ f: fn() { n += 1 } }
+    let g = h
+    parallel {
+        h.f()
+        g.f()
+    }
+}
+fn by_a_slice(xs: &mut []i32) lends xs {
+    let a = fn() { xs[0] = 1 }
+    parallel {
+        a()
+        a()
+    }
+}
+fn by_a_list(xs: &mut List<i32>) lends xs {
+    let a = fn() { xs[0] = 1 }
+    let b = fn() { println!("{}", xs.len()) }
+    parallel {
+        a()
+        b()
+    }
+}
+fn main() {}

@@ -20,8 +20,7 @@ counted as "functions refused beside": it is a good one refused, or a mistake th
 Where the check there is says only that it cannot follow (`DZ0436`), and the new one follows, is
 counted apart, "to look at" where the new one says nothing of the whole program.
 
-Mistakes that are another phase's (`DZ0439`, `DZ0562`, ...) and those of threads, which the new
-check does not look for yet, are counted apart; so are those of where memory lives (§14.6), which
+Mistakes that are another phase's (`DZ0439`, `DZ0562`, ...) are counted apart; so are those of where memory lives (§14.6), which
 stay the placement's. With `--list`, each is named; with `--out DIR`, each
 corpus's are written there. The corpora of programs outside the repository are the folders that
 `--batches` and `--holes` name.
@@ -43,9 +42,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 # What the new check answers for.
 MINE = {"DZ0413", "DZ0414", "DZ0415", "DZ0420", "DZ0421", "DZ0436", "DZ0438"}
-# Threads and handles, which are stage 4's.
-LATER = {"DZ0424", "DZ0430"}
-# Said by the type checker, which the new check takes the place of nothing in.
+# And of what runs at the same time.
+MINE |= {"DZ0424", "DZ0425", "DZ0426", "DZ0430", "DZ0433", "DZ0434", "DZ0441"}
+# Said by the type checker, which the new check takes the place of nothing in. `DZ0568` is
+# said of a closure by this check too, which `tests/steps` has; of a function given as a value, by that one alone.
 OTHERS = {"DZ0439", "DZ0562", "DZ0568", "DZ0572", "DZ0573", "DZ0584", "DZ0909"}
 
 # Judged to read no freed memory, and each run with the sanitizer (T-1394 has how each ended): the check there is refuses each for a rule that is wider
@@ -307,7 +307,7 @@ def main():
                     accepted.append((name, "?", "a hole, still open"))
                 continue
             if corpus in KNOWN:
-                if any(c not in MINE | OTHERS | LATER | {"home", "DZ0402"} for c in codes):
+                if any(c not in MINE | OTHERS | {"home", "DZ0402"} for c in codes):
                     apart["not checked"] += 1
                 elif name.startswith("bad"):
                     bad += 1
@@ -347,7 +347,7 @@ def main():
                 mine = sorted(f"{c}@{w}" for c, w in found if c in MINE)
                 if not mine:
                     for c in {c for c, _ in found}:
-                        apart["later" if c in LATER else "homes" if c == "home" else "others" if c in OTHERS else "not checked"] += 1
+                        apart["homes" if c == "home" else "others" if c in OTHERS else "not checked"] += 1
                     continue
                 # What the check there is could not follow is no mistake for that, and the new one
                 # may: only where it says nothing of all the program does someone have to look.

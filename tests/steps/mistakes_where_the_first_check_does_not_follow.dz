@@ -1,0 +1,72 @@
+// Bodies that the first check does not follow (DZ0436, the tuple in the closure given to `sort_by`), each with a
+// mistake of closures, statics or threads: there the second check is the one that decides (T-1434).
+struct Player {
+    pub goals: i32
+    pub name: String
+}
+static KEPT: List<i32> = List<i32>()
+#[thread_local]
+static MINE: List<i32> = List<i32>()
+
+fn sorts(all: &mut List<(i32, &Player)>) kills all {
+    all.sort_by(fn(a, b) { return a.1.goals > b.1.goals })
+}
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs { f(x) }
+}
+fn idle() {}
+fn counts(xs: &List<i32>) { println!("{}", xs.len()) }
+fn keeps<view F>(f: F) -> F in f { return f }
+
+fn captured_ended(xs: &List<i32>) {
+    let mut grown = List<i32>()
+    let x = Player{ goals: 1, name: String("a") }
+    let mut all = List<(i32, &Player)>()
+    all.push((1, &x))
+    all.sort_by(fn(a, b) { return a.1.goals > b.1.goals })
+    each(xs, fn(v) { grown.push(v) })
+}
+fn together() {
+    let x = Player{ goals: 1, name: String("a") }
+    let mut all = List<(i32, &Player)>()
+    all.push((1, &x))
+    all.sort_by(fn(a, b) { return a.1.goals > b.1.goals })
+    let mut n = 0
+    let up = fn() { n += 1 }
+    parallel {
+        up()
+        up()
+    }
+    println!("{}", n)
+}
+fn its_own() {
+    let x = Player{ goals: 1, name: String("a") }
+    let mut all = List<(i32, &Player)>()
+    all.push((1, &x))
+    all.sort_by(fn(a, b) { return a.1.goals > b.1.goals })
+    parallel {
+        idle()
+        counts(&MINE)
+    }
+}
+fn used_after_its_capture() {
+    let mut x = Player{ goals: 1, name: String("a text long enough to live on the heap") }
+    let mut all = List<(i32, &Player)>()
+    all.push((1, &x))
+    all.sort_by(fn(a, b) { return a.1.goals > b.1.goals })
+    let t = x.name.as_str()
+    let say = fn() { println!("{}", t) }
+    x.name = String("b")
+    say()
+}
+fn passed_and_ended() {
+    let mut list = List<i32>()
+    list.push(1)
+    let mut all = List<(i32, &Player)>()
+    all.sort_by(fn(a, b) { return a.1.goals > b.1.goals })
+    let first = &list[0]
+    let say = fn() { println!("{}", first) }
+    let kept = keeps(say)
+    list.push(2)
+    kept()
+}

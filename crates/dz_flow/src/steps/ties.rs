@@ -26,6 +26,7 @@ mod calls;
 mod clauses;
 mod defaults;
 mod ends;
+mod given;
 mod handed;
 mod handles;
 pub(super) mod known;
@@ -34,6 +35,7 @@ mod place;
 mod program;
 mod slots;
 mod state;
+mod together;
 mod words;
 
 use std::cell::{Cell, OnceCell, RefCell};
@@ -132,6 +134,13 @@ pub(crate) struct Walk<'a> {
     ended: RefCell<Vec<(Kind, Place)>>,
     /// The views of it that the body uses.
     looked: RefCell<BTreeSet<Place>>,
+    /// Where in it the body writes.
+    wrote: RefCell<BTreeSet<Place>>,
+    together: together::Together,
+    /// Whether this walk only finds what the body does with its parameters, kept in `given`
+    /// ([`Walk::given_by`]).
+    is_asked: Cell<bool>,
+    given: RefCell<Vec<(NameId, given::Goes)>>,
     /// The guards known to be the last handle or not ([`Walk::drop_runs`]).
     not_last: RefCell<HashMap<NameId, bool>>,
 }
@@ -168,6 +177,10 @@ impl<'a> Walk<'a> {
             gathering: Cell::new(false),
             ended: RefCell::default(),
             looked: RefCell::default(),
+            wrote: RefCell::default(),
+            together: together::Together::default(),
+            is_asked: Cell::new(false),
+            given: RefCell::default(),
             not_last: RefCell::default(),
         }
     }
@@ -213,6 +226,7 @@ impl<'a> Walk<'a> {
                 }
             }
         }
+        self.lends_as_said();
     }
 
     /// Finds what holds before each block of a loop, whichever way it is come to. False where that
@@ -352,6 +366,10 @@ impl<'a> Walk<'a> {
                     _ => None,
                 });
             }
+            if self.is_asked.get() && self.telling.get() {
+                self.asked(st, &instr.op);
+            }
+            self.in_a_pass(st, at, &instr.op);
             self.op(st, at, &instr.op);
             if self.telling.get() && self.shown.borrow().is_some() {
                 self.show(st, site, instr);
@@ -450,6 +468,10 @@ impl<'a> Walk<'a> {
                 if place.steps.is_empty() && self.is_returned(place.root) {
                     self.answered_for(*value, &mut carried);
                 }
+                if self.gathering.get() && self.telling.get() {
+                    let shared = |v: &&View| matches!(self.places.root_of(v.at), Root::Shared(_));
+                    self.wrote.borrow_mut().extend(found.iter().filter(shared).map(|v| v.at));
+                }
                 let whole = found.iter().filter(|v| !v.lender).count() == 1;
                 let through = self.led_by(place).map(|slot| (slot, self.load(st, slot)));
                 for v in found.iter().filter(|v| !v.lender) {
@@ -502,8 +524,8 @@ impl<'a> Walk<'a> {
                 }
             }
             Op::Use { name } => self.uses(st, at, *name),
-            // What runs at the same time is stage 4's.
-            Op::Parallel { begins: _ } => {}
+            Op::Parallel { begins: true, passes: false } => self.calls_together(st, at),
+            Op::Parallel { .. } => {}
         }
     }
 
@@ -543,6 +565,16 @@ impl<'a> Walk<'a> {
                 Given::Later => taken.push((step.clone(), None)),
             }
         }
+        if let Made::Closure(index) = what {
+            let given = parts.iter().filter_map(|(_, g)| match g {
+                Given::Value(n) => Some(*n),
+                Given::Later => None,
+            });
+            let given: Vec<NameId> = given.collect();
+            if self.telling.get() {
+                self.given_as_captures(st, at, *index, &given);
+            }
+        }
         let place = self.places.name(to);
         self.forget(st, place);
         // A raw pointer that an `unsafe` block casts is of what that block says it is (spec §5.2).
@@ -555,7 +587,7 @@ impl<'a> Walk<'a> {
             }
         }
         let mut later = Vec::new();
-        for (step, carried) in &taken {
+        for (i, ((step, carried), (_, given))) in taken.iter().zip(parts).enumerate() {
             let part = match step {
                 Some(step) => {
                     // A payload's parts are the fields of what the union holds.
@@ -582,7 +614,16 @@ impl<'a> Walk<'a> {
                         _ => self.places.child(holder, self.places.hop_of(step), None),
                     }
                 }
-                None => place,
+                None => match (what, given) {
+                    (Made::Closure(index), Given::Value(n)) => {
+                        let hop = match self.writes_captured(*index, i, *n) {
+                            true => slots::WRITTEN,
+                            false => slots::ONLY_READ,
+                        };
+                        self.places.child(place, hop, None)
+                    }
+                    _ => place,
+                },
             };
             let Some(carried) = carried else {
                 later.push(part);

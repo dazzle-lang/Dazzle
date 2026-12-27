@@ -361,8 +361,8 @@ impl P<'_> {
                 format!("{how}{} {}", if *maybe { "?" } else { "" }, self.path(place))
             }
             Op::Use { name } => format!("use {}", self.name(*name)),
-            Op::Parallel { begins: true } => "together {".into(),
-            Op::Parallel { begins: false } => "}".into(),
+            Op::Parallel { begins: true, .. } => "together {".into(),
+            Op::Parallel { begins: false, .. } => "}".into(),
         }
     }
 

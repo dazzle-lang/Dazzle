@@ -1,0 +1,55 @@
+// expect: (none)
+// Closures that run together, each writing what no other touches (spec §22.7, T-1437): two parameters, one beside
+// a read of another, and two fields, each given to its own call and captured by none.
+struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+fn many(n: &mut i32) {
+    for _ in 0..1000 {
+        n += 1
+    }
+}
+
+fn two_parameters(a: &mut i32, b: &mut i32) lends a, b {
+    let f = fn() { many(&mut a) }
+    let g = fn() { many(&mut b) }
+    parallel {
+        f()
+        g()
+    }
+}
+
+fn beside_a_read(a: &mut i32, b: &i32) lends a {
+    let f = fn() { many(&mut a) }
+    let g = fn() { println!("{}", b) }
+    parallel {
+        f()
+        g()
+    }
+}
+
+fn two_fields(p: &mut Point) lends p {
+    parallel {
+        many(&mut p.x)
+        many(&mut p.y)
+    }
+}
+
+// Run on this thread alone, one after the other, they may write one thing, and nothing is lent.
+fn one_after_the_other(n: &mut i32) {
+    let a = fn() { many(&mut n) }
+    a()
+    a()
+}
+
+fn main() {
+    let mut n = 0
+    let mut m = 0
+    let mut p = Point{ x: 0, y: 0 }
+    two_parameters(&mut n, &mut m)
+    beside_a_read(&mut n, &m)
+    two_fields(&mut p)
+    one_after_the_other(&mut n)
+}

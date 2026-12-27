@@ -21,6 +21,10 @@ pub struct Slot {
     pub rest: bool,
 }
 
+/// Where a closure keeps what it captured to write, and what it captured only to read.
+pub const WRITTEN: Hop = Hop::Part(0);
+pub const ONLY_READ: Hop = Hop::Part(1);
+
 /// How far in a type is looked for views before the rest of it is one slot.
 const DEEPEST: usize = 14;
 const MOST: usize = 96;
@@ -93,7 +97,16 @@ impl<'a> Types<'a> {
         }
         const ANY: Hop = Hop::Element(Element::Any);
         match ty {
-            Ty::Ref { .. } | Ty::Fn { view: true, .. } => slot!(false, ty),
+            Ty::Ref { .. } => slot!(false, ty),
+            Ty::Fn { view: true, .. } if memory => slot!(false, ty),
+            // What it captured to write, and what it only reads: its type says neither.
+            Ty::Fn { view: true, .. } => {
+                for hop in [WRITTEN, ONLY_READ] {
+                    at.push(hop);
+                    slot!(false, ty);
+                    at.pop();
+                }
+            }
             Ty::Slice { elem, .. } | Ty::ConstSlice(elem) if memory => {
                 into!(&[ANY], elem, false, followed, out);
             }

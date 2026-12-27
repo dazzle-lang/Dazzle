@@ -1,0 +1,61 @@
+// expect: DZ0424, DZ0424, DZ0424, DZ0425
+// A closure captures `n`, a `&mut`, by a `&` to it, and writes through that all the same: two calls of a block
+// that run it write one thing at once, and the function lends it (spec §22.7, §22.12, T-1437).
+struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+fn idle() {}
+
+fn many(n: &mut i32) {
+    for _ in 0..1000 {
+        n += 1
+    }
+}
+
+fn one_closure_twice(n: &mut i32) lends n {
+    let again = fn() { many(&mut n) }
+    parallel {
+        again()
+        again()
+    }
+}
+
+fn two_closures(n: &mut i32) lends n {
+    let a = fn() { many(&mut n) }
+    let b = fn() { many(&mut n) }
+    parallel {
+        a()
+        b()
+    }
+}
+
+// `p` is captured whole, as a local and `self` are.
+fn two_fields(p: &mut Point) lends p {
+    let a = fn() { p.x += 1 }
+    let b = fn() { p.y += 1 }
+    parallel {
+        a()
+        b()
+    }
+}
+
+fn unsaid(a: &mut i32, b: &mut i32) {
+    let f = fn() { many(&mut a) }
+    parallel {
+        f()
+        idle()
+    }
+    many(&mut b)
+}
+
+fn main() {
+    let mut n = 0
+    let mut m = 0
+    let mut p = Point{ x: 0, y: 0 }
+    one_closure_twice(&mut n)
+    two_closures(&mut n)
+    two_fields(&mut p)
+    unsaid(&mut n, &mut m)
+}

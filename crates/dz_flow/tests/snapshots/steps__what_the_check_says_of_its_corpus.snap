@@ -6,6 +6,14 @@ closure_ends_what_it_captured
     DZ0438 line 13, in World::each_grows
     DZ0438 line 18, in World::each_grows_quietly
     DZ0568 line 31, in beyond_its_type
+closures_that_run_together
+    DZ0424 line 15, in Box::both_fields
+    DZ0424 line 23, in Box::one_field
+    DZ0424 line 31, in Box::writes_and_reads
+    DZ0424 line 42, in nested
+    DZ0424 line 50, in in_a_struct
+    DZ0424 line 57, in by_a_slice
+    DZ0424 line 65, in by_a_list
 constructor_calls_what_swaps_its_ties
     DZ0421 line 15, in Pair::swap
     DZ0421 line 16, in Pair::swap
@@ -26,12 +34,15 @@ elements_end_under_an_iterator
     DZ0413 line 52, in list_ended
     DZ0413 line 63, in taken_out
 good_cast_answers_for_where
+good_closures_that_run_together
 good_container_grown_by_hand
 good_handed_back_by_a_container
 good_iterator_moved_on_by_its_own_methods
 good_rc_value_left_as_it_is
 good_value_somewhere_in_an_element
 good_walk_over_lists_of_two_types
+index_mut_that_counts_in_a_pass
+    DZ0430 line 27, in main
 made_of_what_a_container_owns
     DZ0413 line 42, in by_a_function
     DZ0413 line 49, in by_a_function_of_a_method
@@ -44,6 +55,14 @@ made_of_what_a_container_owns
     DZ0413 line 144, in numbered_of_one_type
     DZ0413 line 151, in item_by_another
     DZ0413 line 159, in kept_of_them
+    DZ0413 line 188, in by_a_type_alone
+    DZ0413 line 196, in by_a_type_alone_of_a_function
+mistakes_where_the_first_check_does_not_follow
+    DZ0438 line 27, in captured_ended
+    DZ0424 line 38, in together
+    DZ0441 line 49, in its_own
+    DZ0413 line 60, in used_after_its_capture
+    DZ0413 line 71, in passed_and_ended
 one_tie_sent_to_another
     DZ0413 line 45, in bad
 rc_value_freed_by_what_runs
