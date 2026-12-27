@@ -50,3 +50,5 @@ in `crates/dz_flow/src/lib.rs` drops that code where the second check does not s
 - **A function whose closure writes through a `&mut` parameter, run by a block or in every pass, needs `lends`** (`DZ0425`). `dz fix` writes it.
 - **Two calls of a block that write one place through a captured `&mut` are `DZ0424`** (T-1437), and **a pass that indexes what is outside the loop with an `index_mut` which writes more than it finds is `DZ0430`** (T-1438).
   Both were races.
+- **A pointer made from a reference with no cast is followed as the reference is**: `let p: ^mut i32 = &mut xs[0]`, then `xs.push(1)`, then `p^` is `DZ0413`, which it was not. The list may have moved, and
+  §6.7 leaves unchecked only what a cast or arithmetic makes and what a struct holds.
