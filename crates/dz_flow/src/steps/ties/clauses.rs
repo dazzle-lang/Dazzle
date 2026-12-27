@@ -375,10 +375,47 @@ impl Walk<'_> {
         }
     }
 
-    /// Whether no body may move a view it finds at `from` to `to`, both places of a signature's own
-    /// types: where either is in a value of a type parameter, only a method of its bounds gets a
-    /// view out of one, or puts one in it.
-    pub fn is_out_of_reach(&self, to: Place, from: Place) -> bool {
+    /// Whether `to` and `from` are in one view struct, each under ties of its own. What one tie of it
+    /// views is under that tie for as long as no `sends` says otherwise, so a method that moves a view
+    /// from one to the other says `sends self@b to self@a`, and a caller of one that says nothing knows
+    /// each tie to view what it did (T-1406). One that says `kills self` has said more: the whole value
+    /// ends there, and what is given back in its place has any of its views in any of its ties.
+    fn are_two_ties(&self, sig: &FnSig, to: Place, from: Place) -> bool {
+        if sig.kills_unknown || sig.kills.iter().any(|k| k.steps.is_empty()) {
+            return false;
+        }
+        // As slots, which a body that names two elements has the same as a caller that names none.
+        let (to, from) = (self.places.slot(to), self.places.slot(from));
+        let ((tr, th), (fr, fh)) = (self.places.path(to), self.places.path(from));
+        let same = th.iter().zip(&fh).take_while(|(a, b)| a == b).count();
+        if tr != fr || th[..same].iter().any(Hop::is_unknown) {
+            return false;
+        }
+        let (Some(Hop::Field(t)), Some(Hop::Field(f))) = (th.get(same), fh.get(same)) else {
+            return false;
+        };
+        let Ty::Named { sym, .. } = self.places.ty(self.places.above(to)[same]) else {
+            return false;
+        };
+        let decls = match self.table().is_view_struct(sym) {
+            true => ties::tie_decls(self.table(), sym),
+            false => Vec::new(),
+        };
+        let under = |field: &str| -> Vec<usize> {
+            let is_of = |d: &&dz_check::TieSig| d.paths.iter().any(|p| p.root.name == field);
+            decls.iter().enumerate().filter(|(_, d)| is_of(d)).map(|(i, _)| i).collect()
+        };
+        let (t, f) = (under(t), under(f));
+        !t.is_empty() && !f.is_empty() && !t.iter().any(|i| f.contains(i))
+    }
+
+    /// Whether no body may move a view it finds at `from` to `to` and say nothing, both places of a
+    /// signature's own types: where they are two ties of one struct; and where either is in a value
+    /// of a type parameter, only a method of its bounds gets a view out of one, or puts one in it.
+    pub fn is_out_of_reach(&self, sig: &FnSig, to: Place, from: Place) -> bool {
+        if self.are_two_ties(sig, to, from) {
+            return true;
+        }
         let (t, f) = (self.open_over(to), self.open_over(from));
         if t == f {
             return false;

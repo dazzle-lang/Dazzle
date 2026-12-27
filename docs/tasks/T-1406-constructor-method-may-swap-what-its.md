@@ -45,3 +45,9 @@ fn main() {
     println!("{}", r)
 }
 ```
+
+The new checker has the rule: what one tie of a view struct views is under that tie until a `sends` says otherwise, so `swap` is `DZ0421` where it is written, and a caller, a constructor too, takes a method that
+says nothing to leave each tie as it was (`Walk::are_two_ties`, `crates/dz_flow/src/steps/ties/clauses.rs`, asked by both sides). `sends self@b to self@a` says it, and so does `kills self`, which ends the whole value and gives
+another back, as `tests/run/results_through_ties` has it. `Split` is accepted. Tests: `tests/steps/constructor_calls_what_swaps_its_ties.dz`, `one_tie_sent_to_another.dz`, `two_ties_moved_by_other_ways.dz`.
+
+It refuses programs that were valid. The owner settled it on 2026-12-27: `sends` was always meant to be asked there. The spec's side, r510 and §6.7, is written apart from this, on `rel-wire`.

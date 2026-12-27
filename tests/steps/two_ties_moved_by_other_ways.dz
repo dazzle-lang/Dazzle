@@ -1,0 +1,56 @@
+// What one tie views is moved to another in ways that no `self.a = self.b` shows: between two elements of
+// a list, by a function that is lent the struct, through a local, and by a method that says less than it does.
+view struct Pair {
+    pub a: &[]i32
+    pub b: &[]i32
+    tie @a = a
+    tie @b = b
+
+    pub fn through_a_local(&mut self) {
+        let kept = b
+        if kept.len() > 0 {
+            a = kept
+        }
+    }
+    pub fn both_and_says_one(&mut self) sends self@a to self@b {
+        let kept = b
+        b = a
+        a = kept
+    }
+    // It ends the whole value: a caller takes each tie to view what either did.
+    pub fn given_anew(&mut self) kills self {
+        let kept = b
+        b = a
+        a = kept
+    }
+    // A tie to itself, and a part of what it views.
+    pub fn shorter(&mut self) {
+        a = a[1..]
+        b = b[1..]
+    }
+}
+
+fn between_elements(xs: &mut List<Pair>) {
+    let kept = xs[1].b
+    xs[0].a = kept
+}
+
+fn lent(p: &mut Pair) {
+    p.a = p.b
+}
+
+fn main() {
+    let xs = [1, 2, 3]
+    let ys = [4, 5, 6]
+    let mut p = Pair{ a: xs[..], b: ys[..] }
+    p.through_a_local()
+    p.both_and_says_one()
+    p.given_anew()
+    p.shorter()
+    lent(&mut p)
+    let mut all = List<Pair>()
+    all.push(p)
+    all.push(p)
+    between_elements(&mut all)
+    println!("{}", all[0].a[0])
+}

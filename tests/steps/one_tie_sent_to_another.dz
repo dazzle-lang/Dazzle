@@ -1,0 +1,50 @@
+// What one tie of a view struct views goes to another by a method that says so, `sends self@b to self@a`: the
+// caller then takes the first tie to view what either did (T-1406).
+view struct Pair {
+    m_a: &str
+    m_b: &str
+    tie @a = m_a
+    tie @b = m_b
+    pub Pair(a: &str into @a, b: &str into @b) {
+        m_a = a
+        m_b = b
+    }
+    pub fn swap(&mut self) sends self@b to self@a, self@a to self@b {
+        let t = m_a
+        m_a = m_b
+        m_b = t
+    }
+    pub fn take_b(&mut self) sends self@b to self@a {
+        m_a = m_b
+    }
+    pub fn first(&self) -> &str in self@a {
+        return m_a
+    }
+}
+fn text(n: i32) -> String {
+    return format!("text number {}, long enough to be on the heap", n)
+}
+fn good() {
+    let x = text(1)
+    let y = text(2)
+    let mut p = Pair(x.as_str(), y.as_str())
+    p.swap()
+    println!("{}", p.first())
+    p.take_b()
+    println!("{}", p.first())
+}
+fn bad() {
+    let x = text(1)
+    let mut r: &str = ""
+    {
+        let y = text(2)
+        let mut p = Pair(x.as_str(), y.as_str())
+        p.take_b()
+        r = p.first()
+    }
+    println!("{}", r)
+}
+fn main() {
+    good()
+    bad()
+}

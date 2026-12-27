@@ -3226,3 +3226,6 @@ a captured `self`, which no caller is told of.
 A trait's default is a generic body, asked of a type no one knows; where that is refused, of each type that takes it, and told at its `impl` (T-1404). The other way about, each type asked first, was tried and
 refuses `indexed`, `map` and `filter` of the five containers of `std`: with `T` unknown in `List<T>`, what an element refers to is in none of what `self@*` names. Their callers are told of it all the same, by the types they
 have: of 40 programs over them, the 20 that end the text too soon are refused and the others are not.
+
+What one tie views stays under it until a `sends` or a `kills self` says otherwise (T-1406). The body that must say it and the caller that relies on it ask one function, with both places as slots: a caller that sees
+an element, any of them, and a body that names two would otherwise answer differently.

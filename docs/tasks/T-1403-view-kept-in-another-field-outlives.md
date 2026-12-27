@@ -33,3 +33,5 @@ fn main() {
     println!("{}", w.cur[0])
 }
 ```
+
+Written with `sends self.list to self.cur` the method is accepted by both checkers, and the caller is told as `grow` ends it (`tests/steps/view_of_another_field_sent.dz`).

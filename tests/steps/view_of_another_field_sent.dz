@@ -1,0 +1,45 @@
+// A method that keeps in one field a view of what another field has says `sends self.list to self.cur`, and is
+// then good: its caller takes the one to view the other, and is told as that ends (T-1403, T-1408).
+view struct W {
+    pub list: &mut List<i32>
+    pub cur:  &[]i32
+
+    pub fn a(&mut self) sends self.list to self.cur {
+        cur = list[..]
+    }
+    pub fn grow(&mut self) kills self.list@items {
+        list.reserve(1000)
+    }
+}
+view struct S {
+    pub list: List<i32>
+    pub v:    &[]i32
+    pub fn f(&mut self) sends self.list to self.v {
+        v = list[..]
+    }
+}
+fn t1403() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let ys = [5, 6]
+    let mut w = W{ list: &mut xs, cur: ys[..] }
+    w.a()
+    println!("{}", w.cur[0])
+    w.grow()
+    println!("{}", w.cur[0])
+}
+fn t1408() {
+    let other = [1, 2]
+    let mut l = List<i32>()
+    l.push(5)
+    let mut s = S{ list: l, v: other[..] }
+    s.f()
+    let w = s.v
+    println!("{}", w[0])
+    s.list.reserve(1000)
+    println!("{}", w[0])
+}
+fn main() {
+    t1403()
+    t1408()
+}

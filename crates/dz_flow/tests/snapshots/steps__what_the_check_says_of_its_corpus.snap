@@ -7,7 +7,8 @@ closure_ends_what_it_captured
     DZ0438 line 18, in World::each_grows_quietly
     DZ0568 line 31, in beyond_its_type
 constructor_calls_what_swaps_its_ties
-    DZ0414 line 8, in Pair::init
+    DZ0421 line 15, in Pair::swap
+    DZ0421 line 16, in Pair::swap
 default_wrong_for_one_type
     DZ0413 line 20, by taking Grown::twice
 elements_end_under_an_iterator
@@ -30,6 +31,8 @@ good_iterator_moved_on_by_its_own_methods
 good_rc_value_left_as_it_is
 good_value_somewhere_in_an_element
 good_walk_over_lists_of_two_types
+one_tie_sent_to_another
+    DZ0413 line 45, in bad
 rc_value_freed_by_what_runs
     DZ0413 line 43, in by_a_call
     DZ0413 line 52, in by_a_drop
@@ -48,6 +51,11 @@ trait_default_gives_more_than_in_self
     DZ0413 line 25, in main
 two_references_of_a_result_to_one_place
     DZ0420 line 29, in main
+two_ties_moved_by_other_ways
+    DZ0421 line 12, in Pair::through_a_local
+    DZ0421 line 18, in Pair::both_and_says_one
+    DZ0421 line 35, in between_elements
+    DZ0421 line 39, in lent
 value_in_an_element_and_its_clause_names_another_field
     DZ0415 line 24, in Table::put
 view_field_kept_of_another_field
@@ -56,6 +64,10 @@ view_given_by_value_handed_on
     DZ0413 line 23, in number
     DZ0414 line 27, in apply
     DZ0413 line 42, in main
+view_of_another_field_sent
+    DZ0420 line 28, in t1403
+    DZ0413 line 29, in t1403
+    DZ0413 line 40, in t1408
 view_of_itself_kept_by_a_method
     DZ0421 line 6, in S::f
 walk_over_lists_of_two_types

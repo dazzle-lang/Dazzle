@@ -347,8 +347,19 @@ impl Walk<'_> {
             return vec![(at, at)];
         }
         let lost = |n: (Place, Place)| if sig.any_body { (n.0, self.places.lost()) } else { n };
-        if !tie.steps.is_empty() {
-            return self.written_at(st, sig, bind, path).into_iter().map(lost).collect();
+        if let Some((last, first)) = path.steps.split_last() {
+            let mut out = self.written_at(st, sig, bind, path);
+            // A tie names what its fields view; what is sent to it goes in those fields.
+            if let dz_ast::TieStep::Tie(name) = last {
+                let of = dz_ast::TiePath { steps: first.to_vec(), ..path.clone() };
+                for (p, written) in self.targets(st, sig, bind, &of) {
+                    let fields = self.tie_fields(st, p, &name.name).into_iter();
+                    let same = self.tie_fields(st, written, &name.name);
+                    let same = same.into_iter().chain(std::iter::repeat(written));
+                    out.extend(fields.zip(same).filter(|(f, _)| !self.slots_at(*f).is_empty()));
+                }
+            }
+            return out.into_iter().map(lost).collect();
         }
         let args = self.args_written(sig, bind).into_iter().filter(|(a, _)| match tie.root {
             ties::Root::Param(i) => bind.params.get(i).is_some_and(|p| p.contains(a)),
@@ -450,10 +461,9 @@ impl Walk<'_> {
                     let mut more = Vec::new();
                     // One of another type is no step of a walk: a clause says that it is sent.
                     let here = self.written_under(*to, *to_written, slot);
-                    for (other, _, written) in from
-                        .iter()
-                        .filter(|f| self.may_go(&s, &f.1) && !self.is_out_of_reach(here, f.2))
-                    {
+                    for (other, _, written) in from.iter().filter(|f| {
+                        self.may_go(&s, &f.1) && !self.is_out_of_reach(&sig.sig, here, f.2)
+                    }) {
                         let held = self.load(st, *other);
                         for h in held.iter().filter(|h| !h.lender) {
                             if *other != slot {

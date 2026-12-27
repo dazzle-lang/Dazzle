@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 
+use dz_check::FnSig;
 use dz_diag::codes;
 use dz_hir::ty::Ty;
 use dz_hir::BodyOwner;
@@ -255,7 +256,7 @@ impl Walk<'_> {
                 Root::Name(_) => continue,
                 // The caller takes it that a value's views may be left anywhere under what any of
                 // them of one type was of (`Walk::walked_down`).
-                Root::Caller(_) if self.is_led_to(v.at, home, slot) => continue,
+                Root::Caller(_) if self.is_led_to(&sig.sig, v.at, home, slot) => continue,
                 Root::Caller(_) | Root::Static(_) | Root::Declared(_) => {}
             }
             if self.is_sent(own, sig, slot, *v) {
@@ -273,7 +274,7 @@ impl Walk<'_> {
 
     /// Whether what the caller put in a slot at `home` that may be as `slot` is led to `p`, one
     /// after another.
-    fn is_led_to(&self, p: Place, home: Root, slot: Place) -> bool {
+    fn is_led_to(&self, sig: &FnSig, p: Place, home: Root, slot: Place) -> bool {
         let as_slot = |p: Place| {
             let p = self.places.slot(p);
             Slot { hops: self.places.path(p).1, ty: self.places.ty(p), rest: false }
@@ -290,7 +291,7 @@ impl Walk<'_> {
             let Root::Caller(up) = root else { return false };
             if self.places.root_of(up) == home
                 && self.may_go(&to, &as_slot(up))
-                && !self.is_out_of_reach(slot, up)
+                && !self.is_out_of_reach(sig, slot, up)
             {
                 return true;
             }
