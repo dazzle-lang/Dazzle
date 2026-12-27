@@ -102,8 +102,10 @@ fn web_run(name: &str, dir: &Path) -> Result<(), String> {
         })?;
     let mut node = Command::new("node");
     node.arg(&script).current_dir(&copy);
-    let out = output_within(&mut node, std::time::Duration::from_secs(120))
-        .ok_or_else(|| format!("{name}: still running on the web after two minutes"))?;
+    // A hang is what this is for (T-0930), and the longest program takes 37 s with nothing beside
+    // it, so the limit leaves room for a slow machine that runs four at once (T-1402).
+    let out = output_within(&mut node, std::time::Duration::from_secs(300))
+        .ok_or_else(|| format!("{name}: still running on the web after five minutes"))?;
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
     // Emscripten's word for a call of the run-time's that a page does not have (T-1096).
