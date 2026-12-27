@@ -325,6 +325,19 @@ impl FnKills {
         }
     }
 
+    /// Whether one of its paths starts at no parameter and no static, which is reported where
+    /// the type is written (`DZ0562`). Such a clause covers nothing, not even itself, so the
+    /// type fits no other and a mismatch says nothing more (T-1373).
+    pub fn unresolved(&self) -> bool {
+        let FnKills::Known { names, results, paths, statics, sends, homes, lends, .. } = self
+        else {
+            return false;
+        };
+        let handed = sends.iter().flat_map(|s| [&s.what, &s.to]);
+        let all = results.iter().chain(&**paths).chain(&**homes).chain(&**lends).chain(handed);
+        all.into_iter().any(|p| root_of(names, statics, p).is_none())
+    }
+
     pub fn map_keys(&self, f: impl Fn(&Ty) -> Ty) -> FnKills {
         match self {
             FnKills::Known { keys, .. } if !keys.is_empty() => {

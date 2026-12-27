@@ -1,0 +1,33 @@
+// expect: DZ0562, DZ0562
+//
+// A function type's clause names its parameters, and one that names none is an error at the
+// type alone: a function given for it was "expected `view fn(&mut Node) -> void kills node`,
+// found" the same text, at each call (spec §6.7, T-1373).
+
+struct Node { pub n: i32 }
+
+fn edit(f: view fn(&mut Node) kills node) {
+    let mut n = Node{ n: 1 }
+    f(&mut n)
+    println!("{}", n.n)
+}
+
+fn pick(f: view fn(a: &Node, b: &Node) -> &Node in c) -> i32 {
+    let x = Node{ n: 1 }
+    let y = Node{ n: 2 }
+    return f(&x, &y).n
+}
+
+fn zero(n: &mut Node) {
+    n.n = 0
+}
+
+fn first(a: &Node, _b: &Node) -> &Node in a {
+    return a
+}
+
+fn main() {
+    edit(zero)
+    edit(fn(n) { n.n = 2 })
+    println!("{}", pick(first))
+}

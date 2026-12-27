@@ -905,7 +905,9 @@ impl<'a> Parser<'a> {
             }
             let f_start = self.start();
             // `name: value`, or a positional value like `Vec3{1, 2, 3}`.
-            let name = if self.at(TokenKind::Ident) && self.peek_at(1) == TokenKind::Colon {
+            // A keyword there is a field's name refused where it is declared, and here.
+            let named = self.at(TokenKind::Ident) || self.peek().is_keyword();
+            let name = if named && self.peek_at(1) == TokenKind::Colon {
                 let id = self.parse_ident_or_error();
                 self.bump(); // `:`
                 Some(id)

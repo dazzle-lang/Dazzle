@@ -911,6 +911,12 @@ impl<'a> Parser<'a> {
                     // a missing type and a missing `)` for the same character.
                     break;
                 };
+                if !self.at(TokenKind::Colon) && self.clause_went_on(self.pos - 1) {
+                    if !self.eat(TokenKind::Comma) {
+                        break;
+                    }
+                    continue;
+                }
                 self.expect_in(TokenKind::Colon, "after a parameter name");
                 // `args: ..T` (spec §7.2). Whether it may be here — last, without a default —
                 // is the checker's to say, so a mistake still parses into a whole list.
@@ -1133,6 +1139,10 @@ impl Parser<'_> {
         let vis = self.parse_vis();
 
         let kind = match self.peek() {
+            // `kills: i32`: a field, whose name is refused as any keyword's is.
+            k if k.is_keyword() && self.peek_at(1) == TokenKind::Colon => {
+                MemberKind::Field(self.parse_field())
+            }
             TokenKind::Const => MemberKind::Const(self.parse_const()),
             TokenKind::Fn => {
                 let f = self.parse_fn();
@@ -1239,6 +1249,8 @@ impl Parser<'_> {
                     MemberKind::Error
                 }
             },
+            // `on: fn(a: &mut A, b: &mut B) kills a, b`
+            TokenKind::Comma if self.clause_went_on(self.pos + 1) => MemberKind::Error,
             _ => {
                 let span = self.peek_token().span;
                 let found = self.describe_current();
@@ -1326,7 +1338,7 @@ impl Parser<'_> {
 
     fn parse_field(&mut self) -> Field {
         let start = self.start();
-        let is_own = self.eat(TokenKind::Own);
+        let is_own = self.peek_at(1) != TokenKind::Colon && self.eat(TokenKind::Own);
         let name = self.parse_ident_or_error();
         self.expect_in(TokenKind::Colon, "after a field name");
         let ty = self.parse_type();

@@ -1,0 +1,24 @@
+// expect: DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0207, DZ0207, DZ0207
+//
+// A keyword names nothing (spec §2.7). Followed by what follows a name, `:` or `=`, it was meant
+// as one: said once, where it is written, and read as the name, so nothing after it is an error of
+// its own (T-1373).
+
+struct Stats {
+    pub kills: i32
+    own: i32
+    pub fn: i32
+    pub deaths: i32
+}
+
+fn total(s: &Stats, kills: i32, n: i32) -> i32 {
+    let own = n
+    let mut in: i32 = 3
+    let switch = 4
+    return s.deaths + n
+}
+
+fn main() {
+    let s = Stats{ kills: 1, own: 2, deaths: 3 }
+    println!("{}", s.deaths)
+}

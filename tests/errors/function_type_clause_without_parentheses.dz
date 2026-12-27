@@ -1,0 +1,27 @@
+// expect: DZ0201, DZ0201, DZ0201
+//
+// A function type's clause takes one path, or several in parentheses: a comma after one is the
+// parameter list's, or the field's end, so the path after it is said to be outside the clause,
+// not to be a parameter with no type (spec §6.7, T-1373).
+
+struct Grid { pub cells: List<i32> }
+
+struct Hooks {
+    pub on: view fn(a: &mut Grid, b: &mut Grid) kills a, b
+    pub count: i32
+}
+
+fn run(f: view fn(me: &mut Grid, ctx: &mut Grid) kills me, ctx, n: i32) -> i32 {
+    return n
+}
+
+fn both(f: view fn(me: &mut Grid, ctx: &mut Grid) kills me.cells@items, ctx.cells@items) {
+}
+
+fn right(f: view fn(me: &mut Grid, ctx: &mut Grid) kills (me, ctx), n: i32) -> i32 {
+    return n
+}
+
+fn main() {
+    println!("{}", 1)
+}

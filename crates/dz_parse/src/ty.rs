@@ -344,16 +344,23 @@ impl<'a> Parser<'a> {
                 // `kills …`, `sends … to …` and `lends …`, each at most once and in any
                 // order, as a declaration takes them (D-0097, T-0202, spec §22.12).
                 let (mut kills, mut sends, mut lends) = (None, None, None);
+                let mut last = None;
                 loop {
                     if kills.is_none() && self.eat(TokenKind::Kills) {
+                        last = (!self.at(TokenKind::LParen)).then_some("kills");
                         kills = Some(self.parse_kills(true));
                     } else if sends.is_none() && self.eat(TokenKind::Sends) {
+                        last = None;
                         sends = Some(self.parse_sends(true));
                     } else if lends.is_none() && self.eat(TokenKind::Lends) {
+                        last = (!self.at(TokenKind::LParen)).then_some("lends");
                         lends = Some(self.parse_kills(true));
                     } else {
                         break;
                     }
+                }
+                if let Some(word) = last.filter(|_| self.at(TokenKind::Comma)) {
+                    self.clause_comma = Some((self.pos, word));
                 }
                 TypeKind::Fn {
                     params,

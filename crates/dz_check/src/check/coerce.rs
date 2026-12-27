@@ -553,6 +553,13 @@ impl Body<'_, '_> {
                 return;
             }
         }
+        // A clause that names no parameter is reported at the type, and covers not even
+        // itself: "expected `X`, found `X`" (invariant 6, T-1373).
+        if let (Ty::Fn { kills: a, .. }, Ty::Fn { kills: b, .. }) = (&expected, &actual) {
+            if a.unresolved() || b.unresolved() {
+                return;
+            }
+        }
         // A function that would fit but for its clauses (spec §6.7): what it kills, or
         // where its result points.
         if let (Ty::Fn { params, ret, kills: wider, .. }, Ty::Fn { kills: narrow, .. }) =

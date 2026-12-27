@@ -575,6 +575,14 @@ impl<'a> Parser<'a> {
                 return self.parse_pat();
             }
             _ => {
+                if let Some(name) = self.keyword_as_name(codes::EXPECTED_PATTERN, "a binding name")
+                {
+                    return Pat {
+                        span: self.span_from(start),
+                        mutable: false,
+                        kind: PatKind::Ident(name),
+                    };
+                }
                 let span = self.peek_token().span;
                 let found = self.describe_current();
                 self.error_labeled(

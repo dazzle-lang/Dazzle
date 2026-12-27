@@ -280,6 +280,9 @@ pub(crate) struct Parser<'a> {
     pub(crate) cast_type: bool,
     /// Token index of the most recent diagnostic, used to suppress cascades.
     last_error_at: Option<usize>,
+    /// The comma after a function type's clause of one path, and the clause's word: what a
+    /// name right after it was probably meant to be part of ([`Parser::clause_went_on`]).
+    clause_comma: Option<(usize, &'static str)>,
     /// Guards against a recovery path that fails to consume input.
     fuel: u32,
     /// Whether the `switch` being read has an arm already said to be written otherwise.
@@ -321,6 +324,7 @@ impl<'a> Parser<'a> {
             pending_gt: None,
             cast_type: false,
             last_error_at: None,
+            clause_comma: None,
             fuel: 0,
             said_of_arms: false,
             switches: 0,
@@ -858,6 +862,9 @@ impl<'a> Parser<'a> {
             }
             return Some(Ident::new(t.span, name));
         }
+        if let Some(name) = self.keyword_as_name(codes::EXPECTED_TOKEN, "a name") {
+            return Some(name);
+        }
         let found = self.describe_current();
         let span = self.peek_token().span;
         self.error_labeled(
@@ -867,6 +874,65 @@ impl<'a> Parser<'a> {
             "expected an identifier here",
         );
         None
+    }
+
+    /// A keyword where a name is wanted, and followed by what follows a name: `kills: i32`,
+    /// `let own = 1` (T-1373). It is said to be the language's, and read as the name, so what
+    /// follows it still parses. `None` for any other token, and for a keyword that begins
+    /// something of its own on half-written code, `let` and then `return x` on the next line.
+    /// A function's name is [`Parser::parse_fn_name`]'s.
+    pub(crate) fn keyword_as_name(&mut self, code: &'static str, wanted: &str) -> Option<Ident> {
+        let kind = self.peek();
+        if !kind.is_keyword() || !matches!(self.peek_at(1), TokenKind::Colon | TokenKind::Eq) {
+            return None;
+        }
+        let word = kind.name();
+        let span = self.peek_token().span;
+        self.error_help(
+            code,
+            span,
+            format!("expected {wanted}, found keyword `{word}`"),
+            "a keyword cannot be a name",
+            format!("choose another name: `{word}` is a keyword (spec §2.7)"),
+        );
+        self.bump();
+        Some(Ident::new(span, word))
+    }
+
+    /// `f: view fn(a: &mut A, b: &mut B) kills a, b`: a function type's clause takes one path,
+    /// or several in parentheses, since a comma after one is the parameter list's or the next
+    /// member's, so its `b` was "expected `:` after a parameter name" (spec §6.7, T-1373).
+    /// `name_at` is the token after that comma. Reported, and the rest of the path read past.
+    pub(crate) fn clause_went_on(&mut self, name_at: usize) -> bool {
+        let Some((comma, word)) = self.clause_comma else { return false };
+        let named = self.tokens.get(name_at).is_some_and(|t| t.kind == TokenKind::Ident);
+        if name_at != comma + 1 || !named {
+            return false;
+        }
+        self.pos = name_at;
+        let span = self.peek_token().span;
+        let name = self.cur_text().to_owned();
+        self.error_help(
+            codes::EXPECTED_TOKEN,
+            span,
+            format!("`{name}` is outside the function type's `{word}`, which ended at the comma"),
+            "not part of the clause",
+            format!(
+                "several paths in a function type's clause are written in parentheses: \
+                 `{word} (a, b)` (spec §6.7)"
+            ),
+        );
+        while !matches!(
+            self.peek(),
+            TokenKind::Comma
+                | TokenKind::RParen
+                | TokenKind::RBrace
+                | TokenKind::Terminator
+                | TokenKind::Eof
+        ) {
+            self.bump();
+        }
+        true
     }
 
     pub(crate) fn parse_ident_or_error(&mut self) -> Ident {
