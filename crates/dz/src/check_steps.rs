@@ -129,7 +129,7 @@ fn one(
             // Lowered once more to time it: what is told is what `check` says, which is what `dz check`
             // asks, and it does more than check what is lowered here.
             let start = Instant::now();
-            let lowered = steps::lower_body(b, hir, table, res);
+            let lowered = program.lowered(b);
             let lowering = start.elapsed();
             let start = Instant::now();
             let mut found = steps::ties::check(b, &program);

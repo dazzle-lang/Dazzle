@@ -57,7 +57,7 @@ impl Birthplaces {
 
 struct Finder<'p, 'a> {
     program: &'p Program<'a>,
-    lowered: Vec<(&'a Body, Steps)>,
+    lowered: Vec<(&'a Body, Rc<Steps>)>,
     /// The body's own part of each owner's.
     of: HashMap<BodyOwner, usize>,
     cells: HashMap<Cell, usize>,
@@ -74,8 +74,7 @@ pub fn find(program: &Program<'_>) -> Birthplaces {
             if program.is_of_std(&b.owner) {
                 continue;
             }
-            let all = crate::steps::lower_body(b, program.hir, program.table, program.res);
-            lowered.extend(all.into_iter().map(|s| (b, s)));
+            lowered.extend(program.keep_lowered(b).iter().map(|s| (b, s.clone())));
         }
     }
     let of = (lowered.iter().enumerate())
@@ -236,7 +235,7 @@ impl Finder<'_, '_> {
         found
     }
 
-    fn instr(&mut self, body: &Body, steps: &Steps, i: &Instr, all: &[(&Body, Steps)]) {
+    fn instr(&mut self, body: &Body, steps: &Steps, i: &Instr, all: &[(&Body, Rc<Steps>)]) {
         let own = |n: NameId| Cell::Name(body.owner.clone(), n.0);
         let ty = |n: NameId| &steps.names[n.index()].ty;
         let refers = Ty::Ref { mutable: true, inner: Rc::new(Ty::Void) };
@@ -307,7 +306,7 @@ impl Finder<'_, '_> {
         to: Option<NameId>,
         callee: &Callee,
         args: &[NameId],
-        all: &[(&Body, Steps)],
+        all: &[(&Body, Rc<Steps>)],
     ) {
         let own = |n: NameId| Cell::Name(body.owner.clone(), n.0);
         let ty = |n: NameId| &steps.names[n.index()].ty;

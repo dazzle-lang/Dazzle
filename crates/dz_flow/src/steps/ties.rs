@@ -84,8 +84,8 @@ pub fn check(body: &Body, program: &Program<'_>) -> Vec<Finding> {
 /// The same of `body` as it is, where a `Self` is a type that no one knows.
 fn check_body(body: &Body, program: &Program<'_>) -> Vec<Finding> {
     let mut out = Vec::new();
-    for steps in super::lower_body(body, program.hir, program.table, program.res) {
-        out.extend(check_steps(&steps, body, program));
+    for steps in program.lowered(body).iter() {
+        out.extend(check_steps(steps, body, program));
     }
     out
 }

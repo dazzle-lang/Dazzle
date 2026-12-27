@@ -3255,3 +3255,8 @@ its fix, 74 times, and none in either check now.
 
 **A container gives back what it was given** (T-1441). The new check refused a `&i32` taken out of a `HashMap<i32, &i32>` that is cleared after, for the keys are `i32` too. A `V` that a body can have only where it was given one is that
 one. The first version of the rule had a hole that no corpus showed, an `Indexed` over an iterator whose items a function makes: programs that try to break a rule are written with it, and not looked for among those there are.
+
+## A body is lowered once for all that read it (T-1440; 2026-12-27)
+
+The check over simple instructions reads other bodies for what an `Rc` keeps, and lowered each for that and again for its own check. Keeping them took the roguelike's bodies from 215 to 160 ms, with what each run runs kept too.
+The kept ones are found by where the body is and not by its owner: a trait's default as one type takes it has the same owner as the trait's and other types, and a store by owner would have given one the instructions of the other.

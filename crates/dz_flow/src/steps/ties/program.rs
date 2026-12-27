@@ -95,18 +95,31 @@ struct Node {
     runs: Vec<Run>,
 }
 
+/// What a run ends itself, and what it runs, each with the text it is known by.
+struct One {
+    does: Does,
+    runs: Vec<(Rc<str>, Run)>,
+}
+
+/// The parts of a body, lowered.
+pub type Lowered = Rc<[Rc<Steps>]>;
+
 pub struct Program<'a> {
     pub hir: &'a Hir,
     pub table: &'a TypeTable,
     pub res: &'a Resolution,
     pub counted: Counted,
     nodes: RefCell<HashMap<BodyOwner, Rc<Node>>>,
-    ends: RefCell<HashMap<String, Rc<Does>>>,
+    ends: RefCell<HashMap<Rc<str>, Rc<Does>>>,
+    ones: RefCell<HashMap<Rc<str>, Rc<One>>>,
     /// Every function value the program makes: its type, and what it is of.
     values: OnceCell<Vec<(Ty, Run)>>,
     /// The types of those given to a function of C's.
     given_to_c: OnceCell<Vec<Ty>>,
     births: OnceCell<Birthplaces>,
+    /// The bodies lowered to find the births and what a run does, for each to be lowered once with its
+    /// own check. By the body itself: one that a type takes of a trait has the owner of the trait's.
+    lowered: RefCell<HashMap<*const Body, Lowered>>,
     /// Whether nothing is wrong in a default, or a closure in one, of a type no one knows.
     right_for_all: RefCell<HashMap<BodyOwner, bool>>,
     /// Whether anything was asked that the bodies of other functions say.
@@ -161,9 +174,11 @@ impl<'a> Program<'a> {
             counted: Counted::of(res),
             nodes: RefCell::default(),
             ends: RefCell::default(),
+            ones: RefCell::default(),
             values: OnceCell::new(),
             given_to_c: OnceCell::new(),
             births: OnceCell::new(),
+            lowered: RefCell::default(),
             right_for_all: RefCell::default(),
             asked_others: Cell::new(false),
         }
@@ -174,6 +189,23 @@ impl<'a> Program<'a> {
     pub fn with_others<T>(&self, check: impl FnOnce() -> T) -> (T, bool) {
         self.asked_others.set(false);
         (check(), self.asked_others.get())
+    }
+
+    /// `body`, which is one of the program's, lowered, and kept for who asks next.
+    pub fn keep_lowered(&self, body: &'a Body) -> Lowered {
+        let steps = self.lowered(body);
+        self.lowered.borrow_mut().insert(body, steps.clone());
+        steps
+    }
+
+    /// Any body lowered. It is not kept: in a program with no handle nothing asks for one again.
+    pub fn lowered(&self, body: &Body) -> Lowered {
+        // One that is kept lives as long as the program, so no other is where it is.
+        if let Some(known) = self.lowered.borrow().get(&std::ptr::from_ref(body)) {
+            return known.clone();
+        }
+        let parts = crate::steps::lower_body(body, self.hir, self.table, self.res);
+        parts.into_iter().map(Rc::new).collect()
     }
 
     /// The birthplaces of the handle that the name `n` of the body `owner` is, or refers to.
@@ -214,14 +246,14 @@ impl<'a> Program<'a> {
     /// What `run` does to the values handles keep, itself or through anything it runs.
     pub fn does(&self, run: &Run) -> Rc<Does> {
         self.asked_others.set(true);
-        let key = format!("{run:?}");
+        let key = key_of(run);
         if let Some(known) = self.ends.borrow().get(&key) {
             return known.clone();
         }
         let mut out = Does::default();
         let mut seen = HashSet::from([key.clone()]);
-        let mut todo = vec![run.clone()];
-        while let Some(run) = todo.pop() {
+        let mut todo = vec![(key.clone(), run.clone())];
+        while let Some((at, run)) = todo.pop() {
             if seen.len() > MOST_RUN {
                 let any = Shared { handle: Ty::Error, births: None };
                 out.ends.push((Kind::Gone, any.clone(), Vec::new()));
@@ -229,23 +261,33 @@ impl<'a> Program<'a> {
                 out.lets_go.push(any);
                 break;
             }
-            let (does, runs) = self.one(&run);
-            out.add(&does);
-            for next in runs {
-                let key = format!("{next:?}");
-                if seen.contains(&key) {
+            let one = self.known_one(at, &run);
+            out.add(&one.does);
+            for (key, next) in &one.runs {
+                if !seen.insert(key.clone()) {
                     continue;
                 }
-                match self.ends.borrow().get(&key) {
+                match self.ends.borrow().get(key) {
                     Some(known) => out.add(known),
-                    None => todo.push(next),
+                    None => todo.push((key.clone(), next.clone())),
                 }
-                seen.insert(key);
             }
         }
         let out = Rc::new(out);
         self.ends.borrow_mut().insert(key, out.clone());
         out
+    }
+
+    /// [`Program::one`] of `run`, known by `key`: what one question walks, the next walks too.
+    fn known_one(&self, key: Rc<str>, run: &Run) -> Rc<One> {
+        if let Some(known) = self.ones.borrow().get(&key) {
+            return known.clone();
+        }
+        let (does, runs) = self.one(run);
+        let runs = runs.into_iter().map(|r| (key_of(&r), r)).collect();
+        let one = Rc::new(One { does, runs });
+        self.ones.borrow_mut().insert(key, one.clone());
+        one
     }
 
     /// What `run` ends itself, and what it runs.
@@ -376,10 +418,10 @@ impl<'a> Program<'a> {
         }
         let mut node = Node { does: Does::default(), runs: Vec::new() };
         if let Some(body) = self.body(owner) {
-            for steps in crate::steps::lower_body(body, self.hir, self.table, self.res) {
-                self.runs_of(body, &steps, &mut node.runs);
-                if self.opens_a_handle(body, &steps) {
-                    node.does.add(&Walk::gathered(&steps, body, self));
+            for steps in self.keep_lowered(body).iter() {
+                self.runs_of(body, steps, &mut node.runs);
+                if self.opens_a_handle(body, steps) {
+                    node.does.add(&Walk::gathered(steps, body, self));
                 }
             }
         }
@@ -910,6 +952,11 @@ impl<'a> Program<'a> {
             _ => {}
         }
     }
+}
+
+/// The text that a run is known by: two function types that differ only in their clauses are `==`.
+fn key_of(run: &Run) -> Rc<str> {
+    format!("{run:?}").into()
 }
 
 fn is_open(t: &Ty) -> bool {
