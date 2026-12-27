@@ -43,6 +43,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -109,6 +111,19 @@ def keep(target, inner):
     return None
 
 
+def opened(url):
+    """`url`, asked for again when the server is too busy to answer: one 503 from GitHub failed the
+    build of a whole target."""
+    for wait in (5, 20, 60, None):
+        try:
+            return urllib.request.urlopen(url)
+        except urllib.error.URLError as e:
+            if wait is None or (isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429):
+                raise
+            print(f"{url}: {e}; asked again in {wait} s")
+            time.sleep(wait)
+
+
 def cmd_llvm(args):
     out = Path(args.out)
     archive = TARGETS[args.target]
@@ -122,7 +137,7 @@ def cmd_llvm(args):
     url = f"{LLVM_RELEASES}/{archive}"
     print(f"streaming {url}")
     kept = 0
-    with urllib.request.urlopen(url) as response:
+    with opened(url) as response:
         # `r|xz`: read as a stream, so the archive is never on disk whole.
         with tarfile.open(fileobj=response, mode="r|xz") as tar:
             for member in tar:
@@ -141,7 +156,7 @@ def cmd_llvm(args):
     if not lib.is_file():
         sys.exit(f"error: {archive} had no libclang")
     print(f"kept {kept} files")
-    with urllib.request.urlopen(LLVM_LICENSE) as response:
+    with opened(LLVM_LICENSE) as response:
         (out / "LICENSE-LLVM.txt").write_bytes(response.read())
 
 
