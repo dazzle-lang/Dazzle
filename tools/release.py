@@ -408,8 +408,9 @@ def tcc_headers(dest, work):
                 r"^ *__MACHINE\w+\([\w ]*\b(?:_mm_[mls]fence|_mm_[gs]etcsr|_mm_pause|_mm_clflush"
                 r"|_m_prefetchw|__rdtsc)\(.*\n", "",
                 "no prototypes of what dz_tcc_intrin.h defines, static.", count=9)
-    edit_header(include, "stdlib.h", r"^(  __MINGW_EXTENSION __int64 __cdecl _abs64\(__int64\);)$",
-                r"  __MINGW_INTRIN_INLINE \1",
+    edit_header(include, "stdlib.h", r"^  __MINGW_EXTENSION (__int64 __cdecl _abs64\(__int64\);)$",
+                # `__extension__` first: libclang reads this header as C++ too, and refuses it later.
+                r"  __MINGW_EXTENSION __MINGW_INTRIN_INLINE \1",
                 "_abs64's prototype static, as its definition is: intrin.h declares it again.",
                 count=1)
     edit_header(include, "stdlib.h", r"__builtin_llabs\(x\)", "x < 0 ? -x : x",
