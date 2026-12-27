@@ -49,9 +49,14 @@ pub struct HashSet<view T: Hash + Eq> {
     }
 
     /// Keep only the elements a function says yes to, and drop the rest.
-    /// @param keep whether to keep an element
-    pub fn retain(&mut self, keep: fn(&T) -> bool) kills self@items, self[*] {
-        m_map.retain_with(&keep, ask_element<T>)
+    /// @param keep whether to keep an element: a function or a closure, which may not use the set
+    pub fn retain(&mut self, keep: view fn(&T) -> bool) kills self@items, self[*] {
+        for slot in 0..m_map.slot_count() {
+            let v = m_map.key_at(slot) or continue
+            if !keep(v) {
+                let _ = m_map.remove_slot(slot)
+            }
+        }
     }
 
     /// Drop every element and keep the allocation.
@@ -73,10 +78,4 @@ impl<view T: Hash + Eq> Iterable for HashSet<T> {
     fn iter(&self) -> HashMapKeys<T, bool> {
         return m_map.keys()
     }
-}
-
-/// `HashSet::retain`'s question, in the shape `HashMap::retain_with` asks it.
-fn ask_element<view T>(keep: &fn(&T) -> bool, v: &T, _present: &mut bool) -> bool {
-    let f: fn(&T) -> bool = keep
-    return f(v)
 }

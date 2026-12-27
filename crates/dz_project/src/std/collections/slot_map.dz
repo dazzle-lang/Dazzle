@@ -109,9 +109,9 @@ pub struct SlotMap<view T> {
     }
 
     /// Keep only the values a function says yes to, and drop the rest. Each is asked once.
-    /// @param keep whether to keep a value, given its key and the value; it may change the
-    /// value it is shown
-    pub fn retain(&mut self, keep: fn(Key<T>, &mut T) -> bool) kills self@items, self[*] {
+    /// @param keep whether to keep a value, given its key and the value: a function or a
+    /// closure, which may not use the map; it may change the value it is shown
+    pub fn retain(&mut self, keep: view fn(Key<T>, &mut T) -> bool) kills self@items, self[*] {
         let mut i: usize = 0
         while i < m_values.len() {
             let k = self.key_at(i)

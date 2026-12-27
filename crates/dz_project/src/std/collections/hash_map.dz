@@ -124,9 +124,15 @@ pub struct HashMap<view K: Hash + Eq, view V> {
 
     /// Keep only the entries a function says yes to, and drop the rest. Each entry is asked
     /// once.
-    /// @param keep whether to keep an entry; it may change the value it is shown
-    pub fn retain(&mut self, keep: fn(&K, &mut V) -> bool) kills self@items, self[*] {
-        self.retain_with(&keep, ask_entry<K, V>)
+    /// @param keep whether to keep an entry: a function or a closure, which may not use the map;
+    /// it may change the value it is shown
+    pub fn retain(&mut self, keep: view fn(&K, &mut V) -> bool) kills self@items, self[*] {
+        // Removing moves no entry, so one pass asks each once.
+        for i in 0..m_slots {
+            if self.full(i) && !keep(unsafe { &m_keys[i] }, unsafe { &mut m_values[i] }) {
+                let _ = self.remove_slot(i)
+            }
+        }
     }
 
     /// The slot holding a key: a lookup by something other than a `K`, such as a `str` for a
@@ -160,18 +166,6 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             at = (at + stride) & mask
         }
         return none
-    }
-
-    /// Drop every entry a function says no to: `retain`, and a `HashSet`'s, which asks about
-    /// the key alone. Removing moves no entry, so one pass asks each once.
-    /// @param q what the function is handed with each entry
-    /// @param keep asked `keep(q, key, value)`; `false` drops the entry
-    pub(module) fn retain_with<Q>(&mut self, q: &Q, keep: fn(&Q, &K, &mut V) -> bool) kills self@items, self[*] {
-        for i in 0..m_slots {
-            if self.full(i) && !keep(q, unsafe { &m_keys[i] }, unsafe { &mut m_values[i] }) {
-                let _ = self.remove_slot(i)
-            }
-        }
     }
 
     /// The keys, in slot order: `for k in map.keys()`.
@@ -593,12 +587,6 @@ impl<view K: Hash + Eq, view V> IterableMut for HashMap<K, V> {
     fn iter_mut(&mut self) -> HashMapIterMut<K, V> {
         return HashMapIterMut<K, V>(&mut self)
     }
-}
-
-/// `HashMap::retain`'s question, in the shape `retain_with` asks it.
-fn ask_entry<view K, view V>(keep: &fn(&K, &mut V) -> bool, key: &K, value: &mut V) -> bool {
-    let f: fn(&K, &mut V) -> bool = keep
-    return f(key, value)
 }
 
 /// A key's hash: its low bits pick where its probe starts, and seven of its bits mixed

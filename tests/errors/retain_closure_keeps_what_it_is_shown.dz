@@ -1,0 +1,137 @@
+// expect: DZ0421, DZ0438, DZ0421, DZ0438, DZ0421, DZ0438, DZ0421, DZ0421, DZ0421, DZ0438, DZ0421
+// expect: DZ0438, DZ0421, DZ0438, DZ0421, DZ0438, DZ0421, DZ0438
+//
+// A closure given to `retain` may not keep what it is shown (spec §7.8, §14.4, T-0888): the
+// element is dropped if the closure says no, and moved if it says yes. Not in a local it
+// captured, in a list, a field or an array, nor as a view into it, nor for its own next call.
+
+view struct Box2 {
+    pub at: (&String)?
+}
+
+fn a() {
+    let mut xs = List<String>()
+    xs.push(String::from("a long text that is on the heap, not inside"))
+    let mut last: (&String)? = none
+    xs.retain(fn(x) {
+        last = x
+        return false
+    })
+    if let l = last {
+        println!("{}", l)
+    }
+}
+
+fn b() {
+    let mut xs = List<String>()
+    xs.push(String::from("a long text that is on the heap, not inside"))
+    let mut seen = List<&String>()
+    seen.reserve(10)
+    let into = &mut seen
+    xs.retain(fn(x) {
+        into.push(x)
+        return false
+    })
+    println!("{}", seen.len())
+}
+
+fn c() {
+    let mut xs = List<String>()
+    xs.push(String::from("a long text that is on the heap, not inside"))
+    let mut b = Box2{ at: none }
+    xs.retain(fn(x) {
+        b.at = x
+        return false
+    })
+    if let l = b.at {
+        println!("{}", l)
+    }
+}
+
+fn d() {
+    let mut xs = List<String>()
+    xs.push(String::from("a long text that is on the heap, not inside"))
+    let mut text: &str = ""
+    xs.retain(fn(x) {
+        text = x.as_str()
+        return false
+    })
+    println!("{}", text)
+}
+
+fn e() {
+    let mut m = HashMap<i32, String>()
+    let mut text: &str = ""
+    m.retain(fn(_k, v) {
+        text = v.as_str()
+        return false
+    })
+    println!("{}", text)
+}
+
+fn f() {
+    let mut m = HashMap<i32, String>()
+    let mut held: (&mut String)? = none
+    m.retain(fn(_k, v) {
+        held = v
+        return false
+    })
+    if let &mut h = held {
+        h.push_str("x")
+    }
+}
+
+fn g() {
+    let mut s = HashSet<String>()
+    let mut last: (&String)? = none
+    s.retain(fn(v) {
+        last = v
+        return false
+    })
+    if let l = last {
+        println!("{}", l)
+    }
+}
+
+fn h() {
+    let mut s = SlotMap<String>()
+    let mut last: (&String)? = none
+    s.retain(fn(_k, v) {
+        last = v
+        return false
+    })
+    if let l = last {
+        println!("{}", l)
+    }
+}
+
+// Read by the next call of the closure, after the element went.
+fn i() {
+    let mut xs = List<String>()
+    let mut last: (&String)? = none
+    xs.retain(fn(x) {
+        let same = if let l = last {
+            l.len() == x.len()
+        } else {
+            false
+        }
+        last = x
+        return same
+    })
+}
+
+// Through an array of one, by index.
+fn j() {
+    let mut xs = List<String>()
+    xs.push(String::from("a long text that is on the heap, not inside"))
+    let mut cell: [1](&String)? = [none]
+    xs.retain(fn(x) {
+        cell[0] = x
+        return false
+    })
+    if let l = cell[0] {
+        println!("{}", l)
+    }
+}
+
+fn main() {}

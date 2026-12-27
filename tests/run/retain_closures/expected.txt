@@ -1,0 +1,39 @@
+lists
+  drop unit number 2 of the squad
+0 unit number 0 of the squad
+1 unit number 1 of the squad
+3 unit number 3 of the squad
+10 asked, 7 kept, first 6
+4
+1 8
+0 2 4
+three four
+0 3
+  drop unit number 0 of the squad
+  drop unit number 1 of the squad
+  drop unit number 3 of the squad
+0
+worlds
+  drop unit number 0 of the squad
+  drop unit number 3 of the squad
+2 dropped
+2 left
+  drop unit number 1 of the squad
+  drop unit number 2 of the squad
+maps
+50 1010
+50 asked, 5 kept, 98 is 1093
+  drop unit number 0 of the squad
+1 true
+  drop unit number 1 of the squad
+sets
+25
+25 asked, 9 kept true false
+2 false
+slots
+false true true
+9 1 abcde
+shared
+3 a word too long to be kept inside, 2
+5
+1 an item too long to be kept inside, 0

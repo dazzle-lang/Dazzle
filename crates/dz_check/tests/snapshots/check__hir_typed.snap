@@ -2092,13 +2092,41 @@ body method HashMap::remove -> V?
         local _2 found: usize
 body method HashMap::retain -> void
   param _0 self: HashMap<K, V>
-  param _1 keep: fn(&K, &mut V) -> bool
+  param _1 keep: view fn(&K, &mut V) -> bool
   block
-    call-method HashMap::retain_with<fn(&K, &mut V) -> bool>: void
-      local _0 self: HashMap<K, V>
-      ref: &fn(&K, &mut V) -> bool
-        local _1 keep: fn(&K, &mut V) -> bool
-      fn-item ask_entry<K, V>: fn(&fn(&K, &mut V) -> bool, &K, &mut V) -> bool
+    for _2 i
+      range: usize..usize
+        int 0: i32
+        field #4: usize
+          local _0 self: HashMap<K, V>
+      block
+        if: void
+          binary &&: bool
+            call-method HashMap::full: bool
+              local _0 self: HashMap<K, V>
+              local _2 i: usize
+            unary !: bool
+              call-value: bool
+                local _1 keep: view fn(&K, &mut V) -> bool
+                block-value: &K
+                  block
+                    ref: &K
+                      index: K
+                        field #1: own ^mut K
+                          local _0 self: HashMap<K, V>
+                        local _2 i: usize
+                block-value: &mut V
+                  block
+                    ref mut: &mut V
+                      index: V
+                        field #2: own ^mut V
+                          local _0 self: HashMap<K, V>
+                        local _2 i: usize
+          block
+            let _: _
+              call-method HashMap::remove_slot: V
+                local _0 self: HashMap<K, V>
+                local _2 i: usize
 body method HashMap::find_by -> usize?
   param _0 self: HashMap<K, V>
   param _1 key: Q
@@ -2195,45 +2223,6 @@ body method HashMap::find_by -> usize?
             local _4 mask: usize
     return: !
       none: usize?
-body method HashMap::retain_with -> void
-  param _0 self: HashMap<K, V>
-  param _1 q: &Q
-  param _2 keep: fn(&Q, &K, &mut V) -> bool
-  block
-    for _3 i
-      range: usize..usize
-        int 0: i32
-        field #4: usize
-          local _0 self: HashMap<K, V>
-      block
-        if: void
-          binary &&: bool
-            call-method HashMap::full: bool
-              local _0 self: HashMap<K, V>
-              local _3 i: usize
-            unary !: bool
-              call-value: bool
-                local _2 keep: fn(&Q, &K, &mut V) -> bool
-                local _1 q: &Q
-                block-value: &K
-                  block
-                    ref: &K
-                      index: K
-                        field #1: own ^mut K
-                          local _0 self: HashMap<K, V>
-                        local _3 i: usize
-                block-value: &mut V
-                  block
-                    ref mut: &mut V
-                      index: V
-                        field #2: own ^mut V
-                          local _0 self: HashMap<K, V>
-                        local _3 i: usize
-          block
-            let _: _
-              call-method HashMap::remove_slot: V
-                local _0 self: HashMap<K, V>
-                local _3 i: usize
 body method HashMap::keys -> HashMapKeys<K, V>
   param _0 self: HashMap<K, V>
   block
@@ -3487,19 +3476,6 @@ body impl#13 method iter_mut -> HashMapIterMut<K, V>
       call-ctor HashMapIterMut#0: HashMapIterMut<K, V>
         ref mut: &mut HashMap<K, V>
           local _0 self: HashMap<K, V>
-body fn ask_entry -> bool
-  param _0 keep: &fn(&K, &mut V) -> bool
-  param _1 key: &K
-  param _2 value: &mut V
-  block
-    let _3 f: fn(&K, &mut V) -> bool
-      deref: fn(&K, &mut V) -> bool
-        local _0 keep: &fn(&K, &mut V) -> bool
-    return: !
-      call-value: bool
-        local _3 f: fn(&K, &mut V) -> bool
-        local _1 key: &K
-        local _2 value: &mut V
 body fn key_hash -> u64
   param _0 key: &K
   block
@@ -4071,14 +4047,33 @@ body method HashSet::remove -> bool
         none: bool?
 body method HashSet::retain -> void
   param _0 self: HashSet<T>
-  param _1 keep: fn(&T) -> bool
+  param _1 keep: view fn(&T) -> bool
   block
-    call-method HashMap::retain_with<fn(&T) -> bool>: void
-      field #0: HashMap<T, bool>
-        local _0 self: HashSet<T>
-      ref: &fn(&T) -> bool
-        local _1 keep: fn(&T) -> bool
-      fn-item ask_element<T>: fn(&fn(&T) -> bool, &T, &mut bool) -> bool
+    for _2 slot
+      range: usize..usize
+        int 0: i32
+        call-method HashMap::slot_count: usize
+          field #0: HashMap<T, bool>
+            local _0 self: HashSet<T>
+      block
+        let _3 v: &T
+          or: &T
+            call-method HashMap::key_at: (&T)?
+              field #0: HashMap<T, bool>
+                local _0 self: HashSet<T>
+              local _2 slot: usize
+            continue: !
+        if: void
+          unary !: bool
+            call-value: bool
+              local _1 keep: view fn(&T) -> bool
+              local _3 v: &T
+          block
+            let _: _
+              call-method HashMap::remove_slot: bool
+                field #0: HashMap<T, bool>
+                  local _0 self: HashSet<T>
+                local _2 slot: usize
 body method HashSet::clear -> void
   param _0 self: HashSet<T>
   block
@@ -4102,18 +4097,6 @@ body impl#23 method iter -> HashMapKeys<T, bool>
       call-method HashMap::keys: HashMapKeys<T, bool>
         field #0: HashMap<T, bool>
           local _0 self: HashSet<T>
-body fn ask_element -> bool
-  param _0 keep: &fn(&T) -> bool
-  param _1 v: &T
-  param _2 _present: &mut bool
-  block
-    let _3 f: fn(&T) -> bool
-      deref: fn(&T) -> bool
-        local _0 keep: &fn(&T) -> bool
-    return: !
-      call-value: bool
-        local _3 f: fn(&T) -> bool
-        local _1 v: &T
 body field-default Indexed.1 -> void
   block
     int 0: usize
@@ -4938,7 +4921,7 @@ body method List::remove_range -> void
         local _0 self: List<T>
 body method List::retain -> void
   param _0 self: List<T>
-  param _1 keep: fn(&T) -> bool
+  param _1 keep: view fn(&T) -> bool
   block
     let _2 count: usize
       field #1: usize
@@ -4956,7 +4939,7 @@ body method List::retain -> void
       block
         if: void
           call-value: bool
-            local _1 keep: fn(&T) -> bool
+            local _1 keep: view fn(&T) -> bool
             block-value: &T
               block
                 ref: &T
@@ -8406,7 +8389,7 @@ body method SlotMap::remove -> T?
       local _3 v: T
 body method SlotMap::retain -> void
   param _0 self: SlotMap<T>
-  param _1 keep: fn(Key<T>, &mut T) -> bool
+  param _1 keep: view fn(Key<T>, &mut T) -> bool
   block
     let _2 i: usize
       int 0: usize
@@ -8423,7 +8406,7 @@ body method SlotMap::retain -> void
             local _2 i: usize
         if: void
           call-value: bool
-            local _1 keep: fn(Key<T>, &mut T) -> bool
+            local _1 keep: view fn(Key<T>, &mut T) -> bool
             local _3 k: Key<T>
             ref mut: &mut T
               deref: T

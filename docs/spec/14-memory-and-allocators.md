@@ -183,8 +183,8 @@ words split from a line, `List<&str>`, is a list too, and a view itself, kept in
 allocates nothing; `List<T>(capacity)` has room for `capacity` elements. It doubles when it grows;
 `push`, `pop` (a `T?`), `insert_at`, `remove_at`, `swap_remove_at`, `remove_range(from, to)`, `clear`,
 `truncate`, `resize` (new elements at their defaults), `reserve`, `shrink_to_fit`, `len`,
-`capacity`, `is_empty`; `retain(keep)` keeps the elements a `fn(&T) -> bool` says yes to,
-in order, and drops the rest; `append(&mut other)` moves `other`'s elements onto the end;
+`capacity`, `is_empty`; `retain(keep)` keeps the elements a `view fn(&T) -> bool` says yes to,
+in order, and drops the rest, `xs.retain(fn(x) { return x.id != id })` (below); `append(&mut other)` moves `other`'s elements onto the end;
 `reverse`; `b[i]` reads and writes, checked against the length, and `get(i)` and
 `get_mut(i)` are a `(&T)?` and a `(&mut T)?`, `none` past the end; `b[a..b]` views a part,
 checked, and `slice(a, b)` and `slice_mut(a, b)` are a `(&[]T)?`, `none` where it would
@@ -247,7 +247,7 @@ empty and allocates nothing; `HashMap<K, V>(capacity)` has room for `capacity` e
 - `contains`, `len`, `is_empty`, `capacity`, `clear` and `reserve`.
 - `get_or_insert(k, default)` is the value for `k` as a `&mut V`, after adding `default`
   when `k` was not there: counting in one lookup.
-- `retain(keep)` drops the entries a `fn(&K, &mut V) -> bool` says no to, asking each once.
+- `retain(keep)` drops the entries a `view fn(&K, &mut V) -> bool` says no to, asking each once.
 - A loop visits every entry: `for k, &v in m`, or `for k, &mut v in m` to change the values
   (§10.4), the keys staying read-only. `keys()`, `values()` and `values_mut()` visit one
   side. By slot works too: `for s in 0..m.slot_count()` with `m.key_at(s)`, `m.value_at(s)`
@@ -274,7 +274,7 @@ let tex = textures.get_str(name) or return
 **`HashSet<T: Hash + Eq>`** holds each value once, in `std`, on the same table as a
 `HashMap`: `HashSet<T>(capacity)`, `insert(v)` (whether `v` was new — when it
 was not, the set is unchanged and `v` dropped), `contains(&v)`, `remove(&v)` (whether it was
-there), `retain`, `clear`, `reserve`, `len`, `is_empty`, `capacity`, and `for &v in set`. A
+there), `retain(keep)` by a `view fn(&T) -> bool`, `clear`, `reserve`, `len`, `is_empty`, `capacity`, and `for &v in set`. A
 `HashSet<String>` also answers `contains_str` and `remove_str` (**`StrSet`**). It is
 cloneable when `T` is, and move-only otherwise. (D-0081)
 
@@ -352,7 +352,7 @@ be (D-0003).
   (§9.1), so `let e = enemies.get(target) or return`. `remove(k)` returns the value as a
   `T?`.
 - `contains`, `len`, `is_empty`, `capacity`, `clear`, `reserve`.
-- `retain(keep)` drops the values a `fn(Key<T>, &mut T) -> bool` says no to, asking each
+- `retain(keep)` drops the values a `view fn(Key<T>, &mut T) -> bool` says no to, asking each
   once.
 - `for k, &v in m` and `for k, &mut v in m` visit every value with its key. `values()` and
   `values_mut()` are the values alone as a slice, and `key_at(i)` is the key of
@@ -611,8 +611,24 @@ let volume = setting.trim().parse_f32() or 1.0
 
 See D-0071 and D-0081.
 
+**What `retain` takes.** `keep` is a function or a closure (§7.8), in `List`, `HashMap`,
+`HashSet` and `SlotMap`. A closure may read and write what it captures, and change the value a
+map shows it as far as that kills nothing (`DZ0568`):
+
+```dz
+let mut dropped = 0
+enemies.retain(fn(e) {
+    if e.hp <= 0 { dropped += 1 }
+    return e.hp > 0
+})
+```
+
+It may not capture the collection being filtered, to read it or to change it, nor a view into
+it or a reference to what holds it, since `retain` moves and drops elements between its calls
+(`DZ0420`, `DZ0413`); nor keep what it is shown past its return (`DZ0421`). (T-0888)
+
 **Sorting.** `xs.sort()` orders a `List` of anything `Ord` by `<` — through the `Sort`
-trait — and `xs.sort_by(before)` by any strict order, a `fn(&T, &T) -> bool`; `xs.swap(i,
+trait — and `xs.sort_by(before)` by any strict order, a `view fn(&T, &T) -> bool`; `xs.swap(i,
 j)` exchanges two elements. The sort is an introsort, as `std::sort` is: quicksort, with
 insertion sort for short runs and a heapsort once quicksort splits badly. It allocates
 nothing, is `n log n` at worst, and is not stable. An order that is not strict, `a <= b` or

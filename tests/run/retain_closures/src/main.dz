@@ -1,0 +1,274 @@
+// `retain` of `List`, `HashMap`, `HashSet` and `SlotMap` takes a closure (spec §7.8, §14.4,
+// T-0888), and a plain function as it did. What it drops is dropped once, and a closure may
+// write what it captured, change the value a map shows it, call another closure it was given,
+// and filter another collection.
+
+struct Unit {
+    pub id:   i32
+    pub hp:   i32
+    pub name: String
+}
+
+impl Drop for Unit {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+fn unit(id: i32, hp: i32) -> Unit {
+    return Unit{ id: id, hp: hp, name: format!("unit number {} of the squad", id) }
+}
+
+struct World {
+    pub units: List<Unit>
+    pub gone:  HashSet<i32>
+    pub floor: i32
+
+    // Two fields beside each other: one filtered, the others read and counted.
+    pub fn sweep(&mut self) -> i32 kills self.units@items, self.units[*] {
+        let mut dropped = 0
+        units.retain(fn(u) {
+            let stays = u.hp > floor && !gone.contains(&u.id)
+            if !stays {
+                dropped += 1
+            }
+            return stays
+        })
+        return dropped
+    }
+}
+
+fn is_even(x: &i32) -> bool {
+    return x % 2 == 0
+}
+
+fn even_entry(k: &i32, v: &mut i32) -> bool {
+    v += 1000
+    return k % 2 == 0
+}
+
+fn long_name(_k: Key<String>, name: &mut String) -> bool {
+    return name.len() > 3
+}
+
+// A `view fn` handed on, and called by a closure around it.
+fn keep_where<T>(xs: &mut List<T>, keep: view fn(&T) -> bool) kills xs@items, xs[*] {
+    xs.retain(keep)
+}
+
+fn drop_where<T>(xs: &mut List<T>, gone: view fn(&T) -> bool) kills xs@items, xs[*] {
+    xs.retain(fn(x) { return !gone(x) })
+}
+
+fn lists() {
+    println!("lists")
+    let id = 2
+    let mut units = List<Unit>()
+    for i in 0..4 {
+        units.push(unit(i, i * 10))
+    }
+    units.retain(fn(u) { return u.id != id })
+    for &u in units {
+        println!("{} {}", u.id, u.name)
+    }
+
+    let mut numbers = List<i32>()
+    for i in 0..20 {
+        numbers.push(i)
+    }
+    numbers.retain(is_even)
+    let mut seen = 0
+    let low = 5
+    numbers.retain(fn(x) {
+        seen += 1
+        return x > low
+    })
+    println!("{} asked, {} kept, first {}", seen, numbers.len(), numbers[0])
+
+    // Bound to a local first, and used twice.
+    let mut top = 14
+    let below = fn(x: &i32) -> bool { return x < top }
+    keep_where(&mut numbers, below)
+    println!("{}", numbers.len())
+    top = 10
+    keep_where(&mut numbers, fn(x) { return x < top })
+    drop_where(&mut numbers, fn(x) { return x == 6 })
+    println!("{} {}", numbers.len(), numbers[0])
+
+    // By what another list holds, and another list filtered in the closure's own body.
+    let ban = [1, 3]
+    let mut a = List<i32>()
+    for i in 0..5 {
+        a.push(i)
+    }
+    a.retain(fn(x) {
+        let mut hits = List<i32>()
+        for &b in ban {
+            hits.push(b)
+        }
+        hits.retain(fn(b) { return b == x })
+        return hits.is_empty()
+    })
+    println!("{} {} {}", a[0], a[1], a[2])
+
+    // Views in a list: what they are of is not the list's, and may be kept.
+    let text = String::from("one two three four")
+    let mut words = List<&str>()
+    for w in text.as_str().split(" ") {
+        words.push(w)
+    }
+    let shortest: usize = 3
+    words.retain(fn(w) { return w.len() > shortest })
+    println!("{} {}", words[0], words[1])
+
+    // Nothing in it, everything kept, nothing kept.
+    let mut none_yet = List<Unit>()
+    none_yet.retain(fn(u) { return u.id == id })
+    units.retain(fn(u) { return u.id != id })
+    println!("{} {}", none_yet.len(), units.len())
+    units.retain(fn(u) { return u.id == id })
+    println!("{}", units.len())
+}
+
+fn worlds() {
+    println!("worlds")
+    let mut w = World{ units: List<Unit>(), gone: HashSet<i32>(), floor: 0 }
+    for i in 0..4 {
+        w.units.push(unit(i, i * 10))
+    }
+    w.gone.insert(3)
+    println!("{} dropped", w.sweep())
+    println!("{} left", w.units.len())
+}
+
+fn maps() {
+    println!("maps")
+    let mut m = HashMap<i32, i32>()
+    for i in 0..100 {
+        m.insert(i, i)
+    }
+    m.retain(even_entry)
+    println!("{} {}", m.len(), m.get(&10) or 0)
+    let mut total = 0
+    let limit = 90
+    let by = 5
+    m.retain(fn(k, v) {
+        total += 1
+        v -= by
+        return k >= limit
+    })
+    println!("{} asked, {} kept, 98 is {}", total, m.len(), m.get(&98) or 0)
+
+    let mut names = HashMap<String, Unit>()
+    for i in 0..2 {
+        names.insert(format!("{}", i), unit(i, i))
+    }
+    let wanted = String::from("1")
+    names.retain(fn(k, u) { return k == &wanted && u.id == 1 })
+    println!("{} {}", names.len(), names.contains(&wanted))
+}
+
+fn sets() {
+    println!("sets")
+    let mut s = HashSet<i32>()
+    let mut other = HashSet<i32>()
+    for i in 0..50 {
+        s.insert(i)
+        if i % 3 == 0 {
+            other.insert(i)
+        }
+    }
+    s.retain(is_even)
+    println!("{}", s.len())
+    // The intersection of the two.
+    let mut asked = 0
+    s.retain(fn(v) {
+        asked += 1
+        return other.contains(v)
+    })
+    println!("{} asked, {} kept {} {}", asked, s.len(), s.contains(&48), s.contains(&3))
+
+    let mut words = HashSet<String>()
+    words.insert(String::from("sword"))
+    words.insert(String::from("shield"))
+    words.insert(String::from("bow"))
+    let start = "s"
+    words.retain(fn(w) { return w.as_str().starts_with(start) })
+    println!("{} {}", words.len(), words.contains_str("bow"))
+}
+
+fn slots() {
+    println!("slots")
+    let mut m = SlotMap<String>()
+    let a = m.insert(String::from("abc"))
+    let b = m.insert(String::from("abcd"))
+    let c = m.insert(String::from("abcde"))
+    m.retain(long_name)
+    println!("{} {} {}", m.contains(a), m.contains(b), m.contains(c))
+    let mut lengths: usize = 0
+    m.retain(fn(k, name) {
+        lengths += name.len()
+        return k != b
+    })
+    let last = m.get(c) or return
+    println!("{} {} {}", lengths, m.len(), last)
+}
+
+struct Bag {
+    pub items: List<String>
+}
+
+#[thread_local]
+static WORDS: List<String> = List<String>()
+
+#[thread_local]
+static PLACES: HashMap<i32, String> = HashMap<i32, String>()
+
+// A collection may be read, not changed, by a way the closure did not capture: a static, or
+// another handle to one value. A list then has what was kept so far, and a map every entry
+// not yet dropped.
+fn shared() kills WORDS, PLACES {
+    println!("shared")
+    for i in 0..5 {
+        WORDS.push(format!("a word too long to be kept inside, {}", i))
+        PLACES.insert(i, format!("a place too long to be kept inside, {}", i))
+    }
+    WORDS.retain(fn(w) {
+        for &kept in WORDS {
+            if kept == w {
+                return false
+            }
+        }
+        return WORDS.len() < 3
+    })
+    println!("{} {}", WORDS.len(), WORDS[2])
+    PLACES.retain(fn(k, v) {
+        let same = PLACES.get(k) or return false
+        return same == v && PLACES.len() > 3
+    })
+    println!("{}", PLACES.len())
+
+    let mut a = Rc<Bag>(Bag{ items: List<String>() })
+    let b = a.clone()
+    if let &mut bag = a {
+        for i in 0..4 {
+            bag.items.push(format!("an item too long to be kept inside, {}", i))
+        }
+        bag.items.retain(fn(x) {
+            if let &other = b {
+                return other.items.is_empty() || x == &other.items[0]
+            }
+            return false
+        })
+        println!("{} {}", bag.items.len(), bag.items[0])
+    }
+}
+
+fn main() {
+    lists()
+    worlds()
+    maps()
+    sets()
+    slots()
+    shared()
+}

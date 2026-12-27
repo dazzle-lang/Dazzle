@@ -1,0 +1,9 @@
+[module]
+name    = "retain_closures"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

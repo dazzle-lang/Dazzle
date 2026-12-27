@@ -196,9 +196,10 @@ pub struct List<view T> {
     }
 
     /// Keep only the elements a function says yes to, in their order, and drop the rest:
-    /// `particles.retain(is_alive)`. Each element is asked once.
-    /// @param keep whether to keep an element
-    pub fn retain(&mut self, keep: fn(&T) -> bool) kills self@items, self[*] {
+    /// `particles.retain(is_alive)`, or `xs.retain(fn(x) { return x.id != id })`. Each element
+    /// is asked once.
+    /// @param keep whether to keep an element: a function or a closure, which may not use the list
+    pub fn retain(&mut self, keep: view fn(&T) -> bool) kills self@items, self[*] {
         // The list holds what was kept so far while `keep` and an element's `drop` run, which
         // may read it: past that are elements moved down or dropped (T-0832).
         let count = m_len

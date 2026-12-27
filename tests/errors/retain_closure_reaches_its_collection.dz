@@ -1,0 +1,276 @@
+// expect: DZ0420, DZ0420, DZ0420, DZ0420, DZ0420, DZ0420, DZ0438, DZ0420, DZ0438, DZ0413, DZ0420
+// expect: DZ0420, DZ0413, DZ0420, DZ0438, DZ0420, DZ0420, DZ0420, DZ0438, DZ0420, DZ0420, DZ0420
+// expect: DZ0438, DZ0438, DZ0420, DZ0438, DZ0438, DZ0413, DZ0420, DZ0420, DZ0420, DZ0438, DZ0438
+// expect: DZ0420, DZ0420, DZ0420, DZ0438, DZ0438, DZ0413, DZ0420, DZ0420, DZ0420, DZ0420, DZ0420
+// expect: DZ0420, DZ0568, DZ0568
+//
+// A closure given to `retain` may not reach the collection being filtered (spec §7.8, §14.4,
+// T-0888): not read it, grow it, clear it or filter it again, by its name, by a reference, a
+// slice or an element taken before, by a method, or through what holds it. `retain` moves and
+// drops its elements while the closure runs.
+struct Unit {
+    pub id:   i32
+    pub name: String
+}
+
+struct World {
+    pub units: List<Unit>
+    pub names: HashMap<i32, String>
+    pub ids:   HashSet<i32>
+    pub slots: SlotMap<String>
+
+    pub fn count(&self) -> usize {
+        return units.len()
+    }
+
+    pub fn grow(&mut self) kills self.units@items {
+        units.reserve(1000)
+    }
+
+    pub fn prune_reads(&mut self) kills self {
+        units.retain(fn(u) { return units.len() > 1 && u.id > 0 })
+    }
+
+    pub fn prune_self(&mut self) kills self {
+        units.retain(fn(u) { return self.count() > 1 && u.id > 0 })
+    }
+
+    pub fn prune_grows(&mut self) kills self {
+        units.retain(fn(u) {
+            self.grow()
+            return u.id > 0
+        })
+    }
+}
+
+fn list_reads(xs: &mut List<i32>) kills xs {
+    xs.retain(fn(x) { return xs.len() > 1 && x > 0 })
+}
+
+fn list_index(xs: &mut List<i32>) kills xs {
+    xs.retain(fn(x) { return x != xs[0] })
+}
+
+fn list_push(xs: &mut List<i32>) kills xs {
+    xs.retain(fn(x) {
+        xs.push(1)
+        return x > 0
+    })
+}
+
+fn list_clear(xs: &mut List<i32>) kills xs {
+    xs.retain(fn(x) {
+        xs.clear()
+        return x > 0
+    })
+}
+
+fn list_ref(xs: &mut List<i32>) kills xs {
+    let first = &xs[0]
+    xs.retain(fn(x) { return x != first })
+}
+
+fn list_ref_whole() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs
+    xs.retain(fn(x) { return r.len() > 0 && x > 0 })
+}
+
+fn list_ref_whole_after() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &xs
+    xs.retain(fn(x) { return r[0] == x })
+    println!("{}", r.len())
+}
+
+fn list_slice() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let s = xs[..]
+    xs.retain(fn(x) { return s[0] == x })
+}
+
+fn list_mut_ref() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let r = &mut xs
+    xs.retain(fn(x) {
+        r.reserve(1000)
+        return x > 0
+    })
+}
+
+fn list_let() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let keep = fn(x: &i32) -> bool { return xs.len() > 0 && x > 0 }
+    xs.retain(keep)
+}
+
+fn list_nested() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.retain(fn(x) {
+        let g = fn() -> usize { return xs.len() }
+        return g() > 0 && x > 0
+    })
+}
+
+fn list_itself() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.retain(fn(x) {
+        xs.retain(fn(y) { return y > 0 })
+        return x > 0
+    })
+}
+
+fn map_reads(m: &mut HashMap<i32, String>) kills m {
+    m.retain(fn(k, v) { return m.contains(k) && v.len() > 0 })
+}
+
+fn map_get(m: &mut HashMap<i32, String>) kills m {
+    m.retain(fn(_k, v) { return m.get(&1) != none && v.len() > 0 })
+}
+
+fn map_insert(m: &mut HashMap<i32, String>) kills m {
+    m.retain(fn(k, _v) {
+        m.insert(k + 1, String::from("x"))
+        return true
+    })
+}
+
+fn map_remove(m: &mut HashMap<i32, String>) kills m {
+    m.retain(fn(_k, _v) {
+        let _ = m.remove(&3)
+        return true
+    })
+}
+
+fn map_ref(m: &mut HashMap<i32, String>) kills m {
+    let one = m.get(&1) or return
+    m.retain(fn(_k, _v) { return one.len() > 0 })
+}
+
+fn map_ref_whole() {
+    let mut m = HashMap<i32, String>()
+    let r = &m
+    m.retain(fn(_k, _v) { return r.len() > 0 })
+}
+
+fn set_reads(s: &mut HashSet<i32>) kills s {
+    s.retain(fn(v) { return s.contains(&(v + 1)) })
+}
+
+fn set_insert(s: &mut HashSet<i32>) kills s {
+    s.retain(fn(v) { return s.insert(v + 1) })
+}
+
+fn set_ref() {
+    let mut s = HashSet<i32>()
+    let r = &s
+    s.retain(fn(v) { return r.contains(v) })
+}
+
+fn slots_reads(s: &mut SlotMap<String>) kills s {
+    s.retain(fn(k, _v) { return s.contains(k) })
+}
+
+fn slots_remove(s: &mut SlotMap<String>) kills s {
+    s.retain(fn(k, _v) {
+        let _ = s.remove(k)
+        return true
+    })
+}
+
+fn slots_values(s: &mut SlotMap<String>) kills s {
+    let all = s.values()
+    s.retain(fn(_k, _v) { return all.len() > 0 })
+}
+
+struct Bag {
+    pub items: List<String>
+}
+
+view struct Job {
+    pub list: &mut List<String>
+    pub keep: view fn(&String) -> bool
+}
+
+fn handed(xs: &mut List<String>, keep: view fn(&String) -> bool) kills xs {
+    xs.retain(keep)
+}
+
+// Through a function that hands the closure on.
+fn by_a_helper() {
+    let mut xs = List<String>()
+    handed(&mut xs, fn(x) { return x == xs[0] })
+}
+
+// Kept beside the list in a view struct.
+fn by_a_view_struct() {
+    let mut xs = List<String>()
+    let j = Job{ list: &mut xs, keep: fn(x) { return x == xs[0] } }
+    j.list.retain(j.keep)
+}
+
+// The list in a list, whose neighbours the closure reads.
+fn by_the_outer_list() {
+    let mut xss = List<List<String>>()
+    xss[0].retain(fn(x) { return x == xss[1][0] })
+}
+
+// Through a closure that the closure calls.
+fn by_a_closure_in_it() {
+    let mut xs = List<String>()
+    let looks = fn() -> usize { return xs.len() }
+    let twice = fn() -> usize { return looks() * 2 }
+    xs.retain(fn(x) { return twice() > x.len() })
+}
+
+// Through a reference to what holds the list.
+fn by_what_holds_it() {
+    let mut bag = Bag{ items: List<String>() }
+    let whole = &bag
+    bag.items.retain(fn(x) { return x == whole.items[0] })
+}
+
+// Through another handle to one value.
+fn by_another_handle(r: &mut Rc<Bag>, other: &mut Rc<Bag>) {
+    if let &mut bag = r {
+        bag.items.retain(fn(x) {
+            if let &mut o = other {
+                o.items.clear()
+            }
+            return x.len() > 1
+        })
+    }
+}
+
+#[thread_local]
+static NUMBERS: List<i32> = List<i32>()
+
+#[thread_local]
+static NAMES: HashMap<i32, String> = HashMap<i32, String>()
+
+fn wipe() kills NAMES {
+    NAMES.clear()
+}
+
+fn by_a_static() kills NUMBERS {
+    NUMBERS.retain(fn(x) {
+        NUMBERS.push(1)
+        return x > 0
+    })
+}
+
+fn by_a_function_over_a_static() kills NAMES {
+    NAMES.retain(fn(_k, v) {
+        wipe()
+        return v.len() > 0
+    })
+}
+
+fn main() {}
