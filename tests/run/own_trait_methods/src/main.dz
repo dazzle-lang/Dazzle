@@ -1,0 +1,992 @@
+// A trait's own method is the implementation's for every type, whatever built-in method has its
+// name (spec §7.6, T-1371): through a bound, a trait object, a default method and the trait's
+// name. `Own` has the name of every method `std` gives a number, a `bool`, a `char`, a `str`, an
+// enum, an array and its containers; each answers its own place in the trait. A generic instance
+// for a number called the number's own by its name: `x.clamp(…)` on `T: Own` was `Number::clamp`.
+
+enum Color {
+    Red
+    Green
+}
+
+#[flags]
+enum Marks {
+    Read = 1
+    Write = 2
+}
+
+struct Plain {
+    pub n: i32
+}
+
+trait Own {
+    fn name(&self) -> i32
+    fn value(&self) -> i32
+    fn variants(&self) -> i32
+    fn has(&self) -> i32
+    fn insert(&self) -> i32
+    fn remove(&self) -> i32
+    fn hash(&self) -> i32
+    fn cmp(&self) -> i32
+    fn eq(&self) -> i32
+    fn ne(&self) -> i32
+    fn add(&self) -> i32
+    fn sub(&self) -> i32
+    fn mul(&self) -> i32
+    fn div(&self) -> i32
+    fn rem(&self) -> i32
+    fn neg(&self) -> i32
+    fn index(&self) -> i32
+    fn index_mut(&self) -> i32
+    fn cut(&self) -> i32
+    fn cut_mut(&self) -> i32
+    fn get(&self) -> i32
+    fn get_mut(&self) -> i32
+    fn is_empty(&self) -> i32
+    fn len(&self) -> i32
+    fn slice(&self) -> i32
+    fn slice_mut(&self) -> i32
+    fn iter(&self) -> i32
+    fn iter_mut(&self) -> i32
+    fn map(&self) -> i32
+    fn filter(&self) -> i32
+    fn indexed(&self) -> i32
+    fn advance(&self) -> i32
+    fn valid(&self) -> i32
+    fn to_f64(&self) -> i32
+    fn uniform(&self) -> i32
+    fn abs(&self) -> i32
+    fn checked_add(&self) -> i32
+    fn checked_mul(&self) -> i32
+    fn checked_sub(&self) -> i32
+    fn clamp(&self) -> i32
+    fn count_ones(&self) -> i32
+    fn is_power_of_two(&self) -> i32
+    fn leading_zeros(&self) -> i32
+    fn max(&self) -> i32
+    fn min(&self) -> i32
+    fn pow(&self) -> i32
+    fn saturating_add(&self) -> i32
+    fn saturating_sub(&self) -> i32
+    fn sign(&self) -> i32
+    fn trailing_zeros(&self) -> i32
+    fn wrapping_add(&self) -> i32
+    fn wrapping_mul(&self) -> i32
+    fn wrapping_sub(&self) -> i32
+    fn acos(&self) -> i32
+    fn angle_difference(&self) -> i32
+    fn approx_eq(&self) -> i32
+    fn asin(&self) -> i32
+    fn atan(&self) -> i32
+    fn atan2(&self) -> i32
+    fn ceil(&self) -> i32
+    fn cos(&self) -> i32
+    fn cosh(&self) -> i32
+    fn exp(&self) -> i32
+    fn floor(&self) -> i32
+    fn fract(&self) -> i32
+    fn inverse_lerp(&self) -> i32
+    fn is_finite(&self) -> i32
+    fn is_nan(&self) -> i32
+    fn lerp(&self) -> i32
+    fn lerp_angle(&self) -> i32
+    fn ln(&self) -> i32
+    fn log10(&self) -> i32
+    fn log2(&self) -> i32
+    fn move_towards(&self) -> i32
+    fn ping_pong(&self) -> i32
+    fn rem_euclid(&self) -> i32
+    fn remap(&self) -> i32
+    fn round(&self) -> i32
+    fn sin(&self) -> i32
+    fn sinh(&self) -> i32
+    fn smoothstep(&self) -> i32
+    fn sqrt(&self) -> i32
+    fn tan(&self) -> i32
+    fn tanh(&self) -> i32
+    fn to_degrees(&self) -> i32
+    fn to_radians(&self) -> i32
+    fn trunc(&self) -> i32
+    fn wrap(&self) -> i32
+    fn to_bits(&self) -> i32
+    fn as_bytes(&self) -> i32
+    fn byte(&self) -> i32
+    fn char(&self) -> i32
+    fn chars(&self) -> i32
+    fn contains(&self) -> i32
+    fn cut_bytes(&self) -> i32
+    fn cut_chars(&self) -> i32
+    fn ends_with(&self) -> i32
+    fn find(&self) -> i32
+    fn get_byte(&self) -> i32
+    fn get_char(&self) -> i32
+    fn lines(&self) -> i32
+    fn parse_f32(&self) -> i32
+    fn parse_i64(&self) -> i32
+    fn repeat(&self) -> i32
+    fn replace(&self) -> i32
+    fn rfind(&self) -> i32
+    fn split(&self) -> i32
+    fn starts_with(&self) -> i32
+    fn trim(&self) -> i32
+    fn to_ascii_lowercase(&self) -> i32
+    fn sort(&self) -> i32
+    fn before(&self) -> i32
+    fn index_of(&self) -> i32
+    fn extend(&self) -> i32
+    fn fill(&self) -> i32
+    fn join(&self) -> i32
+    fn guard(&self) -> i32
+    fn is_null(&self) -> i32
+    fn ptr(&self) -> i32
+    fn convert(&self) -> i32
+    fn format(&self) -> i32
+    fn byte_len(&self) -> i32
+    fn clear(&self) -> i32
+    fn push(&self) -> i32
+    fn pop(&self) -> i32
+
+    fn by_default(&self) -> i32 {
+        let mut right = 0
+        right += one(self.name(), 1)
+        right += one(self.value(), 2)
+        right += one(self.variants(), 3)
+        right += one(self.has(), 4)
+        right += one(self.insert(), 5)
+        right += one(self.remove(), 6)
+        right += one(self.hash(), 7)
+        right += one(self.cmp(), 8)
+        right += one(self.eq(), 9)
+        right += one(self.ne(), 10)
+        right += one(self.add(), 11)
+        right += one(self.sub(), 12)
+        right += one(self.mul(), 13)
+        right += one(self.div(), 14)
+        right += one(self.rem(), 15)
+        right += one(self.neg(), 16)
+        right += one(self.index(), 17)
+        right += one(self.index_mut(), 18)
+        right += one(self.cut(), 19)
+        right += one(self.cut_mut(), 20)
+        right += one(self.get(), 21)
+        right += one(self.get_mut(), 22)
+        right += one(self.is_empty(), 23)
+        right += one(self.len(), 24)
+        right += one(self.slice(), 25)
+        right += one(self.slice_mut(), 26)
+        right += one(self.iter(), 27)
+        right += one(self.iter_mut(), 28)
+        right += one(self.map(), 29)
+        right += one(self.filter(), 30)
+        right += one(self.indexed(), 31)
+        right += one(self.advance(), 32)
+        right += one(self.valid(), 33)
+        right += one(self.to_f64(), 34)
+        right += one(self.uniform(), 35)
+        right += one(self.abs(), 36)
+        right += one(self.checked_add(), 37)
+        right += one(self.checked_mul(), 38)
+        right += one(self.checked_sub(), 39)
+        right += one(self.clamp(), 40)
+        right += one(self.count_ones(), 41)
+        right += one(self.is_power_of_two(), 42)
+        right += one(self.leading_zeros(), 43)
+        right += one(self.max(), 44)
+        right += one(self.min(), 45)
+        right += one(self.pow(), 46)
+        right += one(self.saturating_add(), 47)
+        right += one(self.saturating_sub(), 48)
+        right += one(self.sign(), 49)
+        right += one(self.trailing_zeros(), 50)
+        right += one(self.wrapping_add(), 51)
+        right += one(self.wrapping_mul(), 52)
+        right += one(self.wrapping_sub(), 53)
+        right += one(self.acos(), 54)
+        right += one(self.angle_difference(), 55)
+        right += one(self.approx_eq(), 56)
+        right += one(self.asin(), 57)
+        right += one(self.atan(), 58)
+        right += one(self.atan2(), 59)
+        right += one(self.ceil(), 60)
+        right += one(self.cos(), 61)
+        right += one(self.cosh(), 62)
+        right += one(self.exp(), 63)
+        right += one(self.floor(), 64)
+        right += one(self.fract(), 65)
+        right += one(self.inverse_lerp(), 66)
+        right += one(self.is_finite(), 67)
+        right += one(self.is_nan(), 68)
+        right += one(self.lerp(), 69)
+        right += one(self.lerp_angle(), 70)
+        right += one(self.ln(), 71)
+        right += one(self.log10(), 72)
+        right += one(self.log2(), 73)
+        right += one(self.move_towards(), 74)
+        right += one(self.ping_pong(), 75)
+        right += one(self.rem_euclid(), 76)
+        right += one(self.remap(), 77)
+        right += one(self.round(), 78)
+        right += one(self.sin(), 79)
+        right += one(self.sinh(), 80)
+        right += one(self.smoothstep(), 81)
+        right += one(self.sqrt(), 82)
+        right += one(self.tan(), 83)
+        right += one(self.tanh(), 84)
+        right += one(self.to_degrees(), 85)
+        right += one(self.to_radians(), 86)
+        right += one(self.trunc(), 87)
+        right += one(self.wrap(), 88)
+        right += one(self.to_bits(), 89)
+        right += one(self.as_bytes(), 90)
+        right += one(self.byte(), 91)
+        right += one(self.char(), 92)
+        right += one(self.chars(), 93)
+        right += one(self.contains(), 94)
+        right += one(self.cut_bytes(), 95)
+        right += one(self.cut_chars(), 96)
+        right += one(self.ends_with(), 97)
+        right += one(self.find(), 98)
+        right += one(self.get_byte(), 99)
+        right += one(self.get_char(), 100)
+        right += one(self.lines(), 101)
+        right += one(self.parse_f32(), 102)
+        right += one(self.parse_i64(), 103)
+        right += one(self.repeat(), 104)
+        right += one(self.replace(), 105)
+        right += one(self.rfind(), 106)
+        right += one(self.split(), 107)
+        right += one(self.starts_with(), 108)
+        right += one(self.trim(), 109)
+        right += one(self.to_ascii_lowercase(), 110)
+        right += one(self.sort(), 111)
+        right += one(self.before(), 112)
+        right += one(self.index_of(), 113)
+        right += one(self.extend(), 114)
+        right += one(self.fill(), 115)
+        right += one(self.join(), 116)
+        right += one(self.guard(), 117)
+        right += one(self.is_null(), 118)
+        right += one(self.ptr(), 119)
+        right += one(self.convert(), 120)
+        right += one(self.format(), 121)
+        right += one(self.byte_len(), 122)
+        right += one(self.clear(), 123)
+        right += one(self.push(), 124)
+        right += one(self.pop(), 125)
+        return right
+    }
+}
+
+fn one(got: i32, want: i32) -> i32 {
+    return if got == want {
+        1
+    } else {
+        0
+    }
+}
+
+fn by_bound<view T: Own>(x: &T) -> i32 {
+    let mut right = 0
+    right += one(x.name(), 1)
+    right += one(x.value(), 2)
+    right += one(x.variants(), 3)
+    right += one(x.has(), 4)
+    right += one(x.insert(), 5)
+    right += one(x.remove(), 6)
+    right += one(x.hash(), 7)
+    right += one(x.cmp(), 8)
+    right += one(x.eq(), 9)
+    right += one(x.ne(), 10)
+    right += one(x.add(), 11)
+    right += one(x.sub(), 12)
+    right += one(x.mul(), 13)
+    right += one(x.div(), 14)
+    right += one(x.rem(), 15)
+    right += one(x.neg(), 16)
+    right += one(x.index(), 17)
+    right += one(x.index_mut(), 18)
+    right += one(x.cut(), 19)
+    right += one(x.cut_mut(), 20)
+    right += one(x.get(), 21)
+    right += one(x.get_mut(), 22)
+    right += one(x.is_empty(), 23)
+    right += one(x.len(), 24)
+    right += one(x.slice(), 25)
+    right += one(x.slice_mut(), 26)
+    right += one(x.iter(), 27)
+    right += one(x.iter_mut(), 28)
+    right += one(x.map(), 29)
+    right += one(x.filter(), 30)
+    right += one(x.indexed(), 31)
+    right += one(x.advance(), 32)
+    right += one(x.valid(), 33)
+    right += one(x.to_f64(), 34)
+    right += one(x.uniform(), 35)
+    right += one(x.abs(), 36)
+    right += one(x.checked_add(), 37)
+    right += one(x.checked_mul(), 38)
+    right += one(x.checked_sub(), 39)
+    right += one(x.clamp(), 40)
+    right += one(x.count_ones(), 41)
+    right += one(x.is_power_of_two(), 42)
+    right += one(x.leading_zeros(), 43)
+    right += one(x.max(), 44)
+    right += one(x.min(), 45)
+    right += one(x.pow(), 46)
+    right += one(x.saturating_add(), 47)
+    right += one(x.saturating_sub(), 48)
+    right += one(x.sign(), 49)
+    right += one(x.trailing_zeros(), 50)
+    right += one(x.wrapping_add(), 51)
+    right += one(x.wrapping_mul(), 52)
+    right += one(x.wrapping_sub(), 53)
+    right += one(x.acos(), 54)
+    right += one(x.angle_difference(), 55)
+    right += one(x.approx_eq(), 56)
+    right += one(x.asin(), 57)
+    right += one(x.atan(), 58)
+    right += one(x.atan2(), 59)
+    right += one(x.ceil(), 60)
+    right += one(x.cos(), 61)
+    right += one(x.cosh(), 62)
+    right += one(x.exp(), 63)
+    right += one(x.floor(), 64)
+    right += one(x.fract(), 65)
+    right += one(x.inverse_lerp(), 66)
+    right += one(x.is_finite(), 67)
+    right += one(x.is_nan(), 68)
+    right += one(x.lerp(), 69)
+    right += one(x.lerp_angle(), 70)
+    right += one(x.ln(), 71)
+    right += one(x.log10(), 72)
+    right += one(x.log2(), 73)
+    right += one(x.move_towards(), 74)
+    right += one(x.ping_pong(), 75)
+    right += one(x.rem_euclid(), 76)
+    right += one(x.remap(), 77)
+    right += one(x.round(), 78)
+    right += one(x.sin(), 79)
+    right += one(x.sinh(), 80)
+    right += one(x.smoothstep(), 81)
+    right += one(x.sqrt(), 82)
+    right += one(x.tan(), 83)
+    right += one(x.tanh(), 84)
+    right += one(x.to_degrees(), 85)
+    right += one(x.to_radians(), 86)
+    right += one(x.trunc(), 87)
+    right += one(x.wrap(), 88)
+    right += one(x.to_bits(), 89)
+    right += one(x.as_bytes(), 90)
+    right += one(x.byte(), 91)
+    right += one(x.char(), 92)
+    right += one(x.chars(), 93)
+    right += one(x.contains(), 94)
+    right += one(x.cut_bytes(), 95)
+    right += one(x.cut_chars(), 96)
+    right += one(x.ends_with(), 97)
+    right += one(x.find(), 98)
+    right += one(x.get_byte(), 99)
+    right += one(x.get_char(), 100)
+    right += one(x.lines(), 101)
+    right += one(x.parse_f32(), 102)
+    right += one(x.parse_i64(), 103)
+    right += one(x.repeat(), 104)
+    right += one(x.replace(), 105)
+    right += one(x.rfind(), 106)
+    right += one(x.split(), 107)
+    right += one(x.starts_with(), 108)
+    right += one(x.trim(), 109)
+    right += one(x.to_ascii_lowercase(), 110)
+    right += one(x.sort(), 111)
+    right += one(x.before(), 112)
+    right += one(x.index_of(), 113)
+    right += one(x.extend(), 114)
+    right += one(x.fill(), 115)
+    right += one(x.join(), 116)
+    right += one(x.guard(), 117)
+    right += one(x.is_null(), 118)
+    right += one(x.ptr(), 119)
+    right += one(x.convert(), 120)
+    right += one(x.format(), 121)
+    right += one(x.byte_len(), 122)
+    right += one(x.clear(), 123)
+    right += one(x.push(), 124)
+    right += one(x.pop(), 125)
+    return right
+}
+
+fn by_object(x: &Own) -> i32 {
+    let mut right = 0
+    right += one(x.name(), 1)
+    right += one(x.value(), 2)
+    right += one(x.variants(), 3)
+    right += one(x.has(), 4)
+    right += one(x.insert(), 5)
+    right += one(x.remove(), 6)
+    right += one(x.hash(), 7)
+    right += one(x.cmp(), 8)
+    right += one(x.eq(), 9)
+    right += one(x.ne(), 10)
+    right += one(x.add(), 11)
+    right += one(x.sub(), 12)
+    right += one(x.mul(), 13)
+    right += one(x.div(), 14)
+    right += one(x.rem(), 15)
+    right += one(x.neg(), 16)
+    right += one(x.index(), 17)
+    right += one(x.index_mut(), 18)
+    right += one(x.cut(), 19)
+    right += one(x.cut_mut(), 20)
+    right += one(x.get(), 21)
+    right += one(x.get_mut(), 22)
+    right += one(x.is_empty(), 23)
+    right += one(x.len(), 24)
+    right += one(x.slice(), 25)
+    right += one(x.slice_mut(), 26)
+    right += one(x.iter(), 27)
+    right += one(x.iter_mut(), 28)
+    right += one(x.map(), 29)
+    right += one(x.filter(), 30)
+    right += one(x.indexed(), 31)
+    right += one(x.advance(), 32)
+    right += one(x.valid(), 33)
+    right += one(x.to_f64(), 34)
+    right += one(x.uniform(), 35)
+    right += one(x.abs(), 36)
+    right += one(x.checked_add(), 37)
+    right += one(x.checked_mul(), 38)
+    right += one(x.checked_sub(), 39)
+    right += one(x.clamp(), 40)
+    right += one(x.count_ones(), 41)
+    right += one(x.is_power_of_two(), 42)
+    right += one(x.leading_zeros(), 43)
+    right += one(x.max(), 44)
+    right += one(x.min(), 45)
+    right += one(x.pow(), 46)
+    right += one(x.saturating_add(), 47)
+    right += one(x.saturating_sub(), 48)
+    right += one(x.sign(), 49)
+    right += one(x.trailing_zeros(), 50)
+    right += one(x.wrapping_add(), 51)
+    right += one(x.wrapping_mul(), 52)
+    right += one(x.wrapping_sub(), 53)
+    right += one(x.acos(), 54)
+    right += one(x.angle_difference(), 55)
+    right += one(x.approx_eq(), 56)
+    right += one(x.asin(), 57)
+    right += one(x.atan(), 58)
+    right += one(x.atan2(), 59)
+    right += one(x.ceil(), 60)
+    right += one(x.cos(), 61)
+    right += one(x.cosh(), 62)
+    right += one(x.exp(), 63)
+    right += one(x.floor(), 64)
+    right += one(x.fract(), 65)
+    right += one(x.inverse_lerp(), 66)
+    right += one(x.is_finite(), 67)
+    right += one(x.is_nan(), 68)
+    right += one(x.lerp(), 69)
+    right += one(x.lerp_angle(), 70)
+    right += one(x.ln(), 71)
+    right += one(x.log10(), 72)
+    right += one(x.log2(), 73)
+    right += one(x.move_towards(), 74)
+    right += one(x.ping_pong(), 75)
+    right += one(x.rem_euclid(), 76)
+    right += one(x.remap(), 77)
+    right += one(x.round(), 78)
+    right += one(x.sin(), 79)
+    right += one(x.sinh(), 80)
+    right += one(x.smoothstep(), 81)
+    right += one(x.sqrt(), 82)
+    right += one(x.tan(), 83)
+    right += one(x.tanh(), 84)
+    right += one(x.to_degrees(), 85)
+    right += one(x.to_radians(), 86)
+    right += one(x.trunc(), 87)
+    right += one(x.wrap(), 88)
+    right += one(x.to_bits(), 89)
+    right += one(x.as_bytes(), 90)
+    right += one(x.byte(), 91)
+    right += one(x.char(), 92)
+    right += one(x.chars(), 93)
+    right += one(x.contains(), 94)
+    right += one(x.cut_bytes(), 95)
+    right += one(x.cut_chars(), 96)
+    right += one(x.ends_with(), 97)
+    right += one(x.find(), 98)
+    right += one(x.get_byte(), 99)
+    right += one(x.get_char(), 100)
+    right += one(x.lines(), 101)
+    right += one(x.parse_f32(), 102)
+    right += one(x.parse_i64(), 103)
+    right += one(x.repeat(), 104)
+    right += one(x.replace(), 105)
+    right += one(x.rfind(), 106)
+    right += one(x.split(), 107)
+    right += one(x.starts_with(), 108)
+    right += one(x.trim(), 109)
+    right += one(x.to_ascii_lowercase(), 110)
+    right += one(x.sort(), 111)
+    right += one(x.before(), 112)
+    right += one(x.index_of(), 113)
+    right += one(x.extend(), 114)
+    right += one(x.fill(), 115)
+    right += one(x.join(), 116)
+    right += one(x.guard(), 117)
+    right += one(x.is_null(), 118)
+    right += one(x.ptr(), 119)
+    right += one(x.convert(), 120)
+    right += one(x.format(), 121)
+    right += one(x.byte_len(), 122)
+    right += one(x.clear(), 123)
+    right += one(x.push(), 124)
+    right += one(x.pop(), 125)
+    return right
+}
+
+fn by_name<view T: Own>(x: &T) -> i32 {
+    let mut right = 0
+    right += one(Own::name(x), 1)
+    right += one(Own::value(x), 2)
+    right += one(Own::variants(x), 3)
+    right += one(Own::has(x), 4)
+    right += one(Own::insert(x), 5)
+    right += one(Own::remove(x), 6)
+    right += one(Own::hash(x), 7)
+    right += one(Own::cmp(x), 8)
+    right += one(Own::eq(x), 9)
+    right += one(Own::ne(x), 10)
+    right += one(Own::add(x), 11)
+    right += one(Own::sub(x), 12)
+    right += one(Own::mul(x), 13)
+    right += one(Own::div(x), 14)
+    right += one(Own::rem(x), 15)
+    right += one(Own::neg(x), 16)
+    right += one(Own::index(x), 17)
+    right += one(Own::index_mut(x), 18)
+    right += one(Own::cut(x), 19)
+    right += one(Own::cut_mut(x), 20)
+    right += one(Own::get(x), 21)
+    right += one(Own::get_mut(x), 22)
+    right += one(Own::is_empty(x), 23)
+    right += one(Own::len(x), 24)
+    right += one(Own::slice(x), 25)
+    right += one(Own::slice_mut(x), 26)
+    right += one(Own::iter(x), 27)
+    right += one(Own::iter_mut(x), 28)
+    right += one(Own::map(x), 29)
+    right += one(Own::filter(x), 30)
+    right += one(Own::indexed(x), 31)
+    right += one(Own::advance(x), 32)
+    right += one(Own::valid(x), 33)
+    right += one(Own::to_f64(x), 34)
+    right += one(Own::uniform(x), 35)
+    right += one(Own::abs(x), 36)
+    right += one(Own::checked_add(x), 37)
+    right += one(Own::checked_mul(x), 38)
+    right += one(Own::checked_sub(x), 39)
+    right += one(Own::clamp(x), 40)
+    right += one(Own::count_ones(x), 41)
+    right += one(Own::is_power_of_two(x), 42)
+    right += one(Own::leading_zeros(x), 43)
+    right += one(Own::max(x), 44)
+    right += one(Own::min(x), 45)
+    right += one(Own::pow(x), 46)
+    right += one(Own::saturating_add(x), 47)
+    right += one(Own::saturating_sub(x), 48)
+    right += one(Own::sign(x), 49)
+    right += one(Own::trailing_zeros(x), 50)
+    right += one(Own::wrapping_add(x), 51)
+    right += one(Own::wrapping_mul(x), 52)
+    right += one(Own::wrapping_sub(x), 53)
+    right += one(Own::acos(x), 54)
+    right += one(Own::angle_difference(x), 55)
+    right += one(Own::approx_eq(x), 56)
+    right += one(Own::asin(x), 57)
+    right += one(Own::atan(x), 58)
+    right += one(Own::atan2(x), 59)
+    right += one(Own::ceil(x), 60)
+    right += one(Own::cos(x), 61)
+    right += one(Own::cosh(x), 62)
+    right += one(Own::exp(x), 63)
+    right += one(Own::floor(x), 64)
+    right += one(Own::fract(x), 65)
+    right += one(Own::inverse_lerp(x), 66)
+    right += one(Own::is_finite(x), 67)
+    right += one(Own::is_nan(x), 68)
+    right += one(Own::lerp(x), 69)
+    right += one(Own::lerp_angle(x), 70)
+    right += one(Own::ln(x), 71)
+    right += one(Own::log10(x), 72)
+    right += one(Own::log2(x), 73)
+    right += one(Own::move_towards(x), 74)
+    right += one(Own::ping_pong(x), 75)
+    right += one(Own::rem_euclid(x), 76)
+    right += one(Own::remap(x), 77)
+    right += one(Own::round(x), 78)
+    right += one(Own::sin(x), 79)
+    right += one(Own::sinh(x), 80)
+    right += one(Own::smoothstep(x), 81)
+    right += one(Own::sqrt(x), 82)
+    right += one(Own::tan(x), 83)
+    right += one(Own::tanh(x), 84)
+    right += one(Own::to_degrees(x), 85)
+    right += one(Own::to_radians(x), 86)
+    right += one(Own::trunc(x), 87)
+    right += one(Own::wrap(x), 88)
+    right += one(Own::to_bits(x), 89)
+    right += one(Own::as_bytes(x), 90)
+    right += one(Own::byte(x), 91)
+    right += one(Own::char(x), 92)
+    right += one(Own::chars(x), 93)
+    right += one(Own::contains(x), 94)
+    right += one(Own::cut_bytes(x), 95)
+    right += one(Own::cut_chars(x), 96)
+    right += one(Own::ends_with(x), 97)
+    right += one(Own::find(x), 98)
+    right += one(Own::get_byte(x), 99)
+    right += one(Own::get_char(x), 100)
+    right += one(Own::lines(x), 101)
+    right += one(Own::parse_f32(x), 102)
+    right += one(Own::parse_i64(x), 103)
+    right += one(Own::repeat(x), 104)
+    right += one(Own::replace(x), 105)
+    right += one(Own::rfind(x), 106)
+    right += one(Own::split(x), 107)
+    right += one(Own::starts_with(x), 108)
+    right += one(Own::trim(x), 109)
+    right += one(Own::to_ascii_lowercase(x), 110)
+    right += one(Own::sort(x), 111)
+    right += one(Own::before(x), 112)
+    right += one(Own::index_of(x), 113)
+    right += one(Own::extend(x), 114)
+    right += one(Own::fill(x), 115)
+    right += one(Own::join(x), 116)
+    right += one(Own::guard(x), 117)
+    right += one(Own::is_null(x), 118)
+    right += one(Own::ptr(x), 119)
+    right += one(Own::convert(x), 120)
+    right += one(Own::format(x), 121)
+    right += one(Own::byte_len(x), 122)
+    right += one(Own::clear(x), 123)
+    right += one(Own::push(x), 124)
+    right += one(Own::pop(x), 125)
+    return right
+}
+
+macro implemented -> decl {
+    pattern { ( $t: type ) } expand {
+        impl Own for $t {
+            fn name(&self) -> i32 { return 1 }
+            fn value(&self) -> i32 { return 2 }
+            fn variants(&self) -> i32 { return 3 }
+            fn has(&self) -> i32 { return 4 }
+            fn insert(&self) -> i32 { return 5 }
+            fn remove(&self) -> i32 { return 6 }
+            fn hash(&self) -> i32 { return 7 }
+            fn cmp(&self) -> i32 { return 8 }
+            fn eq(&self) -> i32 { return 9 }
+            fn ne(&self) -> i32 { return 10 }
+            fn add(&self) -> i32 { return 11 }
+            fn sub(&self) -> i32 { return 12 }
+            fn mul(&self) -> i32 { return 13 }
+            fn div(&self) -> i32 { return 14 }
+            fn rem(&self) -> i32 { return 15 }
+            fn neg(&self) -> i32 { return 16 }
+            fn index(&self) -> i32 { return 17 }
+            fn index_mut(&self) -> i32 { return 18 }
+            fn cut(&self) -> i32 { return 19 }
+            fn cut_mut(&self) -> i32 { return 20 }
+            fn get(&self) -> i32 { return 21 }
+            fn get_mut(&self) -> i32 { return 22 }
+            fn is_empty(&self) -> i32 { return 23 }
+            fn len(&self) -> i32 { return 24 }
+            fn slice(&self) -> i32 { return 25 }
+            fn slice_mut(&self) -> i32 { return 26 }
+            fn iter(&self) -> i32 { return 27 }
+            fn iter_mut(&self) -> i32 { return 28 }
+            fn map(&self) -> i32 { return 29 }
+            fn filter(&self) -> i32 { return 30 }
+            fn indexed(&self) -> i32 { return 31 }
+            fn advance(&self) -> i32 { return 32 }
+            fn valid(&self) -> i32 { return 33 }
+            fn to_f64(&self) -> i32 { return 34 }
+            fn uniform(&self) -> i32 { return 35 }
+            fn abs(&self) -> i32 { return 36 }
+            fn checked_add(&self) -> i32 { return 37 }
+            fn checked_mul(&self) -> i32 { return 38 }
+            fn checked_sub(&self) -> i32 { return 39 }
+            fn clamp(&self) -> i32 { return 40 }
+            fn count_ones(&self) -> i32 { return 41 }
+            fn is_power_of_two(&self) -> i32 { return 42 }
+            fn leading_zeros(&self) -> i32 { return 43 }
+            fn max(&self) -> i32 { return 44 }
+            fn min(&self) -> i32 { return 45 }
+            fn pow(&self) -> i32 { return 46 }
+            fn saturating_add(&self) -> i32 { return 47 }
+            fn saturating_sub(&self) -> i32 { return 48 }
+            fn sign(&self) -> i32 { return 49 }
+            fn trailing_zeros(&self) -> i32 { return 50 }
+            fn wrapping_add(&self) -> i32 { return 51 }
+            fn wrapping_mul(&self) -> i32 { return 52 }
+            fn wrapping_sub(&self) -> i32 { return 53 }
+            fn acos(&self) -> i32 { return 54 }
+            fn angle_difference(&self) -> i32 { return 55 }
+            fn approx_eq(&self) -> i32 { return 56 }
+            fn asin(&self) -> i32 { return 57 }
+            fn atan(&self) -> i32 { return 58 }
+            fn atan2(&self) -> i32 { return 59 }
+            fn ceil(&self) -> i32 { return 60 }
+            fn cos(&self) -> i32 { return 61 }
+            fn cosh(&self) -> i32 { return 62 }
+            fn exp(&self) -> i32 { return 63 }
+            fn floor(&self) -> i32 { return 64 }
+            fn fract(&self) -> i32 { return 65 }
+            fn inverse_lerp(&self) -> i32 { return 66 }
+            fn is_finite(&self) -> i32 { return 67 }
+            fn is_nan(&self) -> i32 { return 68 }
+            fn lerp(&self) -> i32 { return 69 }
+            fn lerp_angle(&self) -> i32 { return 70 }
+            fn ln(&self) -> i32 { return 71 }
+            fn log10(&self) -> i32 { return 72 }
+            fn log2(&self) -> i32 { return 73 }
+            fn move_towards(&self) -> i32 { return 74 }
+            fn ping_pong(&self) -> i32 { return 75 }
+            fn rem_euclid(&self) -> i32 { return 76 }
+            fn remap(&self) -> i32 { return 77 }
+            fn round(&self) -> i32 { return 78 }
+            fn sin(&self) -> i32 { return 79 }
+            fn sinh(&self) -> i32 { return 80 }
+            fn smoothstep(&self) -> i32 { return 81 }
+            fn sqrt(&self) -> i32 { return 82 }
+            fn tan(&self) -> i32 { return 83 }
+            fn tanh(&self) -> i32 { return 84 }
+            fn to_degrees(&self) -> i32 { return 85 }
+            fn to_radians(&self) -> i32 { return 86 }
+            fn trunc(&self) -> i32 { return 87 }
+            fn wrap(&self) -> i32 { return 88 }
+            fn to_bits(&self) -> i32 { return 89 }
+            fn as_bytes(&self) -> i32 { return 90 }
+            fn byte(&self) -> i32 { return 91 }
+            fn char(&self) -> i32 { return 92 }
+            fn chars(&self) -> i32 { return 93 }
+            fn contains(&self) -> i32 { return 94 }
+            fn cut_bytes(&self) -> i32 { return 95 }
+            fn cut_chars(&self) -> i32 { return 96 }
+            fn ends_with(&self) -> i32 { return 97 }
+            fn find(&self) -> i32 { return 98 }
+            fn get_byte(&self) -> i32 { return 99 }
+            fn get_char(&self) -> i32 { return 100 }
+            fn lines(&self) -> i32 { return 101 }
+            fn parse_f32(&self) -> i32 { return 102 }
+            fn parse_i64(&self) -> i32 { return 103 }
+            fn repeat(&self) -> i32 { return 104 }
+            fn replace(&self) -> i32 { return 105 }
+            fn rfind(&self) -> i32 { return 106 }
+            fn split(&self) -> i32 { return 107 }
+            fn starts_with(&self) -> i32 { return 108 }
+            fn trim(&self) -> i32 { return 109 }
+            fn to_ascii_lowercase(&self) -> i32 { return 110 }
+            fn sort(&self) -> i32 { return 111 }
+            fn before(&self) -> i32 { return 112 }
+            fn index_of(&self) -> i32 { return 113 }
+            fn extend(&self) -> i32 { return 114 }
+            fn fill(&self) -> i32 { return 115 }
+            fn join(&self) -> i32 { return 116 }
+            fn guard(&self) -> i32 { return 117 }
+            fn is_null(&self) -> i32 { return 118 }
+            fn ptr(&self) -> i32 { return 119 }
+            fn convert(&self) -> i32 { return 120 }
+            fn format(&self) -> i32 { return 121 }
+            fn byte_len(&self) -> i32 { return 122 }
+            fn clear(&self) -> i32 { return 123 }
+            fn push(&self) -> i32 { return 124 }
+            fn pop(&self) -> i32 { return 125 }
+        }
+    }
+}
+
+#implemented(i8)
+
+#implemented(i32)
+
+#implemented(u64)
+
+#implemented(usize)
+
+#implemented(f32)
+
+#implemented(f64)
+
+#implemented(bool)
+
+#implemented(char)
+
+#implemented(&str)
+
+#implemented([3]i32)
+
+#implemented(i32?)
+
+#implemented((i32, bool))
+
+#implemented(Color)
+
+#implemented(Marks)
+
+#implemented(String)
+
+#implemented(List<i32>)
+
+#implemented(Plain)
+
+// The same names with the arguments and results a program would give them.
+trait Blend {
+    fn lerp(&self, to: &Self, t: f32) -> Self
+    fn clamp(&self, lo: &Self, hi: &Self) -> Self
+    fn add(&self, n: i32) -> Self
+    fn eq(&self, other: &Self) -> bool
+    fn cmp(&self, other: &Self) -> i32
+    fn hash(&self, seed: u64) -> u64
+}
+
+impl Blend for f32 {
+    fn lerp(&self, to: &Self, t: f32) -> Self {
+        return self + (to - self) * t + 100.0
+    }
+    fn clamp(&self, lo: &Self, hi: &Self) -> Self {
+        return self + lo + hi
+    }
+    fn add(&self, n: i32) -> Self {
+        return self + n as f32 * 10.0
+    }
+    fn eq(&self, other: &Self) -> bool {
+        return (self - other).abs() < 1.0
+    }
+    fn cmp(&self, other: &Self) -> i32 {
+        return (self - other) as i32 * 7
+    }
+    fn hash(&self, seed: u64) -> u64 {
+        return seed + 1
+    }
+}
+
+impl Blend for i32 {
+    fn lerp(&self, to: &Self, t: f32) -> Self {
+        return self + ((to - self) as f32 * t) as i32 + 100
+    }
+    fn clamp(&self, lo: &Self, hi: &Self) -> Self {
+        return self + lo + hi
+    }
+    fn add(&self, n: i32) -> Self {
+        return self + n * 10
+    }
+    fn eq(&self, other: &Self) -> bool {
+        return (self - other).abs() < 2
+    }
+    fn cmp(&self, other: &Self) -> i32 {
+        return (self - other) * 7
+    }
+    fn hash(&self, seed: u64) -> u64 {
+        return seed + 2
+    }
+}
+
+fn blend<T: Blend + Format + Clone>(a: T, b: T) {
+    println!("{} {} {} {} {} {}", a.lerp(&b, 0.5), a.clamp(&a, &b), a.add(2), a.eq(&b), a.cmp(&b), a.hash(40))
+}
+
+// A list its owner keeps an arena for, reset by the list's own `clear` (spec §14.6): a trait's
+// `clear` on it says what it does itself, and freed what the list still held.
+trait Wipe {
+    fn clear(&mut self)
+}
+
+impl Wipe for List<String> {
+    fn clear(&mut self) {
+        println!("not cleared: {} kept", self.len())
+    }
+}
+
+pub struct Lines {
+    items: List<String> = List<String>()
+
+    pub fn add(&mut self, s: String) kills self sends s to self {
+        self.items.push(s)
+    }
+
+    pub fn wipe(&mut self) {
+        Wipe::clear(&mut self.items)
+    }
+
+    pub fn reset(&mut self) kills self {
+        self.items.clear()
+    }
+
+    pub fn show(&self) {
+        for &s in self.items {
+            println!("{}", s)
+        }
+    }
+}
+
+fn arena() {
+    let mut l = Lines{}
+    for n in 0..2 {
+        l.add(format!("line number {} of a text that is long enough", n))
+    }
+    l.wipe()
+    for n in 2..4 {
+        l.add(format!("LINE NUMBER {} OF A TEXT THAT IS LONG ENOUGH", n))
+    }
+    l.show()
+    l.reset()
+    l.add(format!("after the list's own clear, {} line", 1))
+    l.show()
+}
+
+fn main() {
+    println!("{} methods", 125)
+    let v0: i8 = -4
+    println!("i8: {} {} {} {}", by_bound(&v0), by_object(&v0), v0.by_default(), by_name(&v0))
+    let v1: i32 = -4
+    println!("i32: {} {} {} {}", by_bound(&v1), by_object(&v1), v1.by_default(), by_name(&v1))
+    let v2: u64 = 4
+    println!("u64: {} {} {} {}", by_bound(&v2), by_object(&v2), v2.by_default(), by_name(&v2))
+    let v3: usize = 4
+    println!("usize: {} {} {} {}", by_bound(&v3), by_object(&v3), v3.by_default(), by_name(&v3))
+    let v4: f32 = -2.5
+    println!("f32: {} {} {} {}", by_bound(&v4), by_object(&v4), v4.by_default(), by_name(&v4))
+    let v5: f64 = 2.5
+    println!("f64: {} {} {} {}", by_bound(&v5), by_object(&v5), v5.by_default(), by_name(&v5))
+    let v6: bool = true
+    println!("bool: {} {} {} {}", by_bound(&v6), by_object(&v6), v6.by_default(), by_name(&v6))
+    let v7: char = 'a'
+    println!("char: {} {} {} {}", by_bound(&v7), by_object(&v7), v7.by_default(), by_name(&v7))
+    let v8: &str = "text"
+    // A text is held as itself, with no address of its own, so it makes no trait object yet (T-1377).
+    println!("&str: {} {} {}", by_bound(&v8), v8.by_default(), by_name(&v8))
+    let v9: [3]i32 = [1, 2, 3]
+    println!("[3]i32: {} {} {} {}", by_bound(&v9), by_object(&v9), v9.by_default(), by_name(&v9))
+    let v10: i32? = 5
+    println!("i32?: {} {} {} {}", by_bound(&v10), by_object(&v10), v10.by_default(), by_name(&v10))
+    let v11: (i32, bool) = (1, true)
+    println!("(i32, bool): {} {} {} {}", by_bound(&v11), by_object(&v11), v11.by_default(), by_name(&v11))
+    let v12: Color = .Green
+    println!("Color: {} {} {} {}", by_bound(&v12), by_object(&v12), v12.by_default(), by_name(&v12))
+    let v13: Marks = .{ .Read, .Write }
+    println!("Marks: {} {} {} {}", by_bound(&v13), by_object(&v13), v13.by_default(), by_name(&v13))
+    let v14: String = String("text")
+    println!("String: {} {} {} {}", by_bound(&v14), by_object(&v14), v14.by_default(), by_name(&v14))
+    let v15: List<i32> = List<i32>()
+    println!("List<i32>: {} {} {} {}", by_bound(&v15), by_object(&v15), v15.by_default(), by_name(&v15))
+    let v16: Plain = Plain{ n: 3 }
+    println!("Plain: {} {} {} {}", by_bound(&v16), by_object(&v16), v16.by_default(), by_name(&v16))
+    blend<f32>(1.0, 1.5)
+    blend<i32>(1, 5)
+    // On the number itself its own method wins, as a type's own does (spec §7.6).
+    let x: i32 = -4
+    println!("{} {}", x.abs(), Own::abs(&x))
+    arena()
+}

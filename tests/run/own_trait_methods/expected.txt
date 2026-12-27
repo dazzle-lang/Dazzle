@@ -1,0 +1,27 @@
+125 methods
+i8: 125 125 125 125
+i32: 125 125 125 125
+u64: 125 125 125 125
+usize: 125 125 125 125
+f32: 125 125 125 125
+f64: 125 125 125 125
+bool: 125 125 125 125
+char: 125 125 125 125
+&str: 125 125 125
+[3]i32: 125 125 125 125
+i32?: 125 125 125 125
+(i32, bool): 125 125 125 125
+Color: 125 125 125 125
+Marks: 125 125 125 125
+String: 125 125 125 125
+List<i32>: 125 125 125 125
+Plain: 125 125 125 125
+101.25 3.5 21 true 0 41
+103 7 21 false -28 42
+4 36
+not cleared: 2 kept
+line number 0 of a text that is long enough
+line number 1 of a text that is long enough
+LINE NUMBER 2 OF A TEXT THAT IS LONG ENOUGH
+LINE NUMBER 3 OF A TEXT THAT IS LONG ENOUGH
+after the list's own clear, 1 line

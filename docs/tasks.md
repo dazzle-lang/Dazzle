@@ -548,7 +548,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (11 open)
+## M22 — Placement finished (13 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -558,6 +558,8 @@ milestones' open tasks come after.
 - **[T-0658](tasks/T-0658-t-0509-placeholders-on-windows-11.md)** T-0509's placeholders on Windows 11: measure them on the i5-13500 · feature, memory
 - **[T-1196](tasks/T-1196-cast-to-a-headers-typedef-vouches-once.md)** A cast to a header's function pointer typedef vouches for it once · feature, interop
 - **[T-1241](tasks/T-1241-hook-put-back-without-same-thread.md)** A hook read from a C global and put back asks for `same_thread` · feature, interop
+- **[T-1376](tasks/T-1376-arena-taken-for-any-push.md)** A trait's own `push` on a list its owner keeps an arena for leaves a value in freed memory · bug, flow
+- **[T-1377](tasks/T-1377-text-or-slice-as-a-trait-object.md)** A text or a slice made a trait object does not compile in C · bug, codegen
 - **[T-1391](tasks/T-1391-reference-view-taken-by-value-leaves.md)** A reference to a view taken by value leaves the function in a struct, a tuple or a list · bug, flow
 - **[T-1392](tasks/T-1392-plain-field-view-struct-made-where.md)** A plain field of a view struct made where it is used is read after its block · bug, flow
 - **[T-1393](tasks/T-1393-generic-body-does-not-know-that.md)** A generic body does not know that its result may refer into its own parameter · bug, flow

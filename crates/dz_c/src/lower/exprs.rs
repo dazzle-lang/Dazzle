@@ -520,8 +520,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // Clearing a field its owner keeps an arena for resets the arena, after the
                 // elements are dropped: nothing else in it is alive (T-0120).
                 match &callee {
-                    hir::Callee::Method { recv, name, .. }
-                        if name == "clear" && args.is_empty() =>
+                    // The container's own: a trait's `clear`, `Wipe::clear(&mut items)`, does
+                    // what its implementation says (T-1371).
+                    hir::Callee::Method { recv, owner, name, .. }
+                        if name == "clear"
+                            && args.is_empty()
+                            && self.g.res.symbol(*owner).kind != SymbolKind::Trait =>
                     {
                         match self.arena_cleared(*recv) {
                             // `clear` returns nothing: it is a statement of its own.

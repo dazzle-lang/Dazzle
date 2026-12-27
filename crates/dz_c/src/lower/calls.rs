@@ -52,7 +52,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if is_trait && self.dyn_handle_of(*recv).is_some() {
                         return self.dyn_call(*recv, *owner, name, args);
                     }
-                    if is_trait {
+                    // A trait the type has with no `impl`, whose methods are C's own operators
+                    // and functions: `std`'s `Number`, `Hash`, `Ord` and the like on a machine's
+                    // type (spec §11.2, §14.4). Asked of the trait, never of the method's name:
+                    // a program's own trait may have a `clamp` too (T-1371).
+                    let built_in = is_trait
+                        && self
+                            .g
+                            .table
+                            .prelude_names_of(*owner)
+                            .is_some_and(|t| self.g.table.builtin_implements(&recv_ty, t, &[]));
+                    if built_in {
                         if let Some(v) = self.primitive_trait_call(*recv, &recv_ty, name, args) {
                             return v;
                         }
@@ -98,9 +108,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                         vals.extend(self.args_in_order(args));
                         return Expr::call(f, vals);
                     }
-                    if is_trait && matches!(recv_ty, Ty::Int(_) | Ty::Float(_)) {
+                    if built_in && matches!(recv_ty, Ty::Int(_) | Ty::Float(_)) {
                         // `std`'s number traits and the operators on a number (spec §14.4).
-                        // A method neither handles (`format`) is called as any other is,
+                        // A method neither handles (`2.0 * v`'s `mul`) is called as any other is,
                         // which lowers the receiver and arguments again: what lowering them
                         // here emitted is taken back first, or a receiver that is a block,
                         // `unsafe { (value as ^f32)^ }.format(f)`, ran twice.

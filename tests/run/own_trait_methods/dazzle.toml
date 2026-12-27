@@ -1,0 +1,9 @@
+[module]
+name    = "own_trait_methods"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

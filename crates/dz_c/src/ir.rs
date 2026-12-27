@@ -190,6 +190,14 @@ impl Expr {
                 out.push_str(f);
                 print_args(out, args);
             }
+            // `(x.vt->max)(…)`: a slot or a field of a name that is a macro with arguments in
+            // a C library's header, `max`, `trunc`, was read as the macro (T-1371).
+            Expr::CallPtr(f, args) if matches!(**f, Expr::Field(..) | Expr::Arrow(..)) => {
+                out.push('(');
+                f.print(out);
+                out.push(')');
+                print_args(out, args);
+            }
             Expr::CallPtr(f, args) => {
                 f.print_operand(out);
                 print_args(out, args);
