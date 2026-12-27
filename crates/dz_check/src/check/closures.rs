@@ -56,6 +56,7 @@ impl Body<'_, '_> {
             (None, None) if params.contains(&Ty::Error) => (Ty::Error, c.fallible),
             (None, None) => (Ty::Void, c.fallible),
         };
+        let unsaid = !from_body && wanted.is_none() && c.ret.is_none() && matches!(ret, Ty::Void);
         // Read from the body below; until then any `return` fits.
         let ret = if from_body { Ty::Error } else { ret };
         let (kills, main_thread) = match &wanted {
@@ -130,6 +131,7 @@ impl Body<'_, '_> {
         // Its parameters may have other types the next time it is checked.
         let or_settled = std::mem::take(&mut self.or_settled);
         let body_returns = std::mem::replace(&mut self.body_returns, from_body.then(Vec::new));
+        let ret_unsaid = std::mem::replace(&mut self.ret_unsaid, unsaid.then_some(false));
 
         for (p, ty) in c.params.iter().zip(&params) {
             self.bind(&p.name.name, ty.clone(), false, LocalKind::Param, p.name.span);
@@ -137,19 +139,23 @@ impl Body<'_, '_> {
         let root = self.block(&c.body, None).id;
 
         let returned = std::mem::replace(&mut self.body_returns, body_returns);
+        // What it returns was reported: what is wanted of the closure is not a mistake of its own.
+        let unsaid = std::mem::replace(&mut self.ret_unsaid, ret_unsaid) == Some(true);
+        let returned = returned.or(unsaid.then(|| vec![Ty::Error]));
         let fn_ty = match returned {
             // The first `return` with a value says the result: `error(…)` gives none, and a
             // fallible call returned from a fallible closure gives its success type.
             Some(seen) => {
                 let ret = seen
                     .into_iter()
+                    .filter(|_| !unsaid)
                     .map(|t| match t {
                         Ty::Fallible(inner) => (*inner).clone(),
                         t => t,
                     })
                     .find(|t| !matches!(t, Ty::Never | Ty::Error))
                     .map(|t| t.defaulted())
-                    .unwrap_or(Ty::Void);
+                    .unwrap_or(if unsaid { Ty::Error } else { Ty::Void });
                 match fn_ty {
                     Ty::Fn { params, kills, main_thread, is_unsafe, view, .. } => Ty::Fn {
                         params,

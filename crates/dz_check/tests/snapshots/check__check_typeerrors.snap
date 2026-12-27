@@ -64,7 +64,7 @@ error[DZ0907]: `^i32` may already be null, so it has no optional
 57 │ fn optional_pointer(p: (^i32)?) {
    │                        ^^^^^^^ write `^i32`
    │
-   = help: a pointer already says it may be absent: write it without `?`, and test it with `== null` or `or`; a safe reference or nothing is `(&T)?` (spec 5.6)
+   = help: a pointer already says it may be absent: write it without `?`, and test it with `== null` or `or`; a safe reference or nothing is `(&T)?` (spec §5.6)
 
 error[DZ0502]: `3000000000` does not fit in `i32`, the type a number with nothing to type it takes
    ┌─ typeerrors/src/errors.dz:62:13
@@ -2939,7 +2939,7 @@ error[DZ0907]: `Rc<i32>` is `Nullable`, so it has no optional
 2405 │ fn optional_handle(shared: Rc<i32>?) {}
      │                            ^^^^^^^^ write `Rc<i32>`
      │
-     = help: a `Nullable` type already says it may hold nothing: write it without `?`, and test it with `== null`, `if let` or `or` (spec 5.6)
+     = help: a `Nullable` type already says it may hold nothing: write it without `?`, and test it with `== null`, `if let` or `or` (spec §5.6)
 
 error[DZ0501]: expected `&List<fn(&mut List<i32>) -> void>`, found `&List<fn(xs: &mut List<i32>) -> void kills xs@items>`
      ┌─ typeerrors/src/errors.dz:2417:45

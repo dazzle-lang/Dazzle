@@ -1,0 +1,30 @@
+// A closure with no result type, passed nowhere that wants one, returns nothing. Where it returns a value the
+// error says to write the type, once, and nothing follows from it where the closure is used (spec §7.8, T-1399).
+//
+// expect: DZ0501, DZ0501
+
+fn call(f: view fn() -> i32) -> i32 {
+    return f()
+}
+
+fn main() {
+    let xs = [1, 2]
+    let f = fn() { return xs[0] }
+    println!("{}", call(f))
+    let g = fn(n: i32) {
+        if n > 1 {
+            return xs[1]
+        }
+        return xs[0]
+    }
+    let _ = g(2)
+    let said = fn() -> i32 { return xs[0] }
+    println!("{} {}", call(said), call(fn() { return xs[1] }))
+    let none_back = fn(n: i32) {
+        if n > 1 {
+            return
+        }
+        println!("{}", n)
+    }
+    none_back(1)
+}

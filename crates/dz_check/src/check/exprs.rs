@@ -1198,7 +1198,24 @@ impl Body<'_, '_> {
                         // `return error(...)` is the failure case of a `!->` function
                         // (spec §9.1); its payload is `Never`, so it unifies with any
                         // success type and only the signature has to be checked.
-                        if let Ty::Fallible(inner) = &t {
+                        if self.ret_unsaid.is_some()
+                            && !matches!(t, Ty::Void | Ty::Never | Ty::Error | Ty::Fallible(_))
+                        {
+                            if self.ret_unsaid.replace(true) == Some(false) {
+                                let n = self.cx.name_of(&t.defaulted());
+                                self.cx.error_help(
+                                    codes::TYPE_MISMATCH,
+                                    expr.span,
+                                    "this closure returns a value, and nothing says its type",
+                                    format!("this is `{n}`"),
+                                    format!(
+                                        "a closure with no result type returns nothing, unless what \
+                                         it is passed as says otherwise: write `-> {n}` before its \
+                                         `{{` (spec §7.8)"
+                                    ),
+                                );
+                            }
+                        } else if let Ty::Fallible(inner) = &t {
                             if self.fallible {
                                 // `return g()`: what `g` gives where it succeeds is what this
                                 // function gives too (T-1092).

@@ -258,6 +258,9 @@ struct Body<'a, 'c> {
     closure_ret_from_body: bool,
     /// In a closure whose result comes from its body, the types its `return`s give.
     body_returns: Option<Vec<Ty>>,
+    /// Set in a closure with no result type written and none wanted of it, which so returns nothing;
+    /// `true` once a `return` with a value in it was reported (T-1399).
+    ret_unsaid: Option<bool>,
     /// What this body does outside `unsafe` that needs the main thread, and why, in
     /// order: held to the function's `#[main_thread]` when it ends (spec §22.5).
     main_thread_needs: Vec<(Span, String)>,
@@ -406,6 +409,7 @@ impl<'a, 'c> Body<'a, 'c> {
             unbound: Vec::new(),
             closure_ret_from_body: false,
             body_returns: None,
+            ret_unsaid: None,
             main_thread_needs: Vec::new(),
             parallel_call: None,
             spread_leads: HashMap::new(),

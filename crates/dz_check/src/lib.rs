@@ -2255,7 +2255,7 @@ impl<'a> Ctx<'a> {
                     .with_help(
                         "a pointer already says it may be absent: write it without `?`, and \
                          test it with `== null` or `or`; a safe reference or nothing is `(&T)?` \
-                         (spec 5.6)",
+                         (spec §5.6)",
                     ),
                 );
                 continue;
@@ -2274,7 +2274,7 @@ impl<'a> Ctx<'a> {
                 .at(file, span, format!("write `{shown}`"))
                 .with_help(
                     "a `Nullable` type already says it may hold nothing: write it without `?`, \
-                     and test it with `== null`, `if let` or `or` (spec 5.6)",
+                     and test it with `== null`, `if let` or `or` (spec §5.6)",
                 ),
             );
         }

@@ -547,7 +547,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (26 open)
+## M22 — Placement finished (25 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -573,7 +573,6 @@ milestones' open tasks come after.
 - **[T-1391](tasks/T-1391-reference-view-taken-by-value-leaves.md)** A reference to a view taken by value leaves the function in a struct, a tuple or a list · bug, flow
 - **[T-1392](tasks/T-1392-plain-field-view-struct-made-where.md)** A plain field of a view struct made where it is used is read after its block · bug, flow
 - **[T-1393](tasks/T-1393-generic-body-does-not-know-that.md)** A generic body does not know that its result may refer into its own parameter · bug, flow
-- **[T-1399](tasks/T-1399-closure-returns-value-has-no-result.md)** A closure that returns a value and has no result type is told the value is wrong · bug, checker
 - **[T-1400](tasks/T-1400-find-calls-itself-told-self-self.md)** A `find` that calls itself is told `in self`, and `in self@*` is what works · bug, checker
 
 ## none — not scheduled (35 open)
