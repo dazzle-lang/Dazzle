@@ -2,7 +2,7 @@
 id: T-1384
 title: `dz fix` writes an `in` that covers one of two references a result holds
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-26
@@ -35,3 +35,13 @@ fn main() {
     println!("{}", scorers(&League{}).len())
 }
 ```
+
+Done: with more than one view in the result, an array is written beside a part of one of its elements, `in (l.clubs@items, l.clubs[*].squad@items)`. A result with one view is written as before.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| the clause that is written | `crates/dz_flow/src/ties/report.rs`: `narrowest_in` |
+| whether a type holds two views | `crates/dz_check/src/ties.rs`: `holds_two_views` |
+| the test | `crates/dz/tests/fix.rs`: `an_in_for_two_views_covers_both` |

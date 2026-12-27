@@ -523,6 +523,17 @@ pub fn holds_view(table: &TypeTable, t: &Ty, generic: bool) -> bool {
     holds(table, t, generic, &points, true, 0)
 }
 
+/// Whether a value of `t` holds more than one view, as `(&Club, &i32)` does: a clause for one of them
+/// may leave the other out.
+pub fn holds_two_views(table: &TypeTable, t: &Ty) -> bool {
+    let seen = std::cell::Cell::new(0);
+    let count = |t: &Ty| {
+        seen.set(seen.get() + usize::from(points(t)));
+        seen.get() > 1
+    };
+    holds(table, t, false, &count, true, 0)
+}
+
 /// Whether what `sig` hands on may be a trait object made of its `&self`: its result, or what it
 /// `sends`, holds one and is in `self`.
 pub fn hands_on_object_of_self(table: &TypeTable, res: &Resolution, sig: &crate::FnSig) -> bool {

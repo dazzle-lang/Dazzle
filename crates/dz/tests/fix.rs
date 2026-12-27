@@ -593,6 +593,26 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     );
 }
 
+/// The `in` written for a result with two views, `(&Club, &i32)`, covers both, where one is in the
+/// array and the other in a part of one of its elements (T-1384).
+#[test]
+fn an_in_for_two_views_covers_both() {
+    let dir = project(
+        "in_two_views",
+        "struct Club {\n    pub squad: List<i32>\n}\n\n\
+         struct League {\n    pub clubs: List<Club>\n}\n\n\
+         fn scorers(l: &League) -> List<(&Club, &i32)> {\n    \
+         let mut all = List<(&Club, &i32)>()\n    \
+         for &c in l.clubs {\n        for &p in c.squad {\n            \
+         all.push((c, p))\n        }\n    }\n    return all\n}\n\n\
+         fn main() {\n    println!(\"{}\", scorers(&League{}).len())\n}\n",
+    );
+    Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let text = source(&dir);
+    assert!(text.contains("in (l.clubs@items, l.clubs[*].squad@items)"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}
+
 /// The value where a reference to it is wanted: `tick(self)` in a `&mut self` method, where
 /// `self` is the value and not the reference its receiver is written as (T-0308, row 4).
 /// The help says what to write and the editor offers it; a temporary has no place to name.

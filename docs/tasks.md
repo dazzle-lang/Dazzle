@@ -547,7 +547,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (32 open)
+## M22 — Placement finished (31 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -564,7 +564,6 @@ milestones' open tasks come after.
 - **[T-1381](tasks/T-1381-constructor-keeps-what-split-gave.md)** A view struct's constructor cannot keep a piece of the text it was given · bug, flow
 - **[T-1382](tasks/T-1382-loop-over-a-view-structs-field-in-a-loop.md)** A loop over the pieces of a list's view struct is refused as not followed · bug, flow
 - **[T-1383](tasks/T-1383-field-of-a-tuple-of-references-in-a-closure.md)** A field read through a reference in a tuple, in a closure, is refused as not followed · bug, flow
-- **[T-1384](tasks/T-1384-fix-writes-an-in-that-is-refused.md)** `dz fix` writes an `in` that covers one of two references a result holds · bug, flow
 - **[T-1385](tasks/T-1385-adaptors-do-not-chain.md)** `xs.filter(…).map(…)`: what `map`, `filter` and `indexed` give has none of them · feature, std
 - **[T-1386](tasks/T-1386-join-of-a-list-of-texts.md)** `List<&str>` has no `join` · feature, std
 - **[T-1387](tasks/T-1387-map-with-text-keys-looked-up-by-a-text.md)** `HashMap<&str, V>` is looked up with `&"a"` · feature, std

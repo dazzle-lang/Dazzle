@@ -2340,6 +2340,7 @@ fn narrowest_in(
         super::element_arrays(scope, &path).first()?.bind(bindings)
     };
     let arrays: Vec<Option<Place>> = returned.iter().map(array_of).collect();
+    let two = dz_check::ties::holds_two_views(table, &body.ret);
     let in_array = |i: usize| arrays[i].as_ref().is_some_and(|a| returned.contains(a));
     let keep: Vec<&Place> = returned
         .iter()
@@ -2350,13 +2351,14 @@ fn narrowest_in(
                 return false;
             }
             // An array returned only as what holds a part of an element, its text, is said
-            // by that part, which dies with the array (T-0462).
+            // by that part, which dies with the array (T-0462). With two views in the result,
+            // `(&Club, &i32)`, the array may be what the other is in (T-1384).
             let holds = |part: bool| {
                 returned.iter().enumerate().any(|(j, q)| {
                     j != *i && arrays[j].as_ref() == Some(*p) && at_element(q) != part
                 })
             };
-            !(holds(true) && !holds(false))
+            two || !(holds(true) && !holds(false))
         })
         .map(|(_, p)| p)
         .collect();
