@@ -525,7 +525,10 @@ impl Origin {
         if self.payload.as_ref().is_some_and(changed) {
             return true;
         }
-        if self.broad && self.tie.covers(kill) {
+        // Anywhere under its target too, where the tie is only what holds that: a filter of
+        // `clubs[0].squad`, tied to the memory of `clubs`, is in what the squad owns (T-1370).
+        let under = |place: &Place| place.covers(kill);
+        if self.broad && (under(&self.tie) || under(&self.target) || kill.covers(&self.target)) {
             return true;
         }
         if !kill.covers(&self.tie) {
@@ -570,6 +573,17 @@ impl Origin {
     /// a kill of any tie in it ends the result (T-0448).
     fn broadened(&self) -> Self {
         Self { broad: self.broad || !self.lender, ..self.clone() }
+    }
+
+    /// [`Self::broadened`], and anywhere under where the input is in what holds it: a result in
+    /// `clubs[0].squad`, an element that dies with the memory of `clubs`, is in what the squad owns
+    /// too, and so is whatever is got from it (T-1370).
+    fn anywhere_in(&self) -> Vec<Self> {
+        let mut all = vec![self.broadened()];
+        if !self.lender && self.tie != self.target && !self.target.names_a_part() {
+            all.push(Self { tie: self.target.clone(), ..self.broadened() });
+        }
+        all
     }
 
     /// Whether this is a place further on from where `from` is, or that place's payload, so that

@@ -1,0 +1,9 @@
+[module]
+name = "lists_in_elements_walked"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

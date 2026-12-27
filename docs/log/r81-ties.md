@@ -3142,3 +3142,10 @@ iterators out. What is needed is only that ownership is a tree, and that is said
 A review by someone new to the project wrote a lexer over a cursor and read freed memory with it, an hour after 2,750 nested programs were all refused.
 Those nest containers and slices, and not one of the generators kept a view struct in another. So a count of refused programs says only what the generator can write,
 and `fuzz_held.py` was written with the fix. A clause's path that names nothing is the danger: it is no error, and no kill ends it.
+
+## What is inside, and what holds it (T-1369, T-1370; 2026-12-27)
+
+An audit wrote sixteen programs of the kind people write, and broke each in ten ways. Of 187 mistakes four were accepted, by three holes; these are two of them, and each
+was the same thing seen from one side only. A clause that ends a value whole was compared with arguments above it and not with those in it. A view in a list in an
+element was held to what holds the element and not to the list. A place has a chain above it, any link of which ends what is below, and the walk keeps two of them, the
+target and the tie, chosen where the view is made. So each construct has to choose well. That is the reason to go over to one path that has every step in it.

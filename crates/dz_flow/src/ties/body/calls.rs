@@ -535,7 +535,7 @@ impl Analysis<'_> {
                     && result.points_nowhere()
                     && given.iter().any(|o| !o.lender)
                 {
-                    let views = given.iter().map(Origin::broadened).collect();
+                    let views = given.iter().flat_map(Origin::anywhere_in).collect();
                     result = Value { views, ..Value::default() };
                 }
                 if !signature.sig.lends.is_empty() {
@@ -924,9 +924,10 @@ impl Analysis<'_> {
                                     })
                                 {
                                     for origin in held {
-                                        let origin = origin.broadened();
-                                        if !value.views.contains(&origin) {
-                                            value.views.push(origin);
+                                        for origin in origin.anywhere_in() {
+                                            if !value.views.contains(&origin) {
+                                                value.views.push(origin);
+                                            }
                                         }
                                     }
                                     continue;
@@ -1042,7 +1043,7 @@ impl Analysis<'_> {
                                     if let Some(held) = ty.and_then(|t| {
                                         self.in_what_it_views(origin, t, &signature.sig.ret)
                                     }) {
-                                        all.extend(held.iter().map(Origin::broadened));
+                                        all.extend(held.iter().flat_map(Origin::anywhere_in));
                                         continue;
                                     }
                                     all.push(origin.clone());
@@ -1147,7 +1148,7 @@ impl Analysis<'_> {
                                         .and_then(|t| {
                                             self.in_what_it_views(origin, t, &signature.sig.ret)
                                         })
-                                        .unwrap_or_else(|| vec![origin.broadened()]);
+                                        .unwrap_or_else(|| origin.anywhere_in());
                                     for o in held {
                                         if !value.views.contains(&o) {
                                             value.views.push(o);
@@ -1260,7 +1261,7 @@ impl Analysis<'_> {
         // A result in an input that leads to views may be in any of them: what `h.r[0]` is in,
         // `h` a view struct whose `r` refers to a slice, is what that slice views.
         if !led.is_empty() && !value.points_nowhere() && self.is_view(&signature.sig.ret) {
-            for origin in led.iter().filter(|o| !o.lender).map(Origin::broadened) {
+            for origin in led.iter().filter(|o| !o.lender).flat_map(Origin::anywhere_in) {
                 if !value.views.contains(&origin) {
                     value.views.push(origin);
                 }
@@ -1281,7 +1282,7 @@ impl Analysis<'_> {
                     continue;
                 }
                 for o in input.iter().filter(|o| !o.lender && self.is_param(o.target.local)) {
-                    for held in self.contents(o.target.local).iter().map(Origin::broadened) {
+                    for held in self.contents(o.target.local).iter().flat_map(Origin::anywhere_in) {
                         if !value.views.contains(&held) {
                             value.views.push(held);
                         }
@@ -1322,6 +1323,14 @@ impl Analysis<'_> {
         } else {
             signature.sig.kills.iter().filter_map(|p| signature.known.one(&scope, p).ok()).collect()
         };
+        // The places the inputs lead to that own memory, which a kill of all they are in frees.
+        let owning: Vec<Place> = if kills.is_empty() {
+            Vec::new()
+        } else {
+            let led = reached.recv.iter().chain(reached.params.iter().flatten());
+            let all = receiver.iter().chain(params.iter().flatten()).chain(led);
+            all.map(|o| &o.target).filter(|t| self.owns_memory(t)).cloned().collect()
+        };
         for exact in kills {
             // The input the clause names this kill through. Where that input may be anywhere
             // under a value, so may what the call kills, and the kill is of that value whole:
@@ -1360,7 +1369,14 @@ impl Analysis<'_> {
             // name and argument: the receiver first, then the parameters in order.
             let mut naming: Vec<(String, Option<Span>)> = Vec::new();
             let mut reaching: Vec<(String, Option<Span>)> = Vec::new();
-            let reaches = |origins: &[Origin]| origins.iter().any(|o| o.target.covers(&kill));
+            // And one inside what the clause names whole, `step(&w.bus, &mut w)` by `kills w`: all of `w`
+            // dies, so what `w.bus` owns does (T-1369). A plain field of it owns nothing to lose.
+            let inside = |o: &Origin, k: &Place| {
+                !o.lender && k.covers(&o.target) && owning.contains(&o.target)
+            };
+            let reaches = |origins: &[Origin]| {
+                origins.iter().any(|o| o.target.covers(&kill) || inside(o, &kill))
+            };
             // What dies may be in the value of an `Rc`, which any `Rc` of a type whose value
             // may be the same one reaches, wherever it is held: an argument holding one
             // reaches what dies, by value too, since the callee can take a view through it
@@ -1416,7 +1432,7 @@ impl Analysis<'_> {
                     owned
                         && !o.lender
                         && o.dead.is_none()
-                        && ends.iter().any(|k| o.target.covers(k))
+                        && ends.iter().any(|k| o.target.covers(k) || inside(o, k))
                 };
                 origins.iter().filter(over).cloned().collect()
             };

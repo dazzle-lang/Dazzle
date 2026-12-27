@@ -837,9 +837,11 @@ impl Analysis<'_> {
             for o in value.held_views() {
                 let kept = if inside { self.kept_in(&o) } else { None };
                 for o in kept.unwrap_or_else(|| vec![o]) {
-                    let o = if itself { o } else { o.broadened() };
-                    if !sent.contains(&o) {
-                        sent.push(o);
+                    let all = if itself { vec![o] } else { o.anywhere_in() };
+                    for o in all {
+                        if !sent.contains(&o) {
+                            sent.push(o);
+                        }
                     }
                 }
             }
@@ -935,7 +937,7 @@ impl Analysis<'_> {
             // Memory of its own, which is where it is, or views of other places.
             let own = named.as_ref().is_none_or(|t| !self.is_view(t.peeled_refs()));
             if own || self.is_param(o.target.local) {
-                add(o.broadened());
+                o.anywhere_in().into_iter().for_each(&mut add);
             }
         }
         // What the struct views, and what is kept there in turn where a view of that may be handed on:
@@ -946,7 +948,7 @@ impl Analysis<'_> {
             false => self.load(&places).into_iter().filter(|o| !places.contains(o)).collect(),
         };
         for o in held.into_iter().chain(from.held_views()) {
-            add(o.broadened());
+            o.anywhere_in().into_iter().for_each(&mut add);
         }
         if sent.is_empty() {
             return;

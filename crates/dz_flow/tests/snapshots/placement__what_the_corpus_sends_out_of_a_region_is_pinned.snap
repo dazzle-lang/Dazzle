@@ -542,6 +542,8 @@ tests/run/last_statement_drops
 tests/run/lent_part
   src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
   src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
+tests/run/lists_in_elements_walked
+  src/main.dz:51:22 List<i32>  heap: assigned to `clubs[…].squad`, which is not a local of this body nor a field of one
 tests/run/local_declarations
   src/main.dz:52:35 a copy of `words[…]`  heap: stored in `parsed` on every pass of a loop
 tests/run/logging
@@ -1067,4 +1069,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-381 programs, 48 importing C++ or fetching with git left out
+382 programs, 48 importing C++ or fetching with git left out

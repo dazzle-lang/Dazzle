@@ -1,0 +1,69 @@
+// Spec §6.7, T-1369: a clause that ends a value whole ends what is in it, so an argument inside it may not be given.
+// expect: DZ0420, DZ0413, DZ0420, DZ0420
+
+struct Bus {
+    pub items: List<i32>
+
+    pub fn run(&self, w: &mut World) kills w {
+        let first = &items[0]
+        w.bus.items.reserve(1000)
+        println!("{}", first)
+    }
+}
+
+struct World {
+    pub bus:   Bus
+    pub other: Bus
+    pub score: i32 = 0
+}
+
+fn step(b: &Bus, w: &mut World) kills w {
+    let first = &b.items[0]
+    w.bus.items.reserve(1000)
+    println!("{}", first)
+}
+
+fn count(n: &i32, w: &mut World) kills w {
+    w.bus.items.clear()
+    println!("{}", n)
+}
+
+fn by_a_function() {
+    let mut w = World{}
+    w.bus.items.push(7)
+    step(&w.bus, &mut w)
+}
+
+fn by_a_method() {
+    let mut w = World{}
+    w.bus.items.push(7)
+    w.bus.run(&mut w)
+}
+
+fn by_a_function_value() {
+    let mut w = World{}
+    let f: fn(b: &Bus, w: &mut World) kills w = step
+    f(&w.bus, &mut w)
+}
+
+fn in_a_list() {
+    let mut ws = [World{}]
+    ws[0].bus.items.push(7)
+    step(&ws[0].bus, &mut ws[0])
+}
+
+// An `i32` in it owns nothing to lose, and another world is another.
+fn fine() {
+    let mut w = World{}
+    let v = World{}
+    count(&w.score, &mut w)
+    step(&v.bus, &mut w)
+}
+
+fn main() {
+    by_a_function()
+    by_a_method()
+    by_a_function_value()
+    in_a_list()
+    fine()
+}

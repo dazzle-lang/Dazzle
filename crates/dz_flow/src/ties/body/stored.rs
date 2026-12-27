@@ -236,7 +236,7 @@ impl Analysis<'_> {
     ) -> Option<Vec<Origin>> {
         let mut held = self.what_it_views(origin, ty)?;
         if self.follows_views() && self.leads_to_views(ret, false) {
-            held.insert(0, origin.broadened());
+            held.splice(0..0, origin.anywhere_in());
         }
         Some(held)
     }

@@ -237,6 +237,9 @@ through another input is `DZ0413`. A view struct's own fields are apart to its m
 `W{ list: &mut xs, cur: xs[..] }` cannot be given to one that grows `list`. Calls that run at once
 are compared the same way (`DZ0424`, section 8).
 
+**And so is what is inside** (T-1369). An argument that points into a value the clause ends whole, `&w.bus` beside `&mut w` with `kills w`, keeps its address and loses what is
+owned there, which the callee may be reading. It is refused where what it points at owns memory.
+
 **Statics.** The callee's roots include the statics it names, so Lemma 3 must keep arguments
 apart from those as well as from each other. Section 6 says how, and how it failed until
 T-0469.
@@ -438,6 +441,9 @@ as it was made, and the sentence was false for one spelling: a `&mut` whose refe
 name for. The tests had each half, a store through `&mut s` and a read of `s`, and none a referent
 with no name. The question to ask of any new way to hold a view is the one above: what place keeps it,
 who can write there, and does a read look there.
+
+**What is in a value is in all that holds it** (T-1370). A result that is somewhere in an input dies with the input's own memory and with the memory of whatever the input is an element of. One origin
+has one tie, so there are two, and what is read through the result has both (`anywhere_in`).
 
 **Putting it together.** Suppose a view `v` is used at a point where its memory has died.
 By Lemma 0, some event `e` at a place covering `v`'s tie caused it. Either `e` is in the

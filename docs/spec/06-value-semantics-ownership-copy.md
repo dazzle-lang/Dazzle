@@ -937,8 +937,9 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
 - **A call may reach what it kills through one argument only.** A function is checked once,
   for every caller, with its parameters taken as separate places. So at a call, memory the
   clause kills may be reached through the argument the clause names it by, and no other
-  (`DZ0420`): not by an argument pointing at what owns that memory, nor by a second argument
-  naming the same kill. Arguments may still share memory the call does not kill, and memory
+  (`DZ0420`): not by an argument pointing at what owns that memory, nor by one pointing into
+  a value that the clause ends whole, `step(&w.bus, &mut w)` with `kills w`, nor by a second
+  argument naming the same kill. Arguments may still share memory the call does not kill, and memory
   that cannot die, such as an `i32` field:
 
   ```dz

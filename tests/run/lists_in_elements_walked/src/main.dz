@@ -1,0 +1,57 @@
+// Spec §6.7, T-1370: a list in an element may be walked while another is changed, and changed once the walk is over.
+struct Club {
+    pub name:  String
+    pub squad: List<i32>
+}
+
+view struct Cursor {
+    pub list: &List<i32>
+
+    pub fn at(&self, i: usize) -> &i32 in self.list@items {
+        return &list[i]
+    }
+}
+
+struct Bus {
+    pub items: List<i32>
+}
+
+struct World {
+    pub bus:   Bus
+    pub score: i32 = 3
+}
+
+fn reset(w: &mut World, by: &i32) kills w {
+    w.bus.items.clear()
+    w.score = w.score + by
+}
+
+fn main() {
+    let mut clubs = List<Club>()
+    clubs.push(Club{ name: String::from("a") })
+    clubs.push(Club{ name: String::from("b") })
+    for i in 0..6 {
+        clubs[0].squad.push(i)
+    }
+    let mut kept = List<i32>()
+    for &p in clubs[0].squad.filter(fn(p) { return p > 2 }) {
+        kept.push(p)
+        clubs[1].squad.push(p * 10)
+    }
+    clubs[0].squad.clear()
+    println!("{} {} {}", clubs[0].squad.len(), clubs[1].squad.len(), kept.len())
+
+    let mut sum = 0
+    for p in clubs[1].squad.map(fn(p) { return p + 1 }) {
+        sum += p
+    }
+    clubs[1].squad.push(sum)
+    let c = Cursor{ list: &clubs[1].squad }
+    println!("{} {}", c.at(0), c.at(3))
+    clubs[1].squad = List<i32>()
+
+    let mut w = World{}
+    w.bus.items.push(1)
+    reset(&mut w, &w.score)
+    println!("{} {}", w.score, w.bus.items.len())
+}

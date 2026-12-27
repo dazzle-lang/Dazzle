@@ -1,0 +1,73 @@
+// Spec §6.7, T-1370: what is got from a list in an element ends with that list, and not only with the one it is in.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Club {
+    pub squad: List<i32>
+}
+
+view struct Cursor {
+    pub list: &List<i32>
+
+    pub fn at(&self, i: usize) -> &i32 in self.list@items {
+        return &list[i]
+    }
+}
+
+fn clubs() -> List<Club> {
+    let mut cs = List<Club>()
+    cs.push(Club{})
+    cs[0].squad.push(5)
+    return cs
+}
+
+fn a_filter_and_a_push() {
+    let mut cs = clubs()
+    for &p in cs[0].squad.filter(fn(p) { return p > 3 }) {
+        cs[0].squad.push(1)
+        println!("{}", p)
+    }
+}
+
+fn a_map_and_a_write() {
+    let mut cs = clubs()
+    for p in cs[0].squad.map(fn(p) { return p + 1 }) {
+        cs[0].squad = List<i32>()
+        println!("{}", p)
+    }
+}
+
+fn a_filter_with_a_name() {
+    let mut cs = clubs()
+    let some = cs[0].squad.filter(fn(p) { return p > 3 })
+    cs[0].squad.clear()
+    for &p in some {
+        println!("{}", p)
+    }
+}
+
+fn a_cursor() {
+    let mut cs = clubs()
+    let c = Cursor{ list: &cs[0].squad }
+    let first = c.at(0)
+    cs[0].squad.reserve(1000)
+    println!("{}", first)
+}
+
+fn in_a_map() {
+    let mut m = HashMap<i32, Club>()
+    m.insert(1, Club{})
+    for &mut c in m.values_mut() {
+        for &p in c.squad.filter(fn(p) { return p > 3 }) {
+            c.squad.push(1)
+            println!("{}", p)
+        }
+    }
+}
+
+fn main() {
+    a_filter_and_a_push()
+    a_map_and_a_write()
+    a_filter_with_a_name()
+    a_cursor()
+    in_a_map()
+}

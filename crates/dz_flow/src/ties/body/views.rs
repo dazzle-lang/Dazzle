@@ -211,10 +211,15 @@ impl Analysis<'_> {
             for target in self.viewed_through(&o.target, true, 0) {
                 out.push(Origin { target, ..o.clone() });
             }
+            // What is held may be tied to what it is in, `clubs[0].squad` to the memory of `clubs`, and the
+            // memory the path goes on to is freed without that (T-1370).
+            if !o.lender && o.tie != o.target {
+                out.push(Origin { tie: o.target.clone(), ..o.clone() });
+            }
             out.push(o);
         }
         if broad {
-            out = out.iter().map(Origin::broadened).collect();
+            out = out.iter().flat_map(Origin::anywhere_in).collect();
         }
         Some(out)
     }
