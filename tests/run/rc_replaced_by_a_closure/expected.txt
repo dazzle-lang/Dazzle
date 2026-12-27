@@ -1,0 +1,39 @@
+by a closure given to a function
+a name too long to be inside the string, 1
+  gone: a name too long to be inside the string, 1
+by one made before the block
+a name too long to be inside the string, 2
+  gone: a name too long to be inside the string, 2
+by one in a view struct
+a name too long to be inside the string, 3
+  gone: a name too long to be inside the string, 3
+by a method of what holds it
+a name too long to be inside the string, 4
+  gone: a name too long to be inside the string, 4
+by a write of what holds it
+a name too long to be inside the string, 5 3
+  gone: a name too long to be inside the string, 5
+through a reference kept in a view struct
+a name too long to be inside the string, 6
+  gone: a name too long to be inside the string, 6
+by a drop, as a block ends
+a name too long to be inside the string, 7
+  gone: a name too long to be inside the string, 7
+by `retain`'s closure
+a name too long to be inside the string, 8 1
+  gone: a name too long to be inside the string, 8
+in a function lent both
+a name too long to be inside the string, 9
+  gone: a name too long to be inside the string, 9
+a name too long to be inside the string, 10
+  gone: a name too long to be inside the string, 10
+a name too long to be inside the string, 11
+  gone: a name too long to be inside the string, 11
+a static, by a function
+a name too long to be inside the string, 12
+  gone: a name too long to be inside the string, 12
+in the value of another `Rc`
+a name too long to be inside the string, 14
+  gone: a name too long to be inside the string, 14
+1
+  gone: a name too long to be inside the string, 13

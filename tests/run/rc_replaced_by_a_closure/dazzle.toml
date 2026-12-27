@@ -1,0 +1,9 @@
+[module]
+name    = "rc_replaced_by_a_closure"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

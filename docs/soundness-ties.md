@@ -415,6 +415,12 @@ value being held by the strong `Rc` that `if let` or `or` took. So each view got
 its block does (`Exit::Guard`): at the end, and on every jump out. It is ended by nothing else, being no place a
 program can name. The value's own place, one for every `Rc` of a type that may share it, is not ended by it.
 
+**A guard left out is a claim about the handle** (T-1365, `ties/body/replaced.rs`). The lender above ends with its block, whether
+or not the C holds a count for it, so leaving the count out is right only while the handle stays as it is. That is no kill, so no
+clause tells it. A handle in a local of the body's own is written by the body, by a `&mut` seen at a call, or through one kept, which is noted
+for the whole body whatever its order, since a closure made after a block may run in it on the next pass. Any other is
+reached by its type, as an `Rc`'s value is, and the whole program is asked what may replace one.
+
 **An iterator is a view of what it walks, and its items are references into that** (T-1143). A `for` over
 `m.values_mut()` asks what the iterator views. The answer used to stop at the last view, so for a map of slices it
 was what the slices view, and a store through the loop's `&mut x` was kept there and not in `m`. Where a name of the

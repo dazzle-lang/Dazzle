@@ -1,0 +1,207 @@
+// An `Rc`'s value lasts as long as the block that reached it, whoever lets the handle go meanwhile
+// (spec §14.5, T-1365). Replacing an `Rc` is no kill, so no signature says a call may do it: a closure
+// that captured it, a method, a `&mut` kept in a view struct, or a function that writes a static.
+//
+// Each prints the text it holds, after what it was read from was let go. `gone` shows when the last
+// handle went: after the block, and never before.
+
+struct Bag {
+    pub name: String
+    pub next: Rc<Bag> = null
+}
+
+impl Drop for Bag {
+    fn drop(&mut self) {
+        println!("  gone: {}", self.name)
+    }
+}
+
+struct Owner {
+    pub n: i32
+    pub h: Rc<Bag>
+
+    pub fn let_go(&mut self) {
+        self.h = null
+    }
+}
+
+view struct Runs {
+    pub f: view fn()
+
+    pub fn go(&self) {
+        (self.f)()
+    }
+}
+
+view struct Keeps {
+    pub at: &mut Rc<Bag>
+
+    pub fn let_go(&mut self) {
+        self.at = null
+    }
+}
+
+view struct AtTheEnd {
+    pub f: view fn()
+}
+
+impl Drop for AtTheEnd {
+    fn drop(&mut self) {
+        (self.f)()
+    }
+}
+
+#[thread_local]
+static KEPT: Rc<Bag> = null
+
+fn bag(n: i32) -> Rc<Bag> {
+    return Rc<Bag>(Bag{ name: format!("a name too long to be inside the string, {}", n) })
+}
+
+fn run(f: view fn()) {
+    f()
+}
+
+// The handle is the caller's, and so is what lets it go.
+fn beside(h: &Rc<Bag>, f: view fn()) {
+    if let &b = h {
+        f()
+        println!("{}", b.name)
+    }
+}
+
+fn behind(r: &Runs, h: &Rc<Bag>) {
+    let b = h or return
+    r.go()
+    println!("{}", b.name)
+}
+
+fn both(h: &Rc<Bag>, k: &mut Rc<Bag>) {
+    if let &b = h {
+        k = null
+        println!("{}", b.name)
+    }
+}
+
+fn forget() {
+    KEPT = null
+}
+
+fn of_a_static(h: &Rc<Bag>) {
+    if let &b = h {
+        forget()
+        println!("{}", b.name)
+    }
+}
+
+// `c` may be another handle to what holds the one being read.
+fn cut(c: &Rc<Bag>) {
+    let mut d = c.clone()
+    if let &mut x = d {
+        x.next = null
+    }
+}
+
+// Nothing here can let the handle go, however deep it is read.
+fn depth(h: &Rc<Bag>) -> i32 {
+    if let &b = h {
+        return 1 + depth(&b.next)
+    }
+    return 0
+}
+
+fn main() {
+    println!("by a closure given to a function")
+    let mut a = bag(1)
+    if let &b = a {
+        run(fn() { a = null })
+        println!("{}", b.name)
+    }
+
+    println!("by one made before the block")
+    a = bag(2)
+    let clear = fn() { a = null }
+    if let &b = a {
+        clear()
+        println!("{}", b.name)
+    }
+
+    println!("by one in a view struct")
+    let mut c = bag(3)
+    let r = Runs{ f: fn() { c = null } }
+    if let &b = c {
+        r.go()
+        println!("{}", b.name)
+    }
+
+    println!("by a method of what holds it")
+    let mut o = Owner{ n: 1, h: bag(4) }
+    if let &b = o.h {
+        o.let_go()
+        println!("{}", b.name)
+    }
+
+    println!("by a write of what holds it")
+    o = Owner{ n: 2, h: bag(5) }
+    if let &b = o.h {
+        o = Owner{ n: 3, h: null }
+        println!("{} {}", b.name, o.n)
+    }
+
+    println!("through a reference kept in a view struct")
+    let mut d = bag(6)
+    let mut k = Keeps{ at: &mut d }
+    if let &b = d {
+        k.let_go()
+        println!("{}", b.name)
+    }
+
+    println!("by a drop, as a block ends")
+    let mut e = bag(7)
+    if let &b = e {
+        {
+            let _end = AtTheEnd{ f: fn() { e = null } }
+        }
+        println!("{}", b.name)
+    }
+
+    println!("by `retain`'s closure")
+    let mut g = bag(8)
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.push(2)
+    if let &b = g {
+        xs.retain(fn(x) {
+            g = null
+            return x > 1
+        })
+        println!("{} {}", b.name, xs.len())
+    }
+
+    println!("in a function lent both")
+    let mut h = bag(9)
+    beside(&h, fn() { h = null })
+    let mut i = bag(10)
+    let s = Runs{ f: fn() { i = null } }
+    behind(&s, &i)
+    let mut j = bag(11)
+    both(&j, &mut j)
+
+    println!("a static, by a function")
+    KEPT = bag(12)
+    of_a_static(&KEPT)
+
+    println!("in the value of another `Rc`")
+    let mut m = bag(13)
+    if let &mut b = m {
+        b.next = bag(14)
+    }
+    let n = m.clone()
+    if let &t = m {
+        if let &b = t.next {
+            cut(&n)
+            println!("{}", b.name)
+        }
+    }
+    println!("{}", depth(&m))
+}

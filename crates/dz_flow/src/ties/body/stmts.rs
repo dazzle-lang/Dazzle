@@ -74,8 +74,9 @@ impl Analysis<'_> {
             self.guards_dropped(self.body.block(block).span, &mut value);
         }
         let depth = self.scopes.len();
-        self.guard_watch.retain(|w| w.depth < depth);
         self.leave_scope(self.body.block(block).span, &mut value);
+        // Its `defer`s ran before them.
+        self.guard_watch.retain(|w| w.depth < depth);
         value
     }
 
@@ -161,6 +162,10 @@ impl Analysis<'_> {
 
     /// What the statement `id` writes by what it runs with no call written.
     pub(super) fn stmt_writes(&mut self, id: StmtId, value: &mut Value) {
+        if !self.guard_watch.is_empty() {
+            let (body, table, res) = (self.body, self.table, self.res);
+            self.guards_replaced_by(|w| w.stmt_of(table, res, body, id));
+        }
         if self.shared.is_empty() && self.passes.is_empty() && !self.c_may_write() {
             return;
         }
@@ -326,6 +331,10 @@ impl Analysis<'_> {
                     self.read(&Value { views: at.clone(), ..Value::default() }, node.span);
                 }
                 self.guards_meet_origins(&at, destination.unknown);
+                if self.guarding.is_some() {
+                    self.guards_written_over(written.peeled_refs(), &at);
+                    self.kept_way(value_expr, &value);
+                }
                 let mut value = value;
                 if stores
                     && !through

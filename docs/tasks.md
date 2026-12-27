@@ -14,7 +14,7 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 `docs/audit-2026-12-22.md` and `docs/audit-2026-12-23.md`, of the compiler and the library,
 `docs/audit-game-2026-12-24.md`, of what a large game found, and four since then, on ownership, C
 libraries, valid programs, and references and views, whose findings are tasks T-1136 to T-1360.
-`tools/fuzz_mix.py`, `fuzz_std.py`, `fuzz_layout.py`, `fuzz_ties.py`, `fuzz_views.py`, `fuzz_nest.py`, `fuzz_held.py` and `fuzz_walks.py` write programs
+`tools/fuzz_mix.py`, `fuzz_std.py`, `fuzz_layout.py`, `fuzz_ties.py`, `fuzz_views.py`, `fuzz_nest.py`, `fuzz_held.py`, `fuzz_walks.py` and `fuzz_closures.py` write programs
 at random and look for more: run them on a change to the checker, the ties or the code generated.
 
 **Next**: T-1148, a loop over a map's values that grows them is refused, then the questions left for the user.

@@ -93,6 +93,10 @@ impl Analysis<'_> {
                 }
                 self.writes_end(w, self.body.expr(id).span, &mut value);
             }
+            if !self.guard_watch.is_empty() {
+                let (body, table, res) = (self.body, self.table, self.res);
+                self.guards_replaced_by(|w| w.expr_of(table, res, body, id));
+            }
             if let Some(tys) = self.drops.as_ref().and_then(|d| d.after.get(&id)).cloned() {
                 self.dropped(&tys, self.body.expr(id).span, &mut value);
             }
@@ -809,11 +813,7 @@ impl Analysis<'_> {
                 // kills the handle's place, the handle's own count is enough (T-0002).
                 self.guards_seen.insert(id);
                 match self.rc_handle(init_expr) {
-                    Some(places) => self.guard_watch.push(GuardWatch {
-                        guard: id,
-                        handle: places,
-                        depth: self.scopes.len(),
-                    }),
+                    Some(places) => self.watch_guard(id, init_expr, places),
                     None => {
                         self.guards_kept.insert(id);
                     }
@@ -1008,6 +1008,7 @@ impl Analysis<'_> {
                 for e in parts {
                     let value = self.expr(e);
                     let value = self.passed(e, value);
+                    self.kept_way(e, &value);
                     exact &= self.followed(e, &value) && value.held_views().is_empty();
                     self.held.push(value.held());
                 }

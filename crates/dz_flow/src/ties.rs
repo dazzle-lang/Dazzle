@@ -1063,7 +1063,7 @@ fn mutable_input(ty: &Ty) -> bool {
     )
 }
 
-fn points(ty: &Ty) -> bool {
+pub(crate) fn points(ty: &Ty) -> bool {
     // A closure points at what it captured (spec §7.8).
     matches!(
         ty,

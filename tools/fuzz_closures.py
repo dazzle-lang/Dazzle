@@ -1,0 +1,646 @@
+"""fuzz_closures.py: what a call of a closure does to what is in use around it (T-1365, T-1366).
+
+A closure's type says only what it kills, and a call of one says nothing of what the closure captured. Four
+families of program are made of the ways that could matter:
+
+- `rc`: a closure replaces an `Rc` while a block uses its value, by each way to replace one, each way to
+  run a closure, and each place the `Rc` may be. Replacing it is allowed, and the value has to live until
+  the block ends (spec §14.5), so each must be accepted, and right with every value on the heap under
+  AddressSanitizer.
+- `view`: a closure, or a function, keeps a view in what it captured or was lent, and what it views is
+  freed after. A `bad` one is refused, and a `good` one, which views what nothing frees, is accepted.
+- `given`: a function gives a view of an `Rc`'s value, or of a static, to a function value it was given, a closure or a plain
+  function, that frees it through another handle and reads on.
+- `kill`: a closure ends what is in use around its call, a payload, an element or a `Box`'s value. Refused, or
+  right.
+
+    DZ=target/debug/dz python tools/fuzz_closures.py [--only rc] [--batch 40] [--jobs 4] [--no-run] [--work DIR]
+
+Accepted programs are run, many to a program, with clang's AddressSanitizer; one that fails is run again
+alone. Prints each that is wrong, and exits 1 if there is any."""
+
+import argparse
+import collections
+import itertools
+import os
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+PRELUDE = """struct Bag {
+    pub items: List<String>
+    pub next: Rc<Bag> = null
+}
+
+struct Own {
+    pub n: i32
+    pub h: Rc<Bag>
+
+    pub fn drop_it(&mut self) {
+        self.h = null
+    }
+}
+
+union Shape {
+    Named { name: String }
+    Round { r: i32 }
+}
+
+#[thread_local]
+pub static NAMES: List<String> = List<String>()
+
+#[thread_local]
+static KEPT: Rc<Bag> = null
+
+view struct Runs {
+    pub f: view fn()
+
+    pub fn go(&self) {
+        (self.f)()
+    }
+}
+
+view struct Last {
+    pub f: view fn()
+}
+
+impl Drop for Last {
+    fn drop(&mut self) {
+        (self.f)()
+    }
+}
+
+view struct Hold {
+    pub at: &str
+}
+
+fn text(n: i32) -> String {
+    return format!("a text too long to be kept inside the string {}", n)
+}
+
+fn bag(n: i32) -> Rc<Bag> {
+    let mut b = Bag{ items: List<String>() }
+    b.items.push(text(n))
+    return Rc<Bag>(b)
+}
+
+fn run(f: view fn()) {
+    f()
+}
+
+fn twice(f: view fn()) {
+    run(f)
+    f()
+}
+
+fn empty(h: &mut Rc<Bag>) {
+    h = null
+}
+
+fn three() -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(3)
+    xs.push(1)
+    xs.push(2)
+    return xs
+}
+"""
+
+# --- how a closure is run: what is made before the block, and the lines in it. `{c}` is the closure's
+# body, already indented lines.
+RUN = {
+    "named": ("", "let f_ = fn() {{ {c} }}\nf_()"),
+    "before": ("let f_ = fn() {{ {c} }}", "f_()"),
+    "handed": ("", "run(fn() {{ {c} }})"),
+    "handed_before": ("let f_ = fn() {{ {c} }}", "run(f_)"),
+    "twice": ("", "twice(fn() {{ {c} }})"),
+    "loop": ("", "for _i in 0..2 {{\nrun(fn() {{ {c} }})\n}}"),
+    "struct_method": ("let r_ = Runs{{ f: fn() {{ {c} }} }}", "r_.go()"),
+    "struct_field": ("", "let r_ = Runs{{ f: fn() {{ {c} }} }}\n(r_.f)()"),
+    "struct_ref": ("let r_ = Runs{{ f: fn() {{ {c} }} }}\nlet q_ = &r_", "q_.go()"),
+    "dropped": ("", "{{\nlet d_ = Last{{ f: fn() {{ {c} }} }}\n}}"),
+    "tuple": ("let t_ = (fn() {{ {c} }}, 1)", "(t_.0)()"),
+    "optional": ("let mut o_: (view fn())? = fn() {{ {c} }}", "let g_ = o_ or unreachable\ng_()"),
+    "closure": ("", "let f_ = fn() {{ {c} }}\nlet g_ = fn() {{ f_() }}\ng_()"),
+    "nested": ("", "run(fn() {{ run(fn() {{ {c} }}) }})"),
+    "retain": ("let mut xs_ = three()", "xs_.retain(fn(_x) {{ {c}\nreturn true }})"),
+    "sort_by": ("let mut xs_ = three()", "xs_.sort_by(fn(a_, b_) {{ {c}\nreturn a_ < b_ }})"),
+    "filter": ("let xs_ = three()", "for x_ in xs_.filter(fn(_x) {{ {c}\nreturn true }}) {{\nassert(x_ > 0)\n}}"),
+    # Its first element is asked of when it is made, so what it does waits for the second.
+    "filter_before": ("let xs_ = three()\nlet it_ = xs_.filter(fn(q_) {{ if q_ == 2 {{\n{c}\n}}\nreturn true }})",
+                      "for x_ in it_ {{\nassert(x_ > 0)\n}}"),
+    "map": ("let xs_ = three()", "for x_ in xs_.map(fn(x) {{ {c}\nreturn x + 1 }}) {{\nassert(x_ > 0)\n}}"),
+    "deferred": ("", "defer run(fn() {{ {c} }})"),
+}
+
+# --- how a closure lets go of the `Rc` at `{h}`, whose owner is `{o}`, a place written whole as `{w}`.
+LET_GO = {
+    "null": "{h} = null",
+    "other": "{h} = bag(9)",
+    "replace": "let _old = replace(&mut {h}, null)",
+    "fn": "empty(&mut {h})",
+    "whole": "{o} = {w}",
+    "method": "{o}.drop_it()",
+    "alias": "k_ = null",
+}
+
+# --- where the `Rc` is: what declares it, its place, its owner and the owner whole, and, for one that a
+# function is lent, that function's parameters and what it is given.
+HOME = {
+    "local": ("let mut h = bag(1)", "h", None, None),
+    "field": ("let mut o = Own{{ n: 1, h: bag(1) }}", "o.h", "o", "Own{{ n: 2, h: null }}"),
+    "tuple": ("let mut t = (bag(1), 1)", "t.0", None, None),
+    "nested": ("let mut o = (Own{{ n: 1, h: bag(1) }}, 1)", "o.0.h", "o.0", "Own{{ n: 2, h: null }}"),
+    "array": ("let mut l = [bag(1), bag(8)]", "l[0]", None, None),
+    "listed": ("let mut l = List<Rc<Bag>>()\nl.push(bag(1))", "l[0]", None, None),
+}
+OPEN = {
+    "if_let": ("if let &b = {h} {{\n{in_}\nprintln!(\"{{}}\", b.items[0])\n}}"),
+    "if_let_mut": ("if let &mut b = {h} {{\n{in_}\nprintln!(\"{{}}\", b.items[0])\n}}"),
+    "or": ("let b = {h} or return\n{in_}\nprintln!(\"{{}}\", b.items[0])"),
+}
+
+
+def indent(text):
+    """`text` with a line for each statement, by its braces."""
+    out, depth = [], 0
+    for line in text.replace("{ ", "{\n").replace(" }", "\n}").split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        back = len(line) - len(line.lstrip("})"))
+        out.append("    " * max(0, depth - (1 if back else 0)) + line)
+        depth += line.count("{") - line.count("}")
+    return "\n".join(out)
+
+
+def literal(text):
+    """Keep the braces of a struct literal and of a format string on their line."""
+    text = re.sub(r"(\w)\{ ([^{}\n]*) \}", r"\1{\2}", text)
+    return re.sub(r"(\w)\{ ([^{}\n]*\{[^{}\n]*\}[^{}\n]*) \}", r"\1{\2}", text)
+
+
+def fn(name, body, params="", more=""):
+    return f"fn {name}({params}){more} {{\n" + "\n".join(
+        "    " + l for l in indent(literal(body)).split("\n")) + "\n}\n\n"
+
+
+def rc_cases():
+    """`(name, text of its functions, what it prints, whether it may be refused)`."""
+    said = "a text too long to be kept inside the string 1\n"
+    for home, go, how, opened in itertools.product(HOME, LET_GO, RUN, OPEN):
+        decl, h, owner, whole = HOME[home]
+        effect = LET_GO[go]
+        if "{o}" in effect and owner is None:
+            continue
+        # A `defer` or a `let` in `or`'s block reads it before it runs.
+        before, inside = RUN[how]
+        c = effect.format(h=h, o=owner, w=(whole or "").format())
+        pre = before.format(c=c)
+        if go == "alias":
+            pre = f"let k_ = &mut {h}\n" + pre
+        block = OPEN[opened].format(h=h, in_=inside.format(c=c))
+        yield f"rc_{home}_{go}_{how}_{opened}", fn("@", "\n".join([decl.format(), pre, block])), said, False
+    # In a function lent the handle and something that replaces it.
+    lent = {
+        "closure": ("h: &Rc<Bag>, f: view fn()", "f()", "&h, fn() {{ h = null }}"),
+        "closure_on": ("h: &Rc<Bag>, f: view fn()", "run(f)", "&h, fn() {{ h = null }}"),
+        "struct": ("h: &Rc<Bag>, r: &Runs", "r.go()", "&h, &Runs{{ f: fn() {{ h = null }} }}"),
+        "struct_val": ("h: &Rc<Bag>, r: Runs", "(r.f)()", "&h, Runs{{ f: fn() {{ h = null }} }}"),
+        "captured": ("h: &Rc<Bag>, f: view fn()", "let g_ = fn() {{ f() }}\ng_()", "&h, fn() {{ h = null }}"),
+        "mut": ("h: &Rc<Bag>, k: &mut Rc<Bag>", "k = null", "&h, &mut h"),
+        "mut_fn": ("h: &Rc<Bag>, k: &mut Rc<Bag>", "empty(&mut k)", "&h, &mut h"),
+        "mut_closure": ("h: &Rc<Bag>, k: &mut Rc<Bag>", "run(fn() {{ k = null }})", "&h, &mut h"),
+        "retain": ("h: &Rc<Bag>, f: view fn()", "let mut xs_ = three()\nxs_.retain(fn(_x) {{ f()\nreturn true }})",
+                   "&h, fn() {{ h = null }}"),
+        "filter": ("h: &Rc<Bag>, f: view fn()", "let xs_ = three()\nfor _x in xs_.filter(fn(_y) {{ f()\nreturn true }}) {{\n}}",
+                   "&h, fn() {{ h = null }}"),
+        "drop": ("h: &Rc<Bag>, f: view fn()", "{{\nlet d_ = Last{{ f: f }}\n}}", "&h, fn() {{ h = null }}"),
+        "static": ("h: &Rc<Bag>", "KEPT = null", "&KEPT"),
+        "static_fn": ("h: &Rc<Bag>", "let_kept_go()", "&KEPT"),
+        "static_closure": ("h: &Rc<Bag>, f: view fn()", "f()", "&KEPT, fn() {{ KEPT = null }}"),
+        "own": ("h: &Rc<Bag>, o: &mut Own", "o.h = null", "&o.h, &mut o"),
+        "own_method": ("h: &Rc<Bag>, o: &mut Own", "o.drop_it()", "&o.h, &mut o"),
+        "own_whole": ("h: &Rc<Bag>, o: &mut Own", "o = Own{{ n: 2, h: null }}", "&o.h, &mut o"),
+        "list": ("h: &Rc<Bag>, l: &mut List<Rc<Bag>>", "l[0] = null", "&l[0], &mut l"),
+        "tuple": ("h: &Rc<Bag>, k: (&mut Rc<Bag>, i32)", "k.0 = null", "&h, (&mut h, 1)"),
+        "through": ("t: &Bag, k: &Rc<Bag>", "let mut d_ = k.clone()\nif let &mut x_ = d_ {{\nx_.next = null\n}}", None),
+        "through_fn": ("t: &Bag, k: &Rc<Bag>", "cut(k)", None),
+        "through_closure": ("t: &Bag, f: view fn()", "f()", None),
+    }
+    decls = "let mut h = bag(1)\nlet mut o = Own{{ n: 1, h: bag(1) }}\nlet mut l = List<Rc<Bag>>()\nl.push(bag(1))\nKEPT = bag(1)\nh.clone()\no.n += 1\n"
+    for (name, (params, inside, given)), opened in itertools.product(lent.items(), OPEN):
+        h = "h" if given else "t.next"
+        block = OPEN[opened]
+        if opened == "if_let_mut":
+            # Written through a `&mut` alone: the same handle, lent to write.
+            continue
+        text = fn("@f", block.format(h=h, in_=inside.format()), params)
+        if given:
+            main = decls.format() + f"@f({given.format()})"
+        else:
+            last = "fn() { if let &mut x_ = c { x_.next = null } }" if name == "through_closure" else "&c"
+            main = ("let mut a = bag(2)\nif let &mut x_ = a {\nx_.next = bag(1)\n}\nlet mut c = a.clone()\nc = a.clone()\n"
+                    f"if let &t = a {{\n@f(&t, {last})\n}}")
+        yield f"rc_lent_{name}_{opened}", text + fn("@", main), said, name.startswith("through")
+
+
+# --- where a closure keeps a view: what declares it, what stores the view `{v}` of a `&str` or a
+# `&String`, and what reads it.
+DEST = {
+    "str": ("let mut t: &str = \"\"", "t = {v}.as_str()", "println!(\"{{}}\", t)"),
+    "alias": ("let mut s_: &str = \"\"\nlet t = &mut s_", "t = {v}.as_str()", "println!(\"{{}}\", t)"),
+    "struct": ("let mut t = Hold{{ at: \"\" }}", "t.at = {v}.as_str()", "println!(\"{{}}\", t.at)"),
+    "whole": ("let mut t = Hold{{ at: \"\" }}", "t = Hold{{ at: {v}.as_str() }}", "println!(\"{{}}\", t.at)"),
+    "opt": ("let mut t: (&str)? = none", "t = {v}.as_str()", "println!(\"{{}}\", t or \"\")"),
+    "opt_ref": ("let mut t: (&String)? = none", "t = &{v}", "if let u_ = t {{\nprintln!(\"{{}}\", u_)\n}}"),
+    "slice": ("let mut t: &[]u8 = \"abc\".as_bytes()", "t = {v}.as_str().as_bytes()", "println!(\"{{}}\", t[0])"),
+    "array": ("let mut t: [2]&str = [\"\", \"\"]", "t[1] = {v}.as_str()", "println!(\"{{}}\", t[1])"),
+    "tuple": ("let mut t = (\"\", 1)", "t.0 = {v}.as_str()", "println!(\"{{}}\", t.0)"),
+    "list": ("let mut t = List<&str>()", "t.push({v}.as_str())", "println!(\"{{}}\", t[0])"),
+    "through": ("let mut t: &str = \"\"", "keep_(&mut t, &{v})", "println!(\"{{}}\", t)"),
+    "copied": ("let mut t: &str = \"\"", "let p_ = &{v}\nlet w_ = p_.as_str()\nt = w_", "println!(\"{{}}\", t)"),
+}
+# --- what is viewed: declared, named, freed after the call, and what the body needs in its `kills`.
+SOURCE = {
+    "static": ("NAMES.clear()\nNAMES.push(text(1))", "NAMES[0]", "NAMES.clear()", " kills NAMES"),
+    "local": ("let mut xs = List<String>()\nxs.push(text(1))", "xs[0]", "xs.clear()", ""),
+    "own": ("", "inner_", "", ""),
+    "rc": ("let mut h = bag(1)", "b.items[0]", "h = null", ""),
+}
+
+
+def view_cases():
+    for (dest, (td, store, read)), (src, (sd, name, free, kills)), how in itertools.product(
+            DEST.items(), SOURCE.items(), RUN):
+        if how in ("deferred",):
+            continue
+        before, inside = RUN[how]
+        c = store.format(v=name)
+        if src == "own":
+            c = f"let inner_ = text(1)\n{c}"
+        if src == "rc":
+            c = f"if let &b = h {{ {c} }}"
+        run = "\n".join(x for x in [before.format(c=c), inside.format(c=c)] if x)
+        for bad in (True, False):
+            if not bad and src in ("own", "rc"):
+                continue
+            after = f"{free}\n{read.format()}" if bad else f"{read.format()}\n{free}"
+            text = fn("@", "\n".join([td.format(), sd, run, after]), "", kills)
+            yield f"view_{'bad' if bad else 'unsaid'}_{dest}_{src}_{how}", text, None, True
+    # Freed by the function that calls the closure, or by the next pass of what calls it.
+    callee = {
+        "after": ("f: view fn()", "f()\nNAMES.clear()"),
+        "between": ("f: view fn()", "f()\nNAMES.clear()\nNAMES.push(text(2))\nf()"),
+        "struct": ("r: &Runs", "r.go()\nNAMES.clear()"),
+        "loop": ("f: view fn()", "for _i in 0..2 {{\nf()\nNAMES.clear()\nNAMES.push(text(2))\n}}"),
+    }
+    for (dest, (td, store, read)), (when, (params, body)) in itertools.product(DEST.items(), callee.items()):
+        closure = "fn() {{ " + store.format(v="NAMES[0]") + " }}"
+        if when in ("between", "loop"):
+            closure = "fn() {{ if t_ {{ " + read.format() + " }} else {{ t_ = true\n" + store.format(v="NAMES[0]") + " }} }}"
+        given = "&Runs{{ f: " + closure + " }}" if when == "struct" else closure
+        text = fn("@f", body.format(), params, " kills NAMES")
+        main = "\n".join([td.format(), "let mut t_ = false\nt_ = false", SOURCE["static"][0],
+                          "@f(" + given.replace("{{", "{").replace("}}", "}") + ")", read.format()])
+        yield f"view_bad_{dest}_callee_{when}", text + fn("@", main, "", " kills NAMES"), None, True
+        # What the function shows it: a text of its own.
+        text = fn("@f", "let s_ = text(1)\nf(&s_)", "f: view fn(s: &String)")
+        main = "\n".join([td.format(), "@f(fn(s) { " + store.format(v="s") + " })", read.format()])
+        yield f"view_bad_{dest}_shown_{when}", text + fn("@", main), None, True
+    # The same by a function, a method, a trait's, one called by its value, and what makes a struct.
+    fns = {
+        "fn": ("fn @f(t: &mut &str){s} {{\n    t = NAMES[0].as_str()\n}}\n\n", "@f(&mut t)", "t", "NAMES to t"),
+        "fn_on": ("fn @g(t: &mut &str) sends NAMES to t {{\n    t = NAMES[0].as_str()\n}}\n\nfn @f(t: &mut &str){s} {{\n    @g(&mut t)\n}}\n\n",
+                  "@f(&mut t)", "t", "NAMES to t"),
+        "fn_list": ("fn @f(t: &mut List<&str>) kills t%items{s} {{\n    t.push(NAMES[0].as_str())\n}}\n\n", "@f(&mut l)", "l[0]", "NAMES to t"),
+        "fn_struct": ("fn @f(t: &mut Hold){s} {{\n    t.at = NAMES[0].as_str()\n}}\n\n", "@f(&mut o)", "o.at", "NAMES to t"),
+        "method": ("view struct V@ {{\n    pub at: &str\n\n    pub fn pick(&mut self){s} {{\n        self.at = NAMES[0].as_str()\n    }}\n}}\n\n",
+                   "let mut v = V@{ at: \"\" }\nv.pick()", "v.at", "NAMES to self"),
+        "ctor": ("view struct V@ {{\n    pub at: &str\n\n    pub V@() {{\n        self.at = NAMES[0].as_str()\n    }}\n}}\n\n",
+                 "let v = V@()", "v.at", None),
+        "value": ("fn @f(t: &mut &str){s} {{\n    t = NAMES[0].as_str()\n}}\n\n",
+                  "let g_: fn(t: &mut &str) = @f\ng_(&mut t)", "t", "NAMES to t"),
+        "value_said": ("fn @f(t: &mut &str){s} {{\n    t = NAMES[0].as_str()\n}}\n\n",
+                       "let g_: fn(t: &mut &str) sends NAMES to t = @f\ng_(&mut t)", "t", "NAMES to t"),
+        "trait": ("trait P@ {{\n    fn pick(&self, t: &mut &str)\n}}\n\nstruct S@ {{\n    pub n: i32\n}}\n\nimpl P@ for S@ {{\n"
+                  "    fn pick(&self, t: &mut &str){s} {{\n        t = NAMES[0].as_str()\n    }}\n}}\n\n",
+                  "let p_ = S@{ n: 1 }\np_.pick(&mut t)", "t", "NAMES to t"),
+        "trait_said": ("trait P@ {{\n    fn pick(&self, t: &mut &str) sends NAMES to t\n}}\n\nstruct S@ {{\n    pub n: i32\n}}\n\nimpl P@ for S@ {{\n"
+                       "    fn pick(&self, t: &mut &str){s} {{\n        t = NAMES[0].as_str()\n    }}\n}}\n\n",
+                       "let p_ = S@{ n: 1 }\np_.pick(&mut t)", "t", "NAMES to t"),
+    }
+    decls = "NAMES.clear()\nNAMES.push(text(1))\nlet mut t: &str = \"\"\nlet mut l = List<&str>()\nlet mut o = Hold{ at: \"\" }"
+    for name, (text, call, read, clause) in fns.items():
+        for said, bad in itertools.product((False, True), (True, False)):
+            if said and clause is None:
+                continue
+            show = f"println!(\"{{}}\", {read})"
+            use = "o.at = t\nl.push(o.at)" if name not in ("fn_list", "fn_struct") else "t = \"\"\nprint!(\"{}\", t)"
+            main = "\n".join([decls, call, f"NAMES.clear()\n{show}" if bad else f"{use}\n{show}\nNAMES.clear()"])
+            kind = "bad" if bad else "good" if said and name not in ("value", "trait") else "unsaid"
+            yield (f"view_{kind}_by_{name}_{'said' if said else 'silent'}{'_after' if not bad else ''}",
+                   text.format(s=f" sends {clause}" if said else "") + fn("@", main, "", " kills NAMES"), None, True)
+
+
+def kill_cases():
+    alive = {
+        "optional": ("let mut o: String? = text(1)", "if let &b = o {{\n{in_}\nprintln!(\"{{}}\", b)\n}}",
+                     {"none": "o = none", "other": "o = text(2)"}),
+        "box": ("let mut o = Box<String>(text(1))", "if let &b = o {{\n{in_}\nprintln!(\"{{}}\", b)\n}}",
+                {"null": "o = null", "other": "o = Box<String>(text(2))"}),
+        "payload": ("let mut o = Shape::Named{{ name: text(1) }}",
+                    "switch o {{\ncase Named(&b) {{\n{in_}\nprintln!(\"{{}}\", b.name)\n}}\ncase Round {{\n}}\n}}",
+                    {"other": "o = Shape::Round{{ r: 1 }}"}),
+        "element": ("let mut o = List<String>()\no.push(text(1))", "let b = &o[0]\n{in_}\nprintln!(\"{{}}\", b)",
+                    {"clear": "o.clear()", "whole": "o = List<String>()", "element": "o[0] = text(2)"}),
+        "for": ("let mut o = List<String>()\no.push(text(1))", "for &b in o {{\n{in_}\nprintln!(\"{{}}\", b)\n}}",
+                {"clear": "o.clear()", "push": "o.push(text(2))"}),
+        "field": ("let mut o = Bag{{ items: List<String>() }}\no.items.push(text(1))",
+                  "let b = o.items[0].as_str()\n{in_}\nprintln!(\"{{}}\", b)",
+                  {"clear": "o.items.clear()", "whole": "o = Bag{{ items: List<String>() }}"}),
+        "in_rc": ("let mut o = bag(1)\nlet mut c = o.clone()", "if let &x_ = o {{\nlet b = x_.items[0].as_str()\n{in_}\nprintln!(\"{{}}\", b)\n}}",
+                  {"clear": "if let &mut y_ = c {{ y_.items.clear() }}", "element": "if let &mut y_ = c {{ y_.items[0] = text(2) }}"}),
+        "sliced_in_rc": ("let mut o = bag(1)\nlet mut c = o.clone()", "if let &x_ = o {{\nlet l_ = x_.items[..]\nlet b = l_[0].as_str()\n{in_}\nprintln!(\"{{}}\", b)\n}}",
+                  {"clear": "if let &mut y_ = c {{ y_.items.clear() }}", "element": "if let &mut y_ = c {{ y_.items[0] = text(2) }}"}),
+        "static": ("NAMES.clear()\nNAMES.push(text(1))", "let b = NAMES[0].as_str()\n{in_}\nprintln!(\"{{}}\", b)",
+                   {"clear": "NAMES.clear()", "element": "NAMES[0] = text(2)"}),
+    }
+    for name, (decl, block, effects) in alive.items():
+        for (e, effect), how in itertools.product(effects.items(), RUN):
+            before, inside = RUN[how]
+            c = effect.format()
+            text = "\n".join([decl.format(), before.format(c=c), block.format(in_=inside.format(c=c))])
+            yield f"kill_{name}_{e}_{how}", fn("@", text, "", " kills NAMES" if name == "static" else ""), None, True
+
+
+# --- what a function gives to the function value `f` it was given: its parameters, how it calls `f`, the type of
+# what is given, what it is given beside `f`. `{w}` is a second handle, which a plain function has to be given.
+GIVES = {
+    "value": ("h: &Rc<Bag>", "if let &x = h {{\nf(x{w})\n}}", "&Bag", "&h"),
+    "value_or": ("h: &Rc<Bag>", "let x = h or return\nf(&x{w})", "&Bag", "&h"),
+    "part": ("h: &Rc<Bag>", "if let &x = h {{\nf(&x.items[0]{w})\n}}", "&String", "&h"),
+    "text": ("h: &Rc<Bag>", "if let &x = h {{\nf(x.items[0].as_str(){w})\n}}", "&str", "&h"),
+    "list": ("h: &Rc<Bag>", "if let &x = h {{\nf(&x.items{w})\n}}", "&List<String>", "&h"),
+    "slice": ("h: &Rc<Bag>", "if let &x = h {{\nf(x.items[..]{w})\n}}", "&[]String", "&h"),
+    "iter": ("h: &Rc<Bag>", "if let &x = h {{\nf(x.items.iter(){w})\n}}", "SliceIter<String>", "&h"),
+    "each": ("h: &Rc<Bag>", "if let &x = h {{\nfor &s_ in x.items {{\nf(s_{w})\n}}\n}}", "&String", "&h"),
+    "kids": ("h: &List<Rc<Bag>>", "for &k in h {{\nif let &x = k {{\nf(x{w})\n}}\n}}", "&Bag", "&kids_"),
+    "owner": ("h: &Own", "if let &x = h.h {{\nf(x{w})\n}}", "&Bag", "&own_"),
+    "weak": ("h: &Weak<Bag>", "if let &x = h {{\nf(x{w})\n}}", "&Bag", "&weak_"),
+    "clone": ("h: &Rc<Bag>", "let c_ = h.clone()\nif let &x = c_ {{\nf(x{w})\n}}", "&Bag", "&h"),
+    "on": ("h: &Rc<Bag>", "if let &x = h {{\n@on(x, f{w})\n}}", "&Bag", "&h"),
+    "through": ("h: &Rc<Bag>", "@in(h, f{w})", "&Bag", "&h"),
+    "kept_across": ("h: &Rc<Bag>", "if let &x = h {{\nlet s_ = x.items[0].as_str()\nf(x{w})\nprintln!(\"{{}}\", s_)\n}}", "&Bag", "&h"),
+    "in_struct": ("h: &Rc<Bag>", "let g_ = @G{{ f: f }}\nif let &x = h {{\n(g_.f)(x{w})\n}}", "&Bag", "&h"),
+    "in_closure": ("h: &Rc<Bag>", "let g_ = fn(b: &Bag) {{ f(b{w}) }}\nif let &x = h {{\ng_(x)\n}}", "&Bag", "&h"),
+    "static": ("_h: &Rc<Bag>", "f(&NAMES[0]{w})", "&String", "&h"),
+    "generic": ("h: &Rc<Bag>", "if let &x = h {{\n@any<Bag>(x, f{w})\n}}", "&Bag", "&h"),
+}
+# --- what is read of it after, by its type.
+READS = {
+    "&Bag": ("let r_ = x_.items[0].as_str()", "r_"),
+    "&String": ("let r_ = x_.as_str()", "r_"),
+    "&str": ("let r_ = x_", "r_"),
+    "&List<String>": ("let r_ = x_[0].as_str()", "r_"),
+    "&[]String": ("let r_ = x_[0].as_str()", "r_"),
+    "SliceIter<String>": ("let mut i_ = x_\nlet r_ = i_.get().as_str()", "r_"),
+}
+# --- what the function given does to the value meanwhile, by the handle `{c}`.
+FREES = {
+    "clear": "@clear(&{c})",
+    "write": "let mut d_ = {c}.clone()\nif let &mut y_ = d_ {{\ny_.items = List<String>()\n}}",
+    "element": "let mut d_ = {c}.clone()\nif let &mut y_ = d_ {{\ny_.items[0] = text(5)\n}}",
+    "static": "NAMES.clear()",
+    "reads": "if let &y_ = {c} {{\nprintln!(\"{{}}\", y_.items.len())\n}}",
+}
+SET_UP = ("let mut h = bag(1)\nlet c = h.clone()\nlet mut kids_ = List<Rc<Bag>>()\nkids_.push(h.clone())\n"
+          "let own_ = Own{ n: 1, h: h.clone() }\nlet weak_ = Weak<Bag>(&h)\nNAMES.clear()\nNAMES.push(text(1))\n")
+
+
+def given_cases():
+    for (gives, (params, calls, ty, arg)), (frees, free), plain in itertools.product(
+            GIVES.items(), FREES.items(), (False, True)):
+        if (frees == "static") != (gives == "static") and not (frees == "reads" and gives == "static"):
+            continue
+        pre, r = READS[ty]
+        w, wt = (", w", ", w: &Rc<Bag>") if plain else ("", "")
+        ft = f"fn({ty}{', &Rc<Bag>' if plain else ''})"
+        ft = ft if plain else "view " + ft
+        kills = " kills NAMES" if frees == "static" else ""
+        sig = f"f: {ft}{kills}{wt}"
+        for bad in (True,) if frees == "reads" else (True, False):
+            does = free.format(c="w" if plain else "c")
+            show = f"println!(\"{{}}\", {r})"
+            body = f"{pre}\n{does}\n{show}" if bad else f"{pre}\n{show}\n{does}"
+            text = ("fn @clear(h: &Rc<Bag>) {\n    let mut d = h.clone()\n    if let &mut y = d {\n"
+                    "        y.items.clear()\n    }\n}\n\n")
+            if gives in ("on", "through"):
+                text += fn("@on", f"f(x{w})", f"x: &Bag, {sig}")
+            if gives == "through":
+                text += fn("@in", f"if let &x = h {{\n@on(x, f{w})\n}}", f"h: &Rc<Bag>, {sig}")
+            if gives == "generic":
+                text += fn("@any<T>", f"f(x{w})", f"x: &T, {sig.replace('&Bag', '&T')}")
+            if gives == "in_struct":
+                text += f"view struct @G {{\n    pub f: {ft}\n}}\n\n"
+            text += fn("@f", calls.format(w=w), f"{params}, {sig}", kills)
+            if plain:
+                text += fn("@do", body, f"x_: {ty}, w: &Rc<Bag>", kills)
+                main = SET_UP + f"@f({arg}, @do, &c)"
+            else:
+                main = SET_UP + f"@f({arg}, fn(x_) {{ {body} }})"
+            yield (f"given_{'good' if frees == 'reads' else 'bad' if bad else 'after'}_{gives}_{frees}_{'fn' if plain else 'closure'}",
+                   text + fn("@", main, "", " kills NAMES"), None, True)
+    # By `std`'s own functions, of a list, a map or a set in an `Rc`, or of handles in one.
+    std = {
+        "filter": ("", "for &y in x.items.filter(fn(x_) {{ {c}\nreturn true }}) {{\nassert(y.len() > 0)\n}}", "&String"),
+        "map": ("", "for y in x.items.map(fn(x_) {{ {c}\nreturn 1 }}) {{\nassert(y > 0)\n}}", "&String"),
+        "filter_before": ("", "let it_ = x.items.filter(fn(x_) {{ {c}\nreturn true }})\nfor &y in it_ {{\nassert(y.len() > 0)\n}}", "&String"),
+        "retain_mut": ("mut", "x.items.retain(fn(x_) {{ {c}\nreturn true }})", "&String"),
+        "sort_mut": ("mut", "x.items.push(text(2))\nx.items.sort_by(fn(x_, _z) {{ {c}\nreturn false }})", "&String"),
+    }
+    for (name, (kind, call, ty)), (frees, free), bad in itertools.product(std.items(), FREES.items(), (True, False)):
+        if frees == "static" or frees == "reads" and not bad:
+            continue
+        pre, r = READS[ty]
+        show = f"println!(\"{{}}\", {r})"
+        c = f"{pre}\n{free.format(c='c')}\n{show}" if bad else f"{pre}\n{show}"
+        text = ("fn @clear(h: &Rc<Bag>) {\n    let mut d = h.clone()\n    if let &mut y = d {\n        y.items.clear()\n    }\n}\n\n")
+        main = SET_UP + f"if let &{'mut ' if kind else ''}x = h {{\n{call.format(c=c)}\n}}"
+        yield f"given_{'good' if frees == 'reads' else 'bad' if bad else 'after'}_std_{name}_{frees}", text + fn("@", main, "", " kills NAMES"), None, True
+    # Handles in a collection, each opened in the closure.
+    held = {
+        "list_retain": ("let mut m_ = List<Rc<Bag>>()\nm_.push(h.clone())", "m_.retain(fn(k_) {{ {c}\nreturn true }})"),
+        "list_filter": ("let mut m_ = List<Rc<Bag>>()\nm_.push(h.clone())", "for &y in m_.filter(fn(k_) {{ {c}\nreturn true }}) {{\nassert(y != null)\n}}"),
+        "list_sort": ("let mut m_ = List<Rc<Bag>>()\nm_.push(h.clone())\nm_.push(h.clone())", "m_.sort_by(fn(k_, _z) {{ {c}\nreturn false }})"),
+        "map_retain": ("let mut m_ = HashMap<i32, Rc<Bag>>()\nm_.insert(1, h.clone())", "m_.retain(fn(_k, k_) {{ {c}\nreturn true }})"),
+        "slots_retain": ("let mut m_ = SlotMap<Rc<Bag>>()\nm_.insert(h.clone())", "m_.retain(fn(_k, k_) {{ {c}\nreturn true }})"),
+    }
+    for (name, (decl, call)), (frees, free), bad in itertools.product(held.items(), FREES.items(), (True, False)):
+        if frees == "static" or frees == "reads" and not bad:
+            continue
+        show = "println!(\"{}\", r_)"
+        body = f"let r_ = x_.items[0].as_str()\n" + (f"{free.format(c='c')}\n{show}" if bad else f"{show}")
+        c = f"if let &x_ = k_ {{ {body} }}"
+        text = ("fn @clear(h: &Rc<Bag>) {\n    let mut d = h.clone()\n    if let &mut y = d {\n        y.items.clear()\n    }\n}\n\n")
+        yield (f"given_{'good' if frees == 'reads' else 'bad' if bad else 'after'}_held_{name}_{frees}",
+               text + fn("@", SET_UP + decl + "\n" + call.format(c=c), "", " kills NAMES"), None, True)
+
+
+HELPERS = """fn let_kept_go() {
+    KEPT = null
+}
+
+fn cut(k: &Rc<Bag>) {
+    let mut d = k.clone()
+    if let &mut x = d {
+        x.next = null
+    }
+}
+
+fn keep_(t: &mut &str, s: &String) sends s to t {
+    t = s.as_str()
+}
+
+"""
+FAMILIES = {"rc": rc_cases, "view": view_cases, "kill": kill_cases, "given": given_cases}
+
+
+def whole(cases):
+    """One program of `cases`, each named apart, and a line before what each prints."""
+    out, calls, kills = [PRELUDE, "\n", HELPERS], [], False
+    for i, (name, text, *_) in enumerate(cases):
+        out.append(text.replace("@", f"case_{i}_").replace("%", "@"))
+        kills |= " kills NAMES" in text
+        calls.append(f"    println!(\"= {name}\")\n    case_{i}_()\n")
+    out.append("fn main()" + (" kills NAMES" if kills else "") + " {\n" + "".join(calls) + "}\n")
+    return "".join(out)
+
+
+def environment(work):
+    env = dict(os.environ)
+    for k in ("DZ_CC", "DZ_CXX"):
+        env.pop(k, None)
+    env.update(ASAN_OPTIONS="detect_leaks=0", DZ_REGIONS="0", DZ_CACHE_DIR=str(work / "cache"),
+               DZ_CFLAGS="-g -fsanitize=address,undefined -fno-sanitize-recover=undefined")
+    clang = shutil.which("clang")
+    if os.name == "nt" and clang:
+        r = subprocess.run([clang, "--print-resource-dir"], capture_output=True, text=True)
+        env["PATH"] = str(Path(r.stdout.strip()) / "lib/windows") + os.pathsep + env["PATH"]
+    return env
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    a = argparse.ArgumentParser()
+    a.add_argument("--only", default="", help="a family, or the start of the names")
+    a.add_argument("--batch", type=int, default=40)
+    a.add_argument("--jobs", type=int, default=4)
+    a.add_argument("--no-run", action="store_true", help="only check")
+    a.add_argument("--work", default="target/fuzz_closures")
+    o = a.parse_args()
+    dz = os.path.abspath(os.environ.get("DZ", "target/debug/dz" + (".exe" if os.name == "nt" else "")))
+    work = Path(o.work).resolve()
+    env = environment(work)
+    cases = [c for f in FAMILIES.values() for c in f() if c[0].startswith(o.only)]
+
+    runs = itertools.count()
+    work.mkdir(parents=True, exist_ok=True)
+
+    def write(name, cases):
+        path = work / (name + ".dz")
+        path.write_bytes(whole(cases).encode())
+        return path
+
+    def check(cases):
+        """Each case with the codes of its errors: those with one are taken out until none has."""
+        out, left = [], cases
+        while left:
+            path = write(cases[0][0], left)
+            text = path.read_text(encoding="utf-8").split("\n")
+            r = subprocess.run([dz, "check", path], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            if r.returncode == 0:
+                return out + [(c, []) for c in left]
+            said = collections.defaultdict(set)
+            for code, line in re.findall(r"^error\[(DZ\d+)\].*?:(\d+):\d+\n", r.stderr + r.stdout, re.M | re.S):
+                # The case is the last one named by a declaration at or above the line.
+                at = next((m for m in (re.search(r"case_(\d+)_", l) for l in text[int(line) - 1::-1]) if m), None)
+                if at:
+                    said[int(at[1])].add(code)
+            if not said and len(left) > 1:
+                half = len(left) // 2
+                return out + check(left[:half]) + check(left[half:])
+            if not said:
+                return out + [(left[0], ["crash"])]
+            out += [(left[i], sorted(codes)) for i, codes in said.items()]
+            left = [c for i, c in enumerate(left) if i not in said]
+        return out
+
+    def run(batch):
+        """The cases of `batch` that are wrong, each with why."""
+        # A folder of its own each time: Windows takes one away a little after it is told to.
+        name = f"run_{os.getpid()}_{next(runs)}"
+        path = write(name, batch)
+        build = work / name
+        (build / "src").mkdir(parents=True)
+        (build / "dazzle.toml").write_text('[module]\nname = "fuzz"\nsources = ["src/**/*.dz"]\n\n[dependencies]\nstd = { open = true }\n\n[build]\noutput = "executable"\n')
+        (build / "src/main.dz").write_bytes(path.read_bytes())
+        path.unlink()
+        r = subprocess.run([dz, "run", "--cc", "clang", build], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env)
+        said = {p.split("\n", 1)[0]: p.split("\n", 1)[1] for p in r.stdout.replace("\r", "").split("= ")[1:]}
+        wrong = [(n, f"printed {said.get(n)!r}") for n, _, want, _ in batch if want is not None and said.get(n) != want]
+        if r.returncode == 0 and not wrong:
+            shutil.rmtree(build, ignore_errors=True)
+            return []
+        if len(batch) == 1:
+            why = re.findall(r"AddressSanitizer: \S+|runtime error: .*", r.stderr)
+            return [(batch[0][0], why[0] if why else wrong[0][1] if wrong else "it fails\n" + r.stderr[-600:])]
+        shutil.rmtree(build, ignore_errors=True)
+        # Where it stopped is where it went wrong; the rest is still to be run.
+        at = len(said) - 1 if r.returncode and said else None
+        if at is None or wrong and wrong[0][0] != batch[at][0]:
+            half = len(batch) // 2
+            return run(batch[:half]) + run(batch[half:])
+        rest = batch[at + 1:]
+        return run([batch[at]]) + (run(rest) if rest else [])
+
+    def groups(cases, n):
+        return [cases[i:i + n] for i in range(0, len(cases), n)]
+
+    with ThreadPoolExecutor(o.jobs) as pool:
+        # What a function value may do is asked of the whole program, so each is one.
+        alone = [c for c in cases if c[0].startswith(("rc_lent", "given"))]
+        batches = groups([c for c in cases if c not in alone], o.batch) + [[c] for c in alone]
+        results = [r for g in pool.map(check, batches) for r in g]
+        taken = [c for c, codes in results if not codes]
+        batches = groups([c for c in taken if c not in alone], o.batch) + [[c] for c in taken if c in alone]
+        wrong = [] if o.no_run else [w for g in pool.map(run, batches) for w in g]
+    ownership = {"DZ0410", "DZ0413", "DZ0414", "DZ0415", "DZ0416", "DZ0420", "DZ0421", "DZ0422", "DZ0436", "DZ0438",
+                 "DZ0568", "DZ0573", "DZ0584"}
+    counts = collections.defaultdict(collections.Counter)
+    for (name, _, _, may), codes in results:
+        kind = "_".join(name.split("_")[:2]) if name.startswith(("view", "given")) else name.split("_")[0]
+        counts[kind]["+".join(codes) or "accepted"] += 1
+        if set(codes) - ownership:
+            print("NOT A TEST", name, codes)
+        elif codes and (not may or name.startswith(("view_good", "given_good"))):
+            print("REFUSED", name, codes)
+    bad = {name for name, _ in wrong}
+    for (name, *_), codes in results:
+        # Refused is what they are for; run and right is what they may be.
+        if not codes and name not in bad and "_bad_" in name:
+            print("RIGHT", name)
+    for name, why in wrong:
+        print("WRONG", name, why)
+    for kind, c in counts.items():
+        print(f"{kind}: {sum(c.values())} programs: {dict(c)}")
+    print(f"{len(results)} programs, {len(taken)} accepted, {len(wrong)} of those wrong")
+    sys.exit(1 if wrong else 0)
+
+
+if __name__ == "__main__":
+    main()

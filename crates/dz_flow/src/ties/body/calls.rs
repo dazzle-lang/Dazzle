@@ -236,31 +236,9 @@ impl Analysis<'_> {
         };
         // A call given a `&mut` to the handle of a watched guard may replace it, which no
         // clause says, since replacing an `Rc` kills nothing the ties check follows (T-0002).
-        if !self.guard_watch.is_empty() {
-            if let (Some(value), Callee::Method { .. } | Callee::BaseMethod { .. }) =
-                (bare_recv, callee)
-            {
-                let writes = self
-                    .signature(callee, args, expression)
-                    .is_none_or(|s| s.sig.takes_self != Some(false));
-                if writes {
-                    let origins =
-                        if value.places.is_empty() { &value.views } else { &value.places };
-                    self.guards_meet_origins(&origins.clone(), value.unknown);
-                }
-            }
-            for (arg, value) in args.iter().zip(bare_values) {
-                let mutable = matches!(
-                    self.body.ty(*arg),
-                    Ty::Ref { mutable: true, .. }
-                        | Ty::Slice { mutable: true, .. }
-                        | Ty::Ptr { mutable: true, .. }
-                        | Ty::OwnPtr { mutable: true, .. }
-                );
-                if mutable {
-                    self.guards_meet_origins(&value.views, value.unknown);
-                }
-            }
+        if self.guarding.is_some() {
+            let on = (bare_recv.as_ref(), bare_called.as_ref());
+            self.guards_in_call(callee, args, on, bare_values, expression);
         }
         if matches!(self.parallel, Some((at, _)) if at == expression) {
             let recv_and_called = [recv.as_ref(), called.as_ref()];

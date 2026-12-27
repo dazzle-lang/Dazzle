@@ -18,9 +18,13 @@ mod moves;
 mod parallel;
 mod places;
 mod regions;
+mod replaced;
 mod stmts;
 mod stored;
 mod views;
+
+pub use replaced::unguarded;
+use replaced::{GuardWatch, Guarding};
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -1017,6 +1021,8 @@ struct Analysis<'a> {
     /// handle's place, or the walk lost track of what it does.
     guards_seen: HashSet<ExprId>,
     guards_kept: HashSet<ExprId>,
+    /// What only the walk for the guards asks ([`unguarded`]).
+    guarding: Option<Guarding>,
     /// Where this body drops values, when some type's `drop` writes through an `Rc` or a `Weak`
     /// (T-0795).
     drops: Option<std::rc::Rc<DropPoints>>,
@@ -1157,6 +1163,8 @@ struct Assumed {
     /// What the body gives of its parameters to threads and to calls is asked
     /// ([`given_to_threads`]).
     giving: bool,
+    /// Which guards the C may leave out is asked ([`unguarded`]).
+    guarding: Option<Guarding>,
 }
 
 /// `body`'s walk for [`crate::thread_reads`]: which of its parameters it gives to another
@@ -1519,6 +1527,7 @@ fn analyse_assuming(
         guard_watch: Vec::new(),
         guards_seen: HashSet::new(),
         guards_kept: HashSet::new(),
+        guarding: None,
         drops: None,
         written: Vec::new(),
         guards_open: Vec::new(),
@@ -1527,6 +1536,7 @@ fn analyse_assuming(
         signatures: RefCell::default(),
         foreign: false,
     };
+    cx.guarding = cx.assumed.guarding.take();
     if let Some(writes) = &cx.assumed.writes {
         if writes.drops_write() {
             cx.drops = Some(std::rc::Rc::new(DropPoints::of(body, table)));
@@ -1809,6 +1819,7 @@ fn analyse_assuming(
     if cx.assumed.freeing {
         cx.result.shared_kills = cx.shared_kills();
     }
+    cx.guards_left();
     // A body the walk could not follow keeps every guard: a kill may be where it did not look.
     if cx.result.incomplete.is_empty() && cx.result.unfollowed.is_empty() {
         let mut unguarded: Vec<ExprId> =
@@ -1817,30 +1828,6 @@ fn analyse_assuming(
         cx.result.unguarded = unguarded;
     }
     (cx.result, cx.regions, cx.homes)
-}
-
-/// A guard on an `Rc` being watched while its block is walked (T-0002).
-struct GuardWatch {
-    guard: ExprId,
-    handle: Vec<Place>,
-    depth: usize,
-}
-
-/// The `Guarded` nodes of `body` whose guard can be left out, for `dz_c` (spec §14.5,
-/// T-0002). Only a body that has a guard on an `Rc` is walked.
-pub fn unguarded(body: &Body, table: &TypeTable, res: &Resolution) -> HashSet<ExprId> {
-    let rc = res.lookup(res.prelude, "Rc");
-    let any = body.exprs.iter().any(|e| match &e.kind {
-        hir::ExprKind::Guarded { init, .. } => {
-            matches!(&body.expr(*init).kind, hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. }
-                if matches!(body.ty(*recv).peeled_refs(), Ty::Named { sym, .. } if Some(*sym) == rc))
-        }
-        _ => false,
-    });
-    if !any {
-        return HashSet::new();
-    }
-    analyse_body(body, table, res).unguarded.into_iter().collect()
 }
 
 impl Analysis<'_> {

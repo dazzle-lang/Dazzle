@@ -498,7 +498,10 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
     });
     let (regions, shared) =
         placement.as_ref().map(|p| (p.region_blocks(), p.shared_blocks())).unwrap_or_default();
-    let unguarded = dz_flow::ties::unguarded(body, g.table, g.res);
+    // The C of `std`'s is one for every program, so what a program's functions do is not asked.
+    let of_std = g.res.module_of_file(body.file) == Some(g.res.prelude);
+    let writes = (!of_std).then(|| g.handle_writes.clone());
+    let unguarded = dz_flow::ties::unguarded(body, g.table, g.res, writes);
     let mut l = Lower {
         g,
         body,

@@ -937,6 +937,7 @@ impl Analysis<'_> {
         let mut inputs = Vec::new();
         for (e, value) in parts {
             let value = self.passed(e, value);
+            self.kept_way(e, &value);
             inputs.push((self.may_write_through(self.body.ty(e)), value.held_views()));
             lost |= !self.followed(e, &value);
             for site in value.all_owned() {

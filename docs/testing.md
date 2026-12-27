@@ -343,6 +343,7 @@ a C typedef of a number's limits (T-1185)
 | a scratch folder per test | `dz/tests/command.rs`, `dz/tests/stamp.rs`, `dz/tests/fix.rs` | **what the tools audit found** (T-1166, T-1167, T-1169): a header changed under a folder named `café`, a fix in a `\r\n` file and of a read-only one, a reader that stops, `dz expand` of a local struct |
 | `tests/run/instances_on_the_main_thread` | `dz/tests/run.rs` | A generic at a type the main thread owns, on the main thread, and the same generic elsewhere at another (§22.5, T-1160); what is refused is in `tests/errors/main_thread_in_an_instance*.dz` |
 | `tests/run/retain_closures` | `dz/tests/run.rs` | `retain` of a list, a map, a set and a slot map by a closure and by a plain function, each element dropped once; read meanwhile as a static and through another `Rc` (§14.4, T-0888). The refusals are in `tests/errors/retain_closure_reaches_its_collection.dz` and `retain_closure_keeps_what_it_is_shown.dz` |
+| `tests/run/rc_replaced_by_a_closure`, `crates/dz/tests/incremental.rs` | `dz/tests/run.rs`, itself | an `Rc` let go while its value is in use, by all that may do it without a signature that says so (§14.5, T-1365); an edit that starts to, in another module |
 | `tests/run/closure_and_outer_locals`, `tests/errors/closure_and_outer_locals.dz` | `dz/tests/run.rs`, `dz_driver/tests/errors.rs` | a closure's locals and the function's with the same numbers: literals, saved references, writes refused (T-1367) |
 | `tests/run/closures_given_to_threads` | `dz/tests/run.rs` | Closures that may run on another thread: in a call, a local, a field, a pass, through `lends` (§22.7, T-1162); the refusals are in `tests/errors/closure_given_to_a_thread.dz` |
 | `tests/run/guards_read_at_once` | `dz/tests/run.rs` | A `MutexGuard` of a `Share` value read by several threads (§22.2, §22.10, T-1161); the refusals are in `tests/errors/mutex_guard_crosses.dz` |
@@ -477,6 +478,15 @@ python3 tools/fuzz_views.py --count=0                # all of them
 ```
 
 ## Fuzzing the threads checks
+
+**`tools/fuzz_closures.py`** (T-1365) runs closures in twenty ways, called by name, handed on, kept in a view struct, given to
+`retain`, `sort_by` or an iterator's adaptor, run by a `drop`, and has each do what a signature does not say: let an `Rc` go
+that is in use, keep a view, or free what is being read or what it was given. What is accepted is run under AddressSanitizer:
+
+```
+python3 tools/fuzz_closures.py                # all of it, some ten minutes
+python3 tools/fuzz_closures.py --only view    # a family, or the start of a program's name
+```
 
 `tools/fuzz_parallel.py` does the same for spec §22 under ThreadSanitizer (T-0277). Each case
 writes a list on other threads, by a `parallel for` or one call of a `parallel { … }` block,

@@ -486,6 +486,31 @@ const SCENARIOS: &[Scenario] = &[
         )],
         ..ONE_EDIT
     },
+    // And `rest0`, which did nothing, now lets go of an `Rc` that `look1` in `m001` was lent and is
+    // reading: `m001` must hold one of its own meanwhile, which it left out (T-1365).
+    Scenario {
+        name: "root_function_starts_replacing_a_handle",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(",
+                "pub struct Held0 {\n    pub n: i64\n}\n\n#[thread_local]\npub static HELD0: Rc<Held0> = null\n\npub fn rest0() {\n}\n\npub fn touch0(",
+            ),
+            Replace(
+                M001,
+                "pub fn touch1(",
+                "fn look1(h: &Rc<Held0>) -> i64 {\n    if let &b = h {\n        rest0()\n        return b.n\n    }\n    return 0\n}\n\npub fn touch1(",
+            ),
+            Replace(
+                M001,
+                M001_END,
+                "    HELD0 = Rc<Held0>(Held0{ n: 7 })\n    acc = (acc + look1(&HELD0)) % 1000003\n    return acc\n}",
+            ),
+        ],
+        edit: &[Replace(M000, "pub fn rest0() {\n}", "pub fn rest0() {\n    HELD0 = null\n}")],
+        ..ONE_EDIT
+    },
     Scenario {
         name: "reflected_type",
         project: Scale,

@@ -3156,6 +3156,19 @@ The body refused what every caller had been ready for since T-1136: a result who
 that refused it was older, from when a caller did not. Writing the programs to be refused before the rule was changed found that the same thing said through a field, `in p.text`, had been
 accepted all along and followed nowhere, so a store through it was lost. A task that says "refuses valid code and is not unsound" is about the program in it, and not about its neighbours.
 
+## What a call of a closure does unseen (T-1365; 2026-12-26)
+
+`retain` was given closures (T-0888), and asking what one of them may do found holes that had nothing to do with `retain`; one more came from a review. All are one
+question: what does a call do that the code around it is not told? Three answers were missing.
+
+- **It replaces an `Rc`** (T-1365). Replacing a handle is no kill, so no clause says it, and the guard that an `if let` holds was left out of the C by reading the body alone. The guard
+  is kept now wherever something run in the block may replace such a handle, worked out over the whole program. Two blocks of one example, `roguelike`, got their guard back.
+
+`tools/fuzz_closures.py` writes the effect, the way it is run, what is alive meanwhile, and what the closure is given, one of each. The family was wider than the reports:
+a view struct, a second `&mut`, a `defer` and a `drop` did the same as a closure. The last found was `std`'s own: `xs.filter(f)` runs `f` at each step of a loop
+that names no function, and the generator had the shape from its first version, with an effect that ran while the filter was made, before anything was at stake. A `bad` program that is
+accepted and prints nothing is to be read before it is called harmless.
+
 ## Two bodies, one numbering (T-1367; 2026-12-26)
 
 `dz_check` numbers a closure's locals and the function's from zero each, and kept both in the same maps, so what was noted of an outer local was read as said of a closure's. Valid code

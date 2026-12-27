@@ -11,7 +11,7 @@
 //! succeeded, under the same key as the build stamp (`fresh::key`): another `dz`, option or
 //! setting starts with none. It holds a hash of the module's sources and manifest (an
 //! imported header's declarations, for one of those), what placement decided for its bodies,
-//! what its bodies answer other bodies' placement, whether it read the type table, its
+//! what its bodies answer other bodies' placement, which `Rc` handles its calls may replace, whether it read the type table, its
 //! *facts*, and its ownership warnings.
 //!
 //! **Only the modules whose sources changed are placed** (T-0291), with every generic body,
@@ -32,7 +32,8 @@
 //! from it.
 //!
 //! **A module is affected** when its own record is missing or differs, or what placement
-//! decided for its bodies changed, or what it was decided for any generic body; and when the
+//! decided for its bodies changed, or what it was decided for any generic body, or which `Rc`
+//! handles the functions it calls may replace, which says the guards its C leaves out; and when the
 //! *interface* of any module it depends on, however indirectly, changed (T-0198), unless
 //! only where its items are changed. Then only the modules whose own functions reach that
 //! module's instances in the last build's pieces are affected (`dz_c::Pieces::cites`),
@@ -72,7 +73,7 @@ use dz_span::SourceMap;
 
 use crate::native::fnv1a;
 
-const FORMAT: &str = "dz module record 3";
+const FORMAT: &str = "dz module record 4";
 
 /// What one module's last build left.
 #[derive(Default)]
@@ -83,6 +84,9 @@ struct Record {
     /// What placement decided for the module's bodies, and for every generic body.
     placement: u64,
     templates: u64,
+    /// Which `Rc` handles the calls in the module may replace, which its C leaves guards out by
+    /// (`dz_flow::rc_writes::RcWrites::answers`): what the bodies called do, in any module.
+    guards: u64,
     /// What other bodies' placement reads of the module's (`dz_flow::release::answers`).
     answers: u64,
     /// What every body's placement reads that is worked out from the whole program, and
@@ -307,6 +311,7 @@ impl Records {
                 || !pieces_hold
                 || (placed && record.placement != facts.placement_of(m.id))
                 || record.templates != facts.templates
+                || record.guards != facts.guards_of(m.id)
             {
                 changed.insert(m.id);
             }
@@ -449,6 +454,7 @@ impl Records {
         text.push_str(&format!("copied {:016x}\n", interface.copied));
         text.push_str(&format!("placement {:016x}\n", facts.placement_of(m)));
         text.push_str(&format!("templates {:016x}\n", facts.templates));
+        text.push_str(&format!("guards {:016x}\n", facts.guards_of(m)));
         text.push_str(&format!("answers {:016x}\n", answers.of_module(m)));
         text.push_str(&format!("shared {:016x}\n", answers.shared));
         for owner in answers.whole(m) {
@@ -565,6 +571,7 @@ fn parse(text: &str) -> Option<(String, Record)> {
             "copied" => r.interface.copied = u64::from_str_radix(rest, 16).ok()?,
             "placement" => r.placement = u64::from_str_radix(rest, 16).ok()?,
             "templates" => r.templates = u64::from_str_radix(rest, 16).ok()?,
+            "guards" => r.guards = u64::from_str_radix(rest, 16).ok()?,
             "answers" => r.answers = u64::from_str_radix(rest, 16).ok()?,
             "shared" => r.shared = u64::from_str_radix(rest, 16).ok()?,
             "whole" => r.whole.push(rest.to_owned()),
@@ -678,6 +685,8 @@ impl Answers {
 /// module's interface.
 struct Facts {
     placement: HashMap<ModuleId, u64>,
+    /// What the guards of each module are left out by in other modules (T-1365).
+    guards: HashMap<ModuleId, u64>,
     templates: u64,
 }
 
@@ -693,15 +702,23 @@ impl Facts {
             files.iter().flat_map(|(m, fs)| fs.iter().map(move |f| (f.file, *m))).collect();
         let mut by_module: HashMap<ModuleId, Vec<u8>> = HashMap::new();
         let mut templates = Vec::new();
+        // A guard on an `Rc` is left out of the C by what the bodies it calls do (T-1365).
+        let mut guards: HashMap<ModuleId, Vec<u8>> = HashMap::new();
+        let handles = dz_flow::rc_writes::RcWrites::of_handles(hir, table, res);
         for (_, body) in hir.bodies() {
             let placed = placements.body(&body.owner).map(|p| p.fingerprint()).unwrap_or_default();
+            let answers = handles.answers(table, res, body);
             // A generic body's placement is what every instance of it is emitted with, in
             // whichever module uses it.
             let into = if dz_mono::is_template(table, &body.owner) {
+                templates.extend_from_slice(answers.as_bytes());
                 &mut templates
             } else {
                 match module_of.get(&body.file) {
-                    Some(m) => by_module.entry(*m).or_default(),
+                    Some(m) => {
+                        guards.entry(*m).or_default().extend_from_slice(answers.as_bytes());
+                        by_module.entry(*m).or_default()
+                    }
                     None => continue,
                 }
             };
@@ -718,12 +735,17 @@ impl Facts {
         templates.extend(dz_check::SharedCounts::of(table, hir).fingerprint(res));
         Facts {
             placement: by_module.into_iter().map(|(m, bytes)| (m, fnv1a(&bytes))).collect(),
+            guards: guards.into_iter().map(|(m, bytes)| (m, fnv1a(&bytes))).collect(),
             templates: fnv1a(&templates),
         }
     }
 
     fn placement_of(&self, m: ModuleId) -> u64 {
         self.placement.get(&m).copied().unwrap_or(0)
+    }
+
+    fn guards_of(&self, m: ModuleId) -> u64 {
+        self.guards.get(&m).copied().unwrap_or(0)
     }
 }
 

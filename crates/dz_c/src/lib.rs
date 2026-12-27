@@ -215,6 +215,9 @@ pub struct Gen<'a> {
     natives: HashSet<String>,
     /// Which `Rc`s count with atomics, for `counted_across_threads(T)` (spec §22.4).
     shared_counts: dz_check::SharedCounts,
+    /// Which functions may replace an `Rc` handle that is not their own, for the guards left out
+    /// (spec §14.5, T-1365).
+    handle_writes: std::rc::Rc<dz_flow::rc_writes::RcWrites>,
     /// Drop glue and other helpers made per type, by name.
     helpers: HashSet<String>,
     /// The drop glue of types whose drop runs only `std`'s code (`drop_is_std_only`): on a
@@ -355,6 +358,7 @@ impl<'a> Gen<'a> {
             placements,
             natives: HashSet::new(),
             shared_counts: Default::default(),
+            handle_writes: Default::default(),
             helpers: HashSet::new(),
             silent_drops: HashSet::new(),
             in_place_defaults: HashSet::new(),
@@ -471,6 +475,7 @@ pub fn lower(
         .map(|(_, b)| (b.file, b.span))
         .collect();
     g.shared_counts = dz_check::SharedCounts::of(table, hir);
+    g.handle_writes = std::rc::Rc::new(dz_flow::rc_writes::RcWrites::of_handles(hir, table, res));
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
     reflect::read_facts(&mut g, files, all_types);

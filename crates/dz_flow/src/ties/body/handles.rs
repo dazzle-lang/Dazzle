@@ -568,13 +568,10 @@ impl Analysis<'_> {
         if value.unknown {
             return None;
         }
-        let places: Vec<Place> = self
-            .targets(recv, &value)
-            .into_iter()
-            .map(|o| self.canonical(o).target)
-            .filter(|p| crate::ties::static_of(p.local).is_none())
-            .collect();
-        (!places.is_empty()).then_some(places)
+        let places: Vec<Place> =
+            self.targets(recv, &value).into_iter().map(|o| self.canonical(o).target).collect();
+        let known = |p: &Place| crate::ties::static_of(p.local).is_none();
+        (!places.is_empty() && places.iter().all(known)).then_some(places)
     }
 
     /// The block of the `if let` or `or` that took `guard`, a strong `Rc` of its own, ends at `span`,

@@ -55,6 +55,12 @@ pub struct Writes {
     opens_any: bool,
     /// It may call into C or C++, which may write the library's own globals (T-1146).
     pub into_c: bool,
+    /// The `Rc` types of which it may replace a handle that is not in a local of its own, `t.next =
+    /// null` or `self.texture = other`: no clause says it, since that is no kill. Worked out by
+    /// [`RcWrites::of_handles`] alone, for the guards that are left out (T-1365).
+    replaces: Vec<Ty>,
+    /// It may replace one of a type it cannot name.
+    replaces_any: bool,
 }
 
 /// How long a path in [`Writes::frees`] is kept, and how many for one type: a shorter path, and
@@ -71,6 +77,21 @@ impl Writes {
     /// Whether it may take a view into the value of an `Rc` that `held` may share one with.
     pub fn opens(&self, table: &TypeTable, held: &Ty) -> bool {
         self.opens_any || self.opens.iter().any(|t| table.handles_meet(t, held))
+    }
+
+    /// Whether it may replace a handle of the type `held`, one its caller lent or that it reaches
+    /// some other way.
+    pub fn replaces(&self, table: &TypeTable, held: &Ty) -> bool {
+        self.replaces_any || self.replaces.iter().any(|t| table.handles_meet(t, held))
+    }
+
+    fn add_replaced(&mut self, rcs: &[Ty], any: bool) {
+        self.replaces_any |= any;
+        for t in rcs {
+            if !self.replaces.contains(t) {
+                self.replaces.push(t.clone());
+            }
+        }
     }
 
     fn add_opened(&mut self, rc: &Ty) -> bool {
@@ -124,7 +145,9 @@ impl Writes {
         self.opens_any |= other.opens_any;
         changed |= other.into_c && !self.into_c;
         self.into_c |= other.into_c;
-        changed
+        let before = (self.replaces.len(), self.replaces_any);
+        self.add_replaced(&other.replaces, other.replaces_any);
+        changed || before != (self.replaces.len(), self.replaces_any)
     }
 
     fn add_rc(&mut self, rc: &Ty, births: &BirthSet) -> bool {
@@ -244,14 +267,30 @@ pub struct RcWrites {
     pub(crate) c_globals: Vec<SymbolId>,
     /// The C++ classes whose destructor is code, which a drop of one runs.
     destructors: HashSet<SymbolId>,
+    /// Made by [`Self::of_handles`].
+    handles: bool,
 }
 
 impl RcWrites {
     pub fn of(hir: &Hir, table: &TypeTable, res: &Resolution) -> RcWrites {
+        let births = Births::of(hir, table, res);
+        Self::worked_out(hir, table, res, RcWrites { births, ..RcWrites::default() })
+    }
+
+    /// Which functions may replace an `Rc` handle that is not their own, for the guards the C
+    /// leaves out ([`crate::ties::unguarded`]): that alone is answered, and nothing is worked out
+    /// where no body guards an `Rc` (T-1365).
+    pub fn of_handles(hir: &Hir, table: &TypeTable, res: &Resolution) -> RcWrites {
+        let none = RcWrites { handles: true, ..RcWrites::default() };
+        match hir.bodies().any(|(_, b)| b.with_closures().iter().any(|b| guards_an_rc(b, res))) {
+            true => Self::worked_out(hir, table, res, none),
+            false => none,
+        }
+    }
+
+    fn worked_out(hir: &Hir, table: &TypeTable, res: &Resolution, mut out: RcWrites) -> RcWrites {
         let prelude = crate::prelude_files(res);
         let rc_sym = res.lookup(res.prelude, "Rc");
-        let births = Births::of(hir, table, res);
-        let mut out = RcWrites { births, ..RcWrites::default() };
         let mut program: Vec<&Body> = Vec::new();
         let mut std_bodies: Vec<&Body> = Vec::new();
         for (_, top) in hir.bodies() {
@@ -288,21 +327,37 @@ impl RcWrites {
                 program.push(body);
             }
         }
-        out.threads = ThreadReads::of(&program, table, res);
+        if !out.handles {
+            out.threads = ThreadReads::of(&program, table, res);
+        }
         // Nothing opens an `Rc` to write, so nothing writes one: most programs.
-        let guards: Vec<_> = program.iter().map(|b| guard_writes(b, table, rc_sym)).collect();
+        let guards: Vec<_> = match out.handles {
+            true => vec![Vec::new(); program.len()],
+            false => program.iter().map(|b| guard_writes(b, table, rc_sym)).collect(),
+        };
+        let replaced: Vec<Held> = match out.handles {
+            true => program.iter().map(|b| replaced_in(b, table, res)).collect(),
+            false => vec![Held::default(); program.len()],
+        };
         let globals = table.foreign_statics.iter().copied();
         out.c_globals = globals.filter(|g| ended_by_c(table, *g)).collect();
-        if guards.iter().all(Vec::is_empty) && out.c_globals.is_empty() {
-            return RcWrites { births: out.births, threads: out.threads, ..RcWrites::default() };
+        let replaces = |r: &Held| r.any || !r.rcs.is_empty();
+        let writes = match out.handles {
+            true => replaced.iter().any(replaces),
+            false => !guards.iter().all(Vec::is_empty) || !out.c_globals.is_empty(),
+        };
+        if !writes {
+            let RcWrites { births, threads, handles, .. } = out;
+            return RcWrites { births, threads, handles, ..RcWrites::default() };
         }
         out.destructors = table.foreign_objects.iter().copied().collect();
         out.std_impls = std_impls(&std_bodies, table);
         out.std_ops = std_ops(&std_bodies, table, res, &out.std_impls);
         let mut nodes: Vec<(BodyOwner, Node)> = Vec::new();
         let mut made_values: Vec<(BodyOwner, Ty)> = Vec::new();
-        for (body, guards) in program.iter().zip(guards) {
+        for ((body, guards), held) in program.iter().zip(guards).zip(&replaced) {
             let mut node = Node::default();
+            node.direct.add_replaced(&held.rcs, held.any);
             for e in &body.exprs {
                 let ExprKind::Guarded { guard, .. } = &e.kind else { continue };
                 match &body.local(*guard).ty {
@@ -343,6 +398,7 @@ impl RcWrites {
             }
             for s in (0..body.stmts.len() as u32).map(StmtId) {
                 node.calls.extend(out.of_stmt(table, res, body, s));
+                node.values.extend(kept_by_loop(table, res, body, s));
             }
             for (i, e) in body.exprs.iter().enumerate() {
                 node.calls.extend(out.of_expr(table, res, body, ExprId(i as u32)));
@@ -367,6 +423,7 @@ impl RcWrites {
                                 _ => {}
                             }
                         }
+                        node.values.extend(kept_by_call(table, res, body, callee, args));
                     }
                     ExprKind::FnItem { sym, .. } => {
                         made_values.push((BodyOwner::Fn(*sym), e.ty.clone()));
@@ -704,7 +761,20 @@ impl RcWrites {
 
     /// The same for the statement `s`: each pass of a `for`, `let x: T`.
     pub fn stmt_of(&self, table: &TypeTable, res: &Resolution, body: &Body, s: StmtId) -> Writes {
-        self.all_of(|| self.of_stmt(table, res, body, s))
+        let mut out = self.all_of(|| self.of_stmt(table, res, body, s));
+        for ty in kept_by_loop(table, res, body, s) {
+            self.any_of(&ty, &mut out);
+        }
+        out
+    }
+
+    /// Add what any function made into a value of the type `called` writes.
+    fn any_of(&self, called: &Ty, out: &mut Writes) {
+        for (made, w) in &self.made {
+            if fits(called, made) {
+                out.add(w);
+            }
+        }
     }
 
     fn all_of(&self, bodies: impl FnOnce() -> Vec<BodyOwner>) -> Writes {
@@ -744,7 +814,8 @@ impl RcWrites {
 
     /// What the call `callee(args)` in `body` may write, through the bodies it runs and the
     /// function values it is given. A call through `body`'s own parameter is its caller's to
-    /// count, and writes nothing here.
+    /// count, and writes nothing here, but for the handles it may replace: its caller does not see
+    /// the guard `body` leaves out (T-1365).
     pub fn call(
         &self,
         table: &TypeTable,
@@ -758,6 +829,10 @@ impl RcWrites {
         if self.by_owner.is_empty() {
             return out;
         }
+        let given = |c: Called, f: ExprId| match c {
+            Called::Accounted if self.handles => Called::Any(body.ty(f).clone()),
+            c => c,
+        };
         if self.c_ends_views() && calls_c(table, res, body, callee, args, at) {
             out.add(&self.c_runs);
         }
@@ -769,16 +844,10 @@ impl RcWrites {
                 }
             }
             Called::Accounted => {}
-            Called::Any(ty) => {
-                for (made, w) in &this.made {
-                    if fits(&ty, made) {
-                        out.add(w);
-                    }
-                }
-            }
+            Called::Any(ty) => this.any_of(&ty, &mut out),
         };
         match callee {
-            Callee::Value(f) => add(self, value_called(body, *f, in_closure)),
+            Callee::Value(f) => add(self, given(value_called(body, *f, in_closure), *f)),
             c => {
                 for o in self.callee(table, res, body, c, args) {
                     add(self, Called::Body(o));
@@ -787,8 +856,53 @@ impl RcWrites {
         }
         for a in args {
             if let Some(c) = value_given(body, *a, in_closure) {
-                add(self, c);
+                add(self, given(c, *a));
             }
+        }
+        for ty in kept_by_call(table, res, body, callee, args) {
+            self.any_of(&ty, &mut out);
+        }
+        out
+    }
+
+    /// What decides the guards of `body` beyond its own text and the signatures it reads: which
+    /// handles each call in it, and each thing it runs with no call written, may replace. For a
+    /// build that keeps the C of a module nothing changed in. Empty for most bodies.
+    pub fn answers(&self, table: &TypeTable, res: &Resolution, body: &Body) -> String {
+        use std::fmt::Write;
+        let mut out = String::new();
+        for body in body.with_closures().iter().filter(|b| guards_an_rc(b, res)) {
+            let mut say = |at: char, i: usize, w: Writes| {
+                if w.replaces_any || !w.replaces.is_empty() {
+                    let mut tys: Vec<String> =
+                        w.replaces.iter().map(|t| format!("{t:?}")).collect();
+                    tys.sort();
+                    let _ = write!(out, "{at}{i} {} {tys:?};", w.replaces_any);
+                }
+            };
+            for (i, e) in body.exprs.iter().enumerate() {
+                let id = ExprId(i as u32);
+                if let ExprKind::Call { callee, args } = &e.kind {
+                    say('c', i, self.call(table, res, body, callee, args, id));
+                }
+                say('e', i, self.expr_of(table, res, body, id));
+            }
+            for i in 0..body.stmts.len() {
+                say('s', i, self.stmt_of(table, res, body, StmtId(i as u32)));
+            }
+            say('d', 0, self.dropped_in(table, body));
+        }
+        out
+    }
+
+    /// What the `drop`s that run anywhere in `body` may write.
+    pub(crate) fn dropped_in(&self, table: &TypeTable, body: &Body) -> Writes {
+        let mut out = Writes::default();
+        if self.by_owner.is_empty() || self.droppers.is_empty() && self.destructors.is_empty() {
+            return out;
+        }
+        for ty in DropPoints::of(body, table).types(body) {
+            out.add(&self.drop_of(table, ty));
         }
         out
     }
@@ -923,6 +1037,83 @@ fn holds_function(ty: &Ty) -> bool {
         Ty::Ref { inner, .. } => holds_function(inner),
         _ => false,
     }
+}
+
+/// The function values that one of `std`'s own types in a value of `ty` keeps, and calls from a
+/// body where nothing says so: `xs.filter(f)`, whose every step runs `f`, long after the call that
+/// was given it (T-1365). What a type of the program's keeps, its own methods call.
+fn kept_functions(table: &TypeTable, res: &Resolution, ty: &Ty) -> Vec<Ty> {
+    fn go(table: &TypeTable, res: &Resolution, ty: &Ty, out: &mut Vec<Ty>, depth: usize) {
+        match ty {
+            Ty::Ref { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
+                go(table, res, inner, out, depth)
+            }
+            Ty::Tuple(parts) => parts.iter().for_each(|p| go(table, res, p, out, depth)),
+            Ty::Array { elem, .. } => go(table, res, elem, out, depth),
+            // An adaptor of an adaptor: the types nest no deeper than the program writes them.
+            Ty::Named { sym, args } if res.symbol(*sym).module == res.prelude && depth < 64 => {
+                let Some(s) = table.struct_sig(*sym) else { return };
+                for (f, ty) in s.fields.iter().zip(table.field_types(*sym, args, &s.fields)) {
+                    match (&f.ty, table.normalize(&ty)) {
+                        (Ty::Fn { .. }, Ty::Fn { params, .. })
+                            if params.iter().any(|p| matches!(p, Ty::Assoc(_))) =>
+                        {
+                            out.push(Ty::Error);
+                        }
+                        (Ty::Fn { .. }, ty) => out.push(ty),
+                        (_, ty @ (Ty::Named { .. } | Ty::Ref { .. } | Ty::Optional(_))) => {
+                            go(table, res, &ty, out, depth + 1)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    go(table, res, ty, &mut out, 0);
+    out
+}
+
+/// Whether a value of `ty` may be any iterator, one of `std`'s that keeps a function included.
+fn any_iterator(table: &TypeTable, ty: &Ty) -> bool {
+    match ty.peeled_refs() {
+        Ty::Param(_) | Ty::Assoc(_) => true,
+        Ty::Named { sym, .. } => matches!(table.get(*sym), Some(ItemSig::Trait(_))),
+        _ => false,
+    }
+}
+
+/// The types of the function values each pass of the loop `s` may call from the iterator it walks:
+/// [`Ty::Error`], which any fits, where the iterator is not known.
+fn kept_by_loop(table: &TypeTable, res: &Resolution, body: &Body, s: StmtId) -> Vec<Ty> {
+    match implicit::loop_methods(body, s) {
+        Some((ty, _)) if any_iterator(table, ty) => vec![Ty::Error],
+        Some((ty, _)) => kept_functions(table, res, ty),
+        None => Vec::new(),
+    }
+}
+
+/// The same for the call `callee(args)`, by what its receiver and its arguments keep.
+fn kept_by_call(
+    table: &TypeTable,
+    res: &Resolution,
+    body: &Body,
+    callee: &Callee,
+    args: &[ExprId],
+) -> Vec<Ty> {
+    let mut out: Vec<Ty> =
+        args.iter().flat_map(|a| kept_functions(table, res, body.ty(*a))).collect();
+    if let Callee::Method { recv, owner, .. } | Callee::BaseMethod { recv, owner, .. } = callee {
+        out.extend(kept_functions(table, res, body.ty(*recv)));
+        // `it.advance()` of an `it: I`.
+        let steps = Some(*owner) == res.lookup(res.prelude, "Iterate");
+        if steps && any_iterator(table, body.ty(*recv)) {
+            out.push(Ty::Error);
+        }
+    }
+    out
 }
 
 fn unwrap(body: &Body, mut e: ExprId) -> ExprId {
@@ -1219,6 +1410,203 @@ pub fn guard_writes(
         out.push((id, rc));
     }
     out
+}
+
+/// The `Rc` handles a value holds, which go when it is written over.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Held {
+    pub rcs: Vec<Ty>,
+    /// It may hold one whose type cannot be named: a type parameter's, a trait object's.
+    pub any: bool,
+}
+
+impl Held {
+    /// Whether one of them may be a handle of the type `held`.
+    pub(crate) fn meets(&self, table: &TypeTable, held: &Ty) -> bool {
+        self.any || self.rcs.iter().any(|t| table.handles_meet(t, held))
+    }
+}
+
+/// The handles that go with a value of `ty`: itself, its fields', its elements'. Not those in the
+/// value of an `Rc` in it, which a body reaches only through a guard of that one.
+pub(crate) fn handles_held(table: &TypeTable, ty: &Ty) -> Held {
+    fn go(table: &TypeTable, ty: &Ty, out: &mut Held, seen: &mut Vec<Ty>) {
+        match ty {
+            Ty::OwnPtr { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
+                go(table, inner, out, seen)
+            }
+            Ty::Array { elem, .. } => go(table, elem, out, seen),
+            Ty::Tuple(parts) => parts.iter().for_each(|p| go(table, p, out, seen)),
+            Ty::Named { sym, .. } if table.is_handle(*sym) => {
+                if ty.has_params() {
+                    out.any = true;
+                } else if !out.rcs.contains(ty) {
+                    out.rcs.push(ty.clone());
+                }
+            }
+            Ty::Named { sym, args } => {
+                if seen.contains(ty) {
+                    return;
+                }
+                // A type that holds itself with other arguments names more each time.
+                if seen.len() > 256 {
+                    out.any = true;
+                    return;
+                }
+                seen.push(ty.clone());
+                args.iter().for_each(|a| go(table, a, out, seen));
+                // What a `Box` of a base holds may be a derived type's.
+                for (sym, args) in table.derived_from(*sym) {
+                    go(table, &Ty::Named { sym, args }, out, seen);
+                }
+                match table.get(*sym) {
+                    Some(ItemSig::Union { variants, .. }) => {
+                        for t in variants.iter().flat_map(|v| table.payload_types(*sym, args, v)) {
+                            go(table, &t, out, seen);
+                        }
+                    }
+                    Some(ItemSig::Trait(_)) => out.any = true,
+                    _ => {
+                        for owner in table.with_bases(*sym) {
+                            let Some(s) = table.struct_sig(owner) else { continue };
+                            let own = table.args_as(*sym, args, owner);
+                            for t in table.field_types(owner, &own, &s.fields) {
+                                go(table, &t, out, seen);
+                            }
+                        }
+                    }
+                }
+            }
+            Ty::Ref { .. } | Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Ptr { .. } => {}
+            _ => out.any |= ty.has_params(),
+        }
+    }
+    let mut out = Held::default();
+    go(table, ty, &mut out, &mut Vec::new());
+    out
+}
+
+/// Whether `body` holds an `Rc` for a block: an `if let` or an `or` on one.
+pub(crate) fn guards_an_rc(body: &Body, res: &Resolution) -> bool {
+    let rc = res.lookup(res.prelude, "Rc");
+    body.exprs.iter().any(|e| match &e.kind {
+        ExprKind::Guarded { init, .. } => match &body.expr(*init).kind {
+            ExprKind::Call { callee: Callee::Method { recv, .. }, .. } => {
+                let on = body.ty(*recv).peeled_refs();
+                matches!(on, Ty::Named { sym, .. } if Some(*sym) == rc)
+            }
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
+/// The handles `body` itself may write over that are in no local of its own.
+fn replaced_in(body: &Body, table: &TypeTable, res: &Resolution) -> Held {
+    let mut out = Held::default();
+    let mut add = |ty: &Ty| {
+        let held = handles_held(table, ty);
+        out.any |= held.any;
+        for t in held.rcs {
+            if !out.rcs.contains(&t) {
+                out.rcs.push(t);
+            }
+        }
+    };
+    for s in &body.stmts {
+        if let StmtKind::Assign { target, bind: false, .. } = &s.kind {
+            if !in_own_local(body, table, res, *target) {
+                add(body.ty(*target).peeled_refs());
+            }
+        }
+    }
+    for (i, e) in body.exprs.iter().enumerate() {
+        let ExprKind::Call { callee, args } = &e.kind else { continue };
+        for (e, ty) in lent_to_write(body, table, res, callee, args, ExprId(i as u32)) {
+            if !in_own_local(body, table, res, e) {
+                add(ty);
+            }
+        }
+    }
+    out
+}
+
+/// What a call of a function with no body in the program, `replace(&mut a, b)`, is lent to write,
+/// each with its type: it may put anything there. Not where a `kills` clause says what it does,
+/// which the ties hold its callers to, nor for `xs[i]`, which only finds the place.
+pub(crate) fn lent_to_write<'b>(
+    body: &'b Body,
+    table: &TypeTable,
+    res: &Resolution,
+    callee: &Callee,
+    args: &[ExprId],
+    at: ExprId,
+) -> Vec<(ExprId, &'b Ty)> {
+    let std = |sym: SymbolId| res.symbol(sym).module == res.prelude;
+    let (no_body, recv) = match callee {
+        Callee::Fn { sym, .. } => (std(*sym) || calls_c(table, res, body, callee, args, at), None),
+        Callee::Ctor { owner, .. } | Callee::Assoc { owner, .. } => (std(*owner), None),
+        Callee::Method { recv, owner, name, .. } | Callee::BaseMethod { recv, owner, name } => {
+            (std(*owner) && name != "index_mut", Some(*recv))
+        }
+        Callee::TraitFn { .. } => (false, None),
+        Callee::Value(_) => (calls_c(table, res, body, callee, args, at), None),
+    };
+    if !no_body {
+        return Vec::new();
+    }
+    let sig = crate::ties::body::call_signature(body, callee, args, at, table, res);
+    if sig.as_ref().is_some_and(|s| !s.sig.kills.is_empty()) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if let Some(r) = recv.filter(|_| sig.is_none_or(|s| s.sig.takes_self != Some(false))) {
+        out.push((r, body.ty(r).peeled_refs()));
+    }
+    for a in args {
+        if let Ty::Ref { mutable: true, inner }
+        | Ty::Ptr { mutable: true, inner }
+        | Ty::Slice { mutable: true, elem: inner } = body.ty(*a)
+        {
+            out.push((*a, inner.peeled_refs()));
+        }
+    }
+    out
+}
+
+/// Whether the place `e` is in a local that nothing outside `body` reaches: one of its own, or a
+/// parameter taken by value, down the fields and elements it owns.
+fn in_own_local(body: &Body, table: &TypeTable, res: &Resolution, mut e: ExprId) -> bool {
+    loop {
+        e = match &body.expr(e).kind {
+            ExprKind::Ref { place, .. } => *place,
+            // Through a reference it is wherever that refers to.
+            _ if crate::ties::points(body.ty(e)) => return false,
+            ExprKind::Local(l) => return own_local(body, table, *l),
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Index { base, .. } => *base,
+            // `xs[i]` of a list.
+            ExprKind::Deref(inner) => match &body.expr(*inner).kind {
+                ExprKind::Call { callee: Callee::Method { recv, owner, name, .. }, .. }
+                    if name == "index_mut" && res.symbol(*owner).module == res.prelude =>
+                {
+                    *recv
+                }
+                _ => return false,
+            },
+            _ => return false,
+        };
+    }
+}
+
+/// Whether `l` is a value `body` owns, which nothing reaches but by a reference made in `body`.
+pub(crate) fn own_local(body: &Body, table: &TypeTable, l: LocalId) -> bool {
+    let local = body.local(l);
+    !crate::ties::points(&local.ty)
+        && !crate::ties::contains_views(&local.ty, table)
+        && local.name != "self"
+        && !body.params[..body.captures].contains(&l)
 }
 
 /// What holds each expression of `body`.
