@@ -806,9 +806,23 @@ pub fn report(
         } else {
             (
                 format!("this points into `{actual}`, and the signature says `in {expected}`"),
-                "a returned reference must point where its signature's `in` says, since \
-                 that is what a caller trusts it to survive (spec §6.7)"
-                    .to_owned(),
+                match r.expected.iter().find(|e| {
+                    e.local == r.actual.local
+                        && !e.names_a_part()
+                        && r.actual.steps.starts_with(&e.steps)
+                }) {
+                    // What a call of the same function gives back, further down (T-1400).
+                    Some(e) => format!(
+                        "a returned reference must point where its signature's `in` says, since \
+                         that is what a caller trusts it to survive: write `in {}@*` to say that \
+                         it is anywhere under `{}` (spec §6.7)",
+                        show(e),
+                        show(e)
+                    ),
+                    None => "a returned reference must point where its signature's `in` says, \
+                             since that is what a caller trusts it to survive (spec §6.7)"
+                        .to_owned(),
+                },
             )
         };
         diags.push(

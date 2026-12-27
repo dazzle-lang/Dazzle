@@ -2,7 +2,7 @@
 id: T-1400
 title: A `find` that calls itself is told `in self`, and `in self@*` is what works
 milestone: M22
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2026-12-27
@@ -27,3 +27,12 @@ struct Node {
 
 fn main() { }
 ```
+
+## Done (2026-12-27)
+
+The help says `write in self@*`, wherever what is returned is under the place its `in` names. `dz fix` does not offer it: `in
+self.kids@items` is right for a function that does not call itself, and says more to a caller.
+
+## Where the code is
+
+- `crates/dz_flow/src/ties/report.rs`: `RETURN_OUTSIDE_TIE`
