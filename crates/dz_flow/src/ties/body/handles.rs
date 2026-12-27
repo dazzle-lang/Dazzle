@@ -128,7 +128,7 @@ impl Analysis<'_> {
         let names = self.signature(callee, args, expression);
         let name = |i: usize| {
             let p = names.as_ref().and_then(|s| s.sig.params.get(i));
-            p.map_or_else(|| "an argument".to_owned(), |p| p.name.clone())
+            p.map_or_else(|| NO_NAME.to_owned(), |p| p.name.clone())
         };
         for (i, (a, v)) in args.iter().zip(values).enumerate() {
             given.push((name(i), Some(self.body.expr(*a).span), v.held_views()));
@@ -157,7 +157,7 @@ impl Analysis<'_> {
         let span = self.body.expr(expression).span;
         for (other, other_span, origins) in given {
             let meets = |f: &&Place| {
-                origins.iter().any(|o| o.ended_by(f, Reach::Owned) || o.target.covers(f))
+                origins.iter().any(|o| o.ended_by(f, Reach::Owned) || self.leads_to(o, f))
             };
             let by_c = || match written.into_c && !is_c {
                 true => origins.iter().find_map(|o| self.ended_by_c(o)),
@@ -193,7 +193,7 @@ impl Analysis<'_> {
         let at = if from.places.is_empty() { &from.views } else { &from.places };
         let freed = self.places_freed(w);
         let meets =
-            |f: &&Place| at.iter().any(|o| o.ended_by(f, Reach::Owned) || o.target.covers(f));
+            |f: &&Place| at.iter().any(|o| o.ended_by(f, Reach::Owned) || self.leads_to(o, f));
         let Some(killed) = freed.iter().find(meets) else { return };
         let span = self.body.expr(copy).span;
         if self.reported.insert(span) {

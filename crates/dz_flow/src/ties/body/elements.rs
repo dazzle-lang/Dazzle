@@ -9,18 +9,39 @@ impl Analysis<'_> {
     /// `@items`, as the first is.
     pub(super) fn canonical(&self, mut origin: Origin) -> Origin {
         let canon = |p: &Place| {
-            crate::ties::canonical_place(
-                self.table,
-                self.res,
-                &crate::ties::root_ty(self.body, self.table, p.local),
-                p,
-            )
+            let root = crate::ties::root_ty(self.body, self.table, p.local);
+            // The value of an `Rc`, whose place is two steps under its guard: one may be another's
+            // (spec §14.5). What the ties name is under those (T-1368).
+            if let [Step::Storage, of @ (Step::Elements | Step::Element(_)), path @ ..] =
+                &p.steps[..]
+            {
+                if crate::ties::is_guard(self.body, p.local) {
+                    let mut steps = vec![Step::Storage, of.clone()];
+                    steps.extend(crate::ties::canonicalize(self.table, self.res, &root, path));
+                    return Place { local: p.local, steps };
+                }
+            }
+            crate::ties::canonical_place(self.table, self.res, &root, p)
         };
         origin.target = canon(&origin.target);
         origin.tie = canon(&origin.tie);
         // Compared with the signature's places by the return check, so spelt as they are.
         origin.payload = origin.payload.map(|p| Inside { whole: canon(&p.whole), ..p });
         origin
+    }
+
+    /// Whether what is given a view `o` may reach `killed` through it. A slice is of its list's
+    /// memory, `xs@items`, which is no place that `xs[*]` is under, and each element of it is one
+    /// (T-1368).
+    pub(super) fn leads_to(&self, o: &Origin, killed: &Place) -> bool {
+        let over = |p: &Place| {
+            p.covers(killed)
+                || p.steps.last() == Some(&Step::Storage) && {
+                    let elements = Origin::at(p.followed_by(&[Step::Elements]));
+                    self.canonical(elements).target.covers(killed)
+                }
+        };
+        over(&o.target) || o.broad && over(&o.tie)
     }
 
     pub(super) fn index_origins(&mut self, base: ExprId, value: &Value, span: Span) -> Vec<Origin> {

@@ -1,0 +1,75 @@
+// expect: DZ0420, DZ0420, DZ0420, DZ0420, DZ0420, DZ0413
+//
+// A slice, or what walks one, given to a call that ends what the elements own (spec §6.7, §14.5, T-1368):
+// it is of the list's memory, and the function it is given to reads the text of an element through it.
+
+struct Names {
+    pub items: List<String>
+    pub other: List<String>
+}
+
+view struct Part {
+    pub of: &[]String
+}
+
+fn put(x: &[]String, w: &mut List<String>) kills w[*] {
+    let s = x[0].as_str()
+    w[0] = format!("another")
+    println!("{}", s)
+}
+
+fn put_part(x: Part, w: &mut List<String>) kills w[*] {
+    let s = x.of[0].as_str()
+    w[0] = format!("another")
+    println!("{}", s)
+}
+
+fn rename(names: &Rc<Names>) {
+    let mut n = names.clone()
+    if let &mut m = n {
+        m.items[0] = format!("another")
+    }
+}
+
+fn read(x: &[]String, names: &Rc<Names>) {
+    let s = x[0].as_str()
+    rename(names)
+    println!("{}", s)
+}
+
+fn walk(x: SliceIter<String>, names: &Rc<Names>) {
+    for &s in x {
+        let t = s.as_str()
+        rename(names)
+        println!("{}", t)
+    }
+}
+
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut xs = List<String>()
+    xs.push(format!("one"))
+    let mut ys = xs.clone()
+    put(xs[..], &mut ys)                // another list's
+    put(xs[..], &mut xs)
+    put_part(Part{ of: xs[..] }, &mut xs)
+
+    let names = Rc<Names>(Names{ items: xs.clone(), other: xs.clone() })
+    if let &n = names {
+        read(n.other[..], &names)       // another field's
+        read(n.items[..], &names)
+        walk(n.items.iter(), &names)
+        let part = n.items[..]
+        run(fn() {
+            let s = part[0].as_str()
+            rename(&names)
+            println!("{}", s)
+        })
+        let first = part[0].as_str()
+        rename(&names)
+        println!("{}", first)
+    }
+}

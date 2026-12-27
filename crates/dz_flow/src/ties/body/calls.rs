@@ -1371,8 +1371,8 @@ impl Analysis<'_> {
             let inside = |o: &Origin, k: &Place| {
                 !o.lender && k.covers(&o.target) && owning.contains(&o.target)
             };
-            let reaches = |origins: &[Origin]| {
-                origins.iter().any(|o| o.target.covers(&kill) || inside(o, &kill))
+            let reaches = |this: &Self, origins: &[Origin]| {
+                origins.iter().any(|o| this.leads_to(o, &kill) || inside(o, &kill))
             };
             // What dies may be in the value of an `Rc`, which any `Rc` of a type whose value
             // may be the same one reaches, wherever it is held: an argument holding one
@@ -1384,7 +1384,7 @@ impl Analysis<'_> {
             };
             if receiver_owns_kill {
                 naming.push(("self".into(), None));
-            } else if reaches(&receiver) || through_handle(&handles.receiver) {
+            } else if reaches(self, &receiver) || through_handle(&handles.receiver) {
                 reaching.push(("self".into(), None));
             }
             // One got from a view struct whose `drop` this call may run: the callee, which takes
@@ -1497,11 +1497,11 @@ impl Analysis<'_> {
                 let held = handles.params.get(i).map_or(&[][..], Vec::as_slice);
                 if owns_kill {
                     naming.push((name, arg_spans.get(i).copied()));
-                } else if (holds && reaches(origins)) || through_handle(held) {
+                } else if (holds && reaches(self, origins)) || through_handle(held) {
                     reaching.push((name, arg_spans.get(i).copied()));
                 }
                 // One that is itself a view of the owner is said as an alias, below.
-                let said = holds && reaches(origins);
+                let said = holds && reaches(self, origins);
                 let led = reached.params.get(i).and_then(|r| match said {
                     true => ended_by(&ends, r),
                     false => ended_by_it(r),

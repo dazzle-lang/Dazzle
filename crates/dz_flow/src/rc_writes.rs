@@ -813,9 +813,9 @@ impl RcWrites {
     }
 
     /// What the call `callee(args)` in `body` may write, through the bodies it runs and the
-    /// function values it is given. A call through `body`'s own parameter is its caller's to
-    /// count, and writes nothing here, but for the handles it may replace: its caller does not see
-    /// the guard `body` leaves out (T-1365).
+    /// function values it is given. One that is `body`'s own parameter may be any function made into
+    /// a value of its type: its caller counts what it writes, and sees neither the view `body` gives
+    /// it nor the guard `body` leaves out (T-1365, T-1368).
     pub fn call(
         &self,
         table: &TypeTable,
@@ -830,7 +830,7 @@ impl RcWrites {
             return out;
         }
         let given = |c: Called, f: ExprId| match c {
-            Called::Accounted if self.handles => Called::Any(body.ty(f).clone()),
+            Called::Accounted => Called::Any(body.ty(f).clone()),
             c => c,
         };
         if self.c_ends_views() && calls_c(table, res, body, callee, args, at) {

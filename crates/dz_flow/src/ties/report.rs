@@ -203,22 +203,41 @@ pub fn report(
                 );
                 continue;
             }
+            // A parameter of a function value has no name.
+            let other = match other.as_str() {
+                super::body::NO_NAME => "what it is given".to_owned(),
+                name => format!("`{name}`"),
+            };
             let mut d = Diagnostic::error(
                 codes::ALIASED_KILL,
                 format!(
-                    "this call frees `{killed}` through another handle to it, and `{other}` \
-                     points there"
+                    "this call frees `{killed}` through another handle to it, and {other} points \
+                     there"
                 ),
             )
-            .at(file, place, format!("`{other}` points into `{killed}`, or holds it"));
+            .at(file, place, format!("{other} points into `{killed}`, or holds it"));
             if place != k.span {
                 d = d.with_secondary(file, k.span, format!("this call frees `{killed}`"));
             }
+            let by_value = body.exprs.iter().any(|e| {
+                e.span == k.span
+                    && matches!(
+                        &e.kind,
+                        dz_hir::ExprKind::Call { callee: dz_hir::Callee::Value(_), .. }
+                    )
+            });
+            let who = match by_value {
+                // This body cannot tell which it was given (T-1368).
+                true => {
+                    "the function called may be any that the program makes into a value of this \
+                         type, a closure or a `fn`, and one of them"
+                }
+                false => "the function, or one it calls,",
+            };
             diags.push(d.with_help(format!(
-                "the function, or one it calls, opens an `Rc` or a `Weak` that may be to the same \
-                 value and frees part of it, and inside it `{other}` would then point at freed \
-                 memory: give it a copy, `.clone()`, of what it reads, or do the freeing after the \
-                 call (spec §14.5, D-0185)"
+                "{who} opens an `Rc` or a `Weak` that may be to the same value and frees part of it, \
+                 and inside it {other} would then point at freed memory: give it a copy, `.clone()`, \
+                 of what it reads, or do the freeing after the call (spec §14.5, D-0185)"
             )));
             continue;
         }

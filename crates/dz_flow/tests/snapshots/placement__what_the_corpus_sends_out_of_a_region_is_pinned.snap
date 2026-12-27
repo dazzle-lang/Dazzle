@@ -737,6 +737,16 @@ tests/run/rc_handles_in_calls
   src/main.dz:330:36 List<Item>  heap: passed to `Rc<List<Item>>`
   src/main.dz:332:47 String  heap: passed to `xs.push`
   src/main.dz:333:47 String  heap: passed to `xs.push`
+tests/run/rc_replaced_by_a_closure
+  src/main.dz:58:12 Rc<Bag>  heap: a `Weak` can outlive the scope
+  src/main.dz:58:31 String  heap: passed to `Rc<Bag>`
+tests/run/rc_value_given_to_a_closure
+  src/main.dz:48:21 List<i32>  heap: assigned to `x.samples`, which is not a local of this body nor a field of one
+  src/main.dz:60:17 Texture{…}  heap: passed to `Rc<Texture>` (line 62)
+  src/main.dz:60:32 String  heap: passed to `Rc<Texture>` (line 62)
+  src/main.dz:62:12 Rc<Texture>  heap: a `Weak` can outlive the scope
+  src/main.dz:67:17 Sound{…}  heap: passed to `Rc<Sound>` (line 69)
+  src/main.dz:69:17 Rc<Sound>  heap: a `Weak` can outlive the scope
 tests/run/rc_value_while_held
   src/main.dz:11:12 Rc<Node>  heap: a `Weak` can outlive the scope
   src/main.dz:11:39 String  heap: passed to `Rc<Node>`
@@ -797,6 +807,18 @@ tests/run/relocate
 tests/run/resource_cache
   src/main.dz:71:18 Rc<T>  heap: a `Weak` can outlive the scope
   src/main.dz:130:20 List<u8>  heap: assigned to `x.pixels`, which is not a local of this body nor a field of one
+tests/run/retain_closures
+  src/main.dz:68:20 unit  heap: stored in `units` on every pass of a loop
+  src/main.dz:137:22 unit  heap: stored in `w` on every pass of a loop
+  src/main.dz:164:22 String  heap: stored in `names` on every pass of a loop
+  src/main.dz:164:40 unit  heap: stored in `names` on every pass of a loop
+  src/main.dz:222:30 List<String>  heap: a static's value
+  src/main.dz:225:39 HashMap<i32, String>  heap: a static's value
+  src/main.dz:233:20 String  heap: passed to `WORDS.push`
+  src/main.dz:234:26 String  heap: passed to `PLACES.insert`
+  src/main.dz:251:17 Rc<Bag>  heap: a `Weak` can outlive the scope
+  src/main.dz:251:37 List<String>  heap: passed to `Rc<Bag>`
+  src/main.dz:255:28 String  heap: passed to `bag.items.push`
 tests/run/roguelike_sim
   src/main.dz:221:21 World  shared region: `play`, lent to another thread
   src/main.dz:233:19 world.autopilot  heap: stored in `world` on every pass of a loop
@@ -1089,4 +1111,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-389 programs, 48 importing C++ or fetching with git left out
+393 programs, 48 importing C++ or fetching with git left out

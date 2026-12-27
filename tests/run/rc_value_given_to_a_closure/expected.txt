@@ -1,0 +1,10 @@
+still a stone with a name too long to be inside the string
+7 0
+a stone with a name too long to be inside the string
+a stone with a name too long to be inside the string used 1
+grass used 1
+a stone with a name too long to be inside the string used 2
+grass used 2
+0 pixels in a stone with a name too long to be inside the string
+still a stone with a name too long to be inside the string
+true

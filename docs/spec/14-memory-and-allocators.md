@@ -900,7 +900,8 @@ view of another part, or of a plain field, stays. (D-0162, D-0185)
 **Nor may a call free what it was given a view of.** What a function frees through its `Rc`s is
 worked out by path, `names` or `actors@items`, and a call whose receiver, argument or captured
 view is in what dies is `DZ0420`: inside the function the two are taken as separate, and it would
-read freed memory.
+read freed memory. A function value may be any function or closure that the program makes into a value of its type, so
+`f(x)`, of a parameter `f: view fn(&Unit)` and an `x` in an `Rc`, is refused where one of those frees it. (T-1368)
 
 ```dz error=DZ0420
 struct Unit {

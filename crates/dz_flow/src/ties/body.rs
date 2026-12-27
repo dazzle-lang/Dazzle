@@ -131,6 +131,9 @@ pub struct AliasedKill {
     pub by_handle: bool,
 }
 
+/// What [`AliasedKill::other`] says for a parameter of a function value, which has no name.
+pub(crate) const NO_NAME: &str = "an argument";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvalidReturn {
     pub span: Span,

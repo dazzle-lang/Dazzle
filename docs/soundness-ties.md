@@ -126,6 +126,10 @@ names. There are no hidden paths into a caller's memory:
   when anything it views is killed.
 - **A closure is a view** (§7.8). It captures by reference, its captures are views placed by
   the same rule, and it kills nothing it captured (`DZ0438`).
+- **A function value is any that fits its type** (T-1368), a parameter's too. Its caller counts what the one it
+  gives writes, against its own views; that this body gives it a view of an `Rc`'s value only this body knows.
+- **A slice leads to its elements** (T-1368). Its place is its list's memory, `xs@items`, and an element is `xs[*]`, not under it,
+  so that a kill of the memory and one of an element are told apart. What a call is given is asked for both.
 - **A call given a view and a handle to the same `Rc`** frees nothing the view is in (`DZ0420`,
   D-0185). The callee's body cannot tell: it takes its parameters as separate. So what each
   function frees is summed over the whole program, by path, and a path left out is a hole.

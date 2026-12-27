@@ -1,0 +1,99 @@
+// A function gives what an `Rc` holds to a closure or a function it was given (spec §14.5, T-1368). Those that read it,
+// or change what is not given, are allowed; one that frees what is given is `DZ0420`, in
+// `tests/errors/rc_value_given_to_a_function_value.dz`.
+
+struct Texture {
+    pub name:   String
+    pub pixels: List<i32>
+    pub uses:   i32 = 0
+}
+
+struct Sound {
+    pub samples: List<i32>
+}
+
+fn with(e: &Rc<Texture>, f: view fn(&Texture)) {
+    if let &x = e {
+        f(x)
+        println!("still {}", x.name)
+    }
+}
+
+fn with_name(e: &Rc<Texture>, f: view fn(&str)) {
+    if let &x = e {
+        f(x.name.as_str())
+    }
+}
+
+fn each(all: &List<Rc<Texture>>, f: fn(&Texture, &Rc<Texture>)) {
+    for &t in all {
+        if let &x = t {
+            f(x, t)
+        }
+    }
+}
+
+// A plain field of the value is not freed when it is written.
+fn count(t: &Texture, again: &Rc<Texture>) {
+    let mut o = again.clone()
+    if let &mut x = o {
+        x.uses += 1
+    }
+    println!("{} used {}", t.name, t.uses)
+}
+
+fn silence(s: &Rc<Sound>) {
+    let mut o = s.clone()
+    if let &mut x = o {
+        x.samples = List<i32>()
+    }
+}
+
+fn clear(t: &Rc<Texture>) {
+    let mut o = t.clone()
+    if let &mut x = o {
+        x.pixels.clear()
+    }
+}
+
+fn texture(name: &str) -> Rc<Texture> {
+    let mut t = Texture{ name: String(name) }
+    t.pixels.push(7)
+    return Rc<Texture>(t)
+}
+
+fn main() {
+    let mut stone = texture("a stone with a name too long to be inside the string")
+    let mut s = Sound{}
+    s.samples.push(1)
+    let sound = Rc<Sound>(s)
+
+    let mut sum = 0
+    with(&stone, fn(t) {
+        silence(&sound)
+        sum += t.pixels[0]
+    })
+    if let &x = sound {
+        println!("{} {}", sum, x.samples.len())
+    }
+
+    // The name is given, and the pixels go.
+    with_name(&stone, fn(name) {
+        clear(&stone)
+        println!("{}", name)
+    })
+
+    let mut all = List<Rc<Texture>>()
+    all.push(stone.clone())
+    all.push(texture("grass"))
+    each(&all, count)
+    each(&all, count)
+
+    // The handle let go, which is no change of the value: it lives until the block ends.
+    all.clear()
+    with(&stone, fn(t) {
+        stone = null
+        println!("{} pixels in {}", t.pixels.len(), t.name)
+    })
+    println!("{}", stone == null)
+}
