@@ -34,6 +34,11 @@ pub enum Told {
     Opened { killed: Option<String> },
     /// A call ends `killed`, and another argument leads into it.
     Aliased { killed: Option<String> },
+    /// A closure ends `killed`, which it captured.
+    Captured { killed: Option<String> },
+    /// A closure ends `killed`, a static's or through a parameter of its own, and its type does not
+    /// say so.
+    TypeKills { killed: Option<String>, of_static: bool },
     /// The body ends `killed`, and its `kills` does not say so.
     Kill { killed: Option<String> },
     /// A view of `from` is kept in `to`, and its `sends` does not say so.
@@ -143,7 +148,8 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
                 _ => d,
             };
             d.with_help(
-                "no signature says what a function, a `drop` or an operator frees through an `Rc` or a `Weak`                  of its own: use this before that runs, or get it again after (spec §6.7, §14.5)",
+                "no signature says what a function, a `drop` or an operator frees through an `Rc` or a `Weak` \
+             of its own: use this before that runs, or get it again after (spec §6.7, §14.5)",
             )
             .with_note(shared_note(rc))
         }
@@ -159,7 +165,9 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
                 _ => d,
             };
             d.with_help(
-                "`if let` and `or` hold an `Rc`'s value only while their block runs, and after it any `Rc`                  of it may go: use this inside that block, take the `or` in the block that uses it, or copy                  out what is needed (spec §14.5)",
+                "`if let` and `or` hold an `Rc`'s value only while their block runs, and after it any `Rc` \
+             of it may go: use this inside that block, take the `or` in the block that uses it, or copy \
+             out what is needed (spec §14.5)",
             )
         }
         Told::AliasedByHandle { killed, by_value } => {
@@ -167,7 +175,8 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
             // This body cannot tell which it was given (T-1368).
             let who = match by_value {
                 true => {
-                    "the function called may be any that the program makes into a value of this type, a closure                      or a `fn`, and one of them"
+                    "the function called may be any that the program makes into a value of this type, a closure \
+             or a `fn`, and one of them"
                 }
                 false => "the function, or one it calls,",
             };
@@ -176,7 +185,9 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
             ))
             .at(file, f.span, format!("this call frees {killed}"))
             .with_help(format!(
-                "{who} opens an `Rc` or a `Weak` that may be to the same value and frees part of it, and                  inside it the argument would then point at freed memory: give it a copy, `.clone()`, of what                  it reads, or do the freeing after the call (spec §14.5, D-0185)"
+                "{who} opens an `Rc` or a `Weak` that may be to the same value and frees part of it, and \
+             inside it the argument would then point at freed memory: give it a copy, `.clone()`, of what \
+             it reads, or do the freeing after the call (spec §14.5, D-0185)"
             ))
         }
         Told::Opened { killed } => {
@@ -184,7 +195,9 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
             error(format!("this call kills {killed}, and opens another handle to it"))
                 .at(file, f.span, format!("this call kills {killed}"))
                 .with_help(
-                    "the function takes what it was lent and what its `Rc` or `Weak` keeps to be apart, so inside                      it a view of the one would point at freed memory: pass a handle to another value, or call it                      with no block of the same value open (spec §14.5, D-0185)",
+                    "the function takes what it was lent and what its `Rc` or `Weak` keeps to be apart, so inside \
+             it a view of the one would point at freed memory: pass a handle to another value, or call it \
+             with no block of the same value open (spec §14.5, D-0185)",
                 )
         }
         Told::GivenBack { of: to, from, ended } => {
@@ -220,6 +233,32 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
                     "a signature says what a call may kill, so a caller knows which of its references \
                      survive: name this in `kills`, by its tie where the caller cannot see the field (spec §6.7)",
                 )
+        }
+        Told::Captured { killed } => {
+            let killed = of(killed, "memory");
+            error(format!("this closure kills {killed}, which it captured"))
+                .at(file, f.span, format!("kills {killed}"))
+                .with_help(
+                    "a closure is a view of what it captures, so it kills none of it: change it after the \
+             call instead, or pass it to the function that takes the closure (spec §7.8)",
+                )
+        }
+        Told::TypeKills { killed, of_static } => {
+            let killed = of(killed, "memory of its caller's");
+            error(format!("this closure kills {killed}, which its type does not allow"))
+                .at(file, f.span, format!("kills {killed}"))
+                .with_help(match of_static {
+                    true => {
+                        "a call through a closure kills what the `kills` clause of its `view fn` type says, \
+             and its callers rely on that: do this in a function, whose own clause says it, or \
+             pass the closure as a type that does (spec §6.7, §7.8)"
+                    }
+                    false => {
+                        "a closure kills through its parameters at most what the `kills` clause of the \
+             `view fn` type it is passed as says, since its callers rely on that: add the path \
+             to that type's clause (spec §6.7, §7.8)"
+                    }
+                })
         }
         Told::Send { from, to } => {
             let (from, to) = (of(from, "memory of its caller's"), of(to, "what it was lent"));
@@ -262,7 +301,10 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
 /// Why two handles were taken to be of one value.
 fn shared_note(rc: &str) -> String {
     format!(
-        "two `{rc}`s hold one value only if they may come from one `{rc}(…)`, and these may: one may be a          clone of the other, both may be made by one `{rc}(…)` that runs for each, as one constructor's does for          two values, or both kept where every handle is taken as any other kept there, one field of a struct, a          container, a tuple or a type parameter (spec §14.5)"
+        "two `{rc}`s hold one value only if they may come from one `{rc}(…)`, and these may: one may be a \
+             clone of the other, both may be made by one `{rc}(…)` that runs for each, as one constructor's does for \
+             two values, or both kept where every handle is taken as any other kept there, one field of a struct, a \
+             container, a tuple or a type parameter (spec §14.5)"
     )
 }
 

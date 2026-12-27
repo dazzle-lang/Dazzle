@@ -274,7 +274,7 @@ impl<'a> Places<'a> {
             _ => {}
         }
         if hop.is_unknown() {
-            let (ty, memory) = hint.map_or((&Ty::Error, false), |h| h);
+            let (ty, memory) = hint.unwrap_or((&Ty::Error, false));
             let of_type = |c: &&Place| {
                 let node = &self.nodes.borrow()[c.0 as usize];
                 node.memory == memory && node.ty == *ty

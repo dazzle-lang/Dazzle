@@ -2,6 +2,10 @@
 source: crates/dz_flow/tests/steps.rs
 expression: out
 ---
+closure_ends_what_it_captured
+    DZ0438 line 13, in World::each_grows
+    DZ0438 line 18, in World::each_grows_quietly
+    DZ0568 line 31, in beyond_its_type
 constructor_calls_what_swaps_its_ties
     DZ0414 line 8, in Pair::init
 elements_end_under_an_iterator

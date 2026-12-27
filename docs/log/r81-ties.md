@@ -3218,3 +3218,7 @@ an iterator given beside the list whose element is written over. The second was 
 A place that is somewhere under another, no one knows where, is one place only with those of its own type (T-1433). They had been one whatever the type, with the type of the first to be asked for, so
 `xs.filter(f)` lost what the elements refer to. Every corpus was clean with the hole in it. What found it was a sentence about to be written here, that 18 findings in `std` were all false, which had not been tried from the
 caller's side.
+
+
+A closure is held to its own words (T-1432): it has no clause, so what it ends of what it captured is `DZ0438`, and the rest `DZ0568`. The new checker's `DZ0415` there hid that today's check misses a kill by a method of
+a captured `self`, which no caller is told of.

@@ -1,0 +1,41 @@
+// A closure that ends what it captured, by a method of `self`: it has no clause to say so in, and its caller
+// is told nothing (spec §7.8). And one that ends more of its parameter than its type says.
+struct World {
+    pub units: List<i32>
+    pub other: List<i32>
+
+    pub fn grow(&mut self) kills self.units@items {
+        units.reserve(1000)
+    }
+
+    pub fn each_grows(&mut self) kills self.units@items {
+        let first = &units[0]
+        each(&other, fn(u) { self.grow() })
+        println!("{}", first)
+    }
+
+    pub fn each_grows_quietly(&mut self) {
+        each(&other, fn(u) { self.grow() })
+    }
+}
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+fn hands(xs: &mut List<i32>, f: view fn(&mut List<i32>)) {
+    f(xs)
+}
+fn beyond_its_type(xs: &mut List<i32>) {
+    let first = &xs[0]
+    hands(xs, fn(ys) { ys.push(1) })
+    println!("{}", first)
+}
+fn main() {
+    let mut w = World{ units: List<i32>(), other: List<i32>() }
+    w.units.push(7)
+    w.other.push(7)
+    let first = &w.units[0]
+    w.each_grows_quietly()
+    println!("{}", first)
+}

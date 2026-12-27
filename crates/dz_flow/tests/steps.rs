@@ -748,6 +748,20 @@ fn opened_too(h: &mut Rc<Team>, g: &Rc<Team>) {
     if let &mut t = h { both_ways(&mut t, g) }
 }
 
+fn each(xs: &List<String>, f: view fn(&String)) {
+    for &x in xs { f(x) }
+}
+
+fn grows_what_it_captured(t: &mut Team, xs: &List<String>) kills t {
+    each(xs, fn(x) { t.names.push(x.clone()) })
+}
+
+static KEPT: List<String> = List<String>()
+
+fn empties_a_static(xs: &List<String>) {
+    each(xs, fn(_) { KEPT.clear() })
+}
+
 fn main() {
     let mut h = Rc<Team>(Team{})
     let g = h.clone()

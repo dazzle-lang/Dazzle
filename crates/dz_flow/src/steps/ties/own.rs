@@ -87,8 +87,38 @@ impl Walk<'_> {
         if own.sig.is_none() || !is_said || self.is_covered(&own.kills, kind, q, 0) {
             return;
         }
-        let text = format!("no `kills` says that it ends {}", self.places.show(q));
-        self.say(codes::KILL_NOT_DECLARED, at.span, text, Told::Kill { killed: self.spelled(q) });
+        let shown = self.places.show(q);
+        let killed = self.spelled(q);
+        if !matches!(self.body.owner, BodyOwner::Closure { .. }) {
+            let text = format!("no `kills` says that it ends {shown}");
+            return self.say(codes::KILL_NOT_DECLARED, at.span, text, Told::Kill { killed });
+        }
+        // A closure writes no clause: it is a view of what it captured, and ends none of that; and of
+        // the rest, what the `view fn` type it is made as allows (spec §7.8).
+        let param = self.param_of(q);
+        if param.is_some_and(|n| self.steps.params[..self.body.captures].contains(&n)) {
+            let text = format!("the closure ends what it captured, {shown}");
+            return self.say(
+                codes::CLOSURE_KILLS_CAPTURE,
+                at.span,
+                text,
+                Told::Captured { killed },
+            );
+        }
+        let text = format!("the closure's type does not say that it ends {shown}");
+        let of_static = param.is_none();
+        let told = Told::TypeKills { killed, of_static };
+        self.say(codes::FN_KILLS_TOO_MUCH, at.span, text, told);
+    }
+
+    /// The parameter that `q` is reached through, if it is memory of the caller's.
+    pub(super) fn param_of(&self, q: Place) -> Option<NameId> {
+        let Root::Caller(slot) = self.places.root_of(q) else { return None };
+        match self.places.root_of(slot) {
+            Root::Name(n) => Some(n),
+            Root::Caller(_) => self.param_of(slot),
+            _ => None,
+        }
     }
 
     /// Whether one of `kills` says as much as `kind` at `q`, or several do between them, each a

@@ -38,3 +38,9 @@ DZ0420: this call frees `Rc<Team>.names@items` through another handle to it, and
     line 82, f(h, t.first()): this call frees `Rc<Team>.names@items`
 DZ0420: this call kills `Rc<Team>`, and opens another handle to it
     line 94, both_ways(&mut t, g): this call kills `Rc<Team>`
+DZ0438: this closure kills `t.names@items`, which it captured
+    line 102, t.names.push(x.clone()): kills `t.names@items`
+DZ0568: this closure kills `KEPT@items`, which its type does not allow
+    line 108, KEPT.clear(): kills `KEPT@items`
+DZ0568: this closure kills `KEPT[*]`, which its type does not allow
+    line 108, KEPT.clear(): kills `KEPT[*]`
