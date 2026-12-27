@@ -1,0 +1,33 @@
+// `at = &mut b.left`, of a `let mut at = &mut …`, was meant to point `at` at another value, which a
+// reference does not do: the one error says so, for what owns something as for a `&` (spec §5.2, T-1398).
+//
+// expect: DZ0507, DZ0507
+
+struct Node {
+    pub id:   i32
+    pub name: String
+    pub left: Box<Node>
+}
+
+fn last(b: &mut Node) {
+    let mut at = &mut b.left
+    at = &mut b.left
+    let _ = at
+}
+
+fn longer(a: &mut Node, b: &mut Node) -> usize {
+    let mut at = &mut a.name
+    if b.name.len() > at.len() {
+        at = &mut b.name
+    }
+    return at.len()
+}
+
+// A plain value is written through the reference, as `at = b.id` is.
+fn copied(a: &mut Node, b: &mut Node) {
+    let mut at = &mut a.id
+    at = &mut b.id
+    let _ = at
+}
+
+fn main() {}

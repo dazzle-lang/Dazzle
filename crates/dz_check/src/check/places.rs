@@ -76,18 +76,26 @@ impl Body<'_, '_> {
     }
 
     /// `at = next`, both a `&Node`: a reference is not pointed elsewhere, so what the assignment
-    /// would do is write through it, and that is not what was meant (spec §5.2, T-1245).
+    /// would do is write through it, and that is not what was meant (spec §5.2, T-1245). Through a
+    /// `&mut` that is a copy of what is plain, and of anything else a move out of a reference, which
+    /// is refused whatever is done: `at = &mut b.left` says that it was meant to point (T-1398).
     pub(super) fn points_elsewhere(&mut self, target: &Expr, value: &Expr) -> bool {
         let ExprKind::Path(p) = &target.kind else { return false };
         let [seg] = p.segments.as_slice() else { return false };
         let name = seg.name.name.clone();
         let Some(Local { slot: Slot::Local(_), ty, .. }) = self.local(&name) else { return false };
-        let Ty::Ref { mutable: false, inner } = ty.clone() else { return false };
+        let Ty::Ref { mutable, inner } = ty.clone() else { return false };
+        let written = matches!(value.kind, ExprKind::Ref { mutable: true, .. });
+        if mutable && (!written || inner.is_wildcard() || self.cx.table.plain(&inner)) {
+            return false;
+        }
         if !matches!(self.expr_quiet(value), Ty::Ref { .. }) {
             return false;
         }
         self.expr(value, None);
         let t = self.cx.name_of(&inner);
+        let r = if mutable { "&mut " } else { "&" };
+        let new = r.trim_end();
         self.cx.error_help(
             codes::NOT_MUTABLE,
             target.span,
@@ -95,7 +103,7 @@ impl Body<'_, '_> {
             "a reference refers to one thing for as long as it lives",
             format!(
                 "for a name that moves from one to the next, declare an optional, `let mut {name}: \
-                 (&{t})? = …`, which is assigned a new `&`, and take the `&` out of it with `or` \
+                 ({r}{t})? = …`, which is assigned a new `{new}`, and take the `{new}` out of it with `or` \
                  (spec §5.2, §9.4)"
             ),
         );

@@ -2,7 +2,7 @@
 id: T-1398
 title: `at = &mut b.left`, of a `let mut at = &mut …`, does not say that a reference stays where it is
 milestone: M22
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2026-12-27
@@ -25,3 +25,14 @@ fn last(b: &mut Node) {
 
 fn main() { }
 ```
+
+## Done (2026-12-27)
+
+`at = &mut …`, of a `let mut at = &mut …` to what is not plain, is `DZ0507` alone, and its help gives the optional to declare.
+It was always an error, so no program changes. A plain value is written through the reference as before, and so is `s = t`, which
+says nothing of pointing elsewhere.
+
+## Where the code is
+
+- `crates/dz_check/src/check/places.rs`: `points_elsewhere`
+- `tests/errors/reference_pointed_at_an_owner.dz`
