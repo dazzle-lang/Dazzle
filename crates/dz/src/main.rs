@@ -598,6 +598,15 @@ impl Written {
     }
 }
 
+/// Whether a fix would change its files. One that writes what is there already leaves the same
+/// error for the next pass, so it is not a fix, and the error is the reader's (T-1374).
+fn changes_anything(map: &SourceMap, fix: &dz_diag::Fix) -> bool {
+    fix.edits.iter().any(|e| {
+        let there = map.try_get(e.file).and_then(|f| f.text().get(e.span.range()));
+        there != Some(e.text.as_str())
+    })
+}
+
 /// One analysis, and every certain fix it offers applied.
 fn fix_pass(
     entry: &str,
@@ -635,7 +644,8 @@ fn fix_pass(
                     map.try_get(e.file).is_some_and(|file| written.holds(file.path(), e.span))
                 })
         };
-        let Some(fix) = d.fix.as_ref().filter(|f| f.certain || own(f)) else {
+        let ready = |f: &&dz_diag::Fix| (f.certain || own(f)) && changes_anything(map, f);
+        let Some(fix) = d.fix.as_ref().filter(ready) else {
             left.push(d.clone());
             continue;
         };
@@ -1993,5 +2003,30 @@ fn report(map: &SourceMap, diags: &dz_diag::Diagnostics) -> ExitCode {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `DZ0415` on a clause that already says what it asks for was rewritten on every pass, and
+    /// `dz fix` stopped at its last one saying there was more to fix (T-1374).
+    #[test]
+    fn a_fix_that_writes_what_is_there_changes_nothing() {
+        let mut map = SourceMap::new();
+        let file = map.add("a.dz", "fn a(w: &mut World) kills w {}\n".to_owned());
+        let fix = |text: &str| dz_diag::Fix {
+            title: "write the clause".to_owned(),
+            edits: vec![dz_diag::Edit {
+                file,
+                span: dz_span::Span::new(20, 27),
+                text: text.to_owned(),
+            }],
+            certain: true,
+            revises_fix: false,
+        };
+        assert!(!changes_anything(&map, &fix("kills w")));
+        assert!(changes_anything(&map, &fix("kills w.bus")));
     }
 }
