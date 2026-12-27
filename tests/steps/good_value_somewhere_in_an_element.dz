@@ -1,0 +1,36 @@
+// A value got from a method that says `in self@items` is somewhere in the nodes, which is in one of them: the
+// clause that ends what every node owns, `m_nodes[*]`, ends what it owns.
+struct Node<V> {
+    pub key:   i32
+    pub value: V
+    pub note:  String = String()
+}
+
+struct Table<V> {
+    m_nodes: List<Node<V>> = List<Node<V>>()
+    tie @items = m_nodes@items
+    tie @values = m_nodes[*]
+
+    fn find(&mut self, key: i32) -> (&mut V)? in self@items {
+        for &mut n in m_nodes {
+            if n.key == key {
+                return &mut n.value
+            }
+        }
+        return none
+    }
+
+    pub fn put(&mut self, key: i32, value: V) kills self@items, self@values sends value to self {
+        if let &mut old = self.find(key) {
+            old = value
+            return
+        }
+        m_nodes.push(Node<V>{ key: key, value: value })
+    }
+}
+
+fn main() {
+    let mut m = Table<String>{}
+    m.put(1, String("one"))
+    m.put(1, String("another"))
+}

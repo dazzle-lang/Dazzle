@@ -3208,3 +3208,5 @@ What was learned, in the order it was met:
 
 `tools/steps_compare.py` runs both checks over every corpus. It accepts none of the marked mistakes, and the programs found on the way that today's check accepts are T-1403, T-1404, T-1406 to T-1409
 and T-1411. `tests/steps` keeps those that need no C. A refusal was made to go away only by a rule that could be written in one sentence where it is applied; what had none is listed in the task.
+
+A clause that ends what every element owns, `m_nodes[*]`, covers what is somewhere in one (T-1412): what is somewhere in a sequence's memory and is no sequence is an element, or in one.

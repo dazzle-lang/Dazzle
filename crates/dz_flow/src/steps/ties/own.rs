@@ -114,7 +114,10 @@ impl Walk<'_> {
                     (Kind::Memory, Kind::Memory) => !rest.contains(&Hop::Owned),
                     (Kind::Memory, Kind::Written | Kind::Gone) => false,
                 },
-                Lie::Perhaps(_) => kh.iter().any(|h| matches!(h, Hop::Under(_))),
+                Lie::Perhaps(_) => {
+                    kh.iter().any(|h| matches!(h, Hop::Under(_)))
+                        || *k != Kind::Memory && self.is_in_an_element(*p, q)
+                }
                 Lie::Apart | Lie::Above => false,
             }
         });
@@ -131,6 +134,20 @@ impl Walk<'_> {
             }
             None => false,
         }
+    }
+
+    /// Whether `q` is in one of the elements `every` names all of: what is somewhere in the memory of
+    /// a sequence, and is a value and no sequence, is an element of it, or in one.
+    fn is_in_an_element(&self, every: Place, q: Place) -> bool {
+        let Some((memory, Hop::Element(Element::Any))) = self.places.parent(every) else {
+            return false;
+        };
+        let (above, depth) = (self.places.above(q), self.places.above(memory).len());
+        let Some(at) = above.get(depth) else { return false };
+        self.places.memory(memory)
+            && above[depth - 1] == memory
+            && self.places.parent(*at).is_some_and(|(_, h)| h.is_unknown())
+            && !self.places.memory(*at)
     }
 
     /// What writing over `q` ends, part by part; none where a part is one no clause can name.
