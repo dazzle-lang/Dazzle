@@ -285,7 +285,7 @@ impl Body<'_, '_> {
                 self.pass_crossing(span, &inner, Crossing::Share, "every pass reads", &name);
                 if self.cx.table.holds_view_fn(&inner) {
                     // Known only for a closure bound to the local itself.
-                    let known = self.closure_locals.get(&(pl.closures, root)).copied();
+                    let known = self.closure_locals.get(&(self.at, root)).copied();
                     if known != Some(false) {
                         let holds = !matches!(inner, Ty::Fn { .. });
                         self.outer_closure(span, &name, known.is_none(), holds);

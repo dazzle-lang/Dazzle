@@ -145,7 +145,7 @@ impl Body<'_, '_> {
             return;
         }
         self.literal_typed.insert(
-            local,
+            (self.at, local),
             LiteralTyped {
                 name: name.to_owned(),
                 origin,
@@ -177,9 +177,9 @@ impl Body<'_, '_> {
     /// The literal-typed bindings `span` reads: the binding, where it is one's read, or the
     /// bindings of arithmetic made of them and literals. `pending` leaves out those already
     /// typed by a use.
-    pub(super) fn literal_reads_at(&self, span: Span, pending: bool) -> Vec<hir::LocalId> {
+    pub(super) fn literal_reads_at(&self, span: Span, pending: bool) -> Vec<OwnLocal> {
         let key = (span.start, span.end);
-        let ids: Vec<hir::LocalId> = match self.operand_reads.get(&key) {
+        let ids: Vec<OwnLocal> = match self.operand_reads.get(&key) {
             Some(ids) => ids.clone(),
             None => self
                 .literal_typed

@@ -587,6 +587,14 @@ pub(super) fn refuse_read_before_given(cx: &mut Ctx, body: &hir::Body) {
     }
 }
 
+impl Body<'_, '_> {
+    /// The references saved in the body being checked, and in none it is in or has in it.
+    pub(super) fn copies_here(&self) -> Vec<(hir::LocalId, hir::LocalId, Span)> {
+        let here = self.ref_copies.iter().filter(|((at, _), ..)| *at == self.at);
+        here.map(|((_, copy), from, span)| (*copy, *from, *span)).collect()
+    }
+}
+
 /// DZ0927 (T-0760): `let start = i`, with `i` a `&mut` to plain data, is another reference to
 /// `i`'s place (D-0035), so a write through `i` changes what `start` reads. That is the
 /// program the spec gives, but a value saved and then changed through the reference it came

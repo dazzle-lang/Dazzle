@@ -1,0 +1,53 @@
+// expect: DZ0507, DZ0507, DZ0507, DZ0507, DZ0927, DZ0927
+//
+// What is said of a closure's locals and of the function's, which have the same numbers (T-1367). A write refused in
+// one is said whatever was said in the other, and the help names the one that was lent.
+
+struct Point {
+    pub x: i32
+}
+
+fn first() {
+    let a = Point{ x: 1 }
+    let b = Point{ x: 2 }
+    let f = fn() {
+        let c = Point{ x: 3 }
+        let r = &b
+        c.x = 4
+        r.x = 5
+    }
+    a.x = 6
+    f()
+    println!("{} {}", a.x, b.x)
+}
+
+// The reference is of the function's, read in a closure.
+fn second() {
+    let mut a = Point{ x: 1 }
+    let r = &a
+    let f = fn() {
+        r.x = 5
+    }
+    f()
+    println!("{}", a.x)
+}
+
+// Saved and then written through what it is a reference to (`DZ0927`), in a closure and beside one.
+fn third(i: &mut i32) {
+    let f = fn(x: &mut i32) {
+        let y = x
+        x += 1
+        println!("{}", y)
+    }
+    let j = i
+    f(&mut i)
+    i += 1
+    println!("{}", j)
+}
+
+fn main() {
+    first()
+    second()
+    let mut n = 1
+    third(&mut n)
+}

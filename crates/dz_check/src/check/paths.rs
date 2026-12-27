@@ -66,7 +66,7 @@ impl Body<'_, '_> {
             if let Some(l) = self.local(&first.name.name).cloned() {
                 let kind = match l.slot {
                     Slot::Local(id) => {
-                        if let Some(t) = self.literal_typed.get_mut(&id) {
+                        if let Some(t) = self.literal_typed.get_mut(&(self.at, id)) {
                             t.reads.insert((e.span.start, e.span.end));
                         }
                         hir::ExprKind::Local(id)

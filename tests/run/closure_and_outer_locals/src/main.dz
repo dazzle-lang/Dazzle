@@ -1,0 +1,49 @@
+// A closure's locals are its own, and are numbered from 0 as the function's are (spec §7.8, T-1367):
+// what the compiler remembers of one said the same of the other, by its number.
+
+fn wide(n: u64) -> u64 {
+    return n * 10_000_000_000
+}
+
+fn small(n: u8) -> u8 {
+    return n
+}
+
+// A reference in a closure to a local around it, that is past the closure's own.
+fn a_reference_to_one_around_it() {
+    let a = 1
+    let b = 2
+    let c = 3
+    let d = 4
+    let f = fn() -> i32 {
+        let r = &d
+        return r
+    }
+    println!("{} {}", a + b + c, f())
+}
+
+// `n` takes the type its first use wants, and so does `k`.
+fn literals_of_each() {
+    let n = 3
+    let f = fn() -> u8 {
+        let k = 7
+        return small(k)
+    }
+    println!("{} {}", wide(n), f())
+
+    let m = 5
+    let g = fn() -> u64 {
+        let k = 2
+        let h = fn() -> u8 {
+            let j = 9
+            return small(j)
+        }
+        return wide(k) + h() as u64
+    }
+    println!("{} {}", small(m), g())
+}
+
+fn main() {
+    a_reference_to_one_around_it()
+    literals_of_each()
+}

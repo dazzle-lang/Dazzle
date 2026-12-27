@@ -449,19 +449,18 @@ impl Body<'_, '_> {
                             _ => false,
                         };
                         if plain && from != *local {
-                            self.ref_copies.push((*local, from, s.span));
+                            self.ref_copies.push(((self.at, *local), from, s.span));
                         }
                     }
                 }
                 if let ([Some(local)], Some(init)) = (locals.as_slice(), &l.init) {
                     if let Some(how) = self.lent_by(*local, init) {
-                        self.lent.insert(*local, how);
+                        self.lent.insert((self.at, *local), how);
                     }
                 }
-                let depth = self.closure_frames.len();
                 if let (false, [Some(local)], Some(init)) = (l.mutable, locals.as_slice(), init) {
-                    if let Some(writes) = self.closure_writes.get(&(depth, init)).copied() {
-                        self.closure_locals.insert((depth, *local), writes);
+                    if let Some(writes) = self.closure_writes.get(&(self.at, init)).copied() {
+                        self.closure_locals.insert((self.at, *local), writes);
                     }
                 }
                 match (&l.pat.kind, init) {

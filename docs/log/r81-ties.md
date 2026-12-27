@@ -3155,3 +3155,8 @@ target and the tie, chosen where the view is made. So each construct has to choo
 The body refused what every caller had been ready for since T-1136: a result whose type refers to a view was taken to be at the view's place as well as in what it views. The rule
 that refused it was older, from when a caller did not. Writing the programs to be refused before the rule was changed found that the same thing said through a field, `in p.text`, had been
 accepted all along and followed nowhere, so a store through it was lost. A task that says "refuses valid code and is not unsound" is about the program in it, and not about its neighbours.
+
+## Two bodies, one numbering (T-1367; 2026-12-26)
+
+`dz_check` numbers a closure's locals and the function's from zero each, and kept both in the same maps, so what was noted of an outer local was read as said of a closure's. Valid code
+was refused, a wrong type was given, and one program was a panic. Each map is keyed by whose local it is (`OwnLocal`).

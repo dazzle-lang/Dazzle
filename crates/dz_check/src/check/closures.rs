@@ -108,7 +108,9 @@ impl Body<'_, '_> {
         let file = self.cx.file;
         let parent =
             std::mem::replace(&mut self.hir, BodyBuilder::new(owner, file, e.span, ret.clone()));
-        self.closure_frames.push(ClosureFrame { sources, parent });
+        self.closure_frames.push(ClosureFrame { sources, parent, at: self.at });
+        self.last_at += 1;
+        self.at = self.last_at;
         let scopes = std::mem::replace(&mut self.scopes, vec![scope]);
         let env = self.env;
         self.new_env();
@@ -188,6 +190,8 @@ impl Body<'_, '_> {
         report_literals_past_type(self.cx, &own);
         let mut body = own.finish(root, fallible);
         super::places::refuse_addresses(self.cx, &body);
+        super::function::warn_saved_references(self.cx, &body, &self.copies_here());
+        self.at = frame.at;
         crate::moves::insert(&mut body, &self.cx.table);
         // Looked for by where it is: one met before, as this was checked for a call's other
         // overload, is not noted again.
@@ -245,7 +249,7 @@ impl Body<'_, '_> {
         self.hir.closures.push(body);
         let closure = self.mk(e, fn_ty, hir::ExprKind::Closure { index, env });
         let writes = captured.iter().any(|c| c.written);
-        self.closure_writes.insert((self.closure_frames.len(), closure.id), writes);
+        self.closure_writes.insert((self.at, closure.id), writes);
         closure
     }
 

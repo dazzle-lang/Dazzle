@@ -1,0 +1,9 @@
+[module]
+name    = "closure_and_outer_locals"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -491,7 +491,7 @@ impl Body<'_, '_> {
                 if let Some(w) = want.filter(|_| how != Want::Hint) {
                     self.expect(w, ty, spread.span);
                 }
-                let key = (spread.span.start, spread.span.end);
+                let key = (self.at, spread.span.start, spread.span.end);
                 let (from, to) = (*from, *to);
                 if !*lead {
                     if let Some(&of) = self.spread_leads.get(&key) {

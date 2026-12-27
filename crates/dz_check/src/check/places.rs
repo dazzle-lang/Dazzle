@@ -24,7 +24,8 @@ impl Body<'_, '_> {
             }
             _ => None,
         };
-        if let Some(Slot::Local(id)) = root.and_then(|name| self.slot_of(name)) {
+        if let Some((at, Slot::Local(id))) = root.and_then(|name| self.slot_of(name)) {
+            let id = (at, id);
             // What a quiet check said was taken back, so it is looked for, not remembered alone.
             let said = [format!("help: {help}")];
             let again = self.read_only_said.iter().any(|(l, at)| {
@@ -52,9 +53,9 @@ impl Body<'_, '_> {
         let name = |e: &Expr| match &e.kind {
             ExprKind::Path(p) if p.segments.len() == 1 => {
                 let name = p.segments[0].name.name.clone();
-                matches!(self.slot_of(&name)?, Slot::Local(id)
-                    if self.hir.local_kind(id) == LocalKind::Let)
-                .then_some(name)
+                let (at, slot) = self.slot_of(&name)?;
+                matches!(slot, Slot::Local(id) if self.body_at(at).local_kind(id) == LocalKind::Let)
+                    .then_some(name)
             }
             _ => None,
         };
@@ -101,14 +102,23 @@ impl Body<'_, '_> {
         true
     }
 
-    /// Where `name` is, a name around a closure being where it is out there.
-    fn slot_of(&self, name: &str) -> Option<Slot> {
+    /// Where `name` is, a name around a closure being where it is out there, with the number of
+    /// the body it is in: a local's id means nothing in another ([`OwnLocal`]).
+    fn slot_of(&self, name: &str) -> Option<(u32, Slot)> {
         let mut slot = self.local(name)?.slot;
+        let mut at = self.at;
         let mut frames = self.closure_frames.iter().rev();
         while let Slot::Capture(k) = slot {
-            slot = frames.next()?.sources[k].slot;
+            let frame = frames.next()?;
+            slot = frame.sources[k].slot;
+            at = frame.at;
         }
-        Some(slot)
+        Some((at, slot))
+    }
+
+    /// The body numbered `at`: the one being checked, or one it is in.
+    fn body_at(&self, at: u32) -> &BodyBuilder {
+        self.closure_frames.iter().find(|f| f.at == at).map_or(&self.hir, |f| &f.parent)
     }
 
     /// `e` as every rule about a member reads it: a field of a C type that its method names
@@ -131,7 +141,7 @@ impl Body<'_, '_> {
         if !seg.generics.is_empty() {
             return None;
         }
-        let Some(Slot::SelfField { .. }) = self.slot_of(&seg.name.name) else { return None };
+        let Some((_, Slot::SelfField { .. })) = self.slot_of(&seg.name.name) else { return None };
         let sym = self.local("self")?.ty.peeled().named()?;
         self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.as_ref()?;
         let me = PathSegment {
@@ -324,7 +334,7 @@ impl Body<'_, '_> {
         if self.hir.local_kind(id) != LocalKind::Binding {
             return None;
         }
-        if self.if_let_bindings.contains(&id) {
+        if self.if_let_bindings.contains(&(self.at, id)) {
             return Some(format!(
                 "`{name}` is a copy of the value, or a read-only reference to it; bind it as \
                  `if let &mut {name}` to change the value where it lives (spec §9.4)"
@@ -721,7 +731,7 @@ impl Body<'_, '_> {
         let param =
             matches!(slot, Some(Slot::Local(id)) if self.hir.local_kind(id) == LocalKind::Param);
         let lent = match slot {
-            Some(Slot::Local(id)) => self.lent.get(&id).cloned(),
+            Some(Slot::Local(id)) => self.lent.get(&(self.at, id)).cloned(),
             _ => None,
         };
         match named {

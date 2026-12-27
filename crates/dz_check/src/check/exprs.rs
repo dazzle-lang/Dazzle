@@ -1080,7 +1080,7 @@ impl Body<'_, '_> {
                             LocalKind::Binding,
                             b.name.span,
                         );
-                        self.if_let_bindings.push(local);
+                        self.if_let_bindings.push((self.at, local));
                         // `if let (name, args) = …`: what was taken out is bound whole, then
                         // taken apart by a `let` of the pattern, as `let` takes one apart
                         // (spec §9.4, T-0455).

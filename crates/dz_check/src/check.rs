@@ -128,7 +128,13 @@ struct OrBlock {
 struct ClosureFrame {
     sources: Vec<CaptureSource>,
     parent: BodyBuilder,
+    /// The number of the body around it ([`Body::at`]).
+    at: u32,
 }
+
+/// A local, with the number of the body it is of: a closure's are numbered from 0, as those of
+/// the body around it are, and what is remembered of either is kept side by side (T-1367).
+type OwnLocal = (u32, LocalId);
 
 /// A name the closure may capture, as the body around it has it.
 struct CaptureSource {
@@ -146,9 +152,13 @@ struct Body<'a, 'c> {
     /// How many diagnostics there were before this body's.
     diags_from: usize,
     /// The variables a write to was refused, each with where the first was.
-    read_only_said: Vec<(LocalId, Span)>,
+    read_only_said: Vec<(OwnLocal, Span)>,
     /// How a `let` that holds a `&` would hold a `&mut`, for the help of a write through it.
-    lent: HashMap<LocalId, String>,
+    lent: HashMap<OwnLocal, String>,
+    /// The number of the body being checked, the function's or a closure's in it, and the last one
+    /// given out.
+    at: u32,
+    last_at: u32,
     scopes: Vec<HashMap<String, Local>>,
     /// Which set of names is in scope, a number no other set has: another after each binding,
     /// and the one before again once a scope closes.
@@ -180,23 +190,23 @@ struct Body<'a, 'c> {
     arm_value: bool,
     /// The locals `if let` bound, so a write to one is explained as an `if let`'s, not a
     /// loop's (spec §9.4).
-    if_let_bindings: Vec<hir::LocalId>,
+    if_let_bindings: Vec<OwnLocal>,
     /// The locals whose type is §2.5's default for an untyped literal, `let k = 7` and
     /// `for t in 1..20`, so a use that wants another number can say where to write it
     /// (T-0475).
-    literal_typed: HashMap<hir::LocalId, LiteralTyped>,
+    literal_typed: HashMap<OwnLocal, LiteralTyped>,
     /// What an earlier check of this body found for its literal-typed bindings, by the
     /// literal's span: the type the first use that wants one wants, and that use (§2.5,
     /// T-0475). The literal is checked as that type, as if it were written there.
     literal_types: HashMap<(u32, u32), (Ty, Span)>,
     /// Each `let x = r` with no type written, where `r` is a local `&mut` to plain data:
-    /// `x`, `r`, and the `let`'s span, for [`Self::warn_saved_references`] (T-0760).
-    ref_copies: Vec<(hir::LocalId, hir::LocalId, Span)>,
+    /// `x`, `r`, and the `let`'s span, for [`warn_saved_references`] (T-0760).
+    ref_copies: Vec<(OwnLocal, hir::LocalId, Span)>,
     /// Uses of a literal-typed binding that want a number type: where, and which.
-    literal_wants: Vec<(hir::LocalId, Span, Ty)>,
+    literal_wants: Vec<(OwnLocal, Span, Ty)>,
     /// `t + 1`, arithmetic of literal-typed bindings and literals alone, by its span, with
     /// the bindings it reads: a type wanted of it is wanted of them.
-    operand_reads: HashMap<(u32, u32), Vec<hir::LocalId>>,
+    operand_reads: HashMap<(u32, u32), Vec<OwnLocal>>,
     /// Inside a constructor's `: Base(…)`, which runs before the constructor has begun,
     /// so there is nothing yet to `return` from (spec §7.3).
     in_base_init: bool,
@@ -267,19 +277,20 @@ struct Body<'a, 'c> {
     /// It is the number of loops open where that `defer` is, so a `break` out of one of them,
     /// or any `return`, is known to leave it (spec §10.5, D-0184).
     deferred: Option<usize>,
-    /// The first node built for each spread of a tuple holding a pack, by the spread's span:
+    /// The first node built for each spread of a tuple holding a pack, by the body it is in and
+    /// the spread's span:
     /// the rest of its elements are `SpreadRest`s of it, so the tuple is taken once (§8.7).
-    spread_leads: HashMap<(u32, u32), hir::ExprId>,
+    spread_leads: HashMap<(u32, u32, u32), hir::ExprId>,
     /// The `parallel for` loops enclosing what is being checked, innermost last: what a
     /// pass may touch outside its loop (spec §22.3).
     parallel_loops: Vec<parallel_for::ParallelLoop>,
-    /// Each local bound once to a closure, by how many closures it is inside: whether that
+    /// Each local bound once to a closure: whether that
     /// closure writes what it captures, which a pass of a `parallel for` using the local
     /// would do on every pass at once (spec §22.7, T-0470).
-    closure_locals: HashMap<(usize, LocalId), bool>,
-    /// Each closure built, by how many closures it is inside and its node: whether it writes
+    closure_locals: HashMap<OwnLocal, bool>,
+    /// Each closure built, by the body it is in and its node: whether it writes
     /// what it captures.
-    closure_writes: HashMap<(usize, hir::ExprId), bool>,
+    closure_writes: HashMap<(u32, hir::ExprId), bool>,
     /// Whether the statement about to be checked is still among the constructor's opening
     /// ones, where `m_map = map` binds a reference field rather than writing through it.
     binding_prefix: bool,
@@ -357,6 +368,8 @@ impl<'a, 'c> Body<'a, 'c> {
             cx,
             diags_from,
             read_only_said: Vec::new(),
+            at: 0,
+            last_at: 0,
             lent: HashMap::new(),
             scopes: Vec::new(),
             env: 0,
@@ -602,9 +615,10 @@ impl<'a, 'c> Body<'a, 'c> {
     fn finish(self, root: BlockId) -> Vec<((u32, u32), (Ty, Span))> {
         let retypes = self.literal_retypes();
         let fallible = self.fallible;
+        let copies = self.copies_here();
         report_literals_past_type(self.cx, &self.hir);
         let mut body = self.hir.finish(root, fallible);
-        warn_saved_references(self.cx, &body, &self.ref_copies);
+        warn_saved_references(self.cx, &body, &copies);
         refuse_read_before_given(self.cx, &body);
         places::refuse_addresses(self.cx, &body);
         // Values move by default: the moves the source no longer spells are written into
