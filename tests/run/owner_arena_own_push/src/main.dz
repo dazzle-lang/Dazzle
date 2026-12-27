@@ -1,0 +1,61 @@
+// Spec §14.6, T-1376: a trait of the program gives a list a `push` that takes an element out, and a `clear` that
+// clears nothing. A list used by either has no arena to be reset under it.
+trait Tray {
+    fn push(&mut self, s: String) -> String in self@home kills self sends s to self
+    fn clear(&mut self)
+}
+
+impl Tray for List<String> {
+    fn push(&mut self, s: String) -> String in self@home kills self sends s to self {
+        self.insert_at(0, s)
+        return self.pop() or String("none")
+    }
+
+    fn clear(&mut self) {
+        println!("not cleared, {} kept", self.len())
+    }
+}
+
+pub struct Lines {
+    items: List<String> = List<String>()
+
+    pub fn add(&mut self, s: String) kills self sends s to self {
+        self.items.push(s)
+    }
+
+    pub fn swap(&mut self, s: String) -> String in self@home kills self sends s to self {
+        return Tray::push(&mut self.items, s)
+    }
+
+    pub fn wipe(&mut self) {
+        Tray::clear(&mut self.items)
+    }
+
+    pub fn reset(&mut self) kills self {
+        self.items.clear()
+    }
+
+    pub fn show(&self) {
+        for &s in self.items {
+            println!("  {}", s)
+        }
+    }
+}
+
+fn main() {
+    let mut l = Lines{}
+    for n in 0..4 {
+        l.add(format!("line number {} of a text that is long enough", n))
+    }
+    let out = l.swap(format!("line number {} of a text that is long enough", 99))
+    l.wipe()
+    for n in 0..4 {
+        l.add(format!("LINE NUMBER {} OF A TEXT THAT IS LONG ENOUGH", n))
+    }
+    l.show()
+    l.reset()
+    for n in 0..4 {
+        l.add(format!("AFTER RESET {} OF A TEXT THAT IS LONG ENOUGH", n))
+    }
+    println!("{}", out)
+}

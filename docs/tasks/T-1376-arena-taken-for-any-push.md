@@ -2,7 +2,7 @@
 id: T-1376
 title: A trait's own `push` on a list its owner keeps an arena for leaves a value in freed memory
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 priority: high
@@ -77,8 +77,9 @@ Prints `AFTER RESET 3 …` for `line number 3 …`. `Uses` in `crates/dz_flow/sr
 `&self` method, `push` or `clear`, and knows the two by their names alone. A trait's own `push`, called `Tray::push(&mut self.items, s)`, may take an element out, and the list's `clear` then
 frees the arena it is in. A trait's `clear` is taken for the list's as well: T-1371 stopped it resetting the arena, and here it should refuse the field one.
 
-**The fix**: both names only where the method's owner is no trait, `res.symbol(*m).kind != SymbolKind::Trait`; any other method refuses the arena, as it does now. Not made with T-1371 because
-other work was in `dz_flow` that day.
+## Built
+
+The two names count only where the method is the list's own, `List`'s and not a trait's for it. Any other use of the field refuses the arena, as it did.
 
 ## Where the code is
 
@@ -86,3 +87,4 @@ other work was in `dz_flow` that day.
 |---|---|
 | what a field with an arena may be used for | the walk over `ExprKind::Call` in `crates/dz_flow/src/arenas.rs` |
 | the reset | `ExprKind::Call` in `crates/dz_c/src/lower/exprs.rs` |
+| the test | `tests/run/owner_arena_own_push` |

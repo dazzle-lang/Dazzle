@@ -1,0 +1,10 @@
+not cleared, 4 kept
+  line number 99 of a text that is long enough
+  line number 0 of a text that is long enough
+  line number 1 of a text that is long enough
+  line number 2 of a text that is long enough
+  LINE NUMBER 0 OF A TEXT THAT IS LONG ENOUGH
+  LINE NUMBER 1 OF A TEXT THAT IS LONG ENOUGH
+  LINE NUMBER 2 OF A TEXT THAT IS LONG ENOUGH
+  LINE NUMBER 3 OF A TEXT THAT IS LONG ENOUGH
+line number 3 of a text that is long enough

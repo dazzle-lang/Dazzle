@@ -1,0 +1,9 @@
+[module]
+name    = "owner_arena_own_push"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

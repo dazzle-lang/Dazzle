@@ -239,16 +239,19 @@ impl Uses {
                     let Some(&(_, index)) = fields.iter().find(|(f, _)| f == recv) else {
                         continue;
                     };
+                    // The two are known by name, so only as the list itself has them: a trait of the
+                    // program may give a list a `push` that takes an element out (T-1376).
+                    let own = matches!(body.expr(*recv).ty.peeled_refs(), Ty::Named { sym, .. } if sym == m);
                     let shared = table
                         .methods_sig(*m)
                         .and_then(|s| s.methods.get(name))
                         .is_some_and(|sig| sig.takes_self == Some(false));
                     if shared {
                         allowed.insert(*recv, None);
-                    } else if name == "clear" && args.is_empty() {
+                    } else if own && name == "clear" && args.is_empty() {
                         allowed.insert(*recv, None);
                         clears.push(index);
-                    } else if name == "push" {
+                    } else if own && name == "push" {
                         allowed.insert(*recv, args.first().and_then(|a| param_of(body, *a)));
                     }
                 }
