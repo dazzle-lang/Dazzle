@@ -2,7 +2,7 @@
 id: T-1403
 title: A view of a list, kept by a method in another field of its view struct, outlives the list's storage
 milestone: M22
-status: open
+status: done
 kind: bug
 area: ties
 filed: 2026-12-27
@@ -35,3 +35,5 @@ fn main() {
 ```
 
 Written with `sends self.list to self.cur` the method is accepted by both checkers, and the caller is told as `grow` ends it (`tests/steps/view_of_another_field_sent.dz`).
+
+Done 2026-12-27: the second reference checker refuses it, and decides in `dz check` beside the first (T-1434). Test: `tests/errors/view_kept_in_another_field.dz`.

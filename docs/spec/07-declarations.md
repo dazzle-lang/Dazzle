@@ -819,6 +819,10 @@ type that does.** In `trait Shape`, `o: &Self` takes another of the implementer'
 `o: &Shape` takes any shape. A `&Self` converts to a `&Shape`, as a `&Circle` does; a `&Shape` is
 no `&Self`.
 
+A default whose references are right only for some types, one that returns what it got from a local `Self`, is held to
+each type that takes it: where it is wrong, for a view struct whose `drop` gives back what it views, the error is at
+that `impl`, which writes the method itself (§6.7, T-1404).
+
 ### Implementing a trait
 
 **A trait is implemented by an `impl` block**, and checked where it is written:

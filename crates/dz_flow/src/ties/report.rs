@@ -1387,6 +1387,78 @@ fn beyond_trait(
 /// of those calls that the parameter named whole would have ended (T-0328).
 const COLLAPSE_AT: usize = 4;
 
+/// The clause that says that `body` kills each of `paths`, as a fix: a path is written as the program
+/// spells it, and as the parameter it starts with where some caller cannot see a field on the way. None
+/// where no clause here may say it: a closure's, a macro's, an implementation of a trait's method.
+pub(crate) fn kills_fix(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    paths: &[&str],
+) -> Option<(String, Edit)> {
+    let written_by_macro = body.block(body.root).span.start <= body.span.end;
+    let signature = body_signature(body, table, res).filter(|_| !written_by_macro)?;
+    let (sig, scope) = (&signature.sig, signature.scope(table, res));
+    let mut said: Vec<String> = sig.kills.iter().map(dz_ast::dump::tie_path_str).collect();
+    let before = said.len();
+    for path in paths {
+        let path = clause_path(path)?;
+        let whole = dz_ast::TiePath { steps: Vec::new(), ..path.clone() };
+        let path = match dz_check::ties::resolve(&scope, &path) {
+            Ok(_) => path,
+            Err(_) => whole,
+        };
+        if beyond_trait(body, table, res, sig, &path).is_some()
+            || dz_check::ties::resolve(&scope, &path).is_err()
+        {
+            return None;
+        }
+        let path = dz_ast::dump::tie_path_str(&path);
+        if !said.contains(&path) {
+            said.push(path);
+        }
+    }
+    if said.len() == before {
+        return None;
+    }
+    let clause = format!("kills {}", said.join(", "));
+    let (span, text) = match sig.kills_span {
+        Some(at) => (at, clause.clone()),
+        None => {
+            let at = clause_goes_at(body, &[sig.sends_span, sig.lends_span]);
+            (Span::new(at, at), format!("{clause} "))
+        }
+    };
+    Some((format!("write `{clause}`"), Edit { file: body.file, span, text }))
+}
+
+/// `self.units[*]@items` read as a clause's path: fields, `[*]` and a tie, and nothing else.
+fn clause_path(text: &str) -> Option<dz_ast::TiePath> {
+    let ident = |name: &str| dz_ast::Ident { span: Span::DUMMY, name: name.into() };
+    let is_name = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+    let (path, tie) = match text.split_once('@') {
+        Some((path, tie)) => (path, Some(tie)),
+        None => (text, None),
+    };
+    let (mut root, mut steps) = (None, Vec::new());
+    for part in path.split('.') {
+        let name = part.trim_end_matches("[*]");
+        if !is_name(name) {
+            return None;
+        }
+        match root {
+            None => root = Some(ident(name)),
+            Some(_) => steps.push(dz_ast::TieStep::Field(ident(name))),
+        }
+        let elements = (part.len() - name.len()) / "[*]".len();
+        steps.extend((0..elements).map(|_| dz_ast::TieStep::Elements(Span::DUMMY)));
+    }
+    if let Some(tie) = tie {
+        steps.push(is_name(tie).then(|| dz_ast::TieStep::Tie(ident(tie)))?);
+    }
+    Some(dz_ast::TiePath { span: Span::DUMMY, module: Vec::new(), root: root?, steps })
+}
+
 /// Where a clause not yet written goes: before the first of the clauses `later` that is
 /// written, since every clause in `std` and the examples comes in the order `kills`, `sends`,
 /// `lends` (§20 takes any order), or else before the body's `{`.
@@ -2533,11 +2605,16 @@ pub fn report_homes(
         let ty = super::local_ty(body, table, l);
         !dz_check::ties::owns_memory(table, &ty)
     };
+    // `sends self.list to self.v`: a view of one part, kept in another, is no memory that goes anywhere,
+    // and the checks of references hold the clause to the body (T-1408).
+    let holds_view = |l: dz_hir::LocalId| {
+        dz_check::ties::holds_view(table, super::local_ty(body, table, l).peeled(), false)
+    };
     if let Some((w, t, at)) = declared.iter().find(|(w, t, _)| {
         !for_overrides
             && !only_views(*w)
             && !found.sent.iter().any(|(f, d, _)| f == w && d == t)
-            && !(w == t && found.within.contains(w))
+            && !(w == t && (found.within.contains(w) || holds_view(*w)))
             && !view_sends.iter().any(|(f, d, _)| f == w && d == t)
     }) {
         let (from, to) = (name_of(*w), name_of(*t));

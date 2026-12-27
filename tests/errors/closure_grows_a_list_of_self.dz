@@ -1,0 +1,37 @@
+// expect: DZ0438, DZ0438
+// A closure that grows a list of the `self` it captured, by a method, tells no caller: it may not (spec §6.7,
+// §7.8, T-1432).
+
+struct World {
+    pub units: List<i32>
+    pub other: List<i32>
+
+    pub fn grow(&mut self) kills self.units@items {
+        units.reserve(1000)
+    }
+
+    pub fn each_grows(&mut self) kills self.units@items {
+        let first = &units[0]
+        each(&other, fn(u) { self.grow() })
+        println!("{}", first)
+    }
+
+    pub fn each_grows_quietly(&mut self) {
+        each(&other, fn(u) { self.grow() })
+    }
+}
+
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() {
+    let mut w = World{ units: List<i32>(), other: List<i32>() }
+    w.units.push(7)
+    w.other.push(7)
+    let first = &w.units[0]
+    w.each_grows_quietly()
+    println!("{}", first)
+}

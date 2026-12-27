@@ -2,7 +2,7 @@
 id: T-1432
 title: A closure that grows a list through a method of self hides it from every caller
 milestone: M22
-status: open
+status: done
 kind: bug
 area: ties
 filed: 2026-12-27
@@ -43,3 +43,5 @@ fn main() {
 The new checker closes it, and says the words that a closure needs: `DZ0438` for what it captured, `DZ0568` for a static and for its own parameters, never `DZ0415`, for it has no clause to write
 (`Walk::allowed`, `crates/dz_flow/src/steps/ties/own.rs`; `tests/steps/closure_ends_what_it_captured.dz`). Once it decides beside today's, `tests/errors/retain_closure_reaches_its_collection.dz` has one
 `DZ0438` more, at line 40, where a closure calls `self.grow()`.
+
+Done 2026-12-27: the second reference checker refuses it, and decides in `dz check` beside the first (T-1434). Test: `tests/errors/closure_grows_a_list_of_self.dz`.

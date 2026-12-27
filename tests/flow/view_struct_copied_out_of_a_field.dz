@@ -1,0 +1,26 @@
+// A view struct kept in a view struct may be copied to a local (spec §6.7, T-1379).
+// expect: (none)
+
+view struct Token {
+    pub text: &str
+    pub at:   usize
+}
+
+view struct Parser {
+    m_now: Token
+    tie @src = m_now
+
+    pub Parser(src: &str into @src) {
+        m_now = Token{ text: src, at: 0 }
+    }
+
+    pub fn current(&self) -> usize {
+        let t = m_now
+        return t.at
+    }
+}
+
+fn main() {
+    let p = Parser("abc")
+    println!("{}", p.current())
+}

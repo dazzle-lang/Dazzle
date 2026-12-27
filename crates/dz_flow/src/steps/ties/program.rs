@@ -14,7 +14,7 @@
 //! Nothing here is asked for by a body that has no view into an `Rc`'s value, so a program with
 //! none pays nothing.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -109,6 +109,8 @@ pub struct Program<'a> {
     births: OnceCell<Birthplaces>,
     /// Whether nothing is wrong in a default, or a closure in one, of a type no one knows.
     right_for_all: RefCell<HashMap<BodyOwner, bool>>,
+    /// Whether anything was asked that the bodies of other functions say.
+    asked_others: Cell<bool>,
 }
 
 /// The names of `std` that this is about.
@@ -163,7 +165,15 @@ impl<'a> Program<'a> {
             given_to_c: OnceCell::new(),
             births: OnceCell::new(),
             right_for_all: RefCell::default(),
+            asked_others: Cell::new(false),
         }
+    }
+
+    /// What `check` gives, and whether it read the bodies of other functions for it: what a handle keeps
+    /// ends by what they do, which no signature says. All else is of the body and of signatures alone.
+    pub fn with_others<T>(&self, check: impl FnOnce() -> T) -> (T, bool) {
+        self.asked_others.set(false);
+        (check(), self.asked_others.get())
     }
 
     /// The birthplaces of the handle that the name `n` of the body `owner` is, or refers to.
@@ -171,6 +181,7 @@ impl<'a> Program<'a> {
         if self.is_of_std(owner) {
             return None;
         }
+        self.asked_others.set(true);
         self.births.get_or_init(|| births::find(self)).of(owner, n)
     }
 
@@ -202,6 +213,7 @@ impl<'a> Program<'a> {
 
     /// What `run` does to the values handles keep, itself or through anything it runs.
     pub fn does(&self, run: &Run) -> Rc<Does> {
+        self.asked_others.set(true);
         let key = format!("{run:?}");
         if let Some(known) = self.ends.borrow().get(&key) {
             return known.clone();

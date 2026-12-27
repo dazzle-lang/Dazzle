@@ -1,7 +1,7 @@
 // `&[]` where a slice is wanted views nothing (spec §5.3, T-1324). A slice of an array that holds
 // something does, and what is written over in one field says nothing of a dead view in another. A part
 // of a caller's tuple may be written as a field may, and what is put there is held to the same.
-// expect: DZ0413, DZ0413, DZ0413, DZ0436, DZ0421, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0421, DZ0413, DZ0413, DZ0413
 
 view struct One {
     pub s: &[]i32

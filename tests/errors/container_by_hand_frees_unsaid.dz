@@ -1,0 +1,50 @@
+// expect: DZ0415, DZ0415
+// A container written by hand that frees or hands on what it owns says `kills`, with a tie or with none: its
+// caller keeps a reference until a signature ends it (spec §6.7, T-1409, T-1410).
+
+struct Shelf {
+    m_data: own ^mut i32 = null
+    m_len:  usize = 0
+
+    pub fn get(&self, i: usize) -> &i32 in self@* {
+        return unsafe {
+            &m_data[i]
+        }
+    }
+
+    fn grow(&mut self) {
+        let fresh = unsafe {
+            alloc(m_len * 2) as ^mut i32
+        }
+        free(unsafe {
+            m_data as ^mut u8
+        })
+        m_data = unsafe {
+            fresh
+        }
+    }
+
+    fn from(other: &mut Shelf) -> Shelf {
+        let mut s = Shelf{}
+        s.m_data = take(&mut other.m_data)
+        return s
+    }
+}
+
+impl Drop for Shelf {
+    fn drop(&mut self) {
+        free(unsafe {
+            m_data as ^mut u8
+        })
+    }
+}
+
+fn alloc(_n: usize) -> ^mut u8 {
+    return null
+}
+
+fn free(_p: ^mut u8) {}
+
+fn main() {
+    let _s = Shelf{}
+}

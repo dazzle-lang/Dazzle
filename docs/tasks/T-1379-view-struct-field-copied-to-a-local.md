@@ -2,7 +2,7 @@
 id: T-1379
 title: A view struct kept in a view struct cannot be copied to a local
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-26
@@ -35,3 +35,5 @@ fn main() {
     println!("{}", p.current())
 }
 ```
+
+Done 2026-12-27: the first check still cannot follow it, and there the second decides (T-1434). Test: `tests/flow/view_struct_copied_out_of_a_field.dz`.

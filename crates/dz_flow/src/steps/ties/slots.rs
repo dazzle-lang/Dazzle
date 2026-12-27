@@ -451,10 +451,11 @@ impl<'a> Types<'a> {
                         return false;
                     }
                     inside.push(t.clone());
-                    // What a `drop` of its own gives back may be anything.
+                    // What a `drop` of its own gives back may be anything. A member of a union of
+                    // C's is there no longer once another is written: its tag says which is, but
+                    // for numbers, which any bits are, and with no tag `unsafe` does (D-0237).
                     let found = self.drops_itself(t)
-                        || s.is_union
-                        || s.fields.iter().any(|f| f.in_union)
+                        || self.table.tag_guards(*sym)
                         || (self.table.field_types(*sym, args, &s.fields).iter())
                             .any(|t| self.lets_go_in(t, counted, inside));
                     inside.pop();

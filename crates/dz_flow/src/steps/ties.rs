@@ -494,6 +494,15 @@ impl<'a> Walk<'a> {
         }
         let place = self.places.name(to);
         self.forget(st, place);
+        // A raw pointer that an `unsafe` block casts is of what that block says it is (spec §5.2).
+        if let (Made::Convert, true, [(_, Given::Value(from))]) = (what, at.is_unsafe, parts) {
+            let is_raw =
+                |n: NameId| matches!(self.steps.names[n.index()].ty, dz_hir::ty::Ty::Ptr { .. });
+            if is_raw(to) && is_raw(*from) {
+                self.store(st, place, state::set(vec![View::of(self.places.vouched())]), false);
+                return;
+            }
+        }
         let mut later = Vec::new();
         for (step, carried) in &taken {
             let part = match step {

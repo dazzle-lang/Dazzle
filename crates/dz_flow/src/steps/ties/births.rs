@@ -443,12 +443,12 @@ impl Finder<'_, '_> {
             }
         }
         while let Some(i) = todo.pop() {
+            let from = bits[i].clone();
             for &to in &self.arrows[i] {
                 let mut is_new = false;
-                for w in 0..words {
-                    let more = bits[i][w] & !bits[to][w];
-                    is_new |= more != 0;
-                    bits[to][w] |= more;
+                for (has, gets) in bits[to].iter_mut().zip(&from) {
+                    is_new |= gets & !*has != 0;
+                    *has |= gets;
                 }
                 if is_new {
                     todo.push(to);

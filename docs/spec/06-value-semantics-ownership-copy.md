@@ -1255,6 +1255,16 @@ A function that builds a view struct over its parameters writes `into` the same 
 method that hands one out over its own parts says where with `in`:
 `-> Edit in (self@ws, self@history)`.
 
+**That does not say which tie is of which part** (D-0273), so each tie of the result may be of any of them, and two
+may be of one. A call that lets one end what another may be of is refused, as two arguments of one place are:
+
+```dz sketch
+let mut m = both(&mut a, &mut b)     // fn both(…) -> Merge in (a, b)
+m.push(1)                            // error[DZ0420]: ends `a@items`, and `m@from` may be of it
+```
+
+Where that matters, make the struct where it is used: its constructor says which argument fills each tie.
+
 - `into @t` names a tie the struct declares (`DZ0915`).
 - It goes on a reference, slice, `&str` or view parameter of a constructor, or of a function
   whose result is a view struct (`DZ0916`).
@@ -1384,6 +1394,10 @@ fn stash(xs: &mut List<String>) kills xs@items, xs[*], KEPT sends xs[*] to KEPT
   has no clause to say it in, so it may not keep one, and a constructor may not (`DZ0414`). (T-1366) **Where it goes** is a `&mut` parameter,
   `&mut self` or a static (`DZ0583` otherwise). `to` is a word only here, and a pair without
   it is `DZ0220`.
+- **What stays inside one value is said too** (T-1406, T-1408). A view struct's method that moves what one tie views to another says
+  `sends self@b to self@a`, and one that keeps, in a view of its own, a list of its own says `sends self.list to self.v` (`DZ0421`
+  without). A caller keeps what a tie names by its owner, and a constructor promised which argument fills which: a swap
+  that says nothing would leave both wrong.
 - **What is sent from an input is killed in it**: `from[*]` above, and `other[*]` in `append`.
   A caller's view into an element's own memory, an inner list's array, was tied to `from`, and
   after the call it is `store`'s to free, which no later kill of `from` would say.

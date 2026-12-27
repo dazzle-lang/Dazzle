@@ -2,7 +2,7 @@
 id: T-1406
 title: A constructor's method may swap what its ties view, and its into clauses are believed
 milestone: M22
-status: open
+status: done
 kind: bug
 area: ties
 filed: 2026-12-27
@@ -51,3 +51,5 @@ says nothing to leave each tie as it was (`Walk::are_two_ties`, `crates/dz_flow/
 another back, as `tests/run/results_through_ties` has it. `Split` is accepted. Tests: `tests/steps/constructor_calls_what_swaps_its_ties.dz`, `one_tie_sent_to_another.dz`, `two_ties_moved_by_other_ways.dz`.
 
 It refuses programs that were valid. The owner settled it on 2026-12-27: `sends` was always meant to be asked there. The spec's side, r510 and §6.7, is written apart from this, on `rel-wire`.
+
+Done 2026-12-27: the second reference checker refuses it, and decides in `dz check` beside the first (T-1434). Test: `tests/errors/constructor_swaps_its_ties.dz`.

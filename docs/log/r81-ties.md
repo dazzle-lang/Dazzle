@@ -3229,3 +3229,6 @@ have: of 40 programs over them, the 20 that end the text too soon are refused an
 
 What one tie views stays under it until a `sends` or a `kills self` says otherwise (T-1406). The body that must say it and the caller that relies on it ask one function, with both places as slots: a caller that sees
 an element, any of them, and a body that names two would otherwise answer differently.
+
+**Both checks decide from r509 on** (T-1434). What either refuses is refused; where the first only could not follow, the second says. The holes known on that day, twelve, are refused by the second and were
+accepted by the first, and no program of the tests, the benchmarks or the examples is lost but `Editor::begin`, which the owner chose to refuse (D-0273).

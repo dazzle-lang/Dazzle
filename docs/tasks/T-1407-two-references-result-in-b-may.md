@@ -2,7 +2,7 @@
 id: T-1407
 title: Two references of a result in (a, b) may be to one place, and a method is told that they are not
 milestone: M22
-status: open
+status: done
 kind: bug
 area: ties
 filed: 2026-12-27
@@ -42,3 +42,7 @@ fn main() {
     m.both()
 }
 ```
+
+**Decided 2026-12-27 (D-0273): refused in 0.6**, and a clause that says it comes after.
+
+Done 2026-12-27: the second reference checker refuses it, and decides in `dz check` beside the first (T-1434). Test: `tests/errors/two_ties_of_a_result_may_be_one.dz`.

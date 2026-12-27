@@ -560,9 +560,11 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     let v = json(&dir);
     let found = uses(&v);
     let lines: Vec<u64> = found.iter().map(|(l, _)| *l).collect();
-    // The use after the log grew, and the one after the hero's own list did.
+    // The use after the log grew, and the one after the hero's own list did. The boss's too, as
+    // long as no `in` says that it is apart from its pack.
     let hit = line("world.log.add") + 1;
-    assert_eq!(lines, [hit, line("world.actors.push(Actor{ hp: 1") + 1]);
+    let recruited = line("world.actors.push(Actor{ hp: 1") + 1;
+    assert_eq!(lines, [hit, recruited, line("boss.pack.push(1)") + 1]);
     let (_, mended) = &found[0];
     assert!(
         mended["help"][0].as_str().unwrap().contains("write `in self.actors@items`"),
@@ -591,6 +593,29 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
         [line("world.actors.push(Actor{ hp: 1") + 1],
         "the hero and the boss live on"
     );
+}
+
+/// A `kills` that the second reference check alone asks for is written too: one clause for all that
+/// the body ends, by the parameter where the caller cannot see the field (T-1434).
+#[test]
+fn a_kills_of_an_owned_pointer_is_written() {
+    let dir = project(
+        "kills_of_owned",
+        "struct Shelf {\n    pub a: own ^mut i32 = null\n    pub b: own ^mut i32 = null\n    \
+         m_c: own ^mut i32 = null\n\n    \
+         pub fn swap_out(&mut self, p: ^mut i32) {\n        \
+         a = unsafe { p }\n        b = null\n    }\n\n    \
+         pub fn close(&mut self) {\n        m_c = null\n    }\n}\n\n\
+         impl Drop for Shelf {\n    fn drop(&mut self) {}\n}\n\n\
+         fn main() {\n    let mut s = Shelf{}\n    s.swap_out(null)\n    s.close()\n}\n",
+    );
+    Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let text = source(&dir);
+    assert!(text.contains("swap_out(&mut self, p: ^mut i32) kills self.a, self.b {"), "{text}");
+    assert!(text.contains("close(&mut self) kills self {"), "{text}");
+    let after = json(&dir);
+    let is_error = |d: &&serde_json::Value| d["severity"] == "error";
+    assert_eq!(after["diagnostics"].as_array().unwrap().iter().filter(is_error).count(), 0);
 }
 
 /// The `in` written for a result with two views, `(&Club, &i32)`, covers both, where one is in the

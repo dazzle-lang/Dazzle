@@ -105,7 +105,8 @@ fn check_files_with(
 ) -> Diagnostics {
     let writes =
         std::rc::Rc::new(writes.unwrap_or_else(|| rc_writes::RcWrites::of(hir, table, res)));
-    let cx = Program { hir, table, res, map, writes: &writes };
+    let second = steps::ties::Program::of(hir, table, res);
+    let cx = Program { hir, table, res, map, writes: &writes, second: &second };
     let prelude = prelude_files(res);
     let mut diags = Diagnostics::new();
     let mut unread = unread::Unread::default();
@@ -124,9 +125,13 @@ fn check_files_with(
                 } else {
                     cache.checked += 1;
                     let mut found = Diagnostics::new();
-                    check_body(&cx, body, false, &mut found);
+                    let ((), read_others) =
+                        second.with_others(|| check_body(&cx, body, false, &mut found));
                     let found: Vec<Diagnostic> = found.iter().cloned().collect();
-                    cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
+                    // What another body says may change with no change to the interface.
+                    if !read_others {
+                        cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
+                    }
                     diags.extend(found);
                 }
             }
@@ -152,6 +157,9 @@ fn check_files_with(
     if let Some(cache) = cache {
         cache.replace(next);
     }
+    check_defaults(&second, &mut diags, |file| {
+        !prelude.contains(&file) && only.is_none_or(|only| only.contains(&file))
+    });
     unread.report(&mut diags);
     diags.sort_by_position();
     diags
@@ -163,15 +171,32 @@ fn check_files_with(
 pub fn check_std(hir: &Hir, table: &TypeTable, res: &Resolution, map: &SourceMap) -> Diagnostics {
     let prelude = prelude_files(res);
     let writes = std::rc::Rc::new(rc_writes::RcWrites::of(hir, table, res));
-    let cx = Program { hir, table, res, map, writes: &writes };
+    let second = steps::ties::Program::of(hir, table, res);
+    let cx = Program { hir, table, res, map, writes: &writes, second: &second };
     let mut diags = Diagnostics::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) {
             check_body(&cx, body, false, &mut diags);
         }
     }
+    check_defaults(&second, &mut diags, |file| prelude.contains(&file));
     diags.sort_by_position();
     diags
+}
+
+/// The defaults that each `impl` of the files wanted takes, for its type: one whose references are right
+/// for some types and not for others is told at the `impl` (spec §7.6, T-1404).
+fn check_defaults(
+    program: &steps::ties::Program,
+    diags: &mut Diagnostics,
+    is_wanted: impl Fn(FileId) -> bool,
+) {
+    for (i, of) in program.table.impls().iter().enumerate() {
+        if is_wanted(of.file) {
+            let found = steps::ties::check_impl(i, program);
+            diags.extend(steps::ties::tell_impl(i, program, &found));
+        }
+    }
 }
 
 /// The files of the prelude, `std`.
@@ -271,17 +296,21 @@ struct Program<'a> {
     res: &'a Resolution,
     map: &'a SourceMap,
     writes: &'a std::rc::Rc<rc_writes::RcWrites>,
+    second: &'a steps::ties::Program<'a>,
 }
 
 /// `in_default` where `body` is a closure written in a default, which nothing names as it runs.
 fn check_body(cx: &Program, body: &hir::Body, in_default: bool, diags: &mut Diagnostics) {
     let in_default = in_default || ties::runs_as_default(body, cx.table);
-    check_own(cx, body, in_default, diags);
+    let mut found = Diagnostics::new();
+    check_own(cx, body, in_default, &mut found);
     // A parameter's default is run by a caller, before the function and with none of its
     // locals, so it is checked as a field's default is: a body that hands its value back.
     for value in dz_check::lift::default_values(body, cx.table) {
-        check_own(cx, &value, true, diags);
+        check_own(cx, &value, true, &mut found);
     }
+    decide(cx, body, &mut found);
+    diags.extend(found);
     let defaults: std::collections::HashSet<usize> = (body.param_defaults.iter().flatten())
         .flat_map(|e| hir::walk::subtree(body, *e))
         .filter_map(|e| match body.expr(e).kind {
@@ -296,9 +325,34 @@ fn check_body(cx: &Program, body: &hir::Body, in_default: bool, diags: &mut Diag
     }
 }
 
+/// The check over simple instructions beside the one that reads the tree (T-1394), of `body` and its
+/// parameters' defaults: `found` is what every other check says of them.
+///
+/// What either refuses is refused, told in the words of the first. Where the first only could not
+/// follow a value, `DZ0436`, the second says whether anything is wrong. A body with another mistake
+/// is not asked about by the second: what follows from that mistake would be told as one more.
+fn decide(cx: &Program, body: &hir::Body, found: &mut Diagnostics) {
+    // What the first does not follow of `@home` is of where memory lives, and what a raw pointer is
+    // of is for who made it to say: the second asks neither.
+    let not_asked = [ties::SEVERAL_HOMES, ties::RAW_POINTER_KILLED];
+    let is_unfollowed = |d: &Diagnostic| {
+        d.code == Some(codes::UNFOLLOWED) && !not_asked.iter().any(|m| d.message.ends_with(m))
+    };
+    let is_error = |d: &Diagnostic| d.severity == dz_diag::Severity::Error;
+    if found.iter().any(|d| is_error(d) && !is_unfollowed(d)) {
+        return;
+    }
+    let second = steps::ties::check(body, cx.second);
+    if second.iter().any(|f| f.code == codes::UNFOLLOWED) && found.iter().any(is_unfollowed) {
+        return;
+    }
+    found.retain(|d| !is_unfollowed(d));
+    found.extend(steps::ties::tell(body, cx.table, cx.res, &second));
+}
+
 /// [`check_body`] of what `body`'s own block and its `: Base(…)` do.
 fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut Diagnostics) {
-    let Program { hir, table, res, map, writes } = *program;
+    let Program { hir, table, res, map, writes, .. } = *program;
     let mut cx = Flow {
         body,
         table,

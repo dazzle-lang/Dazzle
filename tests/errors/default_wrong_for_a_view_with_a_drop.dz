@@ -1,0 +1,36 @@
+// expect: DZ0413
+// A default right for a type that owns its data and wrong for a view struct whose `drop` gives back what it views
+// is told at that type's `impl` (spec §7.6, T-1404).
+
+trait Grown {
+    fn grow(&self, by: i32) -> Self
+    fn twice(&self) -> Self {
+        let once = self.grow(1)
+        return once.grow(2)
+    }
+}
+
+view struct W {
+    pub s:    &i32
+    pub mine: i32
+    tie @s = s
+}
+
+impl Drop for W {
+    fn drop(&mut self) {
+        println!("drop {}", mine)
+    }
+}
+
+impl Grown for W {
+    fn grow(&self, by: i32) -> W in self {
+        return W{ s: s, mine: by }
+    }
+}
+
+fn main() {
+    let mut k = 3
+    let a = W{ s: &mut k, mine: 4 }
+    let b = a.twice()
+    println!("{}", b.s)
+}

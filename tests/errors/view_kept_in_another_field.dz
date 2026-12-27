@@ -1,0 +1,25 @@
+// expect: DZ0421
+// A method that keeps a view of one field's list in another field says so, or a caller frees the list and reads it
+// (spec §6.7, T-1403).
+
+view struct W {
+    pub list: &mut List<i32>
+    pub cur:  &[]i32
+
+    pub fn a(&mut self) {
+        cur = list[..]
+    }
+    pub fn grow(&mut self) kills self.list@items {
+        list.reserve(1000)
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let ys = [5, 6]
+    let mut w = W{ list: &mut xs, cur: ys[..] }
+    w.a()
+    w.grow()
+    println!("{}", w.cur[0])
+}

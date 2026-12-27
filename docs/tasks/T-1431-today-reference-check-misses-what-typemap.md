@@ -2,7 +2,7 @@
 id: T-1431
 title: Today's reference check misses what a TypeMap's values free through a Weak when it is dropped
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-27
@@ -43,3 +43,5 @@ fn main() {
 ```
 
 The new checker closes it: `tests/steps/rc_value_freed_by_what_runs.dz`, `by_a_drop_not_named`.
+
+Done 2026-12-27: the second reference checker refuses it, and decides in `dz check` beside the first (T-1434). Test: `tests/errors/type_map_value_frees_through_a_weak.dz`.

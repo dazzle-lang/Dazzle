@@ -13,14 +13,14 @@ mod access;
 pub(crate) mod body;
 mod held;
 mod narrow;
-mod report;
+pub(crate) mod report;
 pub use body::{
     analyse_body, analyse_body_writing, analyse_homes, arrays_sliced, unguarded, BodyAnalysis,
     BodyKill, Called, HomesFound, Incomplete, InvalidReturn, InvalidUse, KillKind,
 };
 pub(crate) use body::{
     analyse_leaving, analyse_regions, call_signature, lend_keeps, sends_to_self, Refusal,
-    RegionRefusal,
+    RegionRefusal, RAW_POINTER_KILLED, SEVERAL_HOMES,
 };
 pub use body::{clause_paths, declared};
 pub(crate) use held::with_held;

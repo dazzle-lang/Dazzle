@@ -1092,9 +1092,9 @@ tests/run/view_places
 tests/run/view_stored_through_a_reference
   src/main.dz:159:17 made  heap: stored in `h.list` (line 160)
 tests/run/view_struct_ties
-  src/main.dz:125:24 String  heap: passed to `e.lines().push`
-  src/main.dz:126:24 String  heap: passed to `e.lines().push`
-  src/main.dz:132:24 String  heap: passed to `e.lines().push`
+  src/main.dz:110:24 String  heap: passed to `e.lines().push`
+  src/main.dz:111:24 String  heap: passed to `e.lines().push`
+  src/main.dz:117:24 String  heap: passed to `e.lines().push`
 tests/run/views_wrapped_by_a_generic
   src/main.dz:51:17 List<i32>  heap: passed to `both` (line 61)
 tests/run/virtual_home

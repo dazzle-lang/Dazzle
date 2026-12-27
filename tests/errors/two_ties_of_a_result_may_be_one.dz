@@ -1,0 +1,59 @@
+// expect: DZ0420
+// `in (self.a, self.b)` does not say which tie of the result is of which list, and here both are of `a`: a
+// method that grows one would read freed memory through the other (spec §6.7, D-0273, T-1407). Made where it is
+// used, each argument fills the tie its `into` names, and the same method is fine.
+
+view struct Merge {
+    pub into: &mut List<i32>
+    pub from: &mut List<i32>
+
+    pub fn both(&mut self) kills self.into@items {
+        let r = &from[0]
+        into.reserve(1000)
+        println!("{}", r)
+    }
+}
+
+struct Ed {
+    pub a: List<i32>
+    pub b: List<i32>
+    pub fn begin(&mut self) -> Merge in (self.a, self.b) {
+        return Merge{ into: &mut a, from: &mut a }
+    }
+    pub fn fill(&mut self) kills self {
+        a.push(1)
+    }
+}
+
+fn main() {
+    let mut a = Ed{}
+    a.fill()
+    let mut m = a.begin()
+    m.both()
+}
+
+view struct Pair {
+    m_into: &mut List<i32>
+    m_from: &mut List<i32>
+    tie @into = m_into
+    tie @from = m_from
+    tie @items = m_into@items
+
+    pub Pair(into: &mut List<i32> into @into, from: &mut List<i32> into @from) {
+        m_into = into
+        m_from = from
+    }
+
+    pub fn both(&mut self) kills self@items {
+        let r = &m_from[0]
+        m_into.reserve(1000)
+        println!("{}", r)
+    }
+}
+
+fn made_here() {
+    let mut a = List<i32>()
+    let mut b = List<i32>()
+    let mut p = Pair(&mut a, &mut b)
+    p.both()
+}

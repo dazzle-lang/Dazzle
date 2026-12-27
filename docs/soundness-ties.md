@@ -47,6 +47,11 @@ the promise ends:
 - **A6. The checker implements these rules.** This document argues that the rules are
   sound, not that `crates/dz_flow/src/ties/` follows them. The tests are the evidence for
   that (section 8).
+  Since T-1434 there are two implementations, written apart: `ties/`, over the tree, and
+  `steps/ties/`, over simple instructions. A program is refused where either refuses it, so a
+  mistake in one lets a program through only where the other has one too. The exception: where
+  the first can only say that it does not follow a value (`DZ0436`), the second decides alone,
+  and there this rests on the second.
 
 The theorem does not cover leaks, which are not part of the promise, nor indices, which are
 checked at run time in every build (§5.3).

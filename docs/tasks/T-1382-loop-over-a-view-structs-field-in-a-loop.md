@@ -2,7 +2,7 @@
 id: T-1382
 title: A loop over the pieces of a list's view struct is refused as not followed
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-26
@@ -31,3 +31,5 @@ fn main() {
     println!("{}", words_of(&runs))
 }
 ```
+
+Done 2026-12-27: the first check still cannot follow it, and there the second decides (T-1434). Test: `tests/flow/pieces_of_a_list_of_views.dz`.

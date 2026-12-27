@@ -15,6 +15,7 @@ use super::state::View;
 use super::{Finding, OfDefault, Program, Walk};
 use crate::steps::print::owner_name;
 use crate::steps::{Element, NameId, NameKind};
+use crate::ties::report::kills_fix;
 
 /// What a finding is of, by the names of the program; a place that has none there is `None`.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -74,14 +75,35 @@ pub fn tell(
     };
     let mut told: Vec<&Finding> = Vec::new();
     for f in found.iter().filter(|f| !is_told_inside(f)) {
-        // All that one call frees through a handle is one mistake of it.
+        // All that one call frees through a handle is one mistake of it, and so are the places it ends
+        // under another argument: the arguments given it.
         let by_handle = |t: &Told| matches!(t, Told::AliasedByHandle { .. });
-        let same = |t: &Finding| t.told == f.told || by_handle(&t.told) && by_handle(&f.told);
+        let is_alias = |t: &Told| matches!(t, Told::Aliased { .. });
+        let same = |t: &Finding| {
+            t.told == f.told
+                || by_handle(&t.told) && by_handle(&f.told)
+                || is_alias(&t.told) && is_alias(&f.told)
+        };
         if !told.iter().any(|t| t.code == f.code && t.span == f.span && same(t)) {
             told.push(f);
         }
     }
-    told.into_iter().map(|f| one(body, table, res, f)).collect()
+    // One clause says all of them, so the first has the fix.
+    let is_kill = |f: &Finding| matches!(f.told, Told::Kill { .. });
+    let kills = told.iter().filter(|f| is_kill(f)).map(|f| match &f.told {
+        Told::Kill { killed } => killed.as_deref(),
+        _ => None,
+    });
+    let kills: Option<Vec<&str>> = kills.collect();
+    let mut fix = kills.and_then(|k| kills_fix(body, table, res, &k));
+    let said = |f: &Finding| {
+        let d = one(body, table, res, f);
+        match fix.take_if(|_| is_kill(f)) {
+            Some((title, edit)) => d.with_fix(title, vec![edit]),
+            None => d,
+        }
+    };
+    told.into_iter().map(said).collect()
 }
 
 /// The findings in the defaults that the implementation numbered `imp` takes, each told there.

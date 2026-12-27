@@ -1,0 +1,22 @@
+// A loop over the pieces of the text that a list of view structs views may keep them (spec §6.7, T-1382).
+// expect: (none)
+
+view struct Run {
+    pub text: &str
+}
+
+fn words_of(runs: &List<Run>) -> usize {
+    let mut words = List<&str>()
+    for &run in runs {
+        for w in run.text.split(" ") {
+            words.push(w)
+        }
+    }
+    return words.len()
+}
+
+fn main() {
+    let mut runs = List<Run>()
+    runs.push(Run{ text: "a b" })
+    println!("{}", words_of(&runs))
+}

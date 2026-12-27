@@ -1,5 +1,6 @@
 // Spec §15.1, T-1145: what may be freed where it is kept: a local, a field that is given another pointer,
-// on every path, and in a type's `drop` its own fields and what it keeps.
+// on every path, and in a type's `drop` its own fields and what it keeps. A field it owns says `kills`: whoever has
+// a reference to what was there loses it (T-1409).
 // prints: 3 true
 // prints: 0
 // prints: true
@@ -21,19 +22,19 @@ struct Held {
         o = c::obj_new()
     }
 
-    pub fn anew(&mut self) {
+    pub fn anew(&mut self) kills self.o {
         c::obj_free(o)
         o = c::obj_new()
     }
 
-    pub fn if_there(&mut self) {
+    pub fn if_there(&mut self) kills self.o {
         if o != null {
             c::obj_free(o)
         }
         o = c::obj_new()
     }
 
-    pub fn on_each_branch(&mut self, b: bool) {
+    pub fn on_each_branch(&mut self, b: bool) kills self.o {
         c::obj_free(o)
         if b {
             o = c::obj_new()
@@ -42,7 +43,7 @@ struct Held {
         }
     }
 
-    pub fn each_pass(&mut self) {
+    pub fn each_pass(&mut self) kills self.o {
         for i in 0..3 {
             c::obj_free(o)
             o = c::obj_new()
@@ -52,12 +53,12 @@ struct Held {
         }
     }
 
-    pub fn by_a_defer(&mut self) {
+    pub fn by_a_defer(&mut self) kills self.o {
         defer o = c::obj_new()
         c::obj_free(o)
     }
 
-    pub fn another_field_read(&mut self) -> i32 {
+    pub fn another_field_read(&mut self) -> i32 kills self.o {
         c::obj_free(o)
         let m = n
         n += 1
@@ -65,12 +66,12 @@ struct Held {
         return m
     }
 
-    pub fn close(&mut self) {
+    pub fn close(&mut self) kills self.o {
         c::obj_free(o)
         o = null
     }
 
-    pub fn taken_first(&mut self) {
+    pub fn taken_first(&mut self) kills self.o {
         c::obj_free(replace(&mut self.o, null))
     }
 

@@ -2,7 +2,7 @@
 id: T-1404
 title: A trait's default that returns a `Self` got from a local one is not asked what its `drop` gives back
 milestone: M22
-status: open
+status: done
 kind: bug
 area: ties
 filed: 2026-12-27
@@ -46,3 +46,5 @@ The new checker asks each default of a type no one knows, as it does any generic
 each type that takes it, and told at that `impl` (`crates/dz_flow/src/steps/ties/defaults.rs`, `check_impl` and `tell_impl`); only what is wrong for a type with no view and no `drop` as well is told where the
 default is written. So `Grown::grown_twice` and `Flip::twice` of `tests/run` are accepted, and this is `DZ0413` at `impl Grown for W` (`tests/steps/default_wrong_for_one_type.dz`). It closes when that
 checker decides in `dz check`, which has to call `check_impl` for each implementation, as no body stands for one that takes every default.
+
+Done 2026-12-27: the second reference checker refuses it, and decides in `dz check` beside the first (T-1434). Test: `tests/errors/default_wrong_for_a_view_with_a_drop.dz`.

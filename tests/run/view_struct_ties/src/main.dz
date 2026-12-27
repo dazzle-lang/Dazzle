@@ -5,7 +5,7 @@
 
 view struct Edit {
     m_list: &mut List<String>
-    m_len: usize
+    m_len:  usize
     m_keep: bool = false
     tie @list = m_list
     tie @items = m_list@items
@@ -65,7 +65,7 @@ struct Options {
 
 view struct Cursor {
     m_text: &str
-    m_pos: usize = 0
+    m_pos:  usize = 0
     tie @text = m_text
 
     pub Cursor(text: &str into @text, opts: &Options) {
@@ -103,21 +103,6 @@ view struct Merge {
     }
 }
 
-struct Editor {
-    m_ws: List<String>
-    m_history: List<String>
-    tie @ws = m_ws
-    tie @history = m_history
-
-    pub Editor() {
-        m_history.push(String("old"))
-    }
-
-    pub fn begin(&mut self) -> Merge in (self@ws, self@history) {
-        return Merge(&mut m_ws, &mut m_history)
-    }
-}
-
 fn main() {
     let mut doc = Doc()
     {
@@ -143,8 +128,12 @@ fn main() {
     let d = cursor_at(src.as_str(), &opts)
     println!("{}", d.rest())
 
-    let mut ed = Editor()
-    let mut m = ed.begin()
+    // Made where it is used: a method that returned it could not say which of its two ties is of
+    // which list (D-0273).
+    let mut ws = List<String>()
+    let mut history = List<String>()
+    history.push(String("old"))
+    let mut m = Merge(&mut ws, &mut history)
     m.push(String("a"))
     m.push(String("b"))
     println!("{}", m.len())

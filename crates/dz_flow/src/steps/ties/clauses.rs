@@ -829,7 +829,10 @@ impl Walk<'_> {
                 continue;
             }
             let w = self.written_under(p, written, slot);
-            if self.is_unseen(on, w) {
+            // A `^mut T` given for a `^T` lets nothing be changed.
+            let as_written = self.places.ty(w);
+            let is_read = matches!(as_written, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. });
+            if is_read && !changes(&as_written) || self.is_unseen(on, w) {
                 continue;
             }
             let mut via = via.to_vec();

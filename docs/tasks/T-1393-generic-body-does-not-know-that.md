@@ -2,7 +2,7 @@
 id: T-1393
 title: A generic body does not know that its result may refer into its own parameter
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-27
@@ -20,3 +20,5 @@ fn apply<view T, view U>(mut x: T, f: fn(p: &mut T) -> U in p) -> U in x@* {
 of an iterator taken by value whose `Item` is a reference to a view that it holds.
 
 What it must do: a `U` that comes from a `&mut x` may refer to `x`, so the return is `DZ0414`; a caller that means what `x` views takes `x` as a reference.
+
+Done 2026-12-27: the second reference checker refuses it, and decides in `dz check` beside the first (T-1434). Test: `tests/errors/views_that_leave_with_no_name.dz`.
