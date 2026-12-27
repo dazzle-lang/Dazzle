@@ -1911,3 +1911,9 @@ The random programs, run by the Cranelift work to compare the two backends, cras
 array moves each element out, and the region walk bound `e` as a value in no region at all, so nothing
 stopped a text of the function's own region from going behind a lock. The binding now carries what the array
 did.
+
+## The default of a type parameter (T-1170; 2026-12-26)
+
+Two halves of the compiler each have a list of what builds a value: the one that proposes where it goes, and the walk that checks it.
+`let x: T` was added to the first for `take` (T-0566) and not to the second, which refuses what it has not seen. That is the safe way
+round, so nothing broke, and a refused placement is only the heap: it took a `#[no_heap]` function over an `i32` to be noticed.

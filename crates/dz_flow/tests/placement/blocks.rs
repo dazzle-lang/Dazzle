@@ -698,6 +698,74 @@ fn main() {
     }
 }
 
+/// `let x: T` of a type parameter is built where a `let x: Bag` would be: in its scope's region,
+/// each pass's in a loop, or where the list it is given to keeps its own (T-1170). The check never saw
+/// the site, so it took every one for the heap's, a plain `i32` included. One that is returned still is.
+#[test]
+fn a_type_parameters_default_is_placed_as_its_types_would_be() {
+    let a = analyse(
+        r#"
+struct Bag {
+    pub items: List<i32>
+}
+
+static KEPT: List<Bag> = List<Bag>()
+
+fn churn<T>() {
+    let x: T
+    let _ = &x
+}
+
+fn again<T>(n: i32) {
+    for _ in 0..n {
+        let x: T
+        let _ = &x
+    }
+}
+
+fn returned<T>() -> T {
+    let x: T
+    return x
+}
+
+fn given<T>(xs: &mut List<T>) kills xs@items {
+    let x: T
+    xs.push(x)
+}
+
+fn outlives<T>(c: bool) -> T? {
+    let mut out: T? = none
+    if c {
+        let x: T
+        out = x
+    }
+    return out
+}
+
+fn main() {
+    churn<Bag>()
+    again<Bag>(3)
+    let mut xs = List<Bag>()
+    xs.push(returned<Bag>())
+    given(&mut xs)
+    given(&mut KEPT)
+    let kept = outlives<Bag>(true)
+    let _ = &kept
+    println!("{}", xs.len())
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(decisions(&a, &p, "churn"), ["T{…}: region: `churn`"]);
+    assert_eq!(decisions(&a, &p, "again"), ["T{…}: region: each pass of a loop in `again`"]);
+    assert_eq!(decisions(&a, &p, "returned"), ["T{…}: heap: returned"]);
+    assert_eq!(decisions(&a, &p, "given"), ["T{…}: home: where `xs` lives"]);
+    assert_eq!(decisions(&a, &p, "outlives"), ["T{…}: heap: returned"]);
+    for f in ["churn", "again", "given"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+}
+
 /// What a block ends with and nothing takes is dropped as its statement ends, so it goes in the
 /// block's region, the last statement of a function that returns nothing as much as one with
 /// another after it (T-0919). One that is a block's value is still handed out of it.

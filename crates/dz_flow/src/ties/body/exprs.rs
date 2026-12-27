@@ -1160,6 +1160,9 @@ impl Analysis<'_> {
                 unknown: crate::ties::points(&node.ty) || crate::ties::contains_views(&node.ty, self.table),
                 ..Value::default()
             },
+            // `let x: T` is built in its own placement, as a literal at its defaults is (T-0566), and
+            // holds no view: a `view T` is not placed.
+            hir::ExprKind::Defaults => self.region_site(id, Value::default()),
             hir::ExprKind::DefaultArg(_) => {
                 Value { unknown: crate::ties::points(&node.ty), ..Value::default() }
             }

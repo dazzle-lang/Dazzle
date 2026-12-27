@@ -1435,7 +1435,7 @@ pub(crate) fn analyse_regions(
     for (i, (site, _, _)) in sites.iter().enumerate() {
         let copy = !matches!(
             body.expr(*site).kind,
-            hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. }
+            hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. } | hir::ExprKind::Defaults
         );
         if copy && !regions.seen.contains(&i) && regions.refused[i].is_none() {
             regions.refused[i] = Some(RegionRefusal {

@@ -146,6 +146,31 @@ fn defaults() -> usize {
     return t.text.len() + n as usize + lists[1].len() + was.len()
 }
 
+struct Bag {
+    pub items: List<i32>
+    pub name:  String = String("a name that is too long to be kept in the string itself")
+}
+
+impl Drop for Bag {
+    fn drop(&mut self) {
+        println!("bag of {}", self.items.len())
+    }
+}
+
+// The default of a type parameter, whatever it is given (T-1170).
+#[no_heap]
+fn at_default<T>(n: i32) -> i32 {
+    let mut k = 0
+    for _ in 0..n {
+        let x: T
+        let _ = &x
+        k += 1
+    }
+    let last: T
+    let _ = &last
+    return k
+}
+
 // A `virtual` method may run any override of it, and no other type's method of that name.
 struct Shape {
     pub virtual fn weigh(&self) -> i32 {
@@ -179,6 +204,7 @@ fn main() {
     scales.weigh()
     println!("heavier {} {}", heavier(&Square{ side: 3 }), scales.m_notes.len())
     println!("defaults {}", defaults())
+    println!("at default {} {} {}", at_default<i32>(2), at_default<Bag>(1), at_default<String>(3))
     println!("labels {}", labels(3))
     let mut w = World{ particles: List<Particle>() }
     for i in 0..5 {
