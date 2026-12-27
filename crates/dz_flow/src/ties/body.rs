@@ -338,8 +338,8 @@ pub struct Incomplete {
 #[derive(Clone, Debug, Default)]
 pub struct BodyAnalysis {
     pub kills: Vec<BodyKill>,
-    /// Views the body hands a list of views it was lent, by the parameter they view and the
-    /// parameter holding the list, which its `sends` must say (T-0313).
+    /// Views the body hands a list of views it was lent, by the parameter they view, or the
+    /// static (T-1366), and the parameter holding the list, which its `sends` must say (T-0313).
     pub view_sends: Vec<(LocalId, LocalId, Span)>,
     /// Views of the body's own locals handed to a container of views it was lent, by the
     /// local, the parameter and where: each would dangle once the call returns (T-0313).
@@ -347,6 +347,9 @@ pub struct BodyAnalysis {
     /// What a constant or a default views and hands back that is gone by then: a value it
     /// computed (spec §5.3, T-0771).
     pub dying_views: Vec<Span>,
+    /// The statics that own memory a constant or a default hands back a view of, and where: who
+    /// leaves the field or the argument out is not told, and may clear it after (T-1366).
+    pub default_views: Vec<(SymbolId, Span)>,
     /// The body is a default, or a closure in one: nothing names it where it runs, so it may
     /// kill no static (D-0270). Set by who asks for the report.
     pub in_default: bool,
@@ -358,6 +361,9 @@ pub struct BodyAnalysis {
     pub invalid_returns: Vec<InvalidReturn>,
     /// Each view a view struct's constructor keeps in a field, with the parameter it is of.
     pub kept: Vec<Kept>,
+    /// Each view of a static such a constructor keeps, by the static and the field: no clause
+    /// says it, so a caller would not know what may end it (T-1366).
+    pub kept_statics: Vec<(SymbolId, String, Span)>,
     /// Where each view the body returns points, spelt as the ties that name it: what an
     /// `in` on its signature could say, when every return was followed (T-0308).
     pub returned: Vec<Place>,
@@ -1712,6 +1718,7 @@ fn analyse_assuming(
         Some(e) => {
             cx.scopes.push(Vec::new());
             let value = cx.expr(e);
+            cx.default_views(&value, body.expr(e).span);
             for o in value.held_views() {
                 let local = o.target.local;
                 if super::static_of(local).is_none() {
@@ -1820,6 +1827,11 @@ fn analyse_assuming(
         cx.result.shared_kills = cx.shared_kills();
     }
     cx.guards_left();
+    if cx.regions.is_none() && cx.homes.is_none() {
+        for e in body.param_defaults.iter().flatten() {
+            cx.param_default(*e);
+        }
+    }
     // A body the walk could not follow keeps every guard: a kill may be where it did not look.
     if cx.result.incomplete.is_empty() && cx.result.unfollowed.is_empty() {
         let mut unguarded: Vec<ExprId> =
@@ -1831,6 +1843,31 @@ fn analyse_assuming(
 }
 
 impl Analysis<'_> {
+    /// Note the statics that own memory of what `value`, which a default at `span` hands back,
+    /// views.
+    fn default_views(&mut self, value: &Value, span: Span) {
+        for o in value.held_views() {
+            let Some(sym) = super::static_of(o.target.local) else { continue };
+            let owns = dz_check::ties::owns_memory(self.table, &super::static_ty(self.table, sym));
+            if owns && !self.result.default_views.contains(&(sym, span)) {
+                self.result.default_views.push((sym, span));
+            }
+        }
+    }
+
+    /// The default `e` of a parameter, which the caller that leaves the argument out runs: its
+    /// value alone is asked of, once the body is done with.
+    fn param_default(&mut self, e: ExprId) {
+        let found = self.result.clone();
+        let live = std::mem::replace(&mut self.live, true);
+        self.scopes.push(Vec::new());
+        let value = self.expr(e);
+        self.scopes.pop();
+        self.live = live;
+        self.result = found;
+        self.default_views(&value, self.body.expr(e).span);
+    }
+
     // --- regions (spec §14.6) ---------------------------------------------------------
 
     /// The place standing for every value an `Rc<T>` shares, when `guard` holds an `Rc<T>`:

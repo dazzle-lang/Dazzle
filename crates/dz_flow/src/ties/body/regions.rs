@@ -807,6 +807,16 @@ impl Analysis<'_> {
                 }
                 continue;
             }
+            if let Some(sym) = static_of(origin.target.local) {
+                let ty = crate::ties::static_ty(self.table, sym);
+                let kept = (sym, field.to_owned(), span);
+                if dz_check::ties::owns_memory(self.table, &ty)
+                    && !self.result.kept_statics.contains(&kept)
+                {
+                    self.result.kept_statics.push(kept);
+                }
+                continue;
+            }
             let Some(param) = inputs.iter().position(|l| *l == origin.target.local) else {
                 continue;
             };

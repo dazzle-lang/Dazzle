@@ -1,0 +1,42 @@
+// expect: DZ0553, DZ0553, DZ0553
+//
+// A default hands back no view of a static that owns memory (spec §5.3, T-1366): who leaves the field
+// or the argument out is not told of it, and may clear the static while the view is read.
+
+#[thread_local]
+static NAMES: List<String> = List<String>()
+
+#[thread_local]
+static COUNT: i32 = 3
+
+view struct Label {
+    pub text: &str = NAMES[0].as_str()
+}
+
+/// A literal is there for the whole program, and a value read is the field's own.
+view struct Fine {
+    pub text: &str = "a literal"
+    pub count: i32 = COUNT
+}
+
+fn first(text: &str = NAMES[0].as_str()) kills NAMES {
+    NAMES.clear()
+    println!("{}", text)
+}
+
+fn every(names: &List<String> = &NAMES) -> usize {
+    return names.len()
+}
+
+/// A default may read one: the value is its own.
+fn many(n: usize = NAMES.len()) -> usize {
+    return n
+}
+
+fn main() kills NAMES {
+    NAMES.push(format!("a name"))
+    let l = Label{}
+    let f = Fine{}
+    println!("{} {} {} {} {}", l.text, f.text, f.count, every(), many())
+    first()
+}

@@ -1,0 +1,20 @@
+// expect: DZ0584
+//
+// A function that keeps a view of a static in what it is lent, called by its value (spec §6.7, T-1366): its type
+// says so too, or the call would say nothing.
+
+#[thread_local]
+pub static NAMES: List<String> = List<String>()
+
+fn pick(t: &mut &str) sends NAMES to t {
+    t = NAMES[0].as_str()
+}
+
+fn main() {
+    let mut t: &str = ""
+    let said: fn(t: &mut &str) sends NAMES to t = pick
+    said(&mut t)
+    let silent: fn(t: &mut &str) = pick
+    silent(&mut t)
+    println!("{}", t)
+}

@@ -422,7 +422,9 @@ const TABLE: [2]i32 = [compute(), N]       // made at each use
 the array of `const ROW: &[]i32 = &[1, 2, 3]`, the value of `&P{ x: 3 }`, and what a field's, a
 payload's or a parameter's default takes a view of. Nothing holds one that is not, `&[f(), 2]`,
 once the constant or default is computed, so handing back a view of it is `DZ0553`. A call in a
-constant may view it, `sum(&[f(), 2])`, as the call is over by then.
+constant may view it, `sum(&[f(), 2])`, as the call is over by then. Nor does a default hand back a
+view of a static that owns memory, `text: &str = NAMES[0].as_str()`, which is `DZ0553` too: who
+leaves the field or the argument out is not told of it, and may clear the static while it reads.
 
 **Indexing an array or slice is bounds-checked in every build**, release included. It is safe
 code, so an out-of-range `buf[i]` panics with the file, line, index and length rather than

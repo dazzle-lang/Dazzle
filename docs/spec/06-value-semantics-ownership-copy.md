@@ -1379,7 +1379,9 @@ fn stash(xs: &mut List<String>) kills xs@items, xs[*], KEPT sends xs[*] to KEPT
 
 - **What is sent** is a parameter taken by value, a `&T` or a `&[]T` going to something that holds
   views among them (`sends n to into` of an `into: &mut List<&i32>`), or what a `&mut` parameter, `&mut self` or a
-  static holds (`from[*]`, `from`, the same home). **Where it goes** is a `&mut` parameter,
+  static holds (`from[*]`, `from`, the same home). A view of what a static owns, kept in what the function was lent, is sent too:
+  `fn pick(t: &mut &str) sends NAMES to t { t = NAMES[0].as_str() }`, after which `t` ends when `NAMES` is cleared. A closure
+  has no clause to say it in, so it may not keep one, and a constructor may not (`DZ0414`). (T-1366) **Where it goes** is a `&mut` parameter,
   `&mut self` or a static (`DZ0583` otherwise). `to` is a word only here, and a pair without
   it is `DZ0220`.
 - **What is sent from an input is killed in it**: `from[*]` above, and `other[*]` in `append`.

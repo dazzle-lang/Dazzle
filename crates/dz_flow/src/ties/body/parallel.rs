@@ -801,7 +801,10 @@ impl Analysis<'_> {
                 self.hold_sent_within(signature, s, recv, values, span);
                 continue;
             }
-            let Some(from) = param_at(&s.what.root.name) else { continue };
+            let Some(from) = param_at(&s.what.root.name) else {
+                self.hold_sent_static(signature, s, recv, values, span);
+                continue;
+            };
             let Some(value) = values.get(from) else { continue };
             // What is behind the reference holds no view, so neither does what is handed over
             // of it, `other[*]` of `append` (T-1230).
@@ -857,6 +860,33 @@ impl Analysis<'_> {
                 let at = self.sent_at(signature, s, to, h);
                 self.hold(h, &at, &sent, span);
             }
+        }
+    }
+
+    /// `sends NAMES to t`: what `t` is keeps a view into the static from now on (T-1366).
+    fn hold_sent_static(
+        &mut self,
+        signature: &Signature,
+        send: &dz_ast::Send,
+        recv: Option<&Value>,
+        values: &[Value],
+        span: Span,
+    ) {
+        let scope = signature.scope(self.table, self.res);
+        let Ok(what) = dz_check::ties::resolve(&scope, &send.what) else { return };
+        let dz_check::ties::Root::Static(sym) = what.root else { return };
+        let to = match (send.to.root.name == "self", recv) {
+            (true, Some(r)) => Some(r),
+            _ => {
+                let i = signature.sig.params.iter().position(|p| p.name == send.to.root.name);
+                i.and_then(|i| values.get(i))
+            }
+        };
+        let Some(to) = to else { return };
+        let of = Origin::at(Place::local(crate::ties::static_local(sym))).broadened();
+        for h in self.kept_by(to) {
+            let at = self.sent_at(signature, send, to, h);
+            self.hold(h, &at, std::slice::from_ref(&of), span);
         }
     }
 

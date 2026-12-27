@@ -239,6 +239,30 @@ fn report_dying_views(body: &hir::Body, views: &[Span], diags: &mut Diagnostics)
     }
 }
 
+/// `DZ0553` for each static that owns memory a constant or a default hands back a view of.
+fn report_default_views(
+    body: &hir::Body,
+    res: &Resolution,
+    views: &[(dz_resolve::SymbolId, Span)],
+    diags: &mut Diagnostics,
+) {
+    for (sym, span) in views {
+        let of = &res.symbol(*sym).name;
+        diags.push(
+            Diagnostic::error(
+                codes::STATIC_INITIALISER,
+                "a constant or a default may only view what is built from constants",
+            )
+            .at(body.file, *span, format!("this views the static `{of}`, which owns memory"))
+            .with_help(format!(
+                "who leaves this out is not told that it is given a view of `{of}`, and may clear it \
+                 while the view is read: give the view where the value is made or the call is \
+                 written (spec §5.3)"
+            )),
+        );
+    }
+}
+
 /// What the checks of every body of a program are given.
 struct Program<'a> {
     hir: &'a Hir,
@@ -308,6 +332,7 @@ fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut 
     ties::report(hir, &walked, table, res, map, &analysis, diags);
     ties::report_missing_in(&walked, table, res, &analysis, diags);
     report_dying_views(body, &analysis.dying_views, diags);
+    report_default_views(body, res, &analysis.default_views, diags);
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
     ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);

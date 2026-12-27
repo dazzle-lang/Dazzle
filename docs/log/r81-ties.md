@@ -3158,11 +3158,15 @@ accepted all along and followed nowhere, so a store through it was lost. A task 
 
 ## What a call of a closure does unseen (T-1365; 2026-12-26)
 
+## What a call of a closure does unseen (T-1365, T-1366; 2026-12-26)
+
 `retain` was given closures (T-0888), and asking what one of them may do found holes that had nothing to do with `retain`; one more came from a review. All are one
 question: what does a call do that the code around it is not told? Three answers were missing.
 
 - **It replaces an `Rc`** (T-1365). Replacing a handle is no kill, so no clause says it, and the guard that an `if let` holds was left out of the C by reading the body alone. The guard
   is kept now wherever something run in the block may replace such a handle, worked out over the whole program. Two blocks of one example, `roguelike`, got their guard back.
+- **It keeps a view of a static** (T-1366). `sends` was compared with the parameters that a body keeps, and a static is none of them, so the clause that says it was refused as never happening. A
+  default that hands one back had the same hole with nobody to say it.
 
 `tools/fuzz_closures.py` writes the effect, the way it is run, what is alive meanwhile, and what the closure is given, one of each. The family was wider than the reports:
 a view struct, a second `&mut`, a `defer` and a `drop` did the same as a closure. The last found was `std`'s own: `xs.filter(f)` runs `f` at each step of a loop

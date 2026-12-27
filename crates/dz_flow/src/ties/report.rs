@@ -14,7 +14,7 @@ use dz_resolve::{Resolution, SymbolId};
 use dz_span::{SourceMap, Span};
 
 use super::body::{
-    analyse_body_assuming, body_signature, BodyAnalysis, Called, InvalidUse, KillKind,
+    analyse_body_assuming, body_signature, BodyAnalysis, Called, InvalidUse, KillKind, Signature,
 };
 use super::narrow::{Narrower, NarrowerKills};
 use super::{canonical_place, export_steps, minimal, ties, Mismatch, Place, Step};
@@ -833,7 +833,12 @@ pub fn report(
     if !a.view_sends.is_empty() {
         if let Some(signature) = body_signature(body, table, res) {
             for (from, to, at) in &a.view_sends {
-                let (f, t) = (&body.local(*from).name, &body.local(*to).name);
+                let t = &body.local(*to).name;
+                if let Some(sym) = super::static_of(*from) {
+                    report_static_sent(body, table, res, &signature, (sym, t, *at), diags);
+                    continue;
+                }
+                let f = &body.local(*from).name;
                 let declared = signature
                     .sig
                     .sends
@@ -2098,6 +2103,21 @@ fn report_kept(
     diags: &mut Diagnostics,
 ) {
     let BodyOwner::Ctor { owner, .. } = body.owner else { return };
+    for (sym, field, at) in &a.kept_statics {
+        let of = &res.symbol(*sym).name;
+        diags.push(
+            Diagnostic::error(
+                codes::RETURN_OUTSIDE_TIE,
+                format!("a view of the static `{of}` is kept in `{field}`, and no signature says so"),
+            )
+            .at(body.file, *at, format!("`{field}` views what `{of}` holds"))
+            .with_help(format!(
+                "a caller ties what a constructor makes to its arguments alone, and would let `{of}` \
+                 be cleared while the struct lives: take the view as a parameter with an `into`, and \
+                 give it where the struct is made (spec §6.7)"
+            )),
+        );
+    }
     if a.kept.is_empty() {
         return;
     }
@@ -2566,6 +2586,56 @@ pub fn report_homes(
             ),
         );
     }
+}
+
+/// A view of the static `sym` that `signature`'s body hands to its parameter `to`: whoever clears
+/// the static after the call is told by the `sends` clause alone that `to` views it (T-1366).
+fn report_static_sent(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    signature: &Signature,
+    (sym, to, at): (SymbolId, &str, Span),
+    diags: &mut Diagnostics,
+) {
+    let scope = signature.scope(table, res);
+    let said = signature.sig.sends.iter().any(|s| {
+        s.to.root.name == to
+            && ties::resolve(&scope, &s.what).is_ok_and(|w| w.root == ties::Root::Static(sym))
+    });
+    if said {
+        return;
+    }
+    let of = &res.symbol(sym).name;
+    let help = match &body.owner {
+        BodyOwner::Closure { .. } => format!(
+            "a closure cannot say what it hands on, so whoever calls it is not told that `{to}` \
+             now views what `{of}` holds, and may clear `{of}`: keep a copy in `{to}`, or do this \
+             where the closure is called (spec §6.7, §7.8)"
+        ),
+        BodyOwner::Drop(_) => "whoever drops the value is told nothing of it, and a `drop` takes \
+                               no `sends`: do this in a method that the program calls, whose \
+                               `sends` says so (spec §6.7)"
+            .to_owned(),
+        _ => format!(
+            "a caller that clears `{of}` learns only from the signature that `{to}` views it: write \
+             `sends {of} to {to}` (spec §6.7)"
+        ),
+    };
+    let said = match &body.owner {
+        BodyOwner::Closure { .. } => {
+            format!("this closure hands a view of the static `{of}` to `{to}`, which it captured")
+        }
+        _ => format!(
+            "`{}` hands a view of the static `{of}` to `{to}`, and its `sends` clause does not say so",
+            signature.name
+        ),
+    };
+    diags.push(
+        Diagnostic::error(codes::SEND_NOT_DECLARED, said)
+            .at(body.file, at, format!("`{to}` views what `{of}` holds from here"))
+            .with_help(help),
+    );
 }
 
 /// Whether `local` is a parameter holding a view by value, which no `kills` clause can be

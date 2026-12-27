@@ -708,6 +708,20 @@ impl Analysis<'_> {
                     continue;
                 }
                 let from = origin.target.local;
+                // Of a static, which any function whose `kills` names it may clear after (T-1366).
+                if let Some(sym) = static_of(from) {
+                    let ty = crate::ties::static_ty(self.table, sym);
+                    if dz_check::ties::owns_memory(self.table, &ty)
+                        && !self
+                            .result
+                            .view_sends
+                            .iter()
+                            .any(|(f, t, _)| *f == from && *t == holder)
+                    {
+                        self.result.view_sends.push((from, holder, span));
+                    }
+                    continue;
+                }
                 if from.index() >= self.body.locals.len() {
                     continue;
                 }

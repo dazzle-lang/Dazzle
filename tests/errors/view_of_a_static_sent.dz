@@ -1,0 +1,116 @@
+// expect: DZ0421, DZ0414, DZ0421, DZ0421, DZ0421, DZ0438, DZ0421, DZ0421, DZ0413, DZ0413
+//
+// A view of what a static owns, kept where the caller reads it after, is said by `sends` (spec §6.7,
+// T-1366): the caller may clear the static, and nothing else would tell it that `t` ends with it. A
+// closure has no clause to say it in, so it keeps none.
+
+#[thread_local]
+pub static NAMES: List<String> = List<String>()
+
+view struct Label {
+    pub text: &str
+
+    pub fn pick(&mut self) {
+        self.text = NAMES[0].as_str()
+    }
+
+    pub fn pick_said(&mut self) sends NAMES to self {
+        self.text = NAMES[0].as_str()
+    }
+}
+
+view struct Built {
+    pub text: &str
+
+    pub Built() {
+        self.text = NAMES[0].as_str()
+    }
+}
+
+trait Picks {
+    fn pick(&self, t: &mut &str)
+}
+
+struct First {
+    pub n: i32
+}
+
+impl Picks for First {
+    fn pick(&self, t: &mut &str) {
+        t = NAMES[self.n as usize].as_str()
+    }
+}
+
+fn run(f: view fn()) {
+    f()
+}
+
+fn in_a_closure() kills NAMES {
+    let mut t: &str = ""
+    run(fn() { t = NAMES[0].as_str() })
+    NAMES.clear()
+    println!("{}", t)
+}
+
+fn in_a_list_by_a_closure() kills NAMES {
+    let mut ts = List<&str>()
+    ts.reserve(4)
+    let add = fn() {
+        let name = &NAMES[0]
+        ts.push(name.as_str())
+    }
+    add()
+    NAMES.clear()
+    println!("{}", ts[0])
+}
+
+fn pick(t: &mut &str) {
+    t = NAMES[0].as_str()
+}
+
+fn pick_said(t: &mut &str) sends NAMES to t {
+    t = NAMES[0].as_str()
+}
+
+fn pick_on(t: &mut &str) {
+    pick_said(&mut t)
+}
+
+// Said, and then freed.
+fn said_and_freed() kills NAMES {
+    let mut t: &str = ""
+    pick_said(&mut t)
+    NAMES.clear()
+    println!("{}", t)
+}
+
+fn said_by_a_method_and_freed() kills NAMES {
+    let mut l = Label{ text: "" }
+    l.pick_said()
+    NAMES.clear()
+    println!("{}", l.text)
+}
+
+// Good: nothing frees it before it is read, and a literal is of no list.
+fn good() {
+    let mut t: &str = ""
+    pick_said(&mut t)
+    println!("{}", t)
+    run(fn() { t = "a title" })
+    println!("{}", t)
+}
+
+fn main() {
+    in_a_closure()
+    in_a_list_by_a_closure()
+    let mut t: &str = ""
+    pick(&mut t)
+    pick_on(&mut t)
+    First{ n: 0 }.pick(&mut t)
+    let mut l = Label{ text: "" }
+    l.pick()
+    println!("{} {}", l.text, Built().text)
+    said_and_freed()
+    said_by_a_method_and_freed()
+    good()
+}
