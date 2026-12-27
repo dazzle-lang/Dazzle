@@ -1,0 +1,321 @@
+//! What each finding says to who wrote the program: the place by the name it has there, where it
+//! ended, and what to write instead. The words are those of the check there was (`ties/report.rs`),
+//! which tells of what both find.
+
+use dz_ast::Vis;
+use dz_check::TypeTable;
+use dz_diag::Diagnostic;
+use dz_hir::ty::Ty;
+use dz_hir::{Body, BodyOwner};
+use dz_resolve::Resolution;
+use dz_span::Span;
+
+use super::place::{Hop, Place, Root};
+use super::state::View;
+use super::{Finding, Walk};
+use crate::steps::print::owner_name;
+use crate::steps::{Element, NameId, NameKind};
+
+/// What a finding is of, by the names of the program; a place that has none there is `None`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Told {
+    /// A view of `of` is used. `ended` is where that ended, and how.
+    Used { of: Option<String>, ended: Option<Span>, how: &'static str },
+    /// What the caller lent as `of` goes back with a view of `from`, which ended.
+    GivenBack { of: Option<String>, from: Option<String>, ended: Option<Span> },
+    /// A call ends `killed`, and another argument leads into it.
+    Aliased { killed: Option<String> },
+    /// The body ends `killed`, and its `kills` does not say so.
+    Kill { killed: Option<String> },
+    /// A view of `from` is kept in `to`, and its `sends` does not say so.
+    Send { from: Option<String>, to: Option<String> },
+    /// A view of `of` is returned, and its `in` does not say so.
+    Return { of: Option<String> },
+    /// The check cannot tell where something points.
+    Lost,
+}
+
+/// The findings of `body` as `dz check` shows them, each mistake once: a use inside another of what
+/// ended at one place is the one told.
+pub fn tell(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    found: &[Finding],
+) -> Vec<Diagnostic> {
+    let end_of = |f: &Finding| match &f.told {
+        Told::Used { ended, .. } => Some(*ended),
+        _ => None,
+    };
+    let is_told_inside = |f: &Finding| {
+        found.iter().any(|g| {
+            g.span != f.span
+                && f.span.start <= g.span.start
+                && g.span.end <= f.span.end
+                && end_of(f).is_some()
+                && end_of(f) == end_of(g)
+        })
+    };
+    let mut told: Vec<&Finding> = Vec::new();
+    for f in found.iter().filter(|f| !is_told_inside(f)) {
+        if !told.iter().any(|t| t.code == f.code && t.span == f.span && t.told == f.told) {
+            told.push(f);
+        }
+    }
+    told.into_iter().map(|f| one(body, table, res, f)).collect()
+}
+
+fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnostic {
+    let file = body.file;
+    let is_ctor = matches!(body.owner, BodyOwner::Ctor { .. });
+    let owner = match &body.owner {
+        BodyOwner::Closure { .. } => "this closure".to_owned(),
+        BodyOwner::Ctor { owner, .. } => format!("`{}`", res.symbol(*owner).name),
+        owner => format!("`{}`", owner_name(owner, table, res)),
+    };
+    let of = |n: &Option<String>, or: &str| match n {
+        Some(n) => format!("`{n}`"),
+        None => or.to_owned(),
+    };
+    let error = |message: String| Diagnostic::error(f.code, message);
+    match &f.told {
+        Told::Used { of: None, ended, .. } => {
+            let d = error("used after the value it points into was dropped".to_owned())
+                .at(file, f.span, "points into a value that was made and not kept");
+            let d = match ended {
+                Some(at) if *at != f.span => d.with_secondary(file, *at, "dropped once this is done"),
+                _ => d,
+            };
+            d.with_help(
+                "a value that no `let` keeps is dropped at the end of its statement, or of the branch that \
+                 makes it: bind it to a `let` that lives as long, and take the view from that (spec §6.5)",
+            )
+        }
+        // It goes as the body does, so nothing here is a place to point at.
+        Told::Used { of: Some(what), ended, how }
+            if matches!(*how, "it went out of scope" | "it was returned")
+                && ended.is_none_or(|at| at == f.span || at == body.span) =>
+        {
+            error(format!("this returns a view into `{what}`, which dies as the function returns"))
+                .at(file, f.span, format!("points into `{what}`"))
+                .with_help(format!(
+                    "`{what}` is this function's own, a local or a parameter taken by value: return \
+                     something owned (a `String` rather than a `str`), or take it by reference so what is \
+                     returned outlives the call (spec §6.7)"
+                ))
+        }
+        Told::Used { of: Some(what), ended, how } => {
+            let what = format!("`{what}`");
+            let d = error(format!("used after the memory it points into was killed: {what}"))
+                .at(file, f.span, format!("points into {what}"));
+            let d = match ended {
+                // A loop comes round to it, or it is all one call.
+                Some(at) if *at != f.span => d.with_secondary(file, *at, ending(how, &what)),
+                _ => d,
+            };
+            d.with_help(
+                "a call, write, move or drop that can move or free memory ends every reference into it: \
+                 use this before that happens, or get it again after (spec §6.7)",
+            )
+        }
+        Told::GivenBack { of: to, from, ended } => {
+            let (to, from) = (of(to, "what the caller lent"), of(from, "a value with no name"));
+            let d = error(format!("{to} is left pointing into {from}, which has ended"))
+                .at(file, f.span, format!("the caller gets {to} back here"));
+            let d = match ended {
+                Some(at) if *at != f.span => {
+                    d.with_secondary(file, *at, format!("{from} ends here"))
+                }
+                _ => d,
+            };
+            d.with_help(
+                "what a caller lends has to be good when it is given back: put something in it that \
+                 outlives the call (spec §6.7)",
+            )
+        }
+        Told::Aliased { killed } => {
+            let killed = of(killed, "memory");
+            error(format!("this call ends {killed}, and another argument points into it"))
+                .at(file, f.span, format!("one argument lets the call end {killed}, and another points there"))
+                .with_help(
+                    "the function is checked once, for every caller, with its arguments taken as separate, \
+                     so inside it one would point at freed memory: pass a copy, or something the other \
+                     does not own (spec §6.7)",
+                )
+        }
+        Told::Kill { killed } => {
+            let killed = of(killed, "memory of its caller's");
+            error(format!("{owner} kills {killed}, and its `kills` clause does not say so"))
+                .at(file, f.span, format!("kills {killed}"))
+                .with_help(
+                    "a signature says what a call may kill, so a caller knows which of its references \
+                     survive: name this in `kills`, by its tie where the caller cannot see the field (spec §6.7)",
+                )
+        }
+        Told::Send { from, to } => {
+            let (from, to) = (of(from, "memory of its caller's"), of(to, "what it was lent"));
+            error(format!(
+                "{owner} keeps a view of {from} in {to}, and its `sends` clause does not say so"
+            ))
+            .at(file, f.span, format!("{to} views {from} from here on"))
+            .with_help(
+                "a signature says which argument's memory a call leaves in another, so a caller keeps \
+                 the one for as long as the other: `sends a to b` (spec §6.7)",
+            )
+        }
+        Told::Return { of: what } if is_ctor => {
+            let what = of(what, "memory that it does not name");
+            error(format!("{owner} keeps a view of {what} in a tie that its `into` gives to another"))
+                .at(file, f.span, format!("a tie of what this makes may point into {what}"))
+                .with_help(
+                    "a caller keeps each argument for as long as the tie that its `into` names is used: fill \
+                     that tie from it alone, and call no method that moves one tie's view to another (spec §6.7)",
+                )
+        }
+        Told::Return { of: what } => {
+            let what = of(what, "memory that its `in` does not name");
+            error(format!("{owner} returns a view of {what}, and its `in` clause does not say so"))
+                .at(file, f.span, format!("points into {what}"))
+                .with_help(
+                    "a caller keeps a result for as long as what its `in` names lives: name this place too, \
+                     or return what is in one that it names (spec §6.7)",
+                )
+        }
+        Told::Lost => error("the ownership check cannot follow this".to_owned())
+            .at(file, f.span, "not followed")
+            .with_help(
+                "nothing here says where this points, so nothing can say that it is still there: take it \
+                 from what holds it, by a name (spec §6.7)",
+            ),
+    }
+}
+
+/// What the instruction that ended `what` did to it.
+fn ending(how: &str, what: &str) -> String {
+    match how {
+        "a call ends what it is in" => format!("this call kills {what}"),
+        "it was moved" => format!("the move here takes {what} with it"),
+        "it was written over" => format!("{what} is written over here, which drops it"),
+        "it went out of scope" => format!("{what} is dropped here"),
+        _ => format!("{what} ends here"),
+    }
+}
+
+impl Walk<'_> {
+    pub(super) fn told_used(&self, v: View) -> Told {
+        let (site, how) = self.reasons.borrow()[v.dead as usize];
+        Told::Used { of: self.spelled(v.at), ended: self.span_of(site), how }
+    }
+
+    pub(super) fn told_given_back(&self, slot: Place, v: View) -> Told {
+        let (site, _) = self.reasons.borrow()[v.dead as usize];
+        Told::GivenBack {
+            of: self.spelled(slot),
+            from: self.spelled(v.at),
+            ended: self.span_of(site),
+        }
+    }
+
+    fn span_of(&self, (block, at): (u32, u32)) -> Option<Span> {
+        let block = self.steps.blocks.get(block as usize)?;
+        Some(block.instrs.get(at as usize)?.span)
+    }
+
+    /// `p` by the names this body can see, as far as they go: `list[0].name`, `s.cur`. A field that
+    /// it cannot name stands for nothing, so what `xs[0]` of a `List` is in is `xs[0]`, and the text
+    /// of a `String` is the `String`.
+    pub(super) fn spelled(&self, p: Place) -> Option<String> {
+        let mut steps = Vec::new();
+        let mut at = p;
+        while let Some((up, hop)) = self.places.parent(at) {
+            steps.push((up, hop));
+            at = up;
+        }
+        let mut out = match self.places.root_of(p) {
+            Root::Name(n) => self.name_of(n)?,
+            Root::Static(s) => self.places.res.symbol(s).name.clone(),
+            Root::Caller(slot) => self.spelled(slot)?,
+            _ => return None,
+        };
+        // Past a field that has no name here, only the element it is in is told.
+        let mut hidden = false;
+        // The tie that field is of, told where the place is in the memory behind it and no further.
+        let mut tie = None;
+        let mut behind = false;
+        for (up, hop) in steps.into_iter().rev() {
+            behind |= hidden && matches!(hop, Hop::Owned | Hop::Inline | Hop::Range);
+            match hop {
+                Hop::Field(n) | Hop::Overlaid(n) if !hidden => {
+                    match self.is_seen(&self.places.ty(up), &n) {
+                        true => out += &format!(".{n}"),
+                        false => {
+                            hidden = true;
+                            tie = self.tie_of(&self.places.ty(up), &n);
+                        }
+                    }
+                }
+                Hop::Part(i) if !hidden => out += &format!(".{i}"),
+                Hop::Element(e) => {
+                    out += &match e {
+                        Element::Literal(v) => format!("[{v}]"),
+                        Element::Name { name, plus } => match (self.name_of(name), plus) {
+                            (Some(i), 0) => format!("[{i}]"),
+                            (Some(i), n) if n > 0 => format!("[{i} + {n}]"),
+                            (Some(i), n) => format!("[{i} - {}]", -n),
+                            (None, _) => "[*]".to_owned(),
+                        },
+                        Element::Any => "[*]".to_owned(),
+                    };
+                    (hidden, behind, tie) = (false, false, None);
+                }
+                Hop::Range if !hidden => {
+                    out += "[..]";
+                    break;
+                }
+                Hop::Payload(_) | Hop::Some | Hop::Ok | Hop::Error | Hop::Owned => {}
+                Hop::Field(_) | Hop::Overlaid(_) | Hop::Part(_) | Hop::Range => {}
+                Hop::AnyField
+                | Hop::Parts(..)
+                | Hop::AnyPart
+                | Hop::Key(..)
+                | Hop::Inline
+                | Hop::Under(_)
+                | Hop::Within(_) => break,
+            }
+        }
+        if let (true, Some(tie)) = (behind, tie) {
+            out += &format!("@{tie}");
+        }
+        Some(out)
+    }
+
+    /// The tie that a `ty` declares for what its field `n` leads to, if it is for nothing deeper.
+    fn tie_of(&self, ty: &Ty, n: &str) -> Option<String> {
+        let Ty::Named { sym, .. } = ty else { return None };
+        let ties = &self.places.table.struct_sig(*sym)?.ties;
+        let is_it = |p: &dz_ast::TiePath| p.root.name == n && p.steps.is_empty();
+        ties.iter().find(|t| t.paths.iter().any(is_it))?.name.clone()
+    }
+
+    fn name_of(&self, n: NameId) -> Option<String> {
+        match &self.steps.names[n.index()].kind {
+            NameKind::Local(l) | NameKind::Param(l) => Some(self.body.local(*l).name.clone()),
+            NameKind::Static(s) => Some(self.places.res.symbol(*s).name.clone()),
+            NameKind::Const(_) | NameKind::Literal(_) | NameKind::Temp => None,
+        }
+    }
+
+    /// Whether this body's file may name the field `n` of a `ty`.
+    fn is_seen(&self, ty: &Ty, n: &str) -> bool {
+        let Ty::Named { sym, .. } = ty else { return true };
+        let table: &TypeTable = self.places.table;
+        let from = table.field_declarer(*sym, n);
+        if Some(self.places.res.symbol(from).module)
+            == self.places.res.module_of_file(self.body.file)
+        {
+            return true;
+        }
+        let Some(sig) = table.struct_sig(from) else { return true };
+        sig.fields.iter().any(|f| f.name == n && f.vis == Vis::Public)
+    }
+}

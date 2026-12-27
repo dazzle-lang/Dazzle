@@ -13,7 +13,7 @@ use super::ends::{ends, meet, Kind, Lie};
 use super::place::{Hop, Place, Root};
 use super::slots::Slot;
 use super::state::{set, Set, State, View};
-use super::{At, Walk};
+use super::{At, Told, Walk};
 use crate::steps::{Callee, Element, NameId, Why};
 
 impl Walk<'_> {
@@ -53,7 +53,12 @@ impl Walk<'_> {
         }
         let Some(sig) = self.sig_of(callee, args) else {
             self.args_used(st, at, args);
-            self.say(codes::UNFOLLOWED, at.span, "a call of what has no signature".into());
+            self.say(
+                codes::UNFOLLOWED,
+                at.span,
+                "a call of what has no signature".into(),
+                Told::Lost,
+            );
             if let Some(to) = to {
                 let lost = set(vec![View::of(self.places.lost())]);
                 self.gives_everywhere(st, to, &lost);
@@ -227,7 +232,12 @@ impl Walk<'_> {
                     };
                     if *kind != Kind::Memory && held.iter().any(|v| v.lender && ends_it(v)) {
                         let what = "the call ends what lent another argument its view";
-                        self.say(codes::USE_AFTER_KILL, at.span, what.into());
+                        self.say(
+                            codes::USE_AFTER_KILL,
+                            at.span,
+                            what.into(),
+                            Told::Aliased { killed: self.spelled(*q) },
+                        );
                     }
                     for v in held.iter().filter(|v| !v.lender && v.dead == 0) {
                         if self.reaches_killed(*kind, *q, v.at) {
@@ -240,6 +250,7 @@ impl Walk<'_> {
                                     self.places.show(*q),
                                     self.places.show(v.at)
                                 ),
+                                Told::Aliased { killed: self.spelled(*q) },
                             );
                         }
                     }

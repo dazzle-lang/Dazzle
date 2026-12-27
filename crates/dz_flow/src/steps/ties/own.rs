@@ -15,7 +15,7 @@ use super::ends::{meet, Kind, Lie};
 use super::place::{Hop, Place, Root};
 use super::slots::Slot;
 use super::state::{set, Carried, Set, State, View};
-use super::{At, Walk};
+use super::{At, Told, Walk};
 use crate::steps::{Element, Given, Made, NameId, Op, Part, Step};
 
 /// The body's own signature, as places.
@@ -88,7 +88,7 @@ impl Walk<'_> {
             return;
         }
         let text = format!("no `kills` says that it ends {}", self.places.show(q));
-        self.say(codes::KILL_NOT_DECLARED, at.span, text);
+        self.say(codes::KILL_NOT_DECLARED, at.span, text, Told::Kill { killed: self.spelled(q) });
     }
 
     /// Whether one of `kills` says as much as `kind` at `q`, or several do between them, each a
@@ -217,7 +217,8 @@ impl Walk<'_> {
                 self.places.show(v.at),
                 self.places.show(slot)
             );
-            self.say(codes::SEND_NOT_DECLARED, at.span, text);
+            let told = Told::Send { from: self.spelled(v.at), to: self.spelled(slot) };
+            self.say(codes::SEND_NOT_DECLARED, at.span, text, told);
         }
     }
 
@@ -424,7 +425,12 @@ impl Walk<'_> {
                         self.places.show(v.at),
                         allowed.join(", ")
                     );
-                    self.say(codes::RETURN_OUTSIDE_TIE, at.span, text);
+                    self.say(
+                        codes::RETURN_OUTSIDE_TIE,
+                        at.span,
+                        text,
+                        Told::Return { of: self.spelled(v.at) },
+                    );
                 }
             }
         }
@@ -445,7 +451,7 @@ impl Walk<'_> {
                     self.places.show(*slot),
                     self.places.show(v.at)
                 );
-                self.say(codes::USE_AFTER_KILL, at.span, text);
+                self.say(codes::USE_AFTER_KILL, at.span, text, self.told_given_back(*slot, *v));
             }
         }
     }

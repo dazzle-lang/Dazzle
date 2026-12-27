@@ -26,6 +26,7 @@ mod own;
 mod place;
 mod slots;
 mod state;
+mod words;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeSet;
@@ -40,6 +41,7 @@ use self::ends::Kind;
 use self::place::{Hop, Place, Places, Root, Site};
 use self::slots::Types;
 use self::state::{Carried, State, View};
+pub use self::words::{tell, Told};
 use super::{
     Element, Ending, Given, Instr, Made, NameId, NameKind, Old, Op, Step, Steps, Terminator,
 };
@@ -49,7 +51,9 @@ use super::{
 pub struct Finding {
     pub code: &'static str,
     pub span: Span,
+    /// For whoever works on the check: the places as it numbers them.
     pub text: String,
+    pub told: Told,
 }
 
 /// Everything wrong in `body` and in the defaults of its parameters; a closure in it is a body of
@@ -164,7 +168,12 @@ impl<'a> Walk<'a> {
             // The sets only grow, in a lattice with no end; this is far past what any body takes.
             if turns[b] > 400 {
                 self.telling.set(true);
-                self.say(codes::UNFOLLOWED, self.body.span, "the views here have no end".into());
+                self.say(
+                    codes::UNFOLLOWED,
+                    self.body.span,
+                    "the views here have no end".into(),
+                    Told::Lost,
+                );
                 return;
             }
             let mut st = before[b].clone().expect("a block is walked once something reaches it");
@@ -576,16 +585,22 @@ impl<'a> Walk<'a> {
                     codes::USE_AFTER_KILL,
                     at.span,
                     format!("a view of {} is used, and {why}", self.places.show(v.at)),
+                    self.told_used(*v),
                 );
             } else if self.places.root_of(v.at) == Root::Lost && !at.is_unsafe {
-                self.say(codes::UNFOLLOWED, at.span, "nothing says what this views".into());
+                self.say(
+                    codes::UNFOLLOWED,
+                    at.span,
+                    "nothing says what this views".into(),
+                    Told::Lost,
+                );
             }
         }
     }
 
-    fn say(&self, code: &'static str, span: Span, text: String) {
+    fn say(&self, code: &'static str, span: Span, text: String, told: Told) {
         if self.telling.get() {
-            self.reports.borrow_mut().push(Finding { code, span, text });
+            self.reports.borrow_mut().push(Finding { code, span, text, told });
         }
     }
 

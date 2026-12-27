@@ -101,6 +101,8 @@ fn one(
         };
     }
     let mut time = Duration::ZERO;
+    let mut diags = dz_diag::Diagnostics::default();
+    let words = std::env::var_os("DZ_STEPS_WORDS").is_some();
     for (_, body) in hir.bodies() {
         let own = analysis.map.try_get(body.file).is_some_and(|f| f.path().is_file());
         if !own && !with_std && states.is_none() {
@@ -125,12 +127,18 @@ fn one(
             if own {
                 time += start.elapsed();
             }
+            if own && words {
+                for d in steps::ties::tell(b, table, res, &found) {
+                    diags.push(d);
+                }
+            }
             for f in found {
                 let who = if own { "new" } else { "std" };
                 let _ = writeln!(out, "{who} {} {} {of} {}", f.code, line(b.file, f.span), f.text);
             }
         }
     }
+    dz_diag::emit_to_stderr(&analysis.map, &diags);
     let _ = writeln!(out, "time {}", time.as_micros());
     out
 }

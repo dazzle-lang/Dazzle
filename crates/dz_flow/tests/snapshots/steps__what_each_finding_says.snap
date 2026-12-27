@@ -1,0 +1,28 @@
+---
+source: crates/dz_flow/tests/steps.rs
+expression: out
+---
+DZ0415: `Team::clear_unsaid` kills `self.names@items`, and its `kills` clause does not say so
+    line 7, names.clear(): kills `self.names@items`
+DZ0415: `Team::clear_unsaid` kills `self.names[*]`, and its `kills` clause does not say so
+    line 7, names.clear(): kills `self.names[*]`
+DZ0413: used after the memory it points into was killed: `t.names[*]@text`
+    line 20, first: points into `t.names[*]@text`
+    line 19, t.names.clear(): this call kills `t.names[*]@text`
+DZ0413: used after the memory it points into was killed: `t.names[*]@text`
+    line 26, last: points into `t.names[*]@text`
+    line 28, t.names.push(String("x")): this call kills `t.names[*]@text`
+DZ0413: used after the memory it points into was killed: `t.names[*]@text`
+    line 35, first: points into `t.names[*]@text`
+    line 34, t: the move here takes `t.names[*]@text` with it
+DZ0413: this returns a view into `t.names[*]@text`, which dies as the function returns
+    line 40, return t.first(): points into `t.names[*]@text`
+DZ0413: used after the value it points into was dropped
+    line 45, s: points into a value that was made and not kept
+    line 44, format!("{}", 1).as_str(): dropped once this is done
+DZ0420: this call ends `t`, and another argument points into it
+    line 50, both(t, t.first()): one argument lets the call end `t`, and another points there
+DZ0421: `kept_unsaid` keeps a view of `t.names[*]@text` in `p.a`, and its `sends` clause does not say so
+    line 52, p.a = t.first(): `p.a` views `t.names[*]@text` from here on
+DZ0414: `returned_unsaid` returns a view of `b.names[*]@text`, and its `in` clause does not say so
+    line 54, b.first(): points into `b.names[*]@text`

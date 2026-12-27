@@ -619,3 +619,91 @@ fn what_the_check_says_of_its_corpus() {
         insta::assert_snapshot!(out);
     });
 }
+
+/// What each kind of finding says, with the names of the program and both of its places (T-1430).
+#[test]
+fn what_each_finding_says() {
+    on_a_large_stack(|| {
+        let a = analyse_source("words", WORDS);
+        let (Some(hir), Some(table), Some(res)) = (&a.hir, &a.table, &a.resolution) else {
+            panic!("not a program: {:?}", a.diags);
+        };
+        let mut out = String::new();
+        for (_, body) in hir.bodies() {
+            let Some(file) = a.map.try_get(body.file).filter(|f| !f.name().starts_with("<")) else {
+                continue;
+            };
+            for b in body.with_closures() {
+                let found = steps::ties::check(b, hir, table, res);
+                for d in steps::ties::tell(b, table, res, &found) {
+                    out += &format!("{}: {}\n", d.code.unwrap_or("-"), d.message);
+                    for l in &d.labels {
+                        let at = &WORDS[l.span.start as usize..l.span.end as usize];
+                        let line = file.location(l.span.start as usize).line;
+                        out +=
+                            &format!("    line {line}, {}: {}\n", at.replace('\n', " "), l.message);
+                    }
+                }
+            }
+        }
+        insta::assert_snapshot!(out);
+    });
+}
+
+const WORDS: &str = r#"
+struct Team {
+    pub names: List<String> = List<String>()
+    pub count: i32 = 0
+
+    fn first(&self) -> &str in self.names[*]@text { return names[0].as_str() }
+    fn clear_unsaid(&mut self) { names.clear() }
+}
+
+view struct Pair {
+    pub a: &str
+    pub b: &str
+    tie @a = a
+    tie @b = b
+}
+
+fn used(t: &mut Team) kills t {
+    let first = t.first()
+    t.names.clear()
+    println!("{}", first)
+}
+
+fn used_on_the_next_pass(t: &mut Team) kills t {
+    let mut last = ""
+    for i in 0..3 {
+        println!("{}", last)
+        last = t.names[i].as_str()
+        t.names.push(String("x"))
+    }
+}
+
+fn moved(t: Team) {
+    let first = t.first()
+    let kept = t
+    println!("{} {}", first, kept.count)
+}
+
+fn dies(o: &Team) -> &str in o@* {
+    let t = Team{}
+    return t.first()
+}
+
+fn not_kept(on: bool) -> usize {
+    let s = if on { format!("{}", 1).as_str() } else { "none" }
+    return s.len()
+}
+
+fn both(t: &mut Team, first: &str) kills t { t.names.clear() }
+
+fn aliased(t: &mut Team) kills t { both(t, t.first()) }
+
+fn kept_unsaid(p: &mut Pair, t: &Team) { p.a = t.first() }
+
+fn returned_unsaid(a: &Team, b: &Team) -> &str in a@* { return b.first() }
+
+fn main() {}
+"#;

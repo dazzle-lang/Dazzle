@@ -4,7 +4,7 @@ use dz_diag::codes;
 use dz_hir::ty::Ty;
 
 use super::state::{set, State, View};
-use super::{At, Walk};
+use super::{At, Told, Walk};
 use crate::steps::NameId;
 
 /// What one does.
@@ -48,7 +48,12 @@ impl Walk<'_> {
     ) {
         self.args_used(st, at, args);
         let Some(does) = does(name) else {
-            self.say(codes::UNFOLLOWED, at.span, format!("no row says what `{name}` does"));
+            self.say(
+                codes::UNFOLLOWED,
+                at.span,
+                format!("no row says what `{name}` does"),
+                Told::Lost,
+            );
             if let Some(to) = to {
                 self.gives_everywhere(st, to, &set(vec![View::of(self.places.lost())]));
             }
