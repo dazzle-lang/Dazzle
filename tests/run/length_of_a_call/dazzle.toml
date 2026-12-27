@@ -1,0 +1,9 @@
+[module]
+name    = "length_of_a_call"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

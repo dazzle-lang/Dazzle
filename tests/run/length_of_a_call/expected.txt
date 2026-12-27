@@ -1,0 +1,87 @@
+three
+3
+three
+zero
+0 3
+noisies
+2
+drop 2
+drop 1
+row
+noisies
+4
+drop 2
+drop 1
+row
+noisies
+2
+drop 2
+drop 1
+row
+noisies
+all
+4
+drop 2
+drop 1
+row
+noisies
+me
+2
+drop 2
+drop 1
+shared
+row
+noisies
+4
+drop 2
+drop 1
+at 1
+2
+pick
+3
+pick
+2
+at 0
+4
+three
+num
+3
+some
+2
+some
+2
+three
+9 3
+three
+3
+three
+default 3
+three
+i 0
+i 1
+i 2
+three
+three
+three
+three
+false true
+zero
+none
+at 7
+three
+at 8
+18
+num
+num
+2
+three
+3
+three
+3
+noisies
+drop 3
+2
+drop 2
+drop 1
+3 2 3
+3 2

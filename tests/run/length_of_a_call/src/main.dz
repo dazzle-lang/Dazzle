@@ -1,0 +1,161 @@
+// An array's length is in its type, and what it is asked of runs all the same: `three().len` called
+// nothing (spec §5.7, T-1397).
+struct Noisy {
+    pub n: i32
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", self.n)
+    }
+}
+
+struct Row {
+    pub cells: [4]i32
+    pub noisy: [2]Noisy
+}
+
+impl Row {
+    pub fn all(&self) -> &[4]i32 in self {
+        println!("all")
+        return &self.cells
+    }
+
+    pub fn me(&self) -> &Row in self {
+        println!("me")
+        return &self
+    }
+}
+
+fn three() -> [3]i32 {
+    println!("three")
+    return [1, 2, 3]
+}
+
+fn zero() -> [0]i32 {
+    println!("zero")
+    return []
+}
+
+fn noisies() -> [2]Noisy {
+    println!("noisies")
+    return [Noisy{ n: 1 }, Noisy{ n: 2 }]
+}
+
+fn row() -> Row {
+    println!("row")
+    return Row{ cells: [1, 2, 3, 4], noisy: noisies() }
+}
+
+fn at(i: usize) -> usize {
+    println!("at {}", i)
+    return i
+}
+
+fn num() -> i32 {
+    println!("num")
+    return 1
+}
+
+fn pick<T>(x: &T) -> &T in x {
+    println!("pick")
+    return x
+}
+
+fn some(there: bool) -> ([2]i32)? {
+    println!("some")
+    if there {
+        return [1, 2]
+    }
+    return none
+}
+
+fn shared() -> Rc<Row> {
+    println!("shared")
+    return Rc(row())
+}
+
+// No call at all: what leaves is `or`.
+fn or_leaves(x: ([3]i32)?) -> usize {
+    return (x or return 9).len
+}
+
+fn or_goes_on(xs: &[]([3]i32)?) -> i32 {
+    let mut n = 0
+    for x in xs {
+        let w = (x or continue).len as i32
+        n += w
+    }
+    return n
+}
+
+fn guarded() {
+    println!("{}", (shared() or return).cells.len)
+}
+
+fn in_a_parameter(n: usize = three().len) {
+    println!("default {}", n)
+}
+
+fn main() {
+    println!("{}", three().len)
+    let a = three().len
+    println!("{} {}", zero().len, a)
+    println!("{}", noisies().len)
+    println!("{}", row().cells.len)
+    println!("{}", row().noisy.len)
+    println!("{}", row().all().len)
+    println!("{}", row().me().noisy.len)
+    guarded()
+    let grid = [[1, 2], [3, 4], [5, 6]]
+    println!("{}", grid[at(1)].len)
+    println!("{}", pick(&grid).len)
+    println!("{}", pick(&grid)[2].len)
+    let mut rows = List<[4]i32>()
+    rows.push([1, 2, 3, 4])
+    println!("{}", rows[at(0)].len)
+    println!("{}", (three(), num()).0.len)
+    println!("{}", (some(true) or [1, 2]).len)
+    println!("{}", (some(false) or [1, 2]).len)
+    println!("{} {}", or_leaves(none), or_leaves(three()))
+    println!("{}", or_goes_on([none, three(), none]))
+    in_a_parameter()
+
+    // Where it is a condition, once each pass, and only where the left side says so.
+    for i in 0..three().len {
+        println!("i {}", i)
+    }
+    let mut k = 0
+    while k < three().len {
+        k += 2
+    }
+    println!("{} {}", a > 5 && three().len == 3, a < 5 && three().len == 3)
+    switch zero().len {
+        case 0 {
+            println!("none")
+        }
+        default {}
+    }
+
+    // In the order written.
+    println!("{}", at(7) + three().len + at(8))
+    println!("{}", [num(), num()].len)
+    println!("{}", {
+        let q = three()
+        q
+    }.len)
+    println!("{}", if a == 3 {
+        three()
+    } else {
+        [1, 2, 3]
+    }.len)
+    println!("{}", {
+        let _n = Noisy{ n: 3 }
+        noisies()
+    }.len)
+
+    // Names, which there is nothing to run of.
+    println!("{} {} {}", grid.len, grid[1].len, (&grid).len)
+    let p = &grid
+    println!("{} {}", p.len, p[0].len)
+}

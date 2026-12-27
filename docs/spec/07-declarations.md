@@ -107,7 +107,8 @@ The receiver of a method call is evaluated before its arguments. (D-0049)
 - the fields of a struct or union literal, **in the order they are written**, whatever order
   the type declares them in, and after them the defaults it leaves out (§7.3).
 
-`&&` and `||` still skip their right operand when the left one decides.
+`&&` and `||` still skip their right operand when the left one decides. **Nothing else is skipped**, not
+even where its type gives the answer: `three().len`, of a function that returns a `[3]i32`, calls it.
 
 **Assignment is the one exception: the value is evaluated before the place it is stored
 in.** In `xs[next()] = compute()`, `compute()` runs first. This holds for `=` and for every

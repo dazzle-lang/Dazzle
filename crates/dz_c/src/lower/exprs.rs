@@ -3,6 +3,38 @@
 use super::*;
 
 impl<'g, 'a> Lower<'g, 'a> {
+    /// Runs `e`, whose value nothing reads: `three()` in `three().len`, whose answer is in its type.
+    /// What it makes is dropped as the statement ends, and nothing is written for a name or a part
+    /// of one.
+    fn run(&mut self, e: ExprId) {
+        match self.body.expr(e).kind {
+            ExprKind::Local(_)
+            | ExprKind::Const(_)
+            | ExprKind::Static(_)
+            | ExprKind::AssocConst { .. }
+            | ExprKind::Int(_) => {}
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Deref(base)
+            | ExprKind::Ref { place: base, .. } => self.run(base),
+            // In the array whatever it is, as the checker saw.
+            ExprKind::Index { base, index }
+                if matches!(self.body.expr(index).kind, ExprKind::Int(_))
+                    && matches!(self.ty(base).peeled_refs(), Ty::Array { .. }) =>
+            {
+                self.run(base)
+            }
+            _ => {
+                let v = self.expr(e);
+                if self.g.drop_glue(self.ty(e)).is_some() {
+                    self.unowned(e, v);
+                } else {
+                    self.push(Stmt::Expr(Expr::cast("void", v)));
+                }
+            }
+        }
+    }
+
     pub(super) fn expr(&mut self, e: ExprId) -> Expr {
         let outer = std::mem::replace(&mut self.at, self.body.expr(e).span);
         let v = self.expr_here(e);
@@ -634,7 +666,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let inner = *inner;
                 let it = self.ty(inner).clone();
                 match it.peeled_refs() {
-                    Ty::Array { len, .. } => Expr::raw(format!("{len}")),
+                    // Known from the type, and what is asked runs all the same (T-1397).
+                    Ty::Array { len, .. } => {
+                        self.run(inner);
+                        Expr::raw(format!("{len}"))
+                    }
                     _ => {
                         let v = self.expr(inner);
                         self.viewed(v, &it).field("len")

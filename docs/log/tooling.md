@@ -5196,3 +5196,8 @@ learnt it in T-0994; `or`'s guard had not, so it leaked in the one and did not b
 
 Dropping the last pass's value where the next one is made looked the natural place, and was wrong twice: the condition may leave before it gets there,
 and what runs in between may still read it, which the ties check never said. A pass drops first, then runs its condition.
+
+## The length of a call (T-1397, r506; 2026-12-27)
+
+`ExprKind::Len` of an array wrote the number and never lowered what it was asked of. `effects.rs` is not what says when to: it answers for loops, where a
+`return` is no effect, and `(x or return 9).len` has no call in it. `run` leaves out names and their parts, and lowers everything else.
