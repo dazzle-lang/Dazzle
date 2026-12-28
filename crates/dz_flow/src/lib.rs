@@ -584,7 +584,13 @@ impl<'a> Flow<'a> {
         let wants_value = !matches!(self.body.ret, Ty::Void | Ty::Error | Ty::Never)
             && !dz_check::lift::is_value(&self.body.owner)
             && !matches!(self.body.owner, hir::BodyOwner::Static(_));
-        if wants_value && !diverges && !self.body.blocks[self.body.root.index()].stmts.is_empty() {
+        // One that is written with no body, a trait's or an `extern` one, has an empty block here;
+        // and so has a function whose body is empty, which returns nothing (T-1497).
+        let is_awaiting =
+            matches!(self.body.owner, hir::BodyOwner::Fn(s) if self.res.reviews.contains_key(&s));
+        let has_body =
+            placement::owner_sig(self.table, &self.body.owner).is_none_or(|s| s.has_body);
+        if wants_value && !diverges && has_body && !is_awaiting {
             let ret = self.type_name(&self.body.ret);
             self.error(
                 Diagnostic::error(

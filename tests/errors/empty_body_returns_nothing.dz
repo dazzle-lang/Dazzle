@@ -1,0 +1,29 @@
+// A body with nothing in it returns nothing, where a value is promised: these were taken for
+// functions written with no body, and a call stopped the program (spec §6.4, T-1497).
+// expect: DZ0405, DZ0405, DZ0405, DZ0405, DZ0405
+
+trait Sized {
+    fn size(&self) -> i32
+
+    fn twice(&self) -> i32 {}
+}
+
+struct S {
+    n: i32 = 1
+
+    pub fn get(&self) -> i32 {}
+}
+
+impl Sized for S {
+    fn size(&self) -> i32 {
+        // Nothing yet.
+    }
+}
+
+fn text(n: i32) -> String {
+    // Nor here.
+}
+
+fn tried() !-> i32 {}
+
+fn main() {}

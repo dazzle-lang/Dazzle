@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""The test programs with one thing changed at random: what is still accepted must build and run.
+
+Every other fuzzer writes programs of the shapes it knows. This one takes the ones in `tests/run`,
+changes a word, a line or two, and asks three things of each that `dz check` still accepts (T-0878,
+T-0877):
+
+- **its C compiles**, with every warning an error: a C error is a bug of the compiler's;
+- **AddressSanitizer finds nothing** when it runs, where it has no `unsafe` and no C;
+- **it ends as a program may**: with its own exit or a panic at a line of its own, not at
+  'reached code marked unreachable', and not by a signal.
+
+And of each that is refused: no panic of the compiler, and an answer in ten seconds.
+
+    cargo build --release -p dz
+    python3 tools/fuzz_mutate.py target/release/dz --count 500
+    python3 tools/fuzz_mutate.py target/release/dz --seed 41 --count 1 --keep
+"""
+import argparse, collections, os, random, re, shutil, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORD = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*|[A-Za-z_]\w*|\d[\w.]*|->|::|&&|\|\||[-+*/%<>=!]=|\.\.|\s+|.', re.S)
+SWAPS = [("&", "&mut"), ("+", "-"), ("<", "<="), ("&&", "||"), ("true", "false"), ("i32", "i64"),
+         ("i32", "u8"), ("String", "&str"), ("f32", "f64"), ("break", "continue"), ("return", "break"),
+         ("let", "let mut"), ("if", "while"), ("i32", "String"), ("i32", "f32"), ("usize", "i32"),
+         ("List", "Deque"), ("List", "HashSet"), ("Rc", "Box"), ("struct", "union"), (".", "?.")]
+
+
+def words(text):
+    return WORD.findall(text)
+
+
+def is_name(w):
+    return re.match(r"[A-Za-z_]\w*$", w) is not None
+
+
+def place(w, i):
+    before = w[i - 1] if i else ""
+    after = w[i + 1] if i + 1 < len(w) else ""
+    return before in (".", "::", "&", "^"), after if after in ("(", "::", "<", "{", ":", "!") else "", w[i][0].isupper()
+
+
+def mutate(text, r):
+    how = r.choice(["name", "name", "name", "swap", "swap", "delete", "line", "line2", "move", "insert",
+                    "type", "number", "arg", "wrap"])
+    w = words(text)
+    lines = text.split("\n")
+    body = [i for i, l in enumerate(lines) if l.strip() and not l.strip().startswith("//")]
+    names = [i for i, x in enumerate(w) if is_name(x)]
+    if how == "name":
+        # Most often one that stands as this one does: a field for a field, a call for a call.
+        i = r.choice(names)
+        of = [j for j in names if place(w, j) == place(w, i) and w[j] != w[i]]
+        w[i] = w[r.choice(of if of and r.random() < 0.8 else names)]
+        return how, "".join(w)
+    if how == "swap":
+        a, b = r.choice(SWAPS)
+        if r.random() < 0.5:
+            a, b = b, a
+        at = [i for i, x in enumerate(w) if x == a.split()[0]]
+        if not at:
+            return how, text
+        w[r.choice(at)] = b
+        return how, "".join(w)
+    if how == "delete":
+        i = r.choice([i for i, x in enumerate(w) if x.strip()])
+        del w[i]
+        return how, "".join(w)
+    if how in ("line", "line2"):
+        i = r.choice(body)
+        del lines[i:i + (1 if how == "line" else r.randint(2, 4))]
+        return how, "\n".join(lines)
+    if how == "move":
+        i, j = r.choice(body), r.choice(body)
+        lines[i], lines[j] = lines[j], lines[i]
+        return how, "\n".join(lines)
+    if how == "insert":
+        i, j = r.choice(body), r.choice(body)
+        lines.insert(j, lines[i])
+        return how, "\n".join(lines)
+    if how == "type":
+        # A type said after a `:` or `->`, put where another is.
+        types = [(m.start(1), m.end(1)) for m in re.finditer(r"(?:: |-> )([&\w\[\]<>?, ]*[\w\]>?])", text)]
+        if len(types) < 2:
+            return how, text
+        a, b = r.choice(types), r.choice(types)
+        return how, text[:a[0]] + text[b[0]:b[1]] + text[a[1]:]
+    if how == "number":
+        at = [i for i, x in enumerate(w) if x[0].isdigit()]
+        if not at:
+            return how, text
+        w[r.choice(at)] = r.choice(["0", "1", "-1", "2147483647", "4294967296", "0.5", "255", "1e300", "none"])
+        return how, "".join(w)
+    calls = [m for m in re.finditer(r"\(([^()\n]+)\)", text)]
+    if len(calls) < 2:
+        return how, text
+    a, b = r.choice(calls), r.choice(calls)
+    if how == "arg":
+        return how, text[:a.start(1)] + b.group(1) + text[a.end(1):]
+    wrap = r.choice(["{}.clone()", "&{}", "&mut {}", "({}, 1)", "[{}]", "some({})", "{} or return", "*{}",
+                     "{} as i32", "Rc({})", "Box({})", "move({})", "{}[0]", "{}.0"])
+    return how, text[:a.start(1)] + wrap.format(a.group(1)) + text[a.end(1):]
+
+
+def run(cmd, env, seconds, cwd=None):
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                           env=env, timeout=seconds, cwd=cwd)
+        # Windows may refuse a program its start when it is busy: 0xC0000142.
+        if p.returncode & 0xFFFFFFFF == 0xC0000142:
+            return run(cmd, env, seconds, cwd)
+        return p.returncode, p.stdout.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired as e:
+        return "time", (e.stdout or b"").decode("utf-8", "replace")
+
+
+def case(a, seed, programs):
+    r = random.Random(seed)
+    name = r.choice(programs)
+    at = os.path.join(a.work, "m%d" % seed)
+    shutil.rmtree(at, ignore_errors=True)
+    shutil.copytree(os.path.join(ROOT, "tests", "run", name), at, ignore=shutil.ignore_patterns("build"))
+    main = os.path.join(at, "src", "main.dz")
+    text = open(main, encoding="utf-8", newline="").read().replace("\r\n", "\n")
+    how, new = [], text
+    for _ in range(r.choice([1, 1, 1, 2])):
+        h, new = mutate(new, r)
+        how.append(h)
+    if new == text:
+        shutil.rmtree(at, ignore_errors=True)
+        return "same", seed, name, how, ""
+    open(main, "w", encoding="utf-8", newline="").write(new)
+    env = dict(os.environ, NO_COLOR="1")
+    code, out = run([a.dz, "check", at], env, a.seconds)
+    verdict = None
+    if code == "time":
+        verdict = "check takes long"
+    elif "panicked at" in out or "internal" in out and "compiler" in out or code not in (0, 1):
+        verdict = "compiler panic, %s" % code
+    elif code == 1 and "error" not in out:
+        verdict = "refused with no error"
+    elif code == 0:
+        env.update(DZ_CC=a.cc, DZ_REGIONS="0" if seed % 2 else "1",
+                   DZ_CFLAGS="-g -O1 -Werror" + ("" if a.plain else " -fsanitize=address"))
+        code, out = run([a.dz, "build", at], env, 12 * a.seconds)
+        if code == "time":
+            verdict = "build takes long"
+        elif "DZ0802" in out:
+            verdict = "refused"  # no `main`, which only a build asks for
+        elif code != 0:
+            verdict = "accepted, does not build"
+        else:
+            exe = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(at, "build")) for f in fs
+                   if f.endswith(".exe") or "." not in f and os.access(os.path.join(d, f), os.X_OK)]
+            exe = [e for e in exe if os.path.basename(os.path.dirname(e)) != "c"][:1]
+            code, out = run(exe, env, 10, at) if exe else ("none", "")
+            if "AddressSanitizer" in out and "stack-overflow" not in out:
+                verdict = "sanitizer"
+            elif "marked unreachable" in out and "unreachable" not in text:
+                verdict = "unreachable reached"
+            elif isinstance(code, int) and code not in (0, 1) and "panic" not in out \
+                    and "stack-overflow" not in out and "exit" not in new:
+                verdict = "ended with %s" % code
+            else:
+                verdict = "ok" if code != "time" else "endless"
+    else:
+        verdict = "refused"
+    if verdict in ("ok", "refused", "endless") and not a.keep:
+        shutil.rmtree(at, ignore_errors=True)
+    return verdict, seed, name, how, out
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("dz")
+    p.add_argument("--count", type=int, default=200)
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--jobs", type=int, default=6)
+    p.add_argument("--work", default=os.path.join(ROOT, "target", "mutate"))
+    p.add_argument("--seconds", type=int, default=10, help="for `dz check`; more on a busy machine")
+    p.add_argument("--cc", default="clang")
+    p.add_argument("--plain", action="store_true", help="with no AddressSanitizer")
+    p.add_argument("--unsafe", action="store_true", help="the programs with `unsafe` too")
+    p.add_argument("--keep", action="store_true")
+    a = p.parse_args()
+    a.dz = os.path.abspath(a.dz)
+    os.makedirs(a.work, exist_ok=True)
+    programs = []
+    for d in sorted(os.listdir(os.path.join(ROOT, "tests", "run"))):
+        f = os.path.join(ROOT, "tests", "run", d, "src", "main.dz")
+        if not os.path.exists(f):
+            continue
+        text = open(f, encoding="utf-8").read()
+        toml = open(os.path.join(ROOT, "tests", "run", d, "dazzle.toml"), encoding="utf-8").read()
+        if re.search(r"extern|import c", text + toml) or "cpp" in toml or "git" in toml:
+            continue
+        if "unsafe" in text and not a.unsafe:
+            continue
+        programs.append(d)
+    seen, bad = collections.Counter(), 0
+    with ThreadPoolExecutor(a.jobs) as pool:
+        for verdict, seed, name, how, out in pool.map(
+                lambda s: case(a, s, programs), range(a.seed, a.seed + a.count)):
+            seen[verdict] += 1
+            if verdict not in ("ok", "refused", "same", "endless"):
+                bad += 1
+                shown = [l for l in out.split("\n") if re.search("error|ERROR|panic|warning", l)][:3]
+                print("%s: seed %d, %s, %s\n    %s" % (verdict, seed, name, "+".join(how), "\n    ".join(shown)),
+                      flush=True)
+    print(", ".join("%s %d" % x for x in seen.most_common()))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
