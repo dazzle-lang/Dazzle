@@ -1,0 +1,53 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+//
+// `T{ … }` is a literal of a struct. An enum, a union, a trait, a type parameter and a number have no
+// fields for one to give (spec §7.3, T-1514). It was accepted, and the C compiler refused it.
+// says: name one of its variants, `Side::…`
+// says: several of its flags are
+// says: build one of its variants, `Shape::…{ … }`
+// says: build a type that implements it
+// says: take the value from the caller
+
+struct Circle {
+    pub r: f32
+}
+
+struct Empty {}
+
+enum Side {
+    Left
+    Right
+}
+
+#[flags]
+enum Look : u32 {
+    Bold
+    Italic
+}
+
+union Shape {
+    Circle
+    Empty
+}
+
+trait Draws {
+    fn draw(&self)
+}
+
+fn make<T>() {
+    let _made = T{}
+}
+
+fn main() {
+    make<i32>()
+    let _side = Side{}
+    let _named = Side{ Left: 1 }
+    let _maybe: Side? = Side{}
+    let _look = Look{}
+    let _shape = Shape{}
+    let _draws = Draws{}
+    let _number = i32{}
+    let _circle = Shape::Circle{ r: 1.0 }
+    let _empty = Empty{}
+    let _both: Look = .{ .Bold, .Italic }
+}

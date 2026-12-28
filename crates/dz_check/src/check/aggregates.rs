@@ -27,16 +27,13 @@ impl Body<'_, '_> {
                 how.to_owned(),
             );
         }
-        let Some(sym) = ty.named() else {
+        let built = ty.named().filter(|&s| self.cx.res.symbol(s).kind != SymbolKind::Trait);
+        let Some((sym, sig)) = built.and_then(|s| Some((s, self.cx.table.struct_sig(s).cloned()?)))
+        else {
             for f in fields {
                 self.expr(&f.value, None);
             }
-            return hir::ExprKind::Error;
-        };
-        let Some(sig) = self.cx.table.struct_sig(sym).cloned() else {
-            for f in fields {
-                self.expr(&f.value, None);
-            }
+            self.refuse_no_fields(ty, span);
             return hir::ExprKind::Error;
         };
         // A literal of an instantiation checks its fields against the instantiated types:
@@ -156,6 +153,49 @@ impl Body<'_, '_> {
             }
         }
         hir::ExprKind::StructLit { ty: sym, fields: values }
+    }
+
+    /// `E{}` of an `enum`, a `union`, a trait, a type parameter or a number: none has fields for a
+    /// literal to give (T-1514). A type that is wrong already has been said so.
+    fn refuse_no_fields(&mut self, ty: &Ty, span: Span) {
+        if matches!(ty, Ty::Error | Ty::Builtin(_)) {
+            return;
+        }
+        let shown = crate::type_name_in_file(self.cx.res, self.cx.file, ty);
+        let kind = ty.named().map(|sym| self.cx.res.symbol(sym).kind);
+        let (what, help) = match kind {
+            Some(SymbolKind::Enum) if self.cx.table.is_flags_enum(ty) => (
+                "an enum",
+                format!(
+                    "several of its flags are `.{{ .…, .… }}` where a `{shown}` is wanted, and one is \
+                     `{shown}::…` (spec §7.4)"
+                ),
+            ),
+            Some(SymbolKind::Enum) => {
+                ("an enum", format!("name one of its variants, `{shown}::…` (spec §7.4)"))
+            }
+            Some(SymbolKind::Union) => {
+                ("a union", format!("build one of its variants, `{shown}::…{{ … }}` (spec §7.5)"))
+            }
+            Some(SymbolKind::Trait) => (
+                "a trait",
+                "build a type that implements it, and take a reference to that (spec §7.6)"
+                    .to_owned(),
+            ),
+            _ if matches!(ty, Ty::Param(_)) => (
+                "a type parameter",
+                "take the value from the caller, or have a trait's function make it (spec §8.1)"
+                    .to_owned(),
+            ),
+            _ => ("not a struct", "write a value of it, as `0` is one of an `i32`".to_owned()),
+        };
+        self.cx.error_help(
+            codes::TYPE_MISMATCH,
+            span,
+            format!("`{shown}` is {what}, and has no fields to build it from"),
+            "a literal is a struct's",
+            help,
+        );
     }
 
     /// Check a brace-initialiser against a declared field list, returning one slot per
