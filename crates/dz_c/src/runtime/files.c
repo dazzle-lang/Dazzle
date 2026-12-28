@@ -76,8 +76,8 @@ dz_str dz_native_io_last_reason(void) {
 #if defined(_WIN32)
     if (g_last_windows) {
         switch (g_last_number) {
-            case ERROR_FILE_NOT_FOUND: why = "there is no such file or folder"; break;
-            case ERROR_PATH_NOT_FOUND:
+            case ERROR_FILE_NOT_FOUND:
+            case ERROR_PATH_NOT_FOUND: why = "there is no such file or folder"; break;
             case ERROR_INVALID_DRIVE:
             case ERROR_BAD_NETPATH: why = "there is no such folder"; break;
             case ERROR_DIRECTORY: why = "it is not a folder"; break;
@@ -87,6 +87,7 @@ dz_str dz_native_io_last_reason(void) {
             case ERROR_LOCK_VIOLATION: why = "it is in use"; break;
             case ERROR_CURRENT_DIRECTORY: why = "a program is running in it"; break;
             case ERROR_WRITE_PROTECT: why = "the disk is read-only"; break;
+            case ERROR_NOT_SAME_DEVICE: why = "the other is on another disk"; break;
             case ERROR_ALREADY_EXISTS:
             case ERROR_FILE_EXISTS: why = "it already exists"; break;
             case ERROR_DIR_NOT_EMPTY: why = "the folder is not empty"; break;
@@ -111,6 +112,7 @@ dz_str dz_native_io_last_reason(void) {
 #if ENOTEMPTY != EEXIST
             case ENOTEMPTY: why = "the folder is not empty"; break;
 #endif
+            case EXDEV: why = "the other is on another disk"; break;
             case EBUSY: why = "it is in use"; break;
             case EMFILE:
             case ENFILE: why = "too many files are open"; break;
@@ -291,13 +293,18 @@ static int64_t dz_tell(FILE* f) { return (int64_t)ftello(f); }
 // which the web link passes as a library; under Node, with no IndexedDB, they do nothing.
 extern void dz_web_kept(int fd);
 extern void dz_web_removed(const char* path);
+extern void dz_web_renamed(const char* from, const char* to);
 extern void dz_web_dir_made(const char* path);
 #define DZ_WEB_KEPT(f) (fflush(f), dz_web_kept(fileno(f)))
+#define DZ_WEB_KEPT_FD(fd) dz_web_kept(fd)
 #define DZ_WEB_REMOVED(p, done) ((done) ? dz_web_removed(p) : (void)0)
+#define DZ_WEB_RENAMED(p, q, done) ((done) ? dz_web_renamed(p, q) : (void)0)
 #define DZ_WEB_DIR_MADE(p, done) ((done) ? dz_web_dir_made(p) : (void)0)
 #else
 #define DZ_WEB_KEPT(f) ((void)0)
+#define DZ_WEB_KEPT_FD(fd) ((void)0)
 #define DZ_WEB_REMOVED(p, done) ((void)0)
+#define DZ_WEB_RENAMED(p, q, done) ((void)0)
 #define DZ_WEB_DIR_MADE(p, done) ((void)0)
 #endif
 
@@ -369,6 +376,54 @@ bool dz_native_file_flush(size_t handle) {
 bool dz_native_file_remove(dz_str path) {
     DZ_WITH_WPATH(path, L"", p);
     const bool done = DeleteFileW(p) ? dz_io_ok() : dz_io_failed_windows();
+    DZ_WPATH_DONE(p);
+    return done;
+}
+
+// A folder at the new name is never replaced, and no file by a folder: it is said to be there, on every system.
+bool dz_native_file_rename(dz_str from, dz_str to) {
+    DZ_WITH_WPATH(from, L"", p);
+    DZ_WITH_WPATH(to, L"", q);
+    const DWORD a = GetFileAttributesW(p);
+    const bool folder = a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    bool done = MoveFileExW(p, q, folder ? 0 : MOVEFILE_REPLACE_EXISTING) != 0;
+    if (done) {
+        dz_io_ok();
+    } else {
+        dz_io_failed_windows();
+        if (g_last_number == ERROR_ACCESS_DENIED && !folder) {
+            const DWORD b = GetFileAttributesW(q);
+            if (b != INVALID_FILE_ATTRIBUTES && (b & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                errno = EEXIST;
+                dz_io_failed();
+            }
+        }
+    }
+    DZ_WPATH_DONE(q);
+    DZ_WPATH_DONE(p);
+    return done;
+}
+
+bool dz_native_file_copy(dz_str from, dz_str to) {
+    DZ_WITH_WPATH(from, L"", p);
+    DZ_WITH_WPATH(to, L"", q);
+    const bool done = CopyFileW(p, q, FALSE) != 0;
+    if (done) {
+        dz_io_ok();
+    } else {
+        dz_io_failed_windows();
+        // A folder is refused as a file no one may open is, and elsewhere as what it is.
+        if (g_last_number == ERROR_ACCESS_DENIED) {
+            const DWORD a = GetFileAttributesW(p);
+            const DWORD b = GetFileAttributesW(q);
+            if ((a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0)
+                || (b != INVALID_FILE_ATTRIBUTES && (b & FILE_ATTRIBUTE_DIRECTORY) != 0)) {
+                errno = EISDIR;
+                dz_io_failed();
+            }
+        }
+    }
+    DZ_WPATH_DONE(q);
     DZ_WPATH_DONE(p);
     return done;
 }
@@ -475,6 +530,86 @@ bool dz_native_file_remove(dz_str path) {
     DZ_WITH_PATH(path, p);
     const bool done = unlink(p) == 0 ? dz_io_ok() : dz_io_failed();
     DZ_WEB_REMOVED(p, done);
+    DZ_PATH_DONE(p);
+    return done;
+}
+
+// As on Windows, where a folder at the new name is never replaced, nor a file by a folder.
+bool dz_native_file_rename(dz_str from, dz_str to) {
+    DZ_WITH_PATH(from, p);
+    DZ_WITH_PATH(to, q);
+    struct stat a, b;
+    bool done = false;
+    // One folder by two names is one whose name only changes its case, where the disk tells none apart.
+    if (lstat(p, &a) == 0 && lstat(q, &b) == 0 && (S_ISDIR(a.st_mode) || S_ISDIR(b.st_mode))
+        && !(a.st_dev == b.st_dev && a.st_ino == b.st_ino)) {
+        errno = EEXIST;
+        dz_io_failed();
+    } else {
+        done = rename(p, q) == 0 ? dz_io_ok() : dz_io_failed();
+    }
+    DZ_WEB_RENAMED(p, q, done);
+    DZ_PATH_DONE(q);
+    DZ_PATH_DONE(p);
+    return done;
+}
+
+// All of `in` into `out`.
+static bool dz_copy_all(int in, int out) {
+    char buf[16384];
+    for (;;) {
+        const ssize_t n = read(in, buf, sizeof buf);
+        if (n == 0) { return true; }
+        if (n < 0) {
+            if (errno == EINTR) { continue; }
+            return false;
+        }
+        for (ssize_t at = 0; at < n;) {
+            const ssize_t put = write(out, buf + at, (size_t)(n - at));
+            if (put >= 0) { at += put; } else if (errno != EINTR) { return false; }
+        }
+    }
+}
+
+// As `CopyFileW`: who may read and write it is copied too, and one cut short is not left there.
+bool dz_native_file_copy(dz_str from, dz_str to) {
+    DZ_WITH_PATH(from, p);
+    DZ_WITH_PATH(to, q);
+    struct stat a, b;
+    bool done = false, same = false;
+    int out = -1;
+    const int in = open(p, O_RDONLY | O_CLOEXEC);
+    if (in >= 0 && fstat(in, &a) == 0) {
+        if (S_ISDIR(a.st_mode)) {
+            errno = EISDIR;
+        } else {
+            // Not emptied before it is known to be another file: `in` would be too.
+            out = open(q, O_WRONLY | O_CREAT | O_CLOEXEC, a.st_mode & 0777);
+        }
+    }
+    if (out >= 0 && fstat(out, &b) == 0) {
+        same = a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+        const bool plain = S_ISREG(b.st_mode);
+        if (same) {
+            errno = EBUSY;
+        } else {
+            done = (!plain || ftruncate(out, 0) == 0) && dz_copy_all(in, out);
+            if (done && plain) { (void)!fchmod(out, a.st_mode & 0777); }
+            if (!done && plain) {
+                const int why = errno;
+                unlink(q);
+                errno = why;
+            }
+        }
+    }
+    if (done) { DZ_WEB_KEPT_FD(out); }
+    int why = errno;
+    if (out >= 0 && close(out) != 0 && done) { done = false; why = errno; }
+    if (in >= 0) { close(in); }
+    errno = why;
+    if (done) { dz_io_ok(); } else { dz_io_failed(); }
+    if (same) { g_last_error = IO_PERMISSION_DENIED; }
+    DZ_PATH_DONE(q);
     DZ_PATH_DONE(p);
     return done;
 }

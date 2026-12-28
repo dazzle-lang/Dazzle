@@ -48,6 +48,8 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "file_size" => "uint64_t dz_native_file_size(size_t handle);",
         "file_flush" => "bool dz_native_file_flush(size_t handle);",
         "file_remove" => "bool dz_native_file_remove(dz_str path);",
+        "file_rename" => "bool dz_native_file_rename(dz_str from, dz_str to);",
+        "file_copy" => "bool dz_native_file_copy(dz_str from, dz_str to);",
         "path_exists" => "bool dz_native_path_exists(dz_str path);",
         "path_is_file" => "bool dz_native_path_is_file(dz_str path);",
         "path_is_dir" => "bool dz_native_path_is_dir(dz_str path);",

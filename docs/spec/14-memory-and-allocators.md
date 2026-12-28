@@ -708,8 +708,10 @@ error (`DZ0407`, §6.5). (D-0039, D-0081, D-0089)
   `FileMode` of `.Read`, `.Write` (created or emptied), `.Append` or `.ReadWrite`; then
   `read(buf)` (0 at the end), `write(data)`, `seek(position)`, `position()`, `size()`,
   `flush()`. The whole-file functions are what most code wants: `File::read_bytes`,
-  `File::read_text` (UTF-8, checked), `File::write_bytes`, `File::write_text`, and
-  `File::remove`.
+  `File::read_text` (UTF-8, checked), `File::write_bytes`, `File::write_text`,
+  `File::copy(&from, &to)`, `File::rename(&from, &to)` and `File::remove`. A copy and a rename go
+  over a file already at `to`. `rename` takes a folder too, and replaces no folder and nothing by
+  one (`IoError::AlreadyExists`); it moves to another folder of the same disk, not to another disk.
 - **`Directory`**: `Directory::create` (with any missing parents; one that exists is fine),
   `Directory::remove` (empty), and `Directory::list`, the paths directly inside, sorted by
   their text so the order is the same on every platform.

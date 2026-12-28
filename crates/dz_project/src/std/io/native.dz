@@ -31,6 +31,10 @@ extern fn file_flush(handle: usize) -> bool
 
 extern fn file_remove(path: &str) -> bool
 
+extern fn file_rename(from: &str, to: &str) -> bool
+
+extern fn file_copy(from: &str, to: &str) -> bool
+
 extern fn path_exists(path: &str) -> bool
 
 extern fn path_is_file(path: &str) -> bool

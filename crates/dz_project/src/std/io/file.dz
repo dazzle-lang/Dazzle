@@ -144,6 +144,27 @@ pub struct File {
         File::write_bytes(path, text as &[]u8) or return
     }
 
+    /// Give a file another name, which may be in another folder of the same disk. A folder is
+    /// renamed so too, with all it holds.
+    /// @param from the file
+    /// @param to its new path. A file already there is replaced, unless a folder is renamed; a
+    /// folder there is not (`IoError::AlreadyExists`)
+    pub fn rename(from: &Path, to: &Path) !-> void {
+        if !file_rename(from.as_str(), to.as_str()) {
+            return error(io_last_error(), "cannot rename {} to {}: {}", from.as_str(), to.as_str(), io_last_reason())
+        }
+    }
+
+    /// Copy a file, and who may read and write it.
+    /// @param from the file
+    /// @param to where the copy goes, over a file already there. The directory it is in must
+    /// exist, and it is not `from` itself
+    pub fn copy(from: &Path, to: &Path) !-> void {
+        if !file_copy(from.as_str(), to.as_str()) {
+            return error(io_last_error(), "cannot copy {} to {}: {}", from.as_str(), to.as_str(), io_last_reason())
+        }
+    }
+
     /// Delete the file. A directory is `Directory::remove`'s.
     pub fn remove(path: &Path) !-> void {
         if !file_remove(path.as_str()) {

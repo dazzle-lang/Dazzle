@@ -92,6 +92,29 @@ addToLibrary({
     });
   },
 
+  // What was at `from` is at `to`, a folder with all it holds.
+  dz_web_renamed__proxy: 'sync',
+  dz_web_renamed__deps: ['$FS', '$PATH_FS', '$dz_web_store'],
+  dz_web_renamed: (from, to) => {
+    const old = PATH_FS.resolve(UTF8ToString(from));
+    const path = PATH_FS.resolve(UTF8ToString(to));
+    dz_web_store((files) => {
+      files.delete(old);
+      files.delete(IDBKeyRange.bound(old + '/', old + '0', false, true));
+      const keep = (at) => {
+        if (!FS.isDir(FS.stat(at).mode)) {
+          files.put(FS.readFile(at), at);
+          return;
+        }
+        files.put(null, at);
+        for (const name of FS.readdir(at)) {
+          if (name !== '.' && name !== '..') keep(at + '/' + name);
+        }
+      };
+      keep(path);
+    });
+  },
+
   dz_web_dir_made__proxy: 'sync',
   dz_web_dir_made__deps: ['$PATH_FS', '$dz_web_store'],
   dz_web_dir_made: (p) => {

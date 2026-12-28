@@ -1,0 +1,39 @@
+renamed:
+  folder: a folder
+  full: a folder
+  two é.txt: one
+copied, and each its own:
+  folder: a folder
+  full: a folder
+  one.txt: one
+  two é.txt: two, which is longer
+copied over a longer one:
+  folder: a folder
+  full: a folder
+  one.txt: one
+  two é.txt: one
+renamed over one, into a folder and to itself:
+  folder: a folder
+  full: a folder
+  one.txt: two
+a folder, with what it holds:
+  folder: a folder
+  moved: a folder
+  in.txt: inside
+the same true
+empty true
+rename what is not there: cannot rename dir/missing.txt to dir/one.txt: there is no such file or folder
+copy what is not there: cannot copy dir/missing.txt to dir/one.txt: there is no such file or folder
+rename to no folder: cannot rename dir/one.txt to dir/missing.txt/one.txt: there is no such file or folder
+copy to no folder: cannot copy dir/one.txt to dir/missing.txt/one.txt: there is no such file or folder
+a file for a folder: cannot rename dir/one.txt to dir/folder: it already exists
+a folder for a file: cannot rename dir/folder to dir/one.txt: it already exists
+a folder for a folder: cannot rename dir/folder to dir/moved: it already exists
+copy a folder: cannot copy dir/folder to dir/one.txt: it is a folder
+copy over a folder: cannot copy dir/one.txt to dir/folder: it is a folder
+copy to itself: cannot copy dir/one.txt to dir/one.txt: it is in use
+refused true
+nothing lost:
+  folder: a folder
+  moved: a folder
+  one.txt: kept

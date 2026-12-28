@@ -13136,6 +13136,156 @@ body method File::write_text !-> void
         cast: &[]u8
           local _1 text: &str
       return: !
+body method File::rename !-> void
+  param _0 from: &Path
+  param _1 to: &Path
+  block
+    if: void
+      unary !: bool
+        call file_rename: bool
+          call-method Path::as_str: &str
+            local _0 from: &Path
+          call-method Path::as_str: &str
+            local _1 to: &Path
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _2 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 from: &Path
+                  bind _3 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _1 to: &Path
+                  bind _4 arg·
+                    ref: &&str
+                      call io_last_reason: &str
+                  block
+                    let _6 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _6 text·: String
+                      binary +: usize
+                        binary +: usize
+                          binary +: usize
+                            int 20: usize
+                            len: usize
+                              deref: &str
+                                local _2 arg·: &&str
+                          len: usize
+                            deref: &str
+                              local _3 arg·: &&str
+                        len: usize
+                          deref: &str
+                            local _4 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str "cannot rename ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _2 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str " to ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _3 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str ": ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _4 arg·: &&str
+                    move: String
+                      local _6 text·: String
+              #2
+                intrinsic #location: SourceLocation
+body method File::copy !-> void
+  param _0 from: &Path
+  param _1 to: &Path
+  block
+    if: void
+      unary !: bool
+        call file_copy: bool
+          call-method Path::as_str: &str
+            local _0 from: &Path
+          call-method Path::as_str: &str
+            local _1 to: &Path
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _2 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _0 from: &Path
+                  bind _3 arg·
+                    ref: &&str
+                      call-method Path::as_str: &str
+                        local _1 to: &Path
+                  bind _4 arg·
+                    ref: &&str
+                      call io_last_reason: &str
+                  block
+                    let _6 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _6 text·: String
+                      binary +: usize
+                        binary +: usize
+                          binary +: usize
+                            int 18: usize
+                            len: usize
+                              deref: &str
+                                local _2 arg·: &&str
+                          len: usize
+                            deref: &str
+                              local _3 arg·: &&str
+                        len: usize
+                          deref: &str
+                            local _4 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str "cannot copy ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _2 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str " to ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _3 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str ": ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _4 arg·: &&str
+                    move: String
+                      local _6 text·: String
+              #2
+                intrinsic #location: SourceLocation
 body method File::remove !-> void
   param _0 path: &Path
   block
@@ -13249,6 +13399,16 @@ body fn file_flush -> bool
     (empty)
 body fn file_remove -> bool
   param _0 path: &str
+  block
+    (empty)
+body fn file_rename -> bool
+  param _0 from: &str
+  param _1 to: &str
+  block
+    (empty)
+body fn file_copy -> bool
+  param _0 from: &str
+  param _1 to: &str
   block
     (empty)
 body fn path_exists -> bool

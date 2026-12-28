@@ -1,0 +1,122 @@
+// `File::rename` and `File::copy` (spec §14.4, T-0891): over a file already there, of a folder, and each way they are
+// refused, said alike on every system.
+
+fn shown(dir: &Path) !-> void {
+    for &p in Directory::list(dir) or return {
+        let held = if p.is_dir() {
+            String("a folder")
+        } else {
+            File::read_text(p) or return
+        }
+        println!("  {}: {}", p.file_name(), held)
+    }
+}
+
+// The folder is named after the clock, so runs in parallel never meet, and shown as `dir`.
+fn work(dir: &Path) !-> void {
+    let say = fn(what: &str, message: &str) {
+        println!("{}: {}", what, message.replace(dir.as_str(), "dir"))
+    }
+    let one = dir / "one.txt"
+    let two = dir / "two é.txt"
+    let folder = dir / "folder"
+    let full = dir / "full"
+    let missing = dir / "missing.txt"
+    Directory::create(&folder) or return
+    Directory::create(&full) or return
+    File::write_text(&(full / "in.txt"), "inside") or return
+    File::write_text(&one, "one") or return
+
+    println!("renamed:")
+    File::rename(&one, &two) or return
+    shown(dir) or return
+
+    println!("copied, and each its own:")
+    File::copy(&two, &one) or return
+    File::write_text(&two, "two, which is longer") or return
+    shown(dir) or return
+
+    println!("copied over a longer one:")
+    File::copy(&one, &two) or return
+    shown(dir) or return
+
+    println!("renamed over one, into a folder and to itself:")
+    File::write_text(&two, "two") or return
+    File::rename(&two, &one) or return
+    File::rename(&one, &one) or return
+    File::rename(&one, &(folder / "one.txt")) or return
+    shown(dir) or return
+    shown(&folder) or return
+
+    println!("a folder, with what it holds:")
+    File::rename(&full, &(dir / "moved")) or return
+    shown(dir) or return
+    shown(&(dir / "moved")) or return
+
+    // More than one read of it, and nothing in it.
+    let big = dir / "big.bin"
+    let mut bytes = List<u8>()
+    for i in 0..100_000 {
+        bytes.push((i % 251) as u8)
+    }
+    File::write_bytes(&big, bytes.as_slice()) or return
+    File::copy(&big, &one) or return
+    println!("the same {}", (File::read_bytes(&one) or return) == bytes)
+    File::write_text(&big, "") or return
+    File::copy(&big, &one) or return
+    println!("empty {}", (File::read_bytes(&one) or return).is_empty())
+    File::remove(&big) or return
+
+    let moved = dir / "moved"
+    File::write_text(&one, "kept") or return
+    File::rename(&missing, &one) or { e ->
+        say("rename what is not there", e.message)
+    }
+    File::copy(&missing, &one) or { e ->
+        say("copy what is not there", e.message)
+    }
+    File::rename(&one, &(missing / "one.txt")) or { e ->
+        say("rename to no folder", e.message)
+    }
+    File::copy(&one, &(missing / "one.txt")) or { e ->
+        say("copy to no folder", e.message)
+    }
+    File::rename(&one, &folder) or { e ->
+        say("a file for a folder", e.message)
+    }
+    File::rename(&folder, &one) or { e ->
+        say("a folder for a file", e.message)
+    }
+    File::rename(&folder, &moved) or { e ->
+        say("a folder for a folder", e.message)
+    }
+    File::copy(&folder, &one) or { e ->
+        say("copy a folder", e.message)
+    }
+    File::copy(&one, &folder) or { e ->
+        say("copy over a folder", e.message)
+    }
+    File::copy(&one, &one) or { e ->
+        say("copy to itself", e.message)
+        println!("refused {}", e.code == IoError::PermissionDenied as u32)
+    }
+    println!("nothing lost:")
+    shown(dir) or return
+}
+
+fn main() {
+    let dir = Path(format!("dz_renamed_{}", Time::unix().as_nanos() % 1000000007))
+    work(&dir) or { e ->
+        println!("failed: {}", e.message)
+    }
+    for name in ["folder/one.txt", "moved/in.txt", "one.txt"] {
+        File::remove(&(dir / name)) or { e ->
+            println!("{}", e.message)
+        }
+    }
+    for name in ["folder", "moved", ""] {
+        Directory::remove(&(dir / name)) or { e ->
+            println!("{}", e.message)
+        }
+    }
+}
