@@ -16,8 +16,21 @@ static struct opt_str dz_some_str(dz_str v) { struct opt_str o; o.has = true; o.
 static struct opt_str dz_no_str(void) { struct opt_str o; memset(&o, 0, sizeof o); return o; }
 
 static _Thread_local uint32_t g_last_error = IO_OK;
+// What the system called it: an `errno`, or under `g_last_windows` a `GetLastError`.
+static _Thread_local unsigned long g_last_number = 0;
+static _Thread_local bool g_last_windows = false;
+
+// A call on a file that is not open, which never got to the system.
+#define DZ_IO_NOT_OPEN 0xffffffffUL
 
 uint32_t dz_native_io_last_error(void) { return g_last_error; }
+
+static bool dz_io_not_open(void) {
+    g_last_error = IO_OTHER;
+    g_last_number = DZ_IO_NOT_OPEN;
+    g_last_windows = false;
+    return false;
+}
 
 static bool dz_io_ok(void) {
     g_last_error = IO_OK;
@@ -25,6 +38,8 @@ static bool dz_io_ok(void) {
 }
 
 static bool dz_io_failed(void) {
+    g_last_number = (unsigned long)errno;
+    g_last_windows = false;
     switch (errno) {
         case ENOENT:
         case ENOTDIR: g_last_error = IO_NOT_FOUND; break;
@@ -46,9 +61,73 @@ static FILE* dz_as_file(size_t handle) {
     return (FILE*)(uintptr_t)handle;
 }
 
+// Why the last call failed, for the end of a message (T-0886). In words of our own, so that they are
+// the same on every system and in no other language than the rest of the message; a failure with
+// none is given by its number.
+dz_str dz_native_io_last_reason(void) {
+    const char* why = g_last_number == DZ_IO_NOT_OPEN ? "the file is not open" : NULL;
+#if defined(_WIN32)
+    if (g_last_windows) {
+        switch (g_last_number) {
+            case ERROR_FILE_NOT_FOUND: why = "there is no such file or folder"; break;
+            case ERROR_PATH_NOT_FOUND:
+            case ERROR_INVALID_DRIVE:
+            case ERROR_BAD_NETPATH: why = "there is no such folder"; break;
+            case ERROR_DIRECTORY: why = "it is not a folder"; break;
+            case ERROR_INVALID_NAME: why = "no file can have that name"; break;
+            case ERROR_ACCESS_DENIED: why = "permission denied"; break;
+            case ERROR_SHARING_VIOLATION:
+            case ERROR_LOCK_VIOLATION: why = "it is in use"; break;
+            case ERROR_CURRENT_DIRECTORY: why = "a program is running in it"; break;
+            case ERROR_WRITE_PROTECT: why = "the disk is read-only"; break;
+            case ERROR_ALREADY_EXISTS:
+            case ERROR_FILE_EXISTS: why = "it already exists"; break;
+            case ERROR_DIR_NOT_EMPTY: why = "the folder is not empty"; break;
+            case ERROR_HANDLE_DISK_FULL:
+            case ERROR_DISK_FULL: why = "the disk is full"; break;
+            case ERROR_TOO_MANY_OPEN_FILES: why = "too many files are open"; break;
+            case ERROR_FILENAME_EXCED_RANGE: why = "the name is too long"; break;
+            default: break;
+        }
+    } else
+#endif
+    {
+        switch ((int)g_last_number) {
+            case 0: why = "the system gave no reason"; break;
+            case ENOENT: why = "there is no such file or folder"; break;
+            case ENOTDIR: why = "it is not a folder"; break;
+            case EISDIR: why = "it is a folder"; break;
+            case EACCES:
+            case EPERM: why = "permission denied"; break;
+            case EROFS: why = "the disk is read-only"; break;
+            case EEXIST: why = "it already exists"; break;
+#if ENOTEMPTY != EEXIST
+            case ENOTEMPTY: why = "the folder is not empty"; break;
+#endif
+            case EBUSY: why = "it is in use"; break;
+            case EMFILE:
+            case ENFILE: why = "too many files are open"; break;
+            case ENOSPC: why = "the disk is full"; break;
+            case EFBIG: why = "the file is too big"; break;
+            case ENAMETOOLONG: why = "the name is too long"; break;
+            case EBADF: why = "the file was not opened for that"; break;
+            case EIO: why = "the disk failed"; break;
+            default: break;
+        }
+    }
+    if (why == NULL) {
+        static _Thread_local char other[48];
+        snprintf(other, sizeof other, "the system's error %lu", g_last_number);
+        why = other;
+    }
+    return dz_str_of(why, strlen(why));
+}
+
 #if defined(_WIN32)
 static bool dz_io_failed_windows(void) {
-    switch (GetLastError()) {
+    g_last_number = GetLastError();
+    g_last_windows = true;
+    switch (g_last_number) {
         case ERROR_FILE_NOT_FOUND:
         case ERROR_PATH_NOT_FOUND:
         case ERROR_DIRECTORY:  // A file where a folder should be: `ENOTDIR` elsewhere.
@@ -121,9 +200,21 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
     // `_wfsopen`, not `_wfopen`, which MSVC's runtime deprecates (a warning in generated code,
     // invariant 7); `_SH_DENYNO` shares the file as `fopen` would.
     FILE* f = mode < 4 ? _wfsopen(p, modes[mode], _SH_DENYNO) : NULL;
+    const bool in_use = f == NULL && errno == EACCES && GetLastError() == ERROR_SHARING_VIOLATION;
     // A name Windows allows no file, as `GetLastError`'s ERROR_INVALID_NAME below.
     if (f == NULL && errno == EINVAL) { errno = ENOENT; }
-    if (f == NULL) { dz_io_failed(); }
+    // A folder is refused as a file no one may open is, and elsewhere as what it is.
+    if (f == NULL && errno == EACCES) {
+        const DWORD a = GetFileAttributesW(p);
+        if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0) { errno = EISDIR; }
+    }
+    // `errno` says the same of a file no one may open and of one another program has open.
+    if (in_use) {
+        SetLastError(ERROR_SHARING_VIOLATION);
+        dz_io_failed_windows();
+    } else if (f == NULL) {
+        dz_io_failed();
+    }
     DZ_WPATH_DONE(p);
     if (f == NULL) { return 0; }
     // C says 0 until the first write to a file opened to append, whose end is where it is (T-0980).
@@ -211,7 +302,7 @@ void dz_native_file_close(size_t handle) {
 }
 
 size_t dz_native_file_read(size_t handle, struct sl_u8 buf) {
-    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    if (handle == 0) { dz_io_not_open(); return 0; }
     FILE* f = dz_as_file(handle);
     const size_t n = buf.len == 0 ? 0 : fread(buf.ptr, 1, buf.len, f);
     if (n < buf.len && ferror(f)) {
@@ -224,7 +315,7 @@ size_t dz_native_file_read(size_t handle, struct sl_u8 buf) {
 }
 
 size_t dz_native_file_write(size_t handle, struct sl_u8 data) {
-    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    if (handle == 0) { dz_io_not_open(); return 0; }
     FILE* f = dz_as_file(handle);
     const size_t n = data.len == 0 ? 0 : fwrite(data.ptr, 1, data.len, f);
     if (n < data.len) {
@@ -237,12 +328,12 @@ size_t dz_native_file_write(size_t handle, struct sl_u8 data) {
 }
 
 bool dz_native_file_seek(size_t handle, uint64_t position) {
-    if (handle == 0) { g_last_error = IO_OTHER; return false; }
+    if (handle == 0) { return dz_io_not_open(); }
     return dz_seek_to(dz_as_file(handle), position, SEEK_SET) == 0 ? dz_io_ok() : dz_io_failed();
 }
 
 uint64_t dz_native_file_position(size_t handle) {
-    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    if (handle == 0) { dz_io_not_open(); return 0; }
     const int64_t at = dz_tell(dz_as_file(handle));
     if (at < 0) { dz_io_failed(); return 0; }
     dz_io_ok();
@@ -250,7 +341,7 @@ uint64_t dz_native_file_position(size_t handle) {
 }
 
 uint64_t dz_native_file_size(size_t handle) {
-    if (handle == 0) { g_last_error = IO_OTHER; return 0; }
+    if (handle == 0) { dz_io_not_open(); return 0; }
     FILE* f = dz_as_file(handle);
     const int64_t at = dz_tell(f);
     if (at < 0 || dz_seek_to(f, 0, SEEK_END) != 0) { dz_io_failed(); return 0; }
@@ -261,7 +352,7 @@ uint64_t dz_native_file_size(size_t handle) {
 }
 
 bool dz_native_file_flush(size_t handle) {
-    if (handle == 0) { g_last_error = IO_OTHER; return false; }
+    if (handle == 0) { return dz_io_not_open(); }
     const bool done = fflush(dz_as_file(handle)) == 0 ? dz_io_ok() : dz_io_failed();
     DZ_WEB_KEPT(dz_as_file(handle));
     return done;

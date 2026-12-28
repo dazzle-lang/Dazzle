@@ -152,4 +152,43 @@ fn main() {
     dropped_once()
     sets()
     joined()
+    maps_and_heaps()
+}
+
+/// Maps are equal whatever the order they were filled in, and a heap is looped over.
+fn maps_and_heaps() {
+    let mut a = HashMap<String, List<i32>>()
+    let mut b = HashMap<String, List<i32>>(100)
+    for i in 0..20 {
+        a.insert(format!("k{}", i), list_of([i, i + 1][..]))
+        b.insert(format!("k{}", 19 - i), list_of([19 - i, 20 - i][..]))
+    }
+    print!("{}", a == b)
+    if let list = b.get_mut_str("k3") {
+        list.push(0)
+    }
+    print!(" {}", a == b)
+    let _ = b.remove_str("k3")
+    print!(" {}", a != b)
+    a.clear()
+    b.clear()
+    println!(" {}", a == b)
+
+    let mut heap = BinaryHeap<i32>(list_of([3, 9, 4, 1, 7][..]))
+    let mut sum = 0
+    let mut first = 0
+    for &v in heap {
+        if sum == 0 {
+            first = v
+        }
+        sum += v
+    }
+    println!("{} {}", first, sum)
+    println!("{:>12}|{}", Path("a") / "b.txt", Path("C:\\x\\"))
+}
+
+fn list_of(xs: &[]i32) -> List<i32> {
+    let mut list = List<i32>()
+    list.extend(xs)
+    return list
 }

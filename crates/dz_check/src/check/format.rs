@@ -408,8 +408,7 @@ impl Body<'_, '_> {
                     let width = int(IntTy::U32, s.width.into());
                     let side = int(IntTy::U8, s.side.into());
                     let precision = int(IntTy::I32, s.precision.map_or(-1, i128::from));
-                    let mut flag =
-                        |b| self.hir.expr(fmt.span, Ty::Bool, hir::ExprKind::Bool(b)).id;
+                    let mut flag = |b| self.hir.expr(fmt.span, Ty::Bool, hir::ExprKind::Bool(b)).id;
                     let (zero, hex, upper) = (flag(s.zero), flag(s.hex), flag(s.upper));
                     ("begin_spec", vec![piece, width, side, zero, hex, upper, precision])
                 }

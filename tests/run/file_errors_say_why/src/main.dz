@@ -1,0 +1,46 @@
+// A failure of a file or a folder says why at the end of its message, in the same words on every system (spec §14.4,
+// T-0886): `cannot open` alone was said of a program with too many files open.
+
+// The folder is named after the clock, so runs in parallel never meet, and shown as `dir`.
+fn main() {
+    let name = format!("dz_why_{}", Time::unix().as_nanos() % 1000000007)
+    let show = fn(what: &str, message: &str) { println!("{}: {}", what, message.replace(name, "dir")) }
+    let dir = Path(name)
+    let file = dir.join("one.txt")
+    Directory::create(&dir) or { e ->
+        show("create", e.message)
+    }
+    File::write_text(&file, "one") or { e ->
+        show("write", e.message)
+    }
+
+    let missing = dir.join("nothing.txt")
+    let _ = File::read_text(&missing) or { e ->
+        show("read what is not there", e.message)
+        String()
+    }
+    let _ = File::read_text(&dir) or { e ->
+        show("read a folder", e.message)
+        String()
+    }
+    File::remove(&missing) or { e ->
+        show("remove what is not there", e.message)
+    }
+    Directory::remove(&dir) or { e ->
+        show("remove a folder that is not empty", e.message)
+    }
+    Directory::create(&file) or { e ->
+        show("a folder where a file is", e.message)
+    }
+    let _ = Directory::list(&file) or { e ->
+        show("list a file", e.message)
+        List<Path>()
+    }
+
+    File::remove(&file) or { e ->
+        show("remove", e.message)
+    }
+    Directory::remove(&dir) or { e ->
+        show("remove", e.message)
+    }
+}

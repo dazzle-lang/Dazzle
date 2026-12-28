@@ -27,3 +27,6 @@ true false
 2 true
 apple, fig, pear
 []
+true false true true
+9 24
+     a/b.txt|C:/x

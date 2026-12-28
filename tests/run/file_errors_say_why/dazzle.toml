@@ -1,0 +1,9 @@
+[module]
+name    = "file_errors_say_why"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -15,15 +15,16 @@ pub struct Directory {
         }
         // Asked before `is_dir`, which sets it.
         let code = io_last_error()
+        let why = io_last_reason()
         if !path.is_dir() {
-            return error(code, "cannot create the directory {}", path.as_str())
+            return error(code, "cannot create the directory {}: {}", path.as_str(), why)
         }
     }
 
     /// Remove an empty directory.
     pub fn remove(path: &Path) !-> void {
         if !dir_remove(path.as_str()) {
-            return error(io_last_error(), "cannot remove the directory {}", path.as_str())
+            return error(io_last_error(), "cannot remove the directory {}: {}", path.as_str(), io_last_reason())
         }
     }
 
@@ -34,12 +35,14 @@ pub struct Directory {
     pub fn list(path: &Path) !-> List<Path> {
         let handle = dir_open(path.as_str())
         if handle == 0 {
-            return error(io_last_error(), "cannot list the directory {}", path.as_str())
+            return error(io_last_error(), "cannot list the directory {}: {}", path.as_str(), io_last_reason())
         }
         let mut entries = List<Path>()
         loop {
             // C's memory, valid until the next call, so it is copied into a `Path` first.
-            let name = unsafe { dir_next(handle) or break }
+            let name = unsafe {
+                dir_next(handle) or break
+            }
             entries.push(path.entry(name))
         }
         dir_close(handle)

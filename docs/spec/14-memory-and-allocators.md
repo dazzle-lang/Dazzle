@@ -254,6 +254,8 @@ empty and allocates nothing; `HashMap<K, V>(capacity)` has room for `capacity` e
   or `m.value_at_mut(s)`, each `none` for an empty slot. The order is the table's, which is
   no particular one.
 
+Two maps are `==` when they have the same keys with equal values, in whatever order.
+
 A map is cloneable when `K` and `V` both are, and move-only otherwise. It is a SwissTable: a
 control byte per slot holds seven bits of the hash of the entry there, a lookup compares
 eight of them at once and a key only where they match, and the table doubles at seven
@@ -286,7 +288,8 @@ otherwise. (D-0081)
 element as a `T?`, as C++'s `priority_queue` and Rust's `BinaryHeap` do, and `peek()` is a
 `(&T)?` to it, `none` when the heap is empty. It is built by `BinaryHeap<T>(capacity)`, or
 by `BinaryHeap<T>(items)` from a `List<T>` in place, and has `push(v)`, `len`, `is_empty`,
-`capacity`, `clear`, `reserve`, and `as_slice()`, the elements in the heap's own order.
+`capacity`, `clear`, `reserve`, and `as_slice()`, the elements in the heap's own order, which
+`for &e in heap` goes over.
 Equal elements come out in no particular order. It is cloneable when `T` is, and move-only
 otherwise.
 
@@ -600,8 +603,8 @@ operations, literals included:
   ends at `\n` or `\r\n`, and a `\r` by itself is part of it;
 - `replace(from, to)`, `to_ascii_lowercase`, `to_ascii_uppercase` and `repeat(n)`, each a
   new `String`;
-- `parse_i64`, `parse_u64`, `parse_f64` and `parse_f32`: the whole text as a number, or
-  `none` for anything else, surrounding spaces and a value that does not fit included. What `{}`
+- `parse_i32`, `parse_u8`, `parse_f32` and so on, one for each number type: the whole text as a
+  number, or `none` for anything else, surrounding spaces and a value that does not fit included. What `{}`
   writes for a float they read back, `inf`, `-inf` and `NaN` too, spelled so and no other way.
 
 Pieces are views of the text they came from, never copies. **`Join`** writes pieces with a
@@ -722,6 +725,11 @@ let text = File::read_text(&save) or { e ->
     String()
 }
 ```
+
+A failure's `message` ends with why, in the same words on every system: `cannot open save/a.txt:
+there is no such file or folder`.
+
+`{}` writes a `Path`'s text.
 
 Every call that touches the disk is fallible (§9), and its error's `code` is an `IoError`:
 `NotFound`, `PermissionDenied`, `AlreadyExists`, `InvalidData` or `Other`. Paths are UTF-8

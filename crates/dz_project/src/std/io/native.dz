@@ -7,6 +7,9 @@
 
 extern fn io_last_error() -> u32
 
+/// Why that call failed, for the end of a message: `permission denied`. Valid until the next failure.
+extern fn io_last_reason() -> const &str
+
 /// A handle, or 0.
 extern fn file_open(path: &str, mode: u32) -> usize
 

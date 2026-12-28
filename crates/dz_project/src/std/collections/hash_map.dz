@@ -13,15 +13,15 @@
 pub struct HashMap<view K: Hash + Eq, view V> {
     /// A control byte per slot, then the first group's bytes again, so a group read
     /// starting at any slot stays inside the array.
-    m_ctrl: own ^mut u8 = null
-    m_keys: own ^mut K = null
+    m_ctrl:   own ^mut u8 = null
+    m_keys:   own ^mut K = null
     m_values: own ^mut V = null
-    m_len: usize = 0
-    m_slots: usize = 0
+    m_len:    usize = 0
+    m_slots:  usize = 0
     /// How many empty slots may still be filled before the map grows: seven eighths of the
     /// slots, less those holding an entry or a removed one's marker.
     m_growth_left: usize = 0
-    m_allocator: ^mut Allocator = Allocators::Global
+    m_allocator:   ^mut Allocator = Allocators::Global
 
     /// The three arrays, which grow as one.
     tie @items = m_ctrl, m_keys, m_values
@@ -30,7 +30,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// An empty map, with room already allocated when a capacity is given.
     /// @param capacity how many entries to make room for now
     pub HashMap(capacity: usize = 0, loc: SourceLocation = #location) {
-        m_allocator = unsafe { #placement }
+        m_allocator = unsafe {
+            #placement
+        }
         if capacity > 0 {
             self.grow_to(capacity, loc)
         }
@@ -54,7 +56,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// @param key the key
     /// @param value its value
     #[inline]
-    pub fn insert(&mut self, key: K, value: V, loc: SourceLocation = #location) kills self@items, self[*] sends key to self, value to self {
+    pub fn insert(
+        &mut self,
+        key: K,
+        value: V,
+        loc: SourceLocation = #location
+    ) kills self@items, self[*] sends key to self, value to self {
         let _ = self.replace(key, value, loc)
     }
 
@@ -63,11 +70,20 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// @param value its value
     /// @return the value replaced, or `none` when the key is new
     #[inline]
-    pub fn replace(&mut self, key: K, value: V, loc: SourceLocation = #location) -> V? in self@home kills self@items, self[*] sends key to self, value to self {
+    pub fn replace(
+        &mut self,
+        key: K,
+        value: V,
+        loc: SourceLocation = #location
+    ) -> V? in self@home kills self@items, self[*] sends key to self, value to self {
         let h = key_hash(&key)
         if let slot = self.find(&key, h) {
-            let old = unsafe { move_out(m_values[slot]) }
-            unsafe { construct(m_values[slot], value) }
+            let old = unsafe {
+                move_out(m_values[slot])
+            }
+            unsafe {
+                construct(m_values[slot], value)
+            }
             return old
         }
         let _ = self.place(key, value, h, loc)
@@ -84,13 +100,22 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// @param key the key
     /// @param default the value to add it with when it is not there
     #[inline]
-    pub fn get_or_insert(&mut self, key: K, default: V, loc: SourceLocation = #location) -> &mut V in self@items kills self@items sends key to self, default to self {
+    pub fn get_or_insert(
+        &mut self,
+        key: K,
+        default: V,
+        loc: SourceLocation = #location
+    ) -> &mut V in self@items kills self@items sends key to self, default to self {
         let h = key_hash(&key)
         if let slot = self.find(&key, h) {
-            return unsafe { &mut m_values[slot] }
+            return unsafe {
+                &mut m_values[slot]
+            }
         }
         let slot = self.place(key, default, h, loc)
-        return unsafe { &mut m_values[slot] }
+        return unsafe {
+            &mut m_values[slot]
+        }
     }
 
     /// The value for a key.
@@ -99,7 +124,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     #[inline]
     pub fn get(&self, key: &K) -> (&V)? in self@items {
         let slot = self.find(key, key_hash(key)) or return none
-        return unsafe { &m_values[slot] }
+        return unsafe {
+            &m_values[slot]
+        }
     }
 
     /// The value for a key, to change in place.
@@ -107,7 +134,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// @return the value, or `none` when there is none
     pub fn get_mut(&mut self, key: &K) -> (&mut V)? in self@items {
         let slot = self.find(key, key_hash(key)) or return none
-        return unsafe { &mut m_values[slot] }
+        return unsafe {
+            &mut m_values[slot]
+        }
     }
 
     pub fn contains(&self, key: &K) -> bool {
@@ -129,7 +158,11 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     pub fn retain(&mut self, keep: view fn(&K, &mut V) -> bool) kills self@items, self[*] {
         // Removing moves no entry, so one pass asks each once.
         for i in 0..m_slots {
-            if self.full(i) && !keep(unsafe { &m_keys[i] }, unsafe { &mut m_values[i] }) {
+            if self.full(i) && !keep(unsafe {
+                &m_keys[i]
+            }, unsafe {
+                &mut m_values[i]
+            }) {
                 let _ = self.remove_slot(i)
             }
         }
@@ -141,29 +174,38 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// @param h its hash
     /// @param same whether a `K` is the key looked for
     /// @return the slot, or `none` when no key is
-    pub(module) fn find_by<view Q: Clone>(&self, key: Q, h: u64, same: fn(&K, Q) -> bool) -> usize? {
+    pub(module) fn find_by<view Q: Clone>(
+        &self,
+        key: Q,
+        h: u64,
+        same: fn(&K, Q) -> bool
+    ) -> usize? {
         if m_len == 0 {
             return none
         }
         let mask = m_slots - 1
         let tag = tag_of(h)
-        let mut at = (h as usize) & mask
+        let mut at = h as usize & mask
         let mut stride: usize = 0
         loop {
-            let group = unsafe { load_group(m_ctrl, at) }
+            let group = unsafe {
+                load_group(m_ctrl, at)
+            }
             let mut hits = match_tag(group, tag)
             while hits != 0 {
-                let i = (at + first_byte(hits)) & mask
-                if same(unsafe { &m_keys[i] }, key.clone()) {
+                let i = at + first_byte(hits) & mask
+                if same(unsafe {
+                    &m_keys[i]
+                }, key.clone()) {
                     return i
                 }
-                hits = hits & (hits - 1)
+                hits = hits & hits - 1
             }
             if match_empty(group) != 0 {
                 return none
             }
             stride += CTRL_GROUP
-            at = (at + stride) & mask
+            at = at + stride & mask
         }
         return none
     }
@@ -206,7 +248,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         }
         m_slots = slots
         for i in 0..m_slots + CTRL_GROUP {
-            unsafe { m_ctrl[i] = CTRL_EMPTY }
+            unsafe {
+                m_ctrl[i] = CTRL_EMPTY
+            }
         }
         m_growth_left = usable_slots(m_slots)
         self.hide(0, m_slots)
@@ -236,7 +280,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         if !self.checked_full(slot, loc) {
             return none
         }
-        return unsafe { &m_keys[slot] }
+        return unsafe {
+            &m_keys[slot]
+        }
     }
 
     /// The value in a slot. Panics when there is no such slot.
@@ -247,25 +293,35 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         if !self.checked_full(slot, loc) {
             return none
         }
-        return unsafe { &m_values[slot] }
+        return unsafe {
+            &m_values[slot]
+        }
     }
 
     /// The value in a slot, to change in place. Panics when there is no such slot.
     /// @param slot the slot, below `slot_count()`
     /// @return the value, or `none` when the slot is empty
     #[inline]
-    pub fn value_at_mut(&mut self, slot: usize, loc: SourceLocation = #location) -> (&mut V)? in self@items {
+    pub fn value_at_mut(
+        &mut self,
+        slot: usize,
+        loc: SourceLocation = #location
+    ) -> (&mut V)? in self@items {
         if !self.checked_full(slot, loc) {
             return none
         }
-        return unsafe { &mut m_values[slot] }
+        return unsafe {
+            &mut m_values[slot]
+        }
     }
 
     /// The slots that hold an entry of the group at `at`, a multiple of `CTRL_GROUP` below the slot
     /// count: the top bit of each one's byte.
     #[inline]
     pub(module) fn full_in_group(&self, at: usize) -> u64 {
-        return ~unsafe { load_group(m_ctrl, at) } & CTRL_HIGH_BITS
+        return ~unsafe {
+            load_group(m_ctrl, at)
+        } & CTRL_HIGH_BITS
     }
 
     /// Whether `slot` holds an entry, after checking the slot exists.
@@ -280,7 +336,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// Whether `slot` holds an entry: its control byte is seven bits of a hash.
     #[inline]
     fn full(&self, slot: usize) -> bool {
-        return (unsafe { m_ctrl[slot] } & 0x80) == 0
+        return (unsafe {
+            m_ctrl[slot]
+        } & 0x80) == 0
     }
 
     /// The slot holding `key`, whose hash is `h`.
@@ -290,25 +348,29 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         }
         let mask = m_slots - 1
         let tag = tag_of(h)
-        let mut at = (h as usize) & mask
+        let mut at = h as usize & mask
         let mut stride: usize = 0
         // An eighth of the slots are always empty, and the probe visits every group, so it
         // ends.
         loop {
-            let group = unsafe { load_group(m_ctrl, at) }
+            let group = unsafe {
+                load_group(m_ctrl, at)
+            }
             let mut hits = match_tag(group, tag)
             while hits != 0 {
-                let i = (at + first_byte(hits)) & mask
-                if unsafe { m_keys[i].eq(key) } {
+                let i = at + first_byte(hits) & mask
+                if unsafe {
+                    m_keys[i].eq(key)
+                } {
                     return i
                 }
-                hits = hits & (hits - 1)
+                hits = hits & hits - 1
             }
             if match_empty(group) != 0 {
                 return none
             }
             stride += CTRL_GROUP
-            at = (at + stride) & mask
+            at = at + stride & mask
         }
         return none
     }
@@ -316,15 +378,17 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// The first slot along `h`'s probe that is empty or holds a removed entry's marker.
     fn free_slot(&self, h: u64) -> usize {
         let mask = m_slots - 1
-        let mut at = (h as usize) & mask
+        let mut at = h as usize & mask
         let mut stride: usize = 0
         loop {
-            let free = unsafe { load_group(m_ctrl, at) } & CTRL_HIGH_BITS
+            let free = unsafe {
+                load_group(m_ctrl, at)
+            } & CTRL_HIGH_BITS
             if free != 0 {
-                return (at + first_byte(free)) & mask
+                return at + first_byte(free) & mask
             }
             stride += CTRL_GROUP
-            at = (at + stride) & mask
+            at = at + stride & mask
         }
         return 0
     }
@@ -332,12 +396,20 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// Put an entry known not to be present into the first free slot of its probe, growing
     /// first when it would take the last of the room, and say which slot that was.
     #[inline]
-    fn place(&mut self, key: K, value: V, h: u64, loc: SourceLocation) -> usize kills self@items sends key to self, value to self {
+    fn place(
+        &mut self,
+        key: K,
+        value: V,
+        h: u64,
+        loc: SourceLocation
+    ) -> usize kills self@items sends key to self, value to self {
         if m_slots == 0 {
             self.grow_to(1, loc)
         }
         let mut slot = self.free_slot(h)
-        if unsafe { m_ctrl[slot] } == CTRL_EMPTY && m_growth_left == 0 {
+        if unsafe {
+            m_ctrl[slot]
+        } == CTRL_EMPTY && m_growth_left == 0 {
             // Rebuilt at the same size when markers of removed entries took the room, so
             // they are cleared; grown when entries did.
             let usable = usable_slots(m_slots)
@@ -349,7 +421,9 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             self.grow_to(wanted, loc)
             slot = self.free_slot(h)
         }
-        if unsafe { m_ctrl[slot] } == CTRL_EMPTY {
+        if unsafe {
+            m_ctrl[slot]
+        } == CTRL_EMPTY {
             m_growth_left -= 1
         }
         self.set_ctrl(slot, tag_of(h))
@@ -367,17 +441,24 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     fn set_ctrl(&mut self, i: usize, c: u8) {
         unsafe {
             m_ctrl[i] = c
-            m_ctrl[((i + m_slots - CTRL_GROUP) & (m_slots - 1)) + CTRL_GROUP] = c
+            m_ctrl[(i + m_slots - CTRL_GROUP & m_slots - 1) + CTRL_GROUP] = c
         }
     }
 
     /// Take the entry in a slot out, returning its value.
     /// @param found the slot
-    pub(module) fn remove_slot(&mut self, found: usize) -> V in self@home kills self@items, self[*] {
-        let value = unsafe { move_out(m_values[found]) }
+    pub(module) fn remove_slot(
+        &mut self,
+        found: usize
+    ) -> V in self@home kills self@items, self[*] {
+        let value = unsafe {
+            move_out(m_values[found])
+        }
         // Dropped on the way out, once the map no longer holds it: its `drop` may read the map
         // (T-0832).
-        let _key = unsafe { move_out(m_keys[found]) }
+        let _key = unsafe {
+            move_out(m_keys[found])
+        }
         self.hide(found, 1)
         // The slot may be empty again only when no probe can have passed it looking
         // further: when the full slots around it, it included, number fewer than a group, a
@@ -385,12 +466,16 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         let mask = m_slots - 1
         let mut run: usize = 1
         let mut back: usize = 1
-        while back < CTRL_GROUP && unsafe { m_ctrl[(found + m_slots - back) & mask] } != CTRL_EMPTY {
+        while back < CTRL_GROUP && unsafe {
+            m_ctrl[found + m_slots - back & mask]
+        } != CTRL_EMPTY {
             run += 1
             back += 1
         }
         let mut ahead: usize = 1
-        while ahead < CTRL_GROUP && unsafe { m_ctrl[(found + ahead) & mask] } != CTRL_EMPTY {
+        while ahead < CTRL_GROUP && unsafe {
+            m_ctrl[found + ahead & mask]
+        } != CTRL_EMPTY {
             run += 1
             ahead += 1
         }
@@ -420,20 +505,36 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         if slots < m_slots {
             slots = m_slots
         }
-        let a = unsafe { m_allocator or panic!("a HashMap with no allocator cannot grow") }
+        let a = unsafe {
+            m_allocator or panic!("a HashMap with no allocator cannot grow")
+        }
         let ctrl_bytes = room_for(array_bytes(slots, 1, loc), CTRL_GROUP, loc)
         let key_bytes = array_bytes(slots, sizeof(K), loc)
         let value_bytes = array_bytes(slots, sizeof(V), loc)
-        let old_ctrl = unsafe { m_ctrl as ^mut u8 }
-        let old_keys = unsafe { m_keys as ^mut K }
-        let old_values = unsafe { m_values as ^mut V }
+        let old_ctrl = unsafe {
+            m_ctrl as ^mut u8
+        }
+        let old_keys = unsafe {
+            m_keys as ^mut K
+        }
+        let old_values = unsafe {
+            m_values as ^mut V
+        }
         let old_slots = m_slots
-        m_ctrl = unsafe { a.alloc(ctrl_bytes, 1, loc) }
-        m_keys = unsafe { a.alloc(key_bytes, alignof(K), loc) as ^mut K }
-        m_values = unsafe { a.alloc(value_bytes, alignof(V), loc) as ^mut V }
+        m_ctrl = unsafe {
+            a.alloc(ctrl_bytes, 1, loc)
+        }
+        m_keys = unsafe {
+            a.alloc(key_bytes, alignof(K), loc) as ^mut K
+        }
+        m_values = unsafe {
+            a.alloc(value_bytes, alignof(V), loc) as ^mut V
+        }
         m_slots = slots
         for i in 0..slots + CTRL_GROUP {
-            unsafe { m_ctrl[i] = CTRL_EMPTY }
+            unsafe {
+                m_ctrl[i] = CTRL_EMPTY
+            }
         }
         self.hide(0, slots)
         m_growth_left = usable_slots(slots) - m_len
@@ -441,8 +542,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             return
         }
         for i in 0..old_slots {
-            if (unsafe { old_ctrl[i] } & 0x80) == 0 {
-                let h = key_hash(unsafe { &old_keys[i] })
+            if (unsafe {
+                old_ctrl[i]
+            } & 0x80) == 0 {
+                let h = key_hash(unsafe {
+                    &old_keys[i]
+                })
                 let slot = self.free_slot(h)
                 self.set_ctrl(slot, tag_of(h))
                 self.show(slot)
@@ -464,8 +569,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             }
         }
         a.free(old_ctrl, old_slots + CTRL_GROUP, 1, loc)
-        a.free(unsafe { old_keys as ^mut u8 }, old_slots * sizeof(K), alignof(K), loc)
-        a.free(unsafe { old_values as ^mut u8 }, old_slots * sizeof(V), alignof(V), loc)
+        a.free(unsafe {
+            old_keys as ^mut u8
+        }, old_slots * sizeof(K), alignof(K), loc)
+        a.free(unsafe {
+            old_values as ^mut u8
+        }, old_slots * sizeof(V), alignof(V), loc)
     }
 
     /// The checking build's poison on the keys and values of `n` slots from `at`, which hold
@@ -475,8 +584,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     #[inline]
     fn hide(&self, at: usize, n: usize) {
         if memory_checking() && m_ctrl != null && n > 0 {
-            memory_poison(unsafe { (m_keys as usize + at * sizeof(K)) as ^mut u8 }, n * sizeof(K))
-            memory_poison(unsafe { (m_values as usize + at * sizeof(V)) as ^mut u8 }, n * sizeof(V))
+            memory_poison(unsafe {
+                (m_keys as usize + at * sizeof(K)) as ^mut u8
+            }, n * sizeof(K))
+            memory_poison(unsafe {
+                (m_values as usize + at * sizeof(V)) as ^mut u8
+            }, n * sizeof(V))
         }
     }
 
@@ -484,8 +597,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     #[inline]
     fn show(&self, i: usize) {
         if memory_checking() && m_ctrl != null {
-            memory_unpoison(unsafe { (m_keys as usize + i * sizeof(K)) as ^mut u8 }, sizeof(K))
-            memory_unpoison(unsafe { (m_values as usize + i * sizeof(V)) as ^mut u8 }, sizeof(V))
+            memory_unpoison(unsafe {
+                (m_keys as usize + i * sizeof(K)) as ^mut u8
+            }, sizeof(K))
+            memory_unpoison(unsafe {
+                (m_values as usize + i * sizeof(V)) as ^mut u8
+            }, sizeof(V))
         }
     }
 }
@@ -522,7 +639,7 @@ fn usable_slots(slots: usize) -> usize {
 /// bits still tells its entries apart.
 #[inline]
 fn tag_of(h: u64) -> u8 {
-    return ((h * 0x9E3779B97F4A7C15) >> 57) as u8
+    return (h * 0x9E3779B97F4A7C15 >> 57) as u8
 }
 
 /// The eight control bytes from `at`, as one word with byte `k` in bits `8k` to `8k + 7`
@@ -532,7 +649,9 @@ fn tag_of(h: u64) -> u8 {
 #[inline]
 unsafe fn load_group(ctrl: ^mut u8, at: usize) -> u64 {
     let mut group: u64 = 0
-    unsafe { memcpy(&mut group, &ctrl[at], CTRL_GROUP) }
+    unsafe {
+        memcpy(&mut group, &ctrl[at], CTRL_GROUP)
+    }
     if little_endian() {
         return group
     }
@@ -545,7 +664,9 @@ unsafe fn load_group(ctrl: ^mut u8, at: usize) -> u64 {
 fn little_endian() -> bool {
     let one: u16 = 1
     let mut first: u8 = 0
-    unsafe { memcpy(&mut first, &one, 1) }
+    unsafe {
+        memcpy(&mut first, &one, 1)
+    }
     return first == 1
 }
 
@@ -553,7 +674,7 @@ fn little_endian() -> bool {
 fn swap_bytes(x: u64) -> u64 {
     let mut out: u64 = 0
     for i in 0..8 {
-        out = out << 8 | ((x >> (i * 8) as u64) & 0xFF)
+        out = out << 8 | x >> (i * 8) as u64 & 0xFF
     }
     return out
 }
@@ -562,15 +683,15 @@ fn swap_bytes(x: u64) -> u64 {
 /// match may show too, but only a full slot, whose key is then compared.
 #[inline]
 fn match_tag(group: u64, tag: u8) -> u64 {
-    let x = group ^^ (CTRL_LOW_BITS * (tag as u64))
-    return (x - CTRL_LOW_BITS) & ~x & CTRL_HIGH_BITS
+    let x = group ^^ CTRL_LOW_BITS * tag as u64
+    return x - CTRL_LOW_BITS & ~x & CTRL_HIGH_BITS
 }
 
 /// The empty bytes of `group`, each as its top bit: an empty byte has its top two bits
 /// set, a removed one only the top.
 #[inline]
 fn match_empty(group: u64) -> u64 {
-    return group & (group << 1) & CTRL_HIGH_BITS
+    return group & group << 1 & CTRL_HIGH_BITS
 }
 
 /// Which byte the lowest bit set in `bits` is in, for bits that are each a byte's top bit:
@@ -578,8 +699,8 @@ fn match_empty(group: u64) -> u64 {
 /// in the top byte.
 #[inline]
 fn first_byte(bits: u64) -> usize {
-    let lowest = bits & (~bits + 1)
-    return (((lowest >> 7) * 0x0001020304050607) >> 56) as usize
+    let lowest = bits & ~bits + 1
+    return ((lowest >> 7) * 0x0001020304050607 >> 56) as usize
 }
 
 /// Where a walk over a map's entries is, for its iterators. What a group's control bytes said is
@@ -605,7 +726,7 @@ struct HashMapWalk {
             m_group += CTRL_GROUP
         }
         slot = m_group - CTRL_GROUP + first_byte(m_full)
-        m_full = m_full & (m_full - 1)
+        m_full = m_full & m_full - 1
     }
 }
 
@@ -645,7 +766,9 @@ impl<view K, view V> Drop for HashMap<K, V> {
             m_slots = 0
             m_len = 0
             for i in 0..slots {
-                if (unsafe { m_ctrl[i] } & 0x80) == 0 {
+                if (unsafe {
+                    m_ctrl[i]
+                } & 0x80) == 0 {
                     unsafe {
                         destroy(m_keys[i])
                         destroy(m_values[i])
@@ -653,10 +776,34 @@ impl<view K, view V> Drop for HashMap<K, V> {
                 }
             }
         }
-        let a = unsafe { m_allocator or return }
-        a.free(unsafe { m_ctrl as ^mut u8 }, slots + CTRL_GROUP, 1)
-        a.free(unsafe { m_keys as ^mut u8 }, slots * sizeof(K), alignof(K))
-        a.free(unsafe { m_values as ^mut u8 }, slots * sizeof(V), alignof(V))
+        let a = unsafe {
+            m_allocator or return
+        }
+        a.free(unsafe {
+            m_ctrl as ^mut u8
+        }, slots + CTRL_GROUP, 1)
+        a.free(unsafe {
+            m_keys as ^mut u8
+        }, slots * sizeof(K), alignof(K))
+        a.free(unsafe {
+            m_values as ^mut u8
+        }, slots * sizeof(V), alignof(V))
+    }
+}
+
+/// The same keys with the same values, in whatever order each map has them.
+impl<view K: Hash + Eq, view V: Eq> Eq for HashMap<K, V> {
+    fn eq(&self, rhs: &HashMap<K, V>) -> bool {
+        if m_len != rhs.m_len {
+            return false
+        }
+        for &k, &v in self {
+            let other = rhs.get(k) or return false
+            if v != other {
+                return false
+            }
+        }
+        return true
     }
 }
 
@@ -664,18 +811,32 @@ impl<view K: Hash + Eq + Clone, view V: Clone> Clone for HashMap<K, V> {
     fn clone(&mut self, other: &Self) {
         // Wherever the compiler places the copy, never where the original is: the copy may
         // outlive the original's region. The heap unless it is placed (§14.6).
-        m_allocator = unsafe { #placement }
+        m_allocator = unsafe {
+            #placement
+        }
         if other.m_len == 0 {
             return
         }
-        let a = unsafe { m_allocator or panic!("a HashMap with no allocator cannot be copied") }
+        let a = unsafe {
+            m_allocator or panic!("a HashMap with no allocator cannot be copied")
+        }
         m_slots = other.m_slots
-        m_ctrl = unsafe { a.alloc(m_slots + CTRL_GROUP, 1) }
-        m_keys = unsafe { a.alloc(m_slots * sizeof(K), alignof(K)) as ^mut K }
-        m_values = unsafe { a.alloc(m_slots * sizeof(V), alignof(V)) as ^mut V }
-        unsafe { memcpy(m_ctrl, other.m_ctrl, m_slots + CTRL_GROUP) }
+        m_ctrl = unsafe {
+            a.alloc(m_slots + CTRL_GROUP, 1)
+        }
+        m_keys = unsafe {
+            a.alloc(m_slots * sizeof(K), alignof(K)) as ^mut K
+        }
+        m_values = unsafe {
+            a.alloc(m_slots * sizeof(V), alignof(V)) as ^mut V
+        }
+        unsafe {
+            memcpy(m_ctrl, other.m_ctrl, m_slots + CTRL_GROUP)
+        }
         for i in 0..m_slots {
-            if (unsafe { other.m_ctrl[i] } & 0x80) == 0 {
+            if (unsafe {
+                other.m_ctrl[i]
+            } & 0x80) == 0 {
                 unsafe {
                     construct(m_keys[i], other.m_keys[i].clone())
                     construct(m_values[i], other.m_values[i].clone())
@@ -690,8 +851,6 @@ impl<view K: Hash + Eq + Clone, view V: Clone> Clone for HashMap<K, V> {
 // What it holds decides whether it crosses to another thread, not its `^mut Allocator`: what a
 // thread is given is placed on the heap or in that thread's own pool, never in a region another
 // thread may be growing (spec §22.2, §22.6).
-impl<K: Hash + Eq + Send, V: Send> Send for HashMap<K, V> {
-}
+impl<K: Hash + Eq + Send, V: Send> Send for HashMap<K, V> {}
 
-impl<K: Hash + Eq + Share, V: Share> Share for HashMap<K, V> {
-}
+impl<K: Hash + Eq + Share, V: Share> Share for HashMap<K, V> {}

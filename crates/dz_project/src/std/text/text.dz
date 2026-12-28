@@ -105,7 +105,9 @@ pub trait Text {
         if from > to || to > bytes.len || !is_utf8_boundary(bytes, from) || !is_utf8_boundary(bytes, to) {
             return none
         }
-        return unsafe { bytes[from..to] as &str }
+        return unsafe {
+            bytes[from..to] as &str
+        }
     }
 
     /// A character, counting from the start: a panic past the end.
@@ -132,13 +134,7 @@ pub trait Text {
     /// @param to the character after the last
     fn cut_chars(&self, from: usize, to: usize, loc: SourceLocation = #location) -> &str in self@* {
         let t = self.text()
-        return t.slice_chars(from, to) or panic!(
-            "characters {}..{} are past the end of {} characters",
-            from,
-            to,
-            t.len(),
-            loc
-        )
+        return t.slice_chars(from, to) or panic!("characters {}..{} are past the end of {} characters", from, to, t.len(), loc)
     }
 
     /// A run of characters, counting from the start.
@@ -153,7 +149,9 @@ pub trait Text {
         let start = char_offset(bytes, from) or return none
         let rest = bytes[start..]
         let end = start + (char_offset(rest, to - from) or return none)
-        return unsafe { bytes[start..end] as &str }
+        return unsafe {
+            bytes[start..end] as &str
+        }
     }
 
     /// The text after a prefix: `line.strip_prefix("name=") or continue`.
@@ -303,7 +301,11 @@ pub trait Text {
         }
         let negative = bytes[0] == '-' as u8
         let signed = negative || bytes[0] == '+' as u8
-        let digits: usize = if signed { 1 } else { 0 }
+        let digits: usize = if signed {
+            1
+        } else {
+            0
+        }
         if digits == bytes.len {
             return none
         }
@@ -319,7 +321,11 @@ pub trait Text {
                 value = value * 10 + d as i64
                 i += 1
             }
-            return if negative { -value } else { value }
+            return if negative {
+                -value
+            } else {
+                value
+            }
         }
         // Built downwards, so the most negative value, which has no positive twin, fits.
         while i < bytes.len {
@@ -335,6 +341,47 @@ pub trait Text {
             return value
         }
         return value.checked_mul(-1)
+    }
+
+    /// As `parse_i64`, for an `i8`.
+    fn parse_i8(&self) -> i8? {
+        let value = self.parse_i64() or return none
+        return if value < -0x80 || value > 0x7f {
+            none
+        } else {
+            value as i8
+        }
+    }
+
+    /// As `parse_i64`, for an `i16`.
+    fn parse_i16(&self) -> i16? {
+        let value = self.parse_i64() or return none
+        return if value < -0x8000 || value > 0x7fff {
+            none
+        } else {
+            value as i16
+        }
+    }
+
+    /// As `parse_i64`, for an `i32`.
+    fn parse_i32(&self) -> i32? {
+        let value = self.parse_i64() or return none
+        return if value < -0x80000000 || value > 0x7fffffff {
+            none
+        } else {
+            value as i32
+        }
+    }
+
+    /// As `parse_i64`, for an `isize`.
+    fn parse_isize(&self) -> isize? {
+        let value = self.parse_i64() or return none
+        let here = value as isize
+        return if here as i64 == value {
+            here
+        } else {
+            none
+        }
     }
 
     /// The whole text as an unsigned integer: decimal digits and nothing else.
@@ -364,6 +411,47 @@ pub trait Text {
             value = times.checked_add((b - '0' as u8) as u64) or return none
         }
         return value
+    }
+
+    /// As `parse_u64`, for an `u8`.
+    fn parse_u8(&self) -> u8? {
+        let value = self.parse_u64() or return none
+        return if value > 0xff {
+            none
+        } else {
+            value as u8
+        }
+    }
+
+    /// As `parse_u64`, for an `u16`.
+    fn parse_u16(&self) -> u16? {
+        let value = self.parse_u64() or return none
+        return if value > 0xffff {
+            none
+        } else {
+            value as u16
+        }
+    }
+
+    /// As `parse_u64`, for an `u32`.
+    fn parse_u32(&self) -> u32? {
+        let value = self.parse_u64() or return none
+        return if value > 0xffffffff {
+            none
+        } else {
+            value as u32
+        }
+    }
+
+    /// As `parse_u64`, for a `usize`.
+    fn parse_usize(&self) -> usize? {
+        let value = self.parse_u64() or return none
+        let here = value as usize
+        return if here as u64 == value {
+            here
+        } else {
+            none
+        }
     }
 
     /// The whole text as a float: `1.5`, `-3`, `2.5e-3`, `.5`. Only digits, a sign, a point
@@ -437,15 +525,17 @@ fn count_chars(bytes: &[]u8) -> usize {
     let mut i: usize = 0
     while i + 8 <= n {
         let mut word: u64 = 0
-        unsafe { memcpy(&mut word, &bytes[i], 8) }
+        unsafe {
+            memcpy(&mut word, &bytes[i], 8)
+        }
         // Bit 7 of each byte set and bit 6 clear; shifting moves each byte's bit 6 to its
         // bit 7, and what crosses into the next byte lands in its bit 0, outside the mask.
         let marks = word & ~(word << 1) & 0x8080808080808080
-        continuing += (((marks >> 7) * 0x0101010101010101) >> 56) as usize
+        continuing += ((marks >> 7) * 0x0101010101010101 >> 56) as usize
         i += 8
     }
     while i < n {
-        if ((bytes[i] as u32) & 0xC0) == 0x80 {
+        if (bytes[i] as u32 & 0xC0) == 0x80 {
             continuing += 1
         }
         i += 1
@@ -458,7 +548,7 @@ fn char_offset(bytes: &[]u8, n: usize) -> usize? {
     let mut seen: usize = 0
     let mut i: usize = 0
     while i < bytes.len {
-        if ((bytes[i] as u32) & 0xC0) != 0x80 {
+        if (bytes[i] as u32 & 0xC0) != 0x80 {
             if seen == n {
                 return i
             }
@@ -475,11 +565,11 @@ fn char_offset(bytes: &[]u8, n: usize) -> usize? {
 /// The pieces of a text between each occurrence of a separator: `for field in
 /// line.split(",")`.
 pub view struct Split {
-    m_text: &str
+    m_text:      &str
     m_separator: &str
-    m_start: usize = 0
-    m_end: usize = 0
-    m_done: bool = false
+    m_start:     usize = 0
+    m_end:       usize = 0
+    m_done:      bool = false
 
     /// The text being split, so a piece outlives the iterator it came from (spec §6.7).
     tie @text = m_text
@@ -530,9 +620,9 @@ impl Iterate for Split {
 
 /// A text's lines, without their line breaks: `for line in file_text.lines()`.
 pub view struct Lines {
-    m_text: &str
+    m_text:  &str
     m_start: usize = 0
-    m_end: usize = 0
+    m_end:   usize = 0
 
     /// The text, so a line outlives the iterator it came from (spec §6.7).
     tie @text = m_text
@@ -579,9 +669,9 @@ impl Iterate for Lines {
 /// A text's words, the pieces between runs of whitespace: `for word in
 /// line.split_whitespace()`.
 pub view struct SplitWhitespace {
-    m_text: &str
+    m_text:  &str
     m_start: usize = 0
-    m_end: usize = 0
+    m_end:   usize = 0
 
     /// The text, so a word outlives the iterator it came from (spec §6.7).
     tie @text = m_text
@@ -696,13 +786,21 @@ fn trim_end_at(t: &str) -> usize {
 fn ascii_case(t: &str, lower: bool) -> String {
     let out = String(t)
     let p = out.start()
-    let first: u8 = if lower { 'A' as u8 } else { 'a' as u8 }
+    let first: u8 = if lower {
+        'A' as u8
+    } else {
+        'a' as u8
+    }
     for i in 0..t.byte_len {
-        let b = unsafe { p[i] }
+        let b = unsafe {
+            p[i]
+        }
         // Below `first` wraps past 26 too.
         let letter = b - first < 26
         // Bit 5 is what the two cases differ by.
-        unsafe { p[i] = b ^^ ((letter as u8) << 5) }
+        unsafe {
+            p[i] = b ^^ letter as u8 << 5
+        }
     }
     return out
 }
@@ -765,7 +863,9 @@ fn is_decimal_number(t: &str) -> bool {
 /// The number, where it is one of those a file is full of, up to 19 digits and a small exponent,
 /// that one multiply or divide gives exactly; `none` for any other text (T-1464).
 extern fn text_parse_quick(text: &str) -> f64?
+
 /// The C library's conversion, which rounds correctly; the text has been checked to be a
 /// plain decimal number first.
 extern fn text_parse_f64(text: &str) -> f64?
+
 extern fn text_parse_f32(text: &str) -> f32?

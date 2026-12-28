@@ -499,15 +499,13 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (17 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0540](tasks/T-0540-number-type-names-its-limits-usize.md)** "A number type names its limits: usize::MAX, i32::MIN, f64::EPSILON" · feature, checker
-- **[T-0886](tasks/T-0886-std-io-errors-say-system-reason.md)** `std/io`'s errors say the system's reason · feature, stdlib
-- **[T-0887](tasks/T-0887-numbers-parsed-from-text-in-every.md)** Numbers parsed from text in every numeric type · feature, stdlib
 - **[T-0890](tasks/T-0890-gaps-in-collections-deque-eq-on.md)** Gaps in the collections: `Deque`, `Eq` on maps and sets, `BinaryHeap`, `HashSet`, `join`, `Format` · feature, stdlib
 - **[T-0891](tasks/T-0891-standard-input-renaming-copying-files-running.md)** Standard input, renaming and copying files, and running another program, in `std` · feature, stdlib
 - **[T-0892](tasks/T-0892-doc-comments-for-134-public-std.md)** Doc comments for the 134 public `std` functions that have none · feature, stdlib

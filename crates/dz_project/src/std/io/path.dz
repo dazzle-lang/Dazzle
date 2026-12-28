@@ -219,6 +219,13 @@ impl Ord for Path {
     }
 }
 
+/// Its text, as `as_str` gives it.
+impl Format for Path {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str(self.as_str())
+    }
+}
+
 impl Hash for Path {
     fn hash(&self) -> u64 {
         return self.as_str().hash()
@@ -234,8 +241,7 @@ impl As<&cstr> for Path {
 
 /// A `Path` passed where a `&cstr` is wanted is its text, borrowed for the call:
 /// `rl::LoadTexture(path)` (spec §7.2).
-impl ImplicitAs<&cstr> for Path {
-}
+impl ImplicitAs<&cstr> for Path {}
 
 fn is_separator(b: u8) -> bool {
     return b == '/' as u8 || b == '\\' as u8
@@ -248,7 +254,9 @@ fn ends_with_separator(s: &str) -> bool {
 /// Bytes `from..to` of `s`. Only ever cut at an ASCII `/` or `.`, which never falls inside a
 /// UTF-8 sequence, so the result is still text.
 fn sub(s: &str, from: usize, to: usize) -> &str in s {
-    return unsafe { (s as &[]u8)[from..to] as &str }
+    return unsafe {
+        (s as &[]u8)[from..to] as &str
+    }
 }
 
 fn last_separator(s: &str) -> usize? {

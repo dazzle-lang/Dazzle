@@ -1,0 +1,6 @@
+read what is not there: cannot open dir/nothing.txt: there is no such file or folder
+read a folder: cannot open dir: it is a folder
+remove what is not there: cannot remove dir/nothing.txt: there is no such file or folder
+remove a folder that is not empty: cannot remove the directory dir: the folder is not empty
+a folder where a file is: cannot create the directory dir/one.txt: it already exists
+list a file: cannot list the directory dir/one.txt: it is not a folder

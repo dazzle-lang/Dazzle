@@ -51,4 +51,39 @@ fn main() {
             println!(" none")
         }
     }
+    every_type()
+}
+
+// A type of its own for each, which refuses what the type does not hold (T-0887).
+fn every_type() {
+    for t in [
+        "0",
+        "-1",
+        "127",
+        "128",
+        "-128",
+        "-129",
+        "255",
+        "256",
+        "32767",
+        "32768",
+        "-32768",
+        "-32769",
+        "65535",
+        "65536",
+        "2147483647",
+        "2147483648",
+        "-2147483648",
+        "-2147483649",
+        "4294967295",
+        "4294967296",
+        "x",
+    ] {
+        println!("[{}] {} {} {}", t, t.parse_i8() or 0, t.parse_i16() or 0, t.parse_i32() or 0)
+        println!("[{}] {} {} {}", t, t.parse_u8() or 0, t.parse_u16() or 0, t.parse_u32() or 0)
+    }
+    // What fits a 32-bit target too.
+    for t in ["-1", "2147483647", "18446744073709551616"] {
+        println!("[{}] {} {}", t, t.parse_isize() or 0, t.parse_usize() or 0)
+    }
 }

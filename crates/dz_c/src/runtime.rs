@@ -38,6 +38,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
             "size_t dz_native_format_float(double value, int32_t precision, bool single, sl_u8 out);"
         }
         "io_last_error" => "uint32_t dz_native_io_last_error(void);",
+        "io_last_reason" => "dz_str dz_native_io_last_reason(void);",
         "file_open" => "size_t dz_native_file_open(dz_str path, uint32_t mode);",
         "file_close" => "void dz_native_file_close(size_t handle);",
         "file_read" => "size_t dz_native_file_read(size_t handle, sl_u8 buf);",

@@ -161,3 +161,14 @@ pub struct BinaryHeap<T: Ord> {
         }
     }
 }
+
+/// `for &e in heap`: every element, in the order `as_slice` has them, the largest first and the rest in no
+/// order a program should rely on. `while let e = heap.pop()` takes them from the largest down.
+impl<T: Ord> Iterable for BinaryHeap<T> {
+    type Iter = SliceIter<T>
+
+    #[inline]
+    fn iter(&self) -> SliceIter<T> in self@items {
+        return SliceIter<T>(self.as_slice())
+    }
+}
