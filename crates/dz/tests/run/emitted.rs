@@ -505,7 +505,9 @@ fn inline_forces_every_call_in_an_optimised_build() {
             assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "42 120 true");
             // `DZ_INLINE` is always-inline where the compiler optimises (`__OPTIMIZE__`), and
             // plain `inline` in a debug build, so the C is the same in both.
-            let c = std::fs::read_to_string(dir.join("build/c/inlined.c")).unwrap();
+            // Where every function of the module is small, it is only in the files that name it.
+            let read = |f: &str| std::fs::read_to_string(dir.join("build/c").join(f));
+            let c = read("inlined.c").unwrap_or_default() + &read("dz_glue.c").unwrap();
             let forced = |f: &str| {
                 c.contains(&format!("static DZ_INLINE int64_t inlined__{f}("))
                     || c.contains(&format!("static DZ_INLINE bool inlined__{f}("))
