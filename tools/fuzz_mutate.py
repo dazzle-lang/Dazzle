@@ -48,6 +48,8 @@ def mutate(text, r):
     lines = text.split("\n")
     body = [i for i, l in enumerate(lines) if l.strip() and not l.strip().startswith("//")]
     names = [i for i, x in enumerate(w) if is_name(x)]
+    if not body or not names:
+        return how, text  # the first change of two left nothing to change
     if how == "name":
         # Most often one that stands as this one does: a field for a field, a call for a call.
         i = r.choice(names)
@@ -141,6 +143,8 @@ def case(a, seed, programs):
     elif code == 1 and "error" not in out:
         verdict = "refused with no error"
     elif code == 0:
+        # More memory than there is, is for the program to say, not the sanitizer.
+        env.update(ASAN_OPTIONS="allocator_may_return_null=1")
         env.update(DZ_CC=a.cc, DZ_REGIONS="0" if seed % 2 else "1",
                    DZ_CFLAGS="-g -O1 -Werror" + ("" if a.plain else " -fsanitize=address"))
         code, out = run([a.dz, "build", at], env, 12 * a.seconds)
