@@ -48,10 +48,15 @@ the promise ends:
   sound, not that `crates/dz_flow/src/ties/` follows them. The tests are the evidence for
   that (section 8).
   Since T-1434 there are two implementations, written apart: `ties/`, over the tree, and
-  `steps/ties/`, over simple instructions. A program is refused where either refuses it, so a
-  mistake in one lets a program through only where the other has one too. The exception: where
-  the first can only say that it does not follow a value (`DZ0436`), the second decides alone,
-  and there this rests on the second.
+  `steps/ties/`, over simple instructions. Since T-1452 the second decides, and this rests on it.
+  The first gives the words of what both refuse, and decides alone four things: what is in several homes, what a raw pointer is of, a function made a
+  value for a type whose `drop` gives back what it lends, and two arguments that lead to one place
+  (`DZ0420`), which the second accepts of an `Rc` that no body called opens. It is the second's test besides: with
+  `DZ_FIRST_CHECK` set, `dz check` refuses what either does, and `tools/fuzz_ties.py --newly`
+  runs under AddressSanitizer what only the first refused.
+  What C and C++ do, of which neither has a body, is a rule in each: C that runs may write any of its globals (§15.2), a method of
+  a C++ class, with a destructor or none, gives what may be anywhere in the object, and a recipe's `frees` ends what refers to the place of the pointer.
+  `tests/c_soundness` holds both to them.
 
 The theorem does not cover leaks, which are not part of the promise, nor indices, which are
 checked at run time in every build (§5.3).

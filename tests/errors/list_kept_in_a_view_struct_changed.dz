@@ -1,4 +1,4 @@
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
 // Changing a container that a view struct keeps ends what is in the container's own memory, and, where the views in
 // it are `&mut`, what may be freed through them (spec §6.7, T-1358).
 
@@ -29,6 +29,7 @@ view struct Nested {
     pub s: &i32
 }
 
+// Right: a reference to a slice is that slice (T-0449), and what it is of lives on (T-1452).
 fn its_own_element() {
     let a = nums(3)
     let mut s = Slices{ xs: List<&[]i32>() }

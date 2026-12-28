@@ -3279,3 +3279,10 @@ The roguelike's check had grown to 1.6 times what 0.5.0 takes, and nearly half o
 - **To leave a body out is a claim about it, and was tested as one.** Which bodies can give something to another thread was worked out both ways in every program of the corpora, those that never ask it too: of 13179, the thirty
   that send any would alone have been a thin test.
 - **An answer kept by a type is kept by `==`**, which says that the types of two bodies' `#for` fields are one. No corpus has two that differ in what is asked, so the test makes them by hand.
+
+## The second check decides (T-1452; 2026-12-28)
+
+- **Every corpus of bad programs was clean, and a rule was missing.** The batteries ask whether freed memory is read. A map's iterator that goes by a number reads none after an `insert`, and a loop over it visits some
+  entries twice and others never. Only a test written for the first check, of a rule and not of a hole, said so: what a check is for is wider than what a sanitizer sees.
+- **Reading bodies makes a check more exact and a signature worth less.** The second knows whether a function called opens the `Rc` it is given, and accepts more by it. A change to that body would then refuse a caller elsewhere, so
+  the rule of the signature stands where the two differ.

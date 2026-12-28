@@ -13,7 +13,7 @@ use super::known::{Shared, Type};
 use super::place::{Hop, Place, Places, Root};
 use super::slots::{Seen, Slot};
 use super::Walk;
-use crate::steps::{NameKind, Path, Step};
+use crate::steps::{NameId, NameKind, Path, Step};
 
 /// One thing a slot may view.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -684,7 +684,10 @@ impl Walk<'_> {
         if self.places.is_outside(q) {
             return false;
         }
-        kind != Kind::Written || self.lets_go(q) || self.types.is_guard_of(&self.places.known_ty(q))
+        !matches!(kind, Kind::Written | Kind::Changed)
+            || self.lets_go(q)
+            || kind == Kind::Changed && self.places.is_a_class(q)
+            || self.types.is_guard_of(&self.places.known_ty(q))
     }
 
     /// `kind` happens at `q`: every view it ends is ended, for the reason `why`.
@@ -735,6 +738,42 @@ impl Walk<'_> {
         {
             st.past.push((kind, q, why));
             st.past.sort_unstable();
+        }
+    }
+
+    /// The pointer kept at `q` was freed: what each other name of the body refers to there, or to a
+    /// value it is in, would read it (T-1145). The place itself stays, so no clause says it, and
+    /// nothing that a loop goes by ends; and `root`, the name that the pointer was read under, is
+    /// followed part by part elsewhere, till it is given another ([`mod@crate::freed`]).
+    pub fn freed_at(&self, st: &mut State, q: Place, root: NameId, why: u32) {
+        if self.places.is_outside(q) {
+            return;
+        }
+        let ((qr, qh), above) = (self.places.path(q), self.places.above(q));
+        let param = self.param_of(q);
+        let is_other = |slot: Place| match self.places.root_of(slot) {
+            // The parameter that the place is reached through stands for what it refers to.
+            Root::Name(n) if Some(n) != param => {
+                let kind = &self.steps.names[n.index()].kind;
+                n != root && matches!(kind, NameKind::Local(_) | NameKind::Param(_))
+            }
+            _ => false,
+        };
+        let hit = |v: &View| {
+            let (vr, vh) = self.places.path(v.at);
+            v.dead == 0
+                && !v.lender
+                && (above.contains(&v.at) || ends(Kind::Gone, (qr, &qh), (vr, &vh)))
+        };
+        let mut found = Vec::new();
+        for (slot, held) in st.slots.iter().filter(|(slot, _)| is_other(**slot)) {
+            if held.iter().any(hit) {
+                let next = held.iter().map(|v| if hit(v) { View { dead: why, ..*v } } else { *v });
+                found.push((*slot, set(next.collect())));
+            }
+        }
+        for (slot, held) in found {
+            st.slots.insert(slot, held);
         }
     }
 

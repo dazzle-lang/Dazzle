@@ -2,7 +2,7 @@
 id: T-1445
 title: DZ0426 is said of a right lends beside another mistake
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-27
@@ -12,6 +12,8 @@ The first check does not see what a closure writes through a `&mut` that it capt
 too, but it leaves before asking the second when the first has found another mistake. A right `lends` is then refused beside that mistake, and is no longer when the mistake is fixed.
 
 **What to do:** drop `DZ0426` before leaving too: it is said again, by the second, once the other mistake is gone. Some of `tests/errors` may expect both at once.
+
+**Done with T-1452**: `DZ0426` is the second check's alone, whatever else the first says.
 
 ## Where the code is
 

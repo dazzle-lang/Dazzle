@@ -2,7 +2,7 @@
 id: T-1380
 title: A view struct that owns a `String` is said to read its views when it is dropped
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-26
@@ -25,3 +25,5 @@ fn main() {
     println!("{}", s)
 }
 ```
+
+**Done with T-1452**: the check over simple instructions decides, and accepts it. Held by `tests/run/right_references`.

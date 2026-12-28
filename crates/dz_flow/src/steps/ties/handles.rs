@@ -8,6 +8,7 @@ use dz_hir::ty::Ty;
 use dz_hir::Body;
 
 use super::callee::Sig;
+use super::calls::By;
 use super::clauses::Bind;
 use super::ends::Kind;
 use super::place::{Place, Root};
@@ -100,8 +101,11 @@ impl Walk<'_> {
     /// `run` runs, given `bind`: what it ends in the values handles keep may be reached through
     /// nothing it is given (`DZ0420`), and ends.
     pub(super) fn runs(&self, st: &mut State, at: At<'_>, run: &Run, bind: &Bind) {
-        if self.gathering.get() || self.shared.borrow().is_empty() {
+        if self.is_past_all_runs() {
             return;
+        }
+        if self.program.does(run).into_c {
+            self.runs_c(st, at, bind, self.program.is_c(run));
         }
         let shared = self.shared.borrow().clone();
         let mut ends: Vec<(Option<Place>, Kind, Place, Vec<Place>)> = Vec::new();
@@ -113,7 +117,7 @@ impl Walk<'_> {
                 }
             }
         }
-        self.apart(st, at, bind, &ends, Some(run));
+        self.apart(st, at, bind, &ends, By::Handle(run));
         for (_, kind, q, _) in ends {
             self.event(
                 st,
@@ -127,6 +131,51 @@ impl Walk<'_> {
         }
     }
 
+    /// Whether nothing here can end by what no signature says: no view is of what a handle keeps, and
+    /// the program has no global of C's that matters.
+    fn is_past_all_runs(&self) -> bool {
+        self.gathering.get()
+            || self.shared.borrow().is_empty() && self.program.c_globals().is_empty()
+    }
+
+    /// C's code runs, given `bind`, and may write any global of C's: what is in one ends, and so does
+    /// what is in memory of the caller's that may be one. What C itself is given, `is_c`, it answers for.
+    fn runs_c(&self, st: &mut State, at: At<'_>, bind: &Bind, is_c: bool) {
+        let globals = self.program.c_globals();
+        if globals.is_empty() {
+            return;
+        }
+        for arg in bind.all() {
+            self.reached(st, arg);
+        }
+        let types: Vec<Ty> =
+            globals.iter().map(|g| crate::ties::static_ty(self.table(), *g)).collect();
+        let mut roots: Vec<Place> = globals.iter().map(|g| self.static_place(*g)).collect();
+        for v in st.slots.iter().flat_map(|(_, held)| held.iter()) {
+            let root = self.places.above(v.at)[0];
+            if !matches!(self.places.root_of(root), Root::Caller(_)) || roots.contains(&root) {
+                continue;
+            }
+            let seen = (self.places.ty(root), self.places.memory(root));
+            // An object of a trait is one of C's only where a type of C's has an `impl` of it.
+            if !self.program.may_be_c_s(&seen.0) {
+                continue;
+            }
+            if types.iter().any(|t| self.types.holds(&(t.clone(), false), &seen)) {
+                roots.push(root);
+            }
+        }
+        roots.sort_unstable();
+        let ends: Vec<_> = roots.iter().map(|q| (None, Kind::Changed, *q, Vec::new())).collect();
+        if !is_c {
+            self.apart(st, at, bind, &ends, By::C);
+        }
+        for q in roots {
+            let why = self.reason(at.site, "what this runs goes into C, which may write it");
+            self.event(st, Kind::Changed, q, why);
+        }
+    }
+
     /// The same of a call, of all it runs.
     pub(super) fn call_runs(
         &self,
@@ -137,7 +186,7 @@ impl Walk<'_> {
         bind: &Bind,
         kills: &[(Option<Place>, Kind, Place, Vec<Place>)],
     ) {
-        if self.gathering.get() || self.shared.borrow().is_empty() {
+        if self.is_past_all_runs() {
             return;
         }
         // What a closure captured it reads as it reads what it is given.
@@ -248,7 +297,7 @@ impl Walk<'_> {
 
     /// The same of what drops the value at `path`.
     pub(super) fn drop_runs(&self, st: &mut State, at: At<'_>, path: &crate::steps::Path) {
-        if self.gathering.get() || self.shared.borrow().is_empty() {
+        if self.is_past_all_runs() {
             return;
         }
         if path.steps.is_empty() && self.is_not_last(path.root) {

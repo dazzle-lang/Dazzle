@@ -220,7 +220,7 @@ def written(work, corpus, programs):
 
 def ask(dz, work, paths, jobs):
     """What `dz check --steps` says of each path: `{path: (old, new, time)}`."""
-    env = dict(os.environ, DZ_CACHE_DIR=str(work / "cache"))
+    env = dict(os.environ, DZ_CACHE_DIR=str(work / "cache"), DZ_FIRST_CHECK="1")
     size = max(1, min(60, len(paths) // (jobs * 4) + 1))
     parts = [paths[i : i + size] for i in range(0, len(paths), size)]
 

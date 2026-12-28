@@ -2,7 +2,7 @@
 // hands out points into it. A call in the body that moves that memory ends the element
 // and the loop itself, reported once, where the element is used (T-0396); one that moves
 // nothing, or a `break` right after it, is fine.
-// expect: DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
 
 struct Enemy {
     pub hp: i32
@@ -35,4 +35,72 @@ fn wound(enemies: &mut List<Enemy>, others: &mut List<Enemy>) kills others@items
         e.hp -= 1
         others.push(Enemy{ hp: e.hp })
     }
+}
+
+// An iterator that finds its entry anew at each pass, by its number, walks the same memory
+// (T-1452): what the loop goes on with would be another entry, or the same once more.
+fn by_values(m: &mut HashMap<i32, i32>) kills m@items, m[*] {
+    for v in m.values() {
+        m.insert(v + 100, 0)
+    }
+}
+
+fn by_keys(m: &mut HashMap<i32, i32>) kills m@items, m[*] {
+    for k in m.keys() {
+        let _ = m.remove(&k)
+    }
+}
+
+fn counted(m: &mut HashMap<i32, i32>) kills m@items, m[*] {
+    for i, k in m.keys().indexed() {
+        m.insert(i as i32, k)
+    }
+}
+
+fn filtered(m: &mut HashMap<i32, i32>) kills m@items, m[*] {
+    for _, v in m.filter(fn(x) { return x.1 > 1 }) {
+        m.insert(v, 1)
+    }
+}
+
+fn a_deque(d: &mut Deque<i32>) kills d@items, d[*] {
+    for x in d {
+        d.push_back(x)
+    }
+}
+
+fn a_slot_map(s: &mut SlotMap<i32>) kills s@items, s[*] {
+    for _, x in s {
+        let _ = s.insert(x)
+    }
+}
+
+// What an item owns is not what the loop walks, and what is changed once the loop is left is fine.
+fn grows(m: &mut HashMap<i32, List<i32>>) kills m {
+    for _, &mut l in m {
+        l.push(1)
+    }
+    for &mut l in m.values_mut() { l.push(1) }
+}
+
+fn nested(m: &mut HashMap<i32, HashMap<i32, List<i32>>>) kills m[*] {
+    for _, &mut g in m { for _, &mut l in g { l.push(1) } }
+}
+
+fn leaves(m: &mut HashMap<i32, i32>) kills m@items, m[*] {
+    for k in m.keys() {
+        m.insert(k + 1, 0)
+        break
+    }
+    let mut n = 0
+    for k in m.keys() { n += k }
+    m.insert(n, 0)
+}
+
+fn another(m: &mut HashMap<i32, i32>, o: &mut HashMap<i32, i32>) kills o@items, o[*] {
+    for k, v in m { o.insert(k, v) }
+}
+
+fn inserted_within(m: &mut HashMap<i32, HashMap<i32, i32>>) kills m[*] {
+    for k, &mut g in m { g.insert(k, 1) }
 }

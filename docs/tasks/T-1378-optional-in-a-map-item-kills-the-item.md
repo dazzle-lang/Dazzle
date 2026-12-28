@@ -2,7 +2,7 @@
 id: T-1378
 title: What an item's optional owns, changed in a loop over a map, ends the item
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-26
@@ -40,3 +40,5 @@ fn main() {
     b_map_opt(&mut w)
 }
 ```
+
+**Done with T-1452**: the check over simple instructions decides, and accepts it. Held by `tests/run/right_references`.

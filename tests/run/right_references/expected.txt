@@ -1,0 +1,9 @@
+score 7, 1 item
+Ann loses 1
+Ann loses 2
+bad: a line that is long enough to be on the heap
+a line that is long enough to be on the heap, and more
+c 3
+2 3
+1
+kept

@@ -931,7 +931,7 @@ impl RcWrites {
 /// Whether a view into the C global `sym` may end when C writes the global: its type has a tag,
 /// so that a member may be there no longer, or it is a C++ object, whose methods give references
 /// into memory it owns. A member of any other is where it was, whatever C wrote.
-fn ended_by_c(table: &TypeTable, sym: SymbolId) -> bool {
+pub(crate) fn ended_by_c(table: &TypeTable, sym: SymbolId) -> bool {
     fn owns(table: &TypeTable, ty: &Ty) -> bool {
         match ty {
             Ty::Array { elem, .. } => owns(table, elem),

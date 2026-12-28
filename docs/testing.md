@@ -455,6 +455,9 @@ program is built under the sanitizers with every value on the heap and run, and 
 flag is a hole. A program refused only by the ties check is built anyway, by a debug `dz`
 reading `DZ_FUZZ_ALLOW`, and run, to see whether the refusal was needed.
 
+With `--newly`, only what the older of the two reference checks refuses and `dz check` accepts is
+built and run (T-1452): a finding there is a rule that the newer one lacks. Any build of `dz` does.
+
 ```bash
 cargo build -p dz
 python tools/fuzz_ties.py --cases 1000 --seed 7

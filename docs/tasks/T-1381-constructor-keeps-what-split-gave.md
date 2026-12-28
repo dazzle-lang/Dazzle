@@ -2,7 +2,7 @@
 id: T-1381
 title: A view struct's constructor cannot keep a piece of the text it was given
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-26
@@ -51,3 +51,5 @@ fn main() {
     println!("{} {}", Last("a b c").word(), Words("a b c").len())
 }
 ```
+
+**Done with T-1452**: the check over simple instructions decides, and accepts it. Held by `tests/run/right_references`.

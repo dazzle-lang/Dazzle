@@ -89,7 +89,8 @@ impl Walk<'_> {
         }
         // What an `Rc` refers to is reached through a guard, which keeps it (spec §14.5): to let
         // a handle go ends nothing of the caller's.
-        let is_said = kind != Kind::Written || self.types.must_say(&self.places.ty(q));
+        let is_said = !matches!(kind, Kind::Written | Kind::Changed)
+            || self.types.must_say(&self.places.ty(q));
         if own.sig.is_none() || !is_said || self.is_covered(&own.kills, kind, q, 0) {
             return;
         }
@@ -143,12 +144,17 @@ impl Walk<'_> {
             }
             match meet((kr, &kh), (er, &eh)) {
                 Lie::Under(rest) => match (k, kind) {
-                    (Kind::Gone, _) | (Kind::Written, Kind::Written | Kind::Gone) => true,
-                    (Kind::Written, Kind::Memory) => rest.iter().any(Hop::is_let_go),
+                    (Kind::Gone, _)
+                    | (Kind::Written | Kind::Changed, Kind::Written | Kind::Changed | Kind::Gone) => {
+                        true
+                    }
+                    (Kind::Written | Kind::Changed, Kind::Memory) => {
+                        rest.iter().any(Hop::is_let_go)
+                    }
                     // A `String`'s text ends with the memory the `String` is in, wherever that text
                     // is (`ends`): it may be kept in place.
                     (Kind::Memory, Kind::Memory) => !rest.contains(&Hop::Owned),
-                    (Kind::Memory, Kind::Written | Kind::Gone) => false,
+                    (Kind::Memory, Kind::Written | Kind::Changed | Kind::Gone) => false,
                 },
                 Lie::Perhaps(_) => {
                     kh.iter().any(|h| matches!(h, Hop::Under(_)))
@@ -558,7 +564,9 @@ impl Walk<'_> {
     fn is_one_with(&self, v: Place, from: usize) -> bool {
         let (above, hops) = (self.places.above(v), self.places.path(v).1);
         hops.iter().enumerate().skip(from).all(|(i, h)| match h {
-            Hop::Under(_) => !self.lets_go(above[i]),
+            Hop::Under(_) => !self.lets_go(above[i]) || self.places.is_a_class(above[i]),
+            // Whoever is told that it is in the object takes it to end with it.
+            Hop::Object => true,
             h => !h.is_let_go(),
         })
     }

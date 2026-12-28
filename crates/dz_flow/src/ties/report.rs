@@ -699,7 +699,7 @@ pub fn report(
         diags.push(
             Diagnostic::error(
                 codes::USE_AFTER_KILL,
-                format!("this takes a `{given}` by value and gives back what it got from it"),
+                format!("this takes a `{given}` {}", super::body::GUARD_HANDED),
             )
             .at(file, *span, format!("the `{given}` ends before the result is used"))
             .with_help(

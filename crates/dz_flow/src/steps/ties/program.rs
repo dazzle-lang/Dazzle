@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use dz_check::{ItemSig, TypeTable};
-use dz_hir::ty::Ty;
+use dz_hir::ty::{FnKills, Ty};
 use dz_hir::{Body, BodyOwner, Callee as Hir_, ExprId, ExprKind, Hir, StmtKind};
 use dz_resolve::{Resolution, SymbolId};
 
@@ -28,6 +28,7 @@ use super::ends::Kind;
 use super::given::Given;
 use super::place::Hop;
 use super::Walk;
+use crate::steps::loops::WALKS;
 use crate::steps::{types, Callee, Ending, NameId, Old, Op, Path, Steps};
 
 /// The values of one type that handles keep: an event at one is at any of them.
@@ -52,6 +53,8 @@ pub struct Does {
     pub writes: Vec<(Shared, Vec<Hop>)>,
     /// The handles it may let go of: the last one of a value drops that.
     pub lets_go: Vec<Shared>,
+    /// Whether it runs C's code, which may write any global of C's.
+    pub into_c: bool,
 }
 
 impl Does {
@@ -68,6 +71,7 @@ impl Does {
         all(&mut self.reads, &other.reads);
         all(&mut self.writes, &other.writes);
         all(&mut self.lets_go, &other.lets_go);
+        self.into_c |= other.into_c;
     }
 }
 
@@ -122,6 +126,7 @@ pub struct Program<'a> {
     values: OnceCell<Vec<(Ty, Run)>>,
     /// The types of those given to a function of C's.
     given_to_c: OnceCell<Vec<Ty>>,
+    c_globals: OnceCell<Vec<SymbolId>>,
     births: OnceCell<Birthplaces>,
     /// The bodies lowered to find the births and what a run does, for each to be lowered once with its
     /// own check. By the body itself: one that a type takes of a trait has the owner of the trait's.
@@ -190,6 +195,7 @@ impl<'a> Program<'a> {
             ones: RefCell::default(),
             values: OnceCell::new(),
             given_to_c: OnceCell::new(),
+            c_globals: OnceCell::new(),
             births: OnceCell::new(),
             lowered: RefCell::default(),
             right_for_all: RefCell::default(),
@@ -452,7 +458,7 @@ impl<'a> Program<'a> {
             Run::Value(t) => self.called(t),
             Run::Foreign => self.given_to_c().iter().map(|t| Run::Value(t.clone())).collect(),
         };
-        let mut does = Does::default();
+        let mut does = Does { into_c: matches!(run, Run::Foreign), ..Does::default() };
         if let Run::Drop(t @ Ty::Named { sym, .. }) = run {
             if Some(*sym) == self.counted.rc {
                 does.lets_go.extend(self.counted.handle(t));
@@ -491,6 +497,7 @@ impl<'a> Program<'a> {
             reads: each(&node.does.looks),
             writes: each(&node.does.writes),
             lets_go: Vec::new(),
+            into_c: false,
         };
         let maybe = |t: &Option<Ty>| t.as_ref().map(&at);
         let runs = node.runs.iter().map(|r| match r {
@@ -578,12 +585,65 @@ impl<'a> Program<'a> {
                     node.does.add(&Walk::gathered(steps, body, self));
                 }
             }
+        } else if self.is_foreign(owner) {
+            node.runs.push(Run::Foreign);
+        }
+        // What `std` calls of C for memory, files and the rest writes no global of a library's.
+        if self.is_of_std(owner) {
+            node.runs.retain(|r| !self.is_c(r));
         }
         let mut seen = HashSet::new();
         node.runs.retain(|r| seen.insert(format!("{r:?}")));
         let node = Rc::new(node);
         self.nodes.borrow_mut().insert(owner.clone(), node.clone());
         node
+    }
+
+    /// Whether `owner` is C's, or C++'s: a function, or a method, constructor or operator of one of its types.
+    fn is_foreign(&self, owner: &BodyOwner) -> bool {
+        let sym = match owner {
+            BodyOwner::Fn(sym) => Some(*sym),
+            BodyOwner::Method { owner, .. } | BodyOwner::Ctor { owner, .. } => Some(*owner),
+            BodyOwner::ImplMethod { imp, .. } => self.table.impls()[*imp as usize].self_ty.named(),
+            _ => None,
+        };
+        sym.is_some_and(|s| self.res.cpp_path(s).is_some())
+    }
+
+    /// Whether `run` is a function of C's itself.
+    pub fn is_c(&self, run: &Run) -> bool {
+        match run {
+            Run::Foreign => true,
+            Run::Body { owner, .. } => self.is_foreign(owner),
+            _ => false,
+        }
+    }
+
+    /// Whether a value of C's may be a `t`: one of a trait, where a type of C's has an `impl` of it.
+    pub fn may_be_c_s(&self, t: &Ty) -> bool {
+        let of_trait = match t {
+            // What an object of some trait is of has no type here.
+            Ty::Error => None,
+            Ty::Named { sym, .. } if matches!(self.table.get(*sym), Some(ItemSig::Trait(_))) => {
+                Some(*sym)
+            }
+            _ => return true,
+        };
+        let is_c = |t: &Ty| t.named().is_none_or(|s| self.res.cpp_path(s).is_some());
+        let is_it = |of: SymbolId| match of_trait {
+            Some(sym) => of == sym,
+            None => !self.is_std(of),
+        };
+        self.table.impls().iter().any(|i| is_it(i.trait_ref.trait_sym) && is_c(&i.self_ty))
+    }
+
+    /// The globals of C's that a view may be into one moment and not the next, as C may write any
+    /// of them whenever it runs (spec §15.2, T-1146).
+    pub fn c_globals(&self) -> &[SymbolId] {
+        self.c_globals.get_or_init(|| {
+            let all = self.table.foreign_statics.iter().copied();
+            all.filter(|g| crate::rc_writes::ended_by_c(self.table, *g)).collect()
+        })
     }
 
     /// Whether `body` asks a handle, or what may be one, for its value.
@@ -645,6 +705,7 @@ impl<'a> Program<'a> {
         let of_first = || args.first().map(|a| steps.names[a.index()].ty.peeled().clone());
         match callee {
             Callee::Written(e) => self.written(body, steps, *e, args),
+            Callee::Loop(WALKS) => Vec::new(),
             Callee::Loop(name) => {
                 let of_trait = match *name {
                     "passes" | "part" => "ParallelIterate",
@@ -737,7 +798,13 @@ impl<'a> Program<'a> {
                 Some(run) => vec![run],
                 None => {
                     let ty = args.first().map(|a| steps.names[a.index()].ty.peeled().clone());
-                    vec![Run::Value(ty.unwrap_or(Ty::Error))]
+                    let mut out = vec![Run::Value(ty.unwrap_or(Ty::Error))];
+                    // A pointer that C gave may be to a function of its own.
+                    let by_c = |t: &Ty| matches!(t, Ty::Fn { kills: FnKills::Unknown, .. });
+                    if by_c(body.ty(*f).peeled_refs()) && !self.is_of_std(&body.owner) {
+                        out.push(Run::Foreign);
+                    }
+                    out
                 }
             },
         }
@@ -944,6 +1011,9 @@ impl<'a> Program<'a> {
             return all.map(|i| Run::Drop(i.self_ty.clone())).collect();
         }
         let mut out = self.parts(t, Run::Drop);
+        if table.struct_sig(*sym).is_some_and(|s| s.cpp_owned) {
+            out.push(Run::Foreign);
+        }
         for s in table.with_bases(*sym) {
             if let Some(imp) = table.drop_impl(s) {
                 let this = Ty::Named { sym: s, args: table.args_as(*sym, args, s) };
@@ -1077,7 +1147,7 @@ impl<'a> Program<'a> {
                             continue;
                         };
                         let is_c = matches!(self.table.get(*sym),
-                            Some(ItemSig::Fn(s)) if !s.has_body && !self.is_std(*sym));
+                            Some(ItemSig::Fn(s)) if s.kills_unknown);
                         if is_c {
                             for a in args {
                                 self.functions_in(b.ty(*a), 0, &mut out);

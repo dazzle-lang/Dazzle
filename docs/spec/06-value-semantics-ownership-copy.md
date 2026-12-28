@@ -1316,8 +1316,12 @@ So may one to a view struct, `-> &mut Cursor in self`, to a list of views, or to
 view, `in self.text`. The result's type refers to a view, so a caller takes the result to be at the
 view's own place and in what it views, both. It ends when the memory the view is of does or when
 the view itself does, and a view written through it is one written to the caller's (`DZ0413`). A
-view taken by value is the function's own copy, so a reference to it may not be returned
-(`DZ0414`): take the view by reference, or return the view.
+view struct taken by value is the function's own copy, so a reference to it may not be returned
+(`DZ0414`): take it by reference, or return the view.
+
+**A `&` of a text, a slice or a reference is that view**, as it is when the `&` is taken: a `&&[]i32` is the slice, and not a
+reference to the name that has it. So it is good for as long as the memory it is of, whatever becomes of that name: `look(&v)`, kept
+when `v` has gone or has been given another slice, still shows the one that `v` was. A `&mut` of one refers to its place, and ends with it. (r512)
 
 ### What stays allowed, and what stays unchecked
 

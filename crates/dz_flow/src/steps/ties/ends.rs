@@ -15,6 +15,9 @@ pub enum Kind {
     /// Another value is written over it: what the old one owned ends, and what was in a payload.
     /// Its own bytes stay.
     Written,
+    /// C's code may have written it, where it is: the same, but that an object of C++'s is still
+    /// the one it was, so its own bytes stay too.
+    Changed,
     /// The memory it is, one a tie names, is let go or moved: what is in its own bytes ends, and
     /// what they own behind a pointer of its own stays where it is.
     Memory,
@@ -106,7 +109,8 @@ fn same(a: &Hop, b: &Hop) -> Same {
         | (H::Ok, H::Ok)
         | (H::Error, H::Error)
         | (H::Owned, H::Owned)
-        | (H::Inline, H::Inline) => Same::Yes,
+        | (H::Inline, H::Inline)
+        | (H::Object, H::Object) => Same::Yes,
         (
             H::Field(_)
             | H::Overlaid(_)
@@ -122,7 +126,8 @@ fn same(a: &Hop, b: &Hop) -> Same {
             | H::Ok
             | H::Error
             | H::Owned
-            | H::Inline,
+            | H::Inline
+            | H::Object,
             _,
         ) => Same::Unknown,
     }
@@ -149,6 +154,9 @@ pub fn ends(kind: Kind, q: PathRef<'_>, p: PathRef<'_>) -> bool {
         // What the old value owned, or what was in a payload; and what may be either.
         (Kind::Written, Lie::Under(rest) | Lie::Perhaps(rest)) => {
             rest.iter().any(|h| h.is_let_go() || matches!(h, Hop::Under(_)))
+        }
+        (Kind::Changed, Lie::Under(rest) | Lie::Perhaps(rest)) => {
+            rest.iter().any(|h| h.is_let_go() && *h != Hop::Object || matches!(h, Hop::Under(_)))
         }
         (Kind::Memory, Lie::Under(rest)) => !rest.contains(&Hop::Owned),
         (Kind::Memory, Lie::Perhaps(_)) => true,
@@ -184,7 +192,7 @@ mod tests {
             };
             let (hop, used) = match rest.as_bytes()[0] {
                 b'.' => {
-                    let end = stop(1, &['.', '^', '[', '~', '<', '/']);
+                    let end = stop(1, &['.', '^', '[', '~', '<', '/', '!']);
                     let hop = match &rest[1..end] {
                         "?" => Hop::AnyField,
                         n if n.parse::<usize>().is_ok() => Hop::Part(n.parse().unwrap()),
@@ -197,6 +205,7 @@ mod tests {
                 }
                 b'^' => (Hop::Owned, 1),
                 b'~' => (Hop::Inline, 1),
+                b'!' => (Hop::Object, 1),
                 b'[' => {
                     let end = rest.find(']').unwrap();
                     let hop = match &rest[1..end] {
@@ -221,7 +230,7 @@ mod tests {
                     (hop, end + 1)
                 }
                 b'/' => {
-                    let end = stop(2, &['.', '^', '[', '~', '<', '/']);
+                    let end = stop(2, &['.', '^', '[', '~', '<', '/', '!']);
                     let n = rest[2..end].parse().unwrap();
                     (if rest.as_bytes()[1] == b'?' { Hop::Under(n) } else { Hop::Within(n) }, end)
                 }
@@ -233,7 +242,7 @@ mod tests {
         (root, hops)
     }
 
-    use Kind::{Gone, Memory, Written};
+    use Kind::{Changed, Gone, Memory, Written};
 
     /// The spec's rules as rows: the event, the view, whether the view ends, and the rule.
     #[rustfmt::skip]
@@ -299,6 +308,13 @@ mod tests {
         (Memory, "x/?1.m_data^", "x/?1.m_data^[0]", true, "an element of l"),
         (Memory, "x/?0.m_data^", "x/?0", true, "two that may be any"),
         (Written, "x/?1", "x/?1", false, "writing over what it refers to"),
+        // "An object of C++'s is kept where C++ made it" (§15.2): another written over it is elsewhere.
+        (Written, "x", "x.n!", true, "t = c::Node() ends &t.n"),
+        (Written, "x", "x", false, "and leaves a reference to the object, which finds the new one"),
+        (Changed, "x", "x.n!", false, "t.grow() leaves &t.n"),
+        (Changed, "x", "x/?1", true, "and ends t.at(), which may be in what it owns"),
+        (Changed, "x", "x.uflag", true, "C may give a tagged union another member"),
+        (Changed, "x", "x.n", false, "and a field of a struct is where it was"),
         // Steps of two shapes, or that name no one step.
         (Written, "x.?", "x.a.m_store~", true, "a #for's field is any"),
         (Gone, "x.0", "x.1", false, "two parts of a tuple"),

@@ -1,0 +1,9 @@
+[module]
+name    = "right_references"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

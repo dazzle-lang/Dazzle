@@ -106,7 +106,8 @@ fn check_files_with(
     let writes =
         std::rc::Rc::new(writes.unwrap_or_else(|| rc_writes::RcWrites::of(hir, table, res)));
     let second = steps::ties::Program::of(hir, table, res);
-    let cx = Program { hir, table, res, map, writes: &writes, second: &second };
+    let first_too = std::env::var_os("DZ_FIRST_CHECK").is_some();
+    let cx = Program { hir, table, res, map, writes: &writes, second: &second, first_too };
     let prelude = prelude_files(res);
     let mut diags = Diagnostics::new();
     let mut unread = unread::Unread::default();
@@ -172,7 +173,8 @@ pub fn check_std(hir: &Hir, table: &TypeTable, res: &Resolution, map: &SourceMap
     let prelude = prelude_files(res);
     let writes = std::rc::Rc::new(rc_writes::RcWrites::of(hir, table, res));
     let second = steps::ties::Program::of(hir, table, res);
-    let cx = Program { hir, table, res, map, writes: &writes, second: &second };
+    let first_too = std::env::var_os("DZ_FIRST_CHECK").is_some();
+    let cx = Program { hir, table, res, map, writes: &writes, second: &second, first_too };
     let mut diags = Diagnostics::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) {
@@ -297,19 +299,21 @@ struct Program<'a> {
     map: &'a SourceMap,
     writes: &'a std::rc::Rc<rc_writes::RcWrites>,
     second: &'a steps::ties::Program<'a>,
+    /// The first refuses alone too: for `tools/steps_compare.py`, which asks what each says.
+    first_too: bool,
 }
 
 /// `in_default` where `body` is a closure written in a default, which nothing names as it runs.
 fn check_body(cx: &Program, body: &hir::Body, in_default: bool, diags: &mut Diagnostics) {
     let in_default = in_default || ties::runs_as_default(body, cx.table);
-    let mut found = Diagnostics::new();
-    check_own(cx, body, in_default, &mut found);
+    let (mut found, mut views) = (Diagnostics::new(), Diagnostics::new());
+    check_own(cx, body, in_default, &mut found, &mut views);
     // A parameter's default is run by a caller, before the function and with none of its
     // locals, so it is checked as a field's default is: a body that hands its value back.
     for value in dz_check::lift::default_values(body, cx.table) {
-        check_own(cx, &value, true, &mut found);
+        check_own(cx, &value, true, &mut found, &mut views);
     }
-    decide(cx, body, &mut found);
+    decide(cx, body, &mut found, views);
     diags.extend(found);
     let defaults: std::collections::HashSet<usize> = (body.param_defaults.iter().flatten())
         .flat_map(|e| hir::walk::subtree(body, *e))
@@ -326,36 +330,59 @@ fn check_body(cx: &Program, body: &hir::Body, in_default: bool, diags: &mut Diag
 }
 
 /// The check over simple instructions beside the one that reads the tree (T-1394), of `body` and its
-/// parameters' defaults: `found` is what every other check says of them.
+/// parameters' defaults: `views` is what the first says of references, `found` what every other check
+/// says.
 ///
-/// What either refuses is refused, told in the words of the first. Where the first only could not
-/// follow a value, `DZ0436`, the second says whether anything is wrong. A body with another mistake
+/// The second decides (T-1452): a body it finds nothing wrong in is accepted, whatever the first says of
+/// its references, and what both refuse is told in the words of the first. A body with another mistake
 /// is not asked about by the second: what follows from that mistake would be told as one more.
-fn decide(cx: &Program, body: &hir::Body, found: &mut Diagnostics) {
+fn decide(cx: &Program, body: &hir::Body, found: &mut Diagnostics, mut views: Diagnostics) {
     // What the first does not follow of `@home` is of where memory lives, and what a raw pointer is
-    // of is for who made it to say: the second asks neither.
-    let not_asked = [ties::SEVERAL_HOMES, ties::RAW_POINTER_KILLED];
-    let is_unfollowed = |d: &Diagnostic| {
-        d.code == Some(codes::UNFOLLOWED) && !not_asked.iter().any(|m| d.message.ends_with(m))
+    // of is for who made it to say: the second asks neither. Nor does it say what else is not in its
+    // list of codes.
+    // Nor does it see a function made a value for a type whose `drop` gives back what the function lends
+    // (T-1119).
+    let not_asked = [ties::SEVERAL_HOMES, ties::RAW_POINTER_KILLED, ties::GUARD_HANDED];
+    let is_asked = |d: &Diagnostic| {
+        // The second reads the bodies called for what an `Rc` given to them opens, and a change to a body
+        // may refuse no caller of it (spec §6.7): two arguments that lead to one place are the first's.
+        d.code.is_some_and(|c| c != codes::ALIASED_KILL && steps::ties::SAID.contains(&c))
+            && !not_asked.iter().any(|m| d.message.ends_with(m))
     };
+    let is_unfollowed = |d: &Diagnostic| d.code == Some(codes::UNFOLLOWED) && is_asked(d);
     // What a closure writes through a `&mut` that it captured, only the second sees, so only the second
     // knows that a `lends` says too much.
     let is_overstated = |d: &Diagnostic| d.code == Some(codes::LENDS_NEVER_HAPPENS);
     let is_error = |d: &Diagnostic| d.severity == dz_diag::Severity::Error;
-    if found.iter().any(|d| is_error(d) && !is_unfollowed(d) && !is_overstated(d)) {
+    views.retain(|d| !is_overstated(d));
+    if found.iter().any(is_error) || views.iter().any(|d| is_error(d) && !is_asked(d)) {
+        found.extend(views);
         return;
     }
     let second = steps::ties::check(body, cx.second);
-    found.retain(|d| !is_overstated(d));
-    if second.iter().any(|f| f.code == codes::UNFOLLOWED) && found.iter().any(is_unfollowed) {
+    let is_refused = views.iter().any(|d| is_error(d) && !is_unfollowed(d));
+    if second.is_empty() && !cx.first_too {
+        views.retain(|d| !is_error(d));
+    }
+    if is_refused
+        || second.iter().any(|f| f.code == codes::UNFOLLOWED) && views.iter().any(is_unfollowed)
+    {
+        found.extend(views);
         return;
     }
-    found.retain(|d| !is_unfollowed(d));
+    views.retain(|d| !is_unfollowed(d));
+    found.extend(views);
     found.extend(steps::ties::tell(body, cx.table, cx.res, &second));
 }
 
 /// [`check_body`] of what `body`'s own block and its `: Base(…)` do.
-fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut Diagnostics) {
+fn check_own(
+    program: &Program,
+    body: &hir::Body,
+    in_default: bool,
+    diags: &mut Diagnostics,
+    views: &mut Diagnostics,
+) {
     let Program { hir, table, res, map, writes, .. } = *program;
     let mut cx = Flow {
         body,
@@ -388,7 +415,11 @@ fn check_own(program: &Program, body: &hir::Body, in_default: bool, diags: &mut 
     let walked = ties::with_held(body, hir, table, res, map);
     let mut analysis = ties::analyse_body_writing(&walked, table, res, writes.clone());
     analysis.in_default = in_default;
+    // It reads what the other checks have said, so as not to say it again.
+    let before = diags.len();
     ties::report(hir, &walked, table, res, map, &analysis, diags);
+    views.extend(diags.iter().skip(before).cloned().collect::<Vec<_>>());
+    diags.truncate(before);
     ties::report_missing_in(&walked, table, res, &analysis, diags);
     report_dying_views(body, &analysis.dying_views, diags);
     report_default_views(body, res, &analysis.default_views, diags);

@@ -20,7 +20,7 @@ pub use body::{
 };
 pub(crate) use body::{
     analyse_leaving, analyse_regions, call_signature, lend_keeps, sends_to_self, Refusal,
-    RegionRefusal, RAW_POINTER_KILLED, SEVERAL_HOMES,
+    RegionRefusal, GUARD_HANDED, RAW_POINTER_KILLED, SEVERAL_HOMES,
 };
 pub use body::{clause_paths, declared};
 pub(crate) use held::with_held;

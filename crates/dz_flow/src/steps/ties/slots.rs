@@ -32,6 +32,7 @@ const MOST: usize = 96;
 /// Answers about types, each worked out once ([`Known`]).
 pub struct Types<'a> {
     pub table: &'a TypeTable,
+    res: &'a dz_resolve::Resolution,
     known: Rc<Known>,
     /// `Rc` and `Weak`.
     counted: Vec<dz_resolve::SymbolId>,
@@ -41,9 +42,9 @@ pub struct Types<'a> {
 pub type Seen = (Ty, bool);
 
 impl<'a> Types<'a> {
-    pub fn new(table: &'a TypeTable, res: &dz_resolve::Resolution) -> Self {
+    pub fn new(table: &'a TypeTable, res: &'a dz_resolve::Resolution) -> Self {
         let counted = ["Rc", "Weak"].iter().filter_map(|n| res.lookup(res.prelude, n)).collect();
-        Types { table, known: Known::of(table), counted }
+        Types { table, res, known: Known::of(table), counted }
     }
 
     /// Where the views in a value of `ty` are; in what a view of a sequence is of, if `memory`.
@@ -366,6 +367,25 @@ impl<'a> Types<'a> {
         }
     }
 
+    /// Whether `sym` is a class of C++'s: with a destructor, or with methods, which may give a
+    /// reference into what a pointer of its own leads to.
+    pub fn is_a_class(&self, sym: dz_resolve::SymbolId) -> bool {
+        self.res.cpp_path(sym).is_some()
+            && self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned || !s.methods.is_empty())
+    }
+
+    /// Whether C++ may have a `t` of its own: any type but one that a Dazzle module declares.
+    fn may_be_cpp_s(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => self.may_be_cpp_s(elem),
+            Ty::Named { sym, .. } => {
+                self.res.cpp_path(*sym).is_some()
+                    || matches!(self.table.get(*sym), Some(ItemSig::Trait(_)))
+            }
+            _ => true,
+        }
+    }
+
     fn holds_at(
         &self,
         t: &Ty,
@@ -414,8 +434,10 @@ impl<'a> Types<'a> {
                 let found = match table.get(*sym) {
                     Some(ItemSig::Trait(_)) => true,
                     Some(ItemSig::Struct(s)) => {
-                        // A derived type may be behind it, with fields no one sees here.
+                        // A derived type may be behind it, with fields no one sees here, and a class of
+                        // C++'s has private ones, and memory behind a pointer.
                         s.polymorphic
+                            || self.is_a_class(*sym) && self.may_be_cpp_s(&seen.0)
                             || table
                                 .field_types(*sym, args, &s.fields)
                                 .iter()
@@ -538,7 +560,7 @@ impl<'a> Types<'a> {
         let Ty::Named { sym, .. } = t else { return false };
         self.table.with_bases(*sym).iter().any(|b| {
             self.table.drop_impl(*b).is_some()
-                || self.table.struct_sig(*b).is_some_and(|s| s.drop.is_some())
+                || self.table.struct_sig(*b).is_some_and(|s| s.drop.is_some() || s.cpp_owned)
         })
     }
 

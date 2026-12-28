@@ -1,9 +1,11 @@
-// expect: DZ0415, DZ0415, DZ0415, DZ0415
+// expect: DZ0415, DZ0415, DZ0415
 // The container of `container_by_hand_with_its_clauses.dz` with each clause cut short: every
 // body indexes its array, and each is held to its clause all the same (T-0567). `push` grows
 // through `grow` and says nothing; `swap` moves elements and says nothing; `set` drops an
-// element and does not say `self[*]`; `pop` takes one out and says only `self@items`. Until
-// T-0567 all four were accepted, and a caller's reference across any of them was not ended.
+// element and does not say `self[*]`. Until T-0567 all three were accepted, and a caller's
+// reference across any of them was not ended. `pop` takes one out and says `self@items`, which
+// is enough: a short `String` has its text in itself, so a caller's view of any ends with the
+// array, and an element whose own memory lives apart still needs `self[*]` (T-1452).
 
 struct Names {
     m_data: own ^mut String = null

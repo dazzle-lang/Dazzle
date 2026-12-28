@@ -15,8 +15,19 @@ use super::program::Run;
 use super::slots::{Slot, WRITTEN};
 use super::state::{set, Set, State, View};
 use super::{At, Told, Walk};
+use crate::steps::loops::WALKS;
 use crate::steps::types::lends_view;
-use crate::steps::{Callee, Element, NameId, Why};
+use crate::steps::{Callee, Element, NameId, Op, Why};
+
+/// What says that a call ends something.
+#[derive(Clone, Copy)]
+pub(super) enum By<'r> {
+    Clause,
+    /// This run does it through a handle.
+    Handle(&'r Run),
+    /// C's code, which may write any global of its own.
+    C,
+}
 
 impl Walk<'_> {
     pub(super) fn call(
@@ -34,6 +45,14 @@ impl Walk<'_> {
             self.call_runs(st, at, callee, args, &bind, &[]);
         }
         match callee {
+            Callee::Loop(WALKS) => {
+                let of = args.first().map(|a| self.places.name(*a));
+                let views = of.map(|of| self.walked_by_ties(st, of)).unwrap_or_default();
+                if let Some(to) = to {
+                    self.gives_everywhere(st, to, &views);
+                }
+                return;
+            }
             Callee::Builtin(name) => return self.builtin(st, at, to, name, args),
             // It copies what it refers to, and each view in it as it is.
             Callee::Clone => {
@@ -88,7 +107,7 @@ impl Walk<'_> {
                 kills.push((None, kills[i].1, other, Vec::new()));
             }
         }
-        self.apart(st, at, &bind, &kills, None);
+        self.apart(st, at, &bind, &kills, By::Clause);
         // No clause says which comes first, so what it keeps may be of what it then ends.
         self.sent(st, at, &sig, &bind);
         self.lends(st, at, &sig, &bind, || {
@@ -100,6 +119,7 @@ impl Walk<'_> {
             self.happens(st, at, *kind, *q, "a call ends what it is in");
         }
         self.call_runs(st, at, callee, args, &bind, &kills);
+        self.frees(st, at, &sig, &bind);
 
         let Some(to) = to else { return };
         let made = self.places.name(to);
@@ -221,6 +241,26 @@ impl Walk<'_> {
         Bind { this, params, env }
     }
 
+    /// A pointer that a recipe says the call frees (`frees`, spec §15.1) is not one after it, where it
+    /// was: what refers to that place would read it.
+    fn frees(&self, st: &mut State, at: At<'_>, sig: &Sig, bind: &Bind) {
+        let Some(i) = sig.sig.params.iter().position(|p| p.frees) else { return };
+        for arg in bind.params.get(i).into_iter().flatten() {
+            let Root::Name(n) = self.places.root_of(*arg) else { continue };
+            let ops = self.steps.blocks.iter().flat_map(|b| &b.instrs);
+            let from = ops.filter_map(|i| match &i.op {
+                Op::Read { to, place, .. } if *to == n => Some(place),
+                _ => None,
+            });
+            for place in from {
+                let why = self.reason(at.site, "a call freed the pointer that was there");
+                for v in self.place_of(st, at, place).iter().filter(|v| !v.lender) {
+                    self.freed_at(st, v.at, place.root, why);
+                }
+            }
+        }
+    }
+
     /// Each argument is used, and everything it leads to: the callee may read any of it.
     pub(super) fn args_used(&self, st: &mut State, at: At<'_>, args: &[NameId]) {
         for n in args.iter().filter(|n| !self.is_literal(**n)) {
@@ -241,8 +281,14 @@ impl Walk<'_> {
     ) -> Vec<(Option<Place>, Kind, Place, Vec<Place>)> {
         let mut out = Vec::new();
         if sig.sig.kills_unknown {
-            // C says nothing: all it can reach through what it may write to.
+            // C says nothing: all it can reach through what it may write to. A `const` method of C++'s
+            // changes nothing of its object (T-0966).
+            let is_const = sig.sig.takes_self.is_some() && !sig.sig.is_mut;
+            let is_read = |arg: Place| is_const && bind.this == Some(arg);
             for (arg, written) in self.args_written(sig, bind) {
+                if is_read(arg) {
+                    continue;
+                }
                 let found = self.all_beneath(st, sig, arg, written);
                 out.extend(found.into_iter().map(|(k, q, via)| (Some(arg), k, q, via)));
             }
@@ -273,11 +319,14 @@ impl Walk<'_> {
         at: At<'_>,
         bind: &Bind,
         kills: &[(Option<Place>, Kind, Place, Vec<Place>)],
-        by: Option<&Run>,
+        by: By<'_>,
     ) {
         let told = |killed| match by {
-            Some(run) => Told::AliasedByHandle { killed, by_value: matches!(run, Run::Value(_)) },
-            None => Told::Aliased { killed },
+            By::Handle(run) => {
+                Told::AliasedByHandle { killed, by_value: matches!(run, Run::Value(_)) }
+            }
+            By::Clause => Told::Aliased { killed },
+            By::C => Told::AliasedByC { killed },
         };
         let kills: Vec<_> = kills.iter().filter(|(_, k, q, _)| self.is_event(*k, *q)).collect();
         if kills.is_empty() || !self.telling.get() {

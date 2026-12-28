@@ -12,7 +12,7 @@ use super::callee::{keys_in, Sig};
 use super::ends::Kind;
 use super::place::{Hop, Place, Root, Site};
 use super::slots::Seen;
-use super::state::{State, View};
+use super::state::{set, Set, State, View};
 use super::Walk;
 use crate::steps::Element;
 
@@ -689,6 +689,42 @@ impl Walk<'_> {
         out
     }
 
+    /// The memory that the ties of the iterator `at` refers to name, and those of an iterator in it.
+    pub fn walked_by_ties(&self, st: &mut State, at: Place) -> Set {
+        let start = Named {
+            in_view: false,
+            all: false,
+            at,
+            what: What::Value,
+            field: false,
+            via: Vec::new(),
+            dead: 0,
+            lent: Vec::new(),
+            written: at,
+        };
+        let mut todo = self.behind(st, start);
+        let mut out = Vec::new();
+        while let Some(n) = todo.pop() {
+            let Ty::Named { sym, .. } = self.places.ty(n.at) else { continue };
+            if !self.table().is_view_struct(sym) || out.len() + todo.len() > 32 {
+                continue;
+            }
+            let ties = ties::tie_decls(self.table(), sym);
+            for tie in ties.iter().filter(|t| t.key.is_none()) {
+                if tie.paths.iter().all(|p| p.steps.is_empty()) {
+                    continue;
+                }
+                let found = self.tie_from(st, &n, tie.name.as_deref(), 0);
+                out.extend(found.iter().map(|f| View { dead: f.dead, ..View::of(f.at) }));
+            }
+            let Some(s) = self.table().struct_sig(sym) else { continue };
+            for f in s.fields.iter().filter(|f| !f.in_union) {
+                todo.push(self.down(&n, Hop::Field(f.name.as_str().into()), None));
+            }
+        }
+        set(out)
+    }
+
     fn keyed_from(&self, st: &mut State, n: &Named, key: &Ty, depth: usize) -> Vec<Named> {
         let (table, res) = (self.table(), self.places.res);
         let Ty::Named { sym, args } = self.places.ty(n.at) else { return Vec::new() };
@@ -871,13 +907,18 @@ impl Walk<'_> {
                         self.places.child(to.1, any(), None),
                     );
                 }
-                if out.iter().any(|(k, q, _)| *k == Kind::Written && *q == to.0) {
+                let by_c = on.sig.sig.kills_unknown;
+                let kind = if by_c { Kind::Changed } else { Kind::Written };
+                if out.iter().any(|(k, q, _)| *k == kind && *q == to.0) {
                     continue;
                 }
                 // C writes what it declares, and the `unsafe` that gave it another type's says that it
                 // is one: writing a value that owns nothing ends nothing.
-                if !(on.sig.sig.kills_unknown && self.owns_nothing(&self.places.ty(to.1))) {
-                    out.push((Kind::Written, to.0, via.clone()));
+                if !(by_c
+                    && self.owns_nothing(&self.places.ty(to.1))
+                    && !self.places.is_a_class(to.0))
+                {
+                    out.push((kind, to.0, via.clone()));
                 }
                 self.beneath(st, to, &via, on, out);
             }
@@ -940,6 +981,8 @@ impl Walk<'_> {
         // The callee's own copy of what it was given by value is gone when it returns.
         let is_copy =
             named.via.is_empty() && matches!(self.places.root_of(named.at), Root::Name(_));
+        let by_c = sig.sig.kills_unknown
+            || sig.owner.is_some_and(|o| self.program.res.cpp_path(o).is_some());
         let own = match named.what {
             What::Home => Own::No,
             // An optional or a tuple of references is named for what each refers to.
@@ -951,6 +994,8 @@ impl Walk<'_> {
             _ if is_copy => Own::No,
             _ if stands => Own::No,
             What::Anywhere => Own::Any,
+            // A header says nothing of where in the object it is: one that the object owns too.
+            What::Value if by_c => Own::Any,
             // A slice has no bytes of its own beside what it is of: `in xs` is wherever under it,
             // as its caller takes it.
             What::Value if held && matches!(ty, Ty::Slice { .. } | Ty::ConstSlice(_)) => Own::Any,
@@ -1108,7 +1153,9 @@ impl Walk<'_> {
                 // The view itself is what it was, where it is of the type; and what is under it
                 // may be too.
                 let is_one = self.types.alike(&s.ty, want);
-                let is_that = is_one && (is_closed || !self.types.nests(&seen));
+                let is_that = is_one
+                    && (is_closed || !self.types.nests(&seen))
+                    && !self.places.is_a_class(v.at);
                 if (holds_any || is_that) && !is_beside {
                     out.push(*v);
                 }
@@ -1172,6 +1219,11 @@ impl Walk<'_> {
     /// `own` is the place's own bytes and they are one, and otherwise anywhere under it, what it
     /// owns included. A type kept in raw memory, or behind a type parameter, is not told by `p`'s.
     fn anywhere_in(&self, p: Place, own: Own, seen: &Seen, key: (Site, u32)) -> Option<Place> {
+        // An object of C++'s owns what no header shows, so what a method of one gives is anywhere in it,
+        // and so is what a function gives that calls one.
+        if self.places.is_a_class(p) {
+            return Some(self.places.somewhere(p, key.0, key.1, false, &seen.0, seen.1));
+        }
         let here: Seen = (self.places.ty(p), self.places.memory(p));
         // What lets nothing go has nothing under it but its own bytes.
         let is_all = own == Own::Any && !self.lets_go(p);

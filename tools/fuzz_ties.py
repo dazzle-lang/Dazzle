@@ -828,9 +828,9 @@ def dz(args, cwd, env_extra=None, timeout=600):
                           timeout=timeout)
 
 
-def check(path, starts):
+def check(path, starts, env=None):
     """Each case's error codes, from `dz check`."""
-    r = dz(["check", "--format=json", "."], path)
+    r = dz(["check", "--format=json", "."], path, env)
     report = json.loads(r.stdout)
     errors = {k: set() for k in starts}
     stray = []
@@ -897,6 +897,10 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--dz", default=str(ROOT / "target" / "debug" / "dz"),
                     help="a debug build of dz, which reads DZ_FUZZ_ALLOW")
+    ap.add_argument("--accepted", action="store_true",
+                    help="run only what is accepted, which any build of dz does")
+    ap.add_argument("--newly", action="store_true",
+                    help="run only what one of the two reference checks refuses and `dz check` accepts (T-1452)")
     ap.add_argument("--work", default=str(WORK),
                     help="where the batches are built and the findings written")
     args = ap.parse_args()
@@ -915,6 +919,7 @@ def main():
     other_codes = {}
     failed_builds = 0
     holes = []
+    newly = set()
 
     def save(kind, k, lines, note):
         f = findings / f"{kind}-{args.seed}-{k}.dz"
@@ -944,8 +949,13 @@ def main():
         accepted = [k for k, e in errors.items() if not e]
         refused = [k for k, e in errors.items() if e]
 
+        if args.newly:
+            # What the check over the tree alone refuses, which the one over instructions lets through.
+            before = check(path, write_project(path, live), {"DZ_FIRST_CHECK": "1"})
+            newly.update(k for k in accepted if before[k])
+            accepted = [k for k in accepted if before[k]]
         for label, ks, allow in (("accepted", accepted, None), ("refused", refused, TIES)):
-            if not ks:
+            if not ks or label == "refused" and (args.accepted or args.newly):
                 continue
             part = [(k, by_k[k]) for k in ks]
             starts = write_project(path, part)
@@ -990,6 +1000,8 @@ def main():
               + ", ".join(f"{c} x{n}" for c, n in sorted(other_codes.items())))
     if failed_builds:
         print(f"builds that failed: {failed_builds}")
+    if args.newly:
+        print(f"refused by the check over the tree alone, and accepted: {len(newly)}")
     print(f"findings: {findings}")
     # A generator that falls behind the language has its cases refused before any check
     # sees them, and finds nothing: half of one fuzzer's did, unnoticed (2026-11-28).

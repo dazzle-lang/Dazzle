@@ -1,0 +1,26 @@
+// Spec §15.1, T-1452: a C++ class may keep memory behind a raw pointer and have no destructor, so what a method of
+// one gives may be anywhere in the object, and ends where a method that is not `const`, or C++ that is given the object, runs.
+// expect: DZ0413, DZ0413, DZ0413
+
+fn by_a_method() {
+    let mut g = c::Plain{}
+    let r = g.at()
+    g.grow()
+    println!("{}", r)
+}
+
+fn by_a_function() {
+    let mut g = c::Plain{}
+    let r = g.at()
+    c::grows(&mut g)
+    println!("{}", r)
+}
+
+#[main_thread]
+fn in_a_global() {
+    let r = c::g_plain.at()
+    c::grow_global()
+    println!("{}", r)
+}
+
+fn main() {}

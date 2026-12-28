@@ -38,6 +38,8 @@ pub enum Told {
     /// What the call runs frees `killed`, in what an `Rc` keeps, through a handle of its own, and an
     /// argument leads there.
     AliasedByHandle { killed: Option<String>, by_value: bool },
+    /// The call runs C's code, which may write `killed`, a global of its own, or what may be one.
+    AliasedByC { killed: Option<String> },
     /// The call ends `killed` by its clause, and what it runs opens a handle to that.
     Opened { killed: Option<String> },
     /// Two calls that run together, of which `writer`, at `writes`, writes `of`.
@@ -57,6 +59,8 @@ pub enum Told {
     PassReads { of: Option<String>, rc: Option<String>, passes: Span },
     /// `callee` gives another thread what its `lent` is, and another argument leads there too.
     LentTwice { of: Option<String>, callee: String, lent: String, rc: Option<String> },
+    /// A pass ended the memory that the loop walks, `of`.
+    NextPass { of: Option<String>, ended: Option<Span> },
     /// The body gives another thread what `lent` is, and its `lends` does not say so.
     Lends { lent: String, clause: Clause },
     /// The body's `lends` names `lent`, and nothing gives that to another thread.
@@ -89,9 +93,10 @@ pub fn tell(
     found: &[Finding],
 ) -> Vec<Diagnostic> {
     let end_of = |f: &Finding| match &f.told {
-        Told::Used { ended, .. } | Told::Freed { ended, .. } | Told::Unheld { ended, .. } => {
-            Some(*ended)
-        }
+        Told::Used { ended, .. }
+        | Told::Freed { ended, .. }
+        | Told::Unheld { ended, .. }
+        | Told::NextPass { ended, .. } => Some(*ended),
         _ => None,
     };
     let is_told_inside = |f: &Finding| {
@@ -247,6 +252,21 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
                  use this before that happens, or get it again after (spec §6.7)",
             )
         }
+        Told::NextPass { of: what, ended } => {
+            let what = of(what, "what it walks");
+            let d = error(format!("the loop goes on over memory its body killed: {what}"))
+                .at(file, f.span, format!("the next pass reads {what}"));
+            let d = match ended {
+                Some(at) if *at != f.span => {
+                    d.with_secondary(file, *at, format!("this kills {what}"))
+                }
+                _ => d,
+            };
+            d.with_help(
+                "a loop walks its container's memory, so moving that memory ends the loop: `break` right \
+                 after the call, or collect what to do and do it once the loop is over (spec §6.7)",
+            )
+        }
         Told::Freed { of: what, rc, ended } => {
             let what = of(what, "what an `Rc` keeps");
             let d = error(format!("used after the memory it points into was killed: {what}"))
@@ -299,6 +319,16 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
              inside it the argument would then point at freed memory: give it a copy, `.clone()`, of what \
              it reads, or do the freeing after the call (spec §14.5, D-0185)"
             ))
+        }
+        Told::AliasedByC { killed } => {
+            let killed = of(killed, "a global of its own");
+            error(format!("this call runs C that may write {killed}, and what it is given points there"))
+                .at(file, f.span, format!("this call may write {killed}"))
+                .with_help(
+                    "C may write any of its globals whenever it runs, and inside the function the argument would \
+                     then be of what is there no longer: give it a copy, `.clone()`, of what it reads \
+                     (spec §15.2)",
+                )
         }
         Told::Opened { killed } => {
             let killed = of(killed, "what an `Rc` keeps");
@@ -621,7 +651,7 @@ impl Walk<'_> {
                     out += "[..]";
                     break;
                 }
-                Hop::Payload(_) | Hop::Some | Hop::Ok | Hop::Error | Hop::Owned => {}
+                Hop::Payload(_) | Hop::Some | Hop::Ok | Hop::Error | Hop::Owned | Hop::Object => {}
                 Hop::Field(_) | Hop::Overlaid(_) | Hop::Part(_) | Hop::Range => {}
                 Hop::AnyField
                 | Hop::Parts(..)

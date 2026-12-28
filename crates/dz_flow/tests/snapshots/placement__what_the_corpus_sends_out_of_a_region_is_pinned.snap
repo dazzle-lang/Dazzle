@@ -845,6 +845,8 @@ tests/run/retain_closures
   src/main.dz:251:17 Rc<Bag>  heap: a `Weak` can outlive the scope
   src/main.dz:251:37 List<String>  heap: passed to `Rc<Bag>`
   src/main.dz:255:28 String  heap: passed to `bag.items.push`
+tests/run/right_references
+  src/main.dz:20:25 List<i32>  heap: assigned to `c.world.bus.items`, which is not a local of this body nor a field of one
 tests/run/roguelike_sim
   src/main.dz:221:21 World  shared region: `play`, lent to another thread
   src/main.dz:233:19 world.autopilot  heap: stored in `world` on every pass of a loop
@@ -1137,4 +1139,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-398 programs, 48 importing C++ or fetching with git left out
+399 programs, 48 importing C++ or fetching with git left out

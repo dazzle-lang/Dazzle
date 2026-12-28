@@ -1,0 +1,21 @@
+// Spec §15.1, T-1452: an object's own field stays where it is through a method and through C++ that is given the object,
+// and a function that changes one of plain numbers says no `kills`.
+// prints: 7
+// prints: 9
+// prints: 10
+
+fn doubled(v: &mut c::V2) {
+    v = c::V2{ x: 2.0, y: 3.0 }
+    c::doubled(&mut v)
+}
+
+fn main() {
+    let mut g = c::Plain{ p: null, n: 7 }
+    let n = &g.n
+    g.grow()
+    println!("{}", n)
+    println!("{}", g.at())
+    let mut v = c::V2{ x: 0.0, y: 0.0 }
+    doubled(&mut v)
+    println!("{}", v.sum())
+}

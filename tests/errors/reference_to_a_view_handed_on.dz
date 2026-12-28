@@ -2,7 +2,7 @@
 // takes it to be of the view's own place and of what the view views: what is viewed ends, the view
 // itself ends, or a view that dies is written through the reference. The last
 // ones are those a function may not give back, a view taken by value being its own copy.
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0421, DZ0421, DZ0414, DZ0414, DZ0414, DZ0414
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0421, DZ0421, DZ0414, DZ0414, DZ0414
 // says: `p: &…`
 
 view struct Peek {
@@ -89,7 +89,8 @@ fn what_a_generic_one_views_goes() {
     println!("{} {}", q[0], b.len())
 }
 
-// The view itself goes, and what it is of lives on.
+// The view itself goes, and what it is of lives on. A `&` of a slice is that slice (T-0449), so
+// one got from it is good while that lives (T-1452); a `&mut` of one, or a `&` of a struct, is not.
 
 fn the_view_goes() {
     let a = made(5)
@@ -253,11 +254,13 @@ fn given_back_with_another(p: &mut &[]i32, v: &[]i32) -> &mut &[]i32 in p {
     return p
 }
 
-// What may not be given back.
+// A copy of a slice is the slice, so a `&` of one may be given back.
 
 fn its_own_copy(p: &[]i32) -> &&[]i32 in p {
     return &p
 }
+
+// What may not be given back.
 
 fn its_own_struct(p: Peek) -> &Peek in p {
     return &p

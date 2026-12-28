@@ -17,7 +17,8 @@ not of what ended, as the view that an element is after its container is gone.
 
 Each is asked of `dz check` and of the check over simple instructions (T-1394) alone, both by `dz check --steps`,
 and what each accepts of the bad is counted by itself, so a hole in the second shows where the first covers it.
-`dz check` is what either check refuses since T-1434, and the older check alone in a `dz` from before.
+`dz check` is what either check refuses since T-1434, and what the second does since T-1452, but for a few codes; with
+`DZ_FIRST_CHECK=1`, what either does. In a `dz` from before both, the older check alone.
 
 A bad program that either accepts is then run under AddressSanitizer, with every value on the heap. One that
 `dz check` refuses ends the same thing through an address there, which no check follows, for no program is made

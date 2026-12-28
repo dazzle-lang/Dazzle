@@ -2,7 +2,7 @@
 id: T-1444
 title: S::make with a parameter of a generic impl is refused in a right body
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-27
@@ -19,6 +19,8 @@ fn first(self) -> S.Out in self {
 `S::make` is of a type parameter that no value of is given, so nothing of it can be freed or kept. The second check was taught that; the first asks for a clause that says too much.
 
 **What to do:** nothing in the first check. It stops deciding after 0.6, and this then goes with T-1374, T-1378, T-1380 and T-1381, which are the same: right code that only the first refuses.
+
+**Done with T-1452**: the check over simple instructions decides, and accepts it. Held by `tests/run/right_references`.
 
 ## Where the code is
 

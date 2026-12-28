@@ -42,6 +42,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
 use dz_diag::codes;
+use dz_hir::ty::Ty;
 use dz_hir::{Body, BodyOwner};
 use dz_span::Span;
 
@@ -65,6 +66,25 @@ pub struct Finding {
     pub text: String,
     pub told: Told,
 }
+
+/// The codes that this check says, and so those whose mistakes it answers for.
+pub const SAID: [&str; 15] = [
+    codes::ALIASED_KILL,
+    codes::CLOSURE_KILLS_CAPTURE,
+    codes::FN_KILLS_TOO_MUCH,
+    codes::KILL_NOT_DECLARED,
+    codes::LENDS_NEVER_HAPPENS,
+    codes::LENDS_NOT_DECLARED,
+    codes::LENT_ARGUMENT_REACHED,
+    codes::PARALLEL_CONFLICT,
+    codes::PARALLEL_LOOP_READS_WRITTEN,
+    codes::PARALLEL_LOOP_WRITES,
+    codes::RETURN_OUTSIDE_TIE,
+    codes::SEND_NOT_DECLARED,
+    codes::THREAD_LOCAL_LENT,
+    codes::UNFOLLOWED,
+    codes::USE_AFTER_KILL,
+];
 
 /// Everything wrong in `body` and in the defaults of its parameters; a closure in it is a body of
 /// its own.
@@ -720,7 +740,14 @@ impl<'a> Walk<'a> {
                     codes::USE_AFTER_KILL,
                     at.span,
                     format!("a view of {} is used, and {why}", self.places.show(v.at)),
-                    self.told_used(*v),
+                    match (self.told_used(*v), at.instr.map(|i| &i.op)) {
+                        (Told::Used { of, ended, .. }, Some(Op::Use { name }))
+                            if self.is_walked(*name) =>
+                        {
+                            Told::NextPass { of, ended }
+                        }
+                        (told, _) => told,
+                    },
                 );
             } else if self.places.root_of(v.at) == Root::Lost && !at.is_unsafe {
                 self.say(
@@ -731,6 +758,11 @@ impl<'a> Walk<'a> {
                 );
             }
         }
+    }
+
+    /// Whether `n` is the view a loop has of the memory it walks.
+    fn is_walked(&self, n: NameId) -> bool {
+        matches!(&self.steps.names[n.index()].ty, Ty::Ref { inner, .. } if **inner == Ty::Void)
     }
 
     fn say(&self, code: &'static str, span: Span, text: String, told: Told) {

@@ -67,6 +67,9 @@ pub enum Hop {
     /// Into the bytes a tie names where they are: a `String`'s text, which is in the `String`
     /// or behind it. They go when it moves, and when it is written over too.
     Inline,
+    /// Into the bytes of an object of C++'s with a destructor, after the field it is a step of: it
+    /// is on the heap, where C++ made it, and another written over it is another (spec §15.2).
+    Object,
     /// Somewhere under the place before it, or there. One with a number is the same place each
     /// time it is met, until what gave it runs again; 0 is any place at all.
     Under(u32),
@@ -81,6 +84,7 @@ impl Hop {
             self,
             Hop::Owned
                 | Hop::Inline
+                | Hop::Object
                 | Hop::Key(..)
                 | Hop::Payload(_)
                 | Hop::Overlaid(_)
@@ -97,7 +101,9 @@ impl Hop {
     /// Whether it leads to one place, whichever way the body went.
     fn is_one(&self) -> bool {
         match self {
-            Hop::Field(_) | Hop::Part(_) | Hop::Some | Hop::Payload(_) | Hop::Ok => true,
+            Hop::Field(_) | Hop::Part(_) | Hop::Some | Hop::Payload(_) | Hop::Ok | Hop::Object => {
+                true
+            }
             Hop::Overlaid(_)
             | Hop::AnyField
             | Hop::Parts(..)
@@ -530,8 +536,29 @@ impl<'a> Places<'a> {
                 self.hops.borrow_mut().insert((p, hop.clone()), bytes);
                 return bytes;
             }
+            if self.is_an_object(p) {
+                let (ty, memory) = (self.ty(c), self.memory(c));
+                let there = self.child(c, Hop::Object, Some((&ty, memory)));
+                self.hops.borrow_mut().insert((p, hop.clone()), there);
+                return there;
+            }
         }
         c
+    }
+
+    /// Whether what is at `p` is an object of C++'s that is on the heap.
+    fn is_an_object(&self, p: Place) -> bool {
+        let Ty::Named { sym, .. } = self.ty(p) else { return false };
+        !self.memory(p) && self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned)
+    }
+
+    /// Whether it is an object of a class of C++'s: one with a destructor, or with methods, which may
+    /// give a reference into what a pointer of its own leads to.
+    pub(super) fn is_a_class(&self, p: Place) -> bool {
+        let Ty::Named { sym, .. } = self.ty(p) else { return false };
+        !self.memory(p)
+            && self.res.cpp_path(sym).is_some()
+            && self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned || !s.methods.is_empty())
     }
 
     fn is_a(&self, p: Place, ty: &Type) -> bool {
@@ -574,6 +601,7 @@ impl<'a> Places<'a> {
             Hop::AnyField
             | Hop::Owned
             | Hop::Inline
+            | Hop::Object
             | Hop::Key(..)
             | Hop::Under(_)
             | Hop::Within(_) => return None,
@@ -729,6 +757,7 @@ impl<'a> Places<'a> {
                 Hop::Error => out += "<error>",
                 Hop::Owned => out += "^",
                 Hop::Inline => out += "~",
+                Hop::Object => out += "!",
                 Hop::Under(n) => out += &format!("/?{n}"),
                 Hop::Within(n) => out += &format!("/.{n}"),
             }

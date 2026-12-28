@@ -6,6 +6,9 @@ use dz_hir::{BlockId as HirBlock, ExprId, ExprKind, ForShape, LocalId};
 use super::lower::{Dest, Exit, Loop, Lower, Place};
 use super::{BlockId, Callee, Element, Ending, Made, NameId, Op, Path, Step, Terminator, Why};
 
+/// The view that a loop has of the memory it walks, which is no call of the program's.
+pub(super) const WALKS: &str = "walks";
+
 /// What each pass of a `for` reaches.
 struct Pass {
     at: Place,
@@ -262,6 +265,14 @@ impl Lower<'_> {
         let (head, inside) = (self.new_block(), self.new_block());
         let (next, after) = (self.new_block(), self.new_block());
         let shared = Ty::reference(false, walked.clone());
+        // An iterator that finds its place anew at each pass, by a number, still walks the memory
+        // that its tie names, and a pass that moves it ends the loop (spec §6.7).
+        let walks = self.walks_by_a_tie(walked).then(|| {
+            let of = self.borrow(None, shared.clone(), Path::of(it), false);
+            let to = self.bare(Ty::reference(false, Ty::Void));
+            self.call(Some(to), Callee::Loop(WALKS), vec![of], Why::Loop);
+            to
+        });
         self.go(head);
         self.start(head);
         let of = self.borrow(None, shared.clone(), Path::of(it), false);
@@ -290,10 +301,30 @@ impl Lower<'_> {
         });
         self.go(next);
         self.start(next);
+        if let Some(walks) = walks {
+            self.used(walks);
+        }
         let of = self.borrow(None, Ty::reference(true, walked.clone()), Path::of(it), true);
         self.call(None, Callee::Loop("advance"), vec![of], Why::Loop);
         self.go(head);
         self.start(after);
+    }
+
+    /// Whether a tie of `t`, or of an iterator in it, names memory past the field it starts at:
+    /// `tie @items = m_map@items`. Of any other the fields refer to that memory themselves.
+    fn walks_by_a_tie(&self, t: &Ty) -> bool {
+        self.ties_past_a_field(t, 0)
+    }
+
+    fn ties_past_a_field(&self, t: &Ty, depth: usize) -> bool {
+        let Ty::Named { sym, args } = t else { return false };
+        let Some(s) = self.table.struct_sig(*sym).filter(|_| depth < 8) else { return false };
+        self.table.is_view_struct(*sym)
+            && (dz_check::ties::tie_decls(self.table, *sym)
+                .iter()
+                .any(|t| t.paths.iter().any(|p| !p.steps.is_empty()))
+                || (self.table.field_types(*sym, args, &s.fields).iter())
+                    .any(|f| self.ties_past_a_field(f, depth + 1)))
     }
 
     /// What the iterator's `get` gives.

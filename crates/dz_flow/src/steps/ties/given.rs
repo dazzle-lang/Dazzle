@@ -286,5 +286,8 @@ impl Walk<'_> {
 
 /// Whether a step is out of the bytes of what it is a step of.
 pub(super) fn is_into_memory(h: &Hop) -> bool {
-    matches!(h, Hop::Owned | Hop::Inline | Hop::Key(..) | Hop::Under(_) | Hop::Within(_))
+    matches!(
+        h,
+        Hop::Owned | Hop::Inline | Hop::Object | Hop::Key(..) | Hop::Under(_) | Hop::Within(_)
+    )
 }

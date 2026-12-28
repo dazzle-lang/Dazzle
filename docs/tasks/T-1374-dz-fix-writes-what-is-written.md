@@ -2,7 +2,7 @@
 id: T-1374
 title: `dz fix` writes a clause that is written already, on every pass
 milestone: M22
-status: open
+status: done
 kind: bug
 area: cli
 filed: 2026-12-26
@@ -44,6 +44,8 @@ fn main() {}
 **Open: the error itself, in `dz_flow`.** With two fields of a view struct into one owner, `first: &w.score` and `world: &mut w`, a call that kills through `c.world` is taken to
 kill what `c.first` views as well: a place, `w.score`, that no clause can name, since it owns nothing. Dropping `first`, or making it a reference to something else, is accepted; the order of
 the fields does not matter; `world: &mut w.bus` is refused the same. The `DZ0413` beside it, at the call's own argument, is the same mistake.
+
+**Done with T-1452**: the check over simple instructions decides, and accepts it. Held by `tests/run/right_references`.
 
 ## Where the code is
 

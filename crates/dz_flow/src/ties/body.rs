@@ -326,6 +326,9 @@ fn may_grow(table: &TypeTable, ty: &Ty) -> bool {
 pub(crate) const RAW_POINTER_KILLED: &str =
     "a raw pointer is passed to a function that kills through it";
 
+/// What is said of a view struct with a `drop` given by value to what lends from it, last (D-0226).
+pub(crate) const GUARD_HANDED: &str = "by value and gives back what it got from it";
+
 /// The reason where a result is `in` the homes of several parameters, which names no one place;
 /// it has a help of its own too, since `in (a, b)` is what such a function means (T-1356).
 pub(crate) const SEVERAL_HOMES: &str = "the result is in the `@home` of more than one parameter";
