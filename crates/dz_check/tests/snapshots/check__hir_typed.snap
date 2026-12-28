@@ -33740,9 +33740,10 @@ body method Duration::from_secs_f64 -> Duration
       struct-lit Duration: Duration
         #0
           cast: u64
-            binary *: f64
-              local _0 secs: f64
-              float 1000000000: f64
+            call-method Float::round: f64
+              binary *: f64
+                local _0 secs: f64
+                float 1000000000: f64
 body method Duration::as_nanos -> u64
   param _0 self: Duration
   block

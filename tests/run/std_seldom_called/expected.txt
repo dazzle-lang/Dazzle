@@ -1,0 +1,18 @@
+trunc: 2 -2 0 true
+arcs: true true true
+logs: true true true
+degrees: true true
+outside: -inf true true
+empty: true true
+changed: 50 20 30 4 true
+angles: true true
+from whole: -3 4 -3 4 16777216
+conjugate: -1 -2 -3 4
+nanos: 1.500000001 1500 1500000001
+from seconds: 0 wrong
+asked: false 99, true 99, false 3, false 99
+by hand: BEEF 0.12
+a: public, owning false, mutable false
+b: private, owning false, mutable false
+c: the module's, owning true, mutable true
+d: private, owning true, mutable false

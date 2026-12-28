@@ -1,0 +1,6 @@
+[module]
+name    = "std_seldom_called"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

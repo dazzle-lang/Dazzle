@@ -1,0 +1,110 @@
+// The functions of `std` that no other program here calls (T-0882), each held to what it should give.
+
+struct Probe {
+    pub a:         i32
+    b:             String
+    pub(module) c: own ^mut u8 = null
+    own d:         ^u8 = null
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {}
+}
+
+/// Writes how it was asked for.
+struct Asked {}
+
+impl Format for Asked {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str(format!("{} {}", f.upper(), f.precision() or 99))
+    }
+}
+
+fn near(a: f64, b: f64) -> bool {
+    return (a - b).abs() < 1e-6
+}
+
+fn floats() {
+    println!("trunc: {} {} {} {}", 2.7.trunc(), (-2.7).trunc(), 0.5f32.trunc(), 1e300.trunc() == 1e300)
+    println!("arcs: {} {} {}", near(1.0.asin(), 1.5707963), near(1.0.acos(), 0.0), near(1.0.atan(), 0.7853981))
+    println!("logs: {} {} {}", near(8.0.log2(), 3.0), near(1000.0.log10(), 3.0), near(2.718281828459045.ln(), 1.0))
+    println!("degrees: {} {}", near(180.0.to_radians(), 3.14159265), near(3.141592653589793.to_degrees(), 180.0))
+    let below = (-1.0).ln()
+    let past = 2.0.asin()
+    println!("outside: {} {} {}", 0.0.ln(), below.is_nan(), past.is_nan())
+}
+
+fn lists() {
+    let mut xs = List<i32>()
+    println!("empty: {} {}", xs.first_mut() == none, xs.slice_mut(0, 1) == none)
+    for i in 0..6 {
+        xs.push(i)
+    }
+    if let &mut first = xs.first_mut() {
+        first = 50
+    }
+    if let &mut part = xs.slice_mut(2, 4) {
+        part[0] = 20
+        part[1] = 30
+    }
+    println!("changed: {} {} {} {} {}", xs[0], xs[2], xs[3], xs[4], xs.slice_mut(3, 2) == none)
+}
+
+fn vectors() {
+    let up = Vec2{ x: 0.0, y: 1.0 }
+    let back = Vec2{ x: -1.0, y: 0.0 }
+    println!("angles: {} {}", near(up.angle() as f64, 1.5707963), near(back.angle() as f64, 3.1415927))
+    let v = Vec2i{ x: -3, y: 4 }.to_vec2()
+    // The last is one that no `f32` holds.
+    let w = Vec3i{ x: -3, y: 4, z: 16777217 }.to_vec3()
+    println!("from whole: {} {} {} {} {}", v.x, v.y, w.x, w.y, w.z)
+    let q = Quat{ x: 1.0, y: 2.0, z: 3.0, w: 4.0 }.conjugate()
+    println!("conjugate: {} {} {} {}", q.x, q.y, q.z, q.w)
+}
+
+/// Seconds are to the nearest nanosecond, so what one gives makes it again (T-1490).
+fn durations() {
+    let d = Duration::from_nanos(1_500_000_001)
+    println!("nanos: {} {} {}", d.as_secs_f64(), d.as_millis(), d.as_nanos())
+    let mut wrong = 0
+    for ms in 0..5000u64 {
+        if Duration::from_secs_f64(ms as f64 / 1000.0).as_millis() != ms {
+            wrong += 1
+        }
+        let n = Duration::from_nanos(ms * 1_234_567)
+        if Duration::from_secs_f64(n.as_secs_f64()) != n {
+            wrong += 1
+        }
+    }
+    println!("from seconds: {} wrong", wrong)
+}
+
+/// A field written `own d: ^T` and one written `c: own ^T` own alike (T-1491).
+fn fields() {
+    for &f in typeof<Probe>().fields() {
+        let who = switch f.visibility() {
+            case Public { "public" }
+            case Module { "the module's" }
+            default { "private" }
+        }
+        println!("{}: {}, owning {}, mutable {}", f.name(), who, f.is_owning(), f.field_type().is_mutable())
+    }
+}
+
+fn main() {
+    floats()
+    lists()
+    vectors()
+    durations()
+    println!("asked: {:x}, {:X}, {:.3}, {}", Asked{}, Asked{}, Asked{}, Asked{})
+    let mut f = Formatter::stdout()
+    f.write_str("by hand: ")
+    f.set_spec("X")
+    48879.format(&mut f)
+    f.set_spec(".2")
+    f.write_char(' ')
+    0.123.format(&mut f)
+    f.write_char('\n')
+    f.flush()
+    fields()
+}

@@ -29,7 +29,8 @@ pub struct Duration {
         if secs <= 0.0 {
             return Duration{}
         }
-        return Duration{ m_nanos: (secs * 1_000_000_000.0) as u64 }
+        // The nearest: 1.001 is 1000999999.9999999 of them, and cut short it was 1000 ms.
+        return Duration{ m_nanos: (secs * 1_000_000_000.0).round() as u64 }
     }
 
     pub fn as_nanos(&self) -> u64 {
