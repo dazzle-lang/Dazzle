@@ -284,7 +284,8 @@ impl Body<'_, '_> {
                     None => {
                         let a = self.expr(lhs, expected);
                         let a = self.read_operand(a, lhs);
-                        let b = self.expr(rhs, Some(&a.ty));
+                        let wants = !matches!(op, Shl | Shr) || self.types_count(rhs);
+                        let b = self.expr(rhs, wants.then_some(&a.ty));
                         (a, self.read_operand(b, rhs))
                     }
                 };
@@ -578,6 +579,18 @@ impl Body<'_, '_> {
         let a = self.expr(lhs, want.as_ref());
         let a = self.read_operand(a, lhs);
         Some((a, b))
+    }
+
+    /// Whether a shift's count is read with the type of what it shifts, where it has none of its
+    /// own. A count is apart from what it shifts (spec §11.1), so the `8` of `bits >> (8 * i)` is
+    /// of `i`'s type and not of `bits`'s (T-1482). A sum of literals alone takes the type.
+    pub(super) fn types_count(&self, count: &Expr) -> bool {
+        use BinaryOp::*;
+        let sums = matches!(
+            count.kind,
+            ExprKind::Binary { op: Add | Sub | Mul | Div | Rem | BitAnd | BitOr | BitXor, .. }
+        );
+        !sums || self.literal_shaped(count)
     }
 
     /// An integer division whose divisor is a constant zero, which would panic every time it

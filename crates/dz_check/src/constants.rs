@@ -623,7 +623,9 @@ impl<'a> Ctx<'a> {
         let want = want.filter(|_| !compares && !matches!(op, And | Or));
         let shifts = matches!(op, Shl | Shr);
         let mut a = self.fold(lhs, want, site)?;
-        let mut b = self.fold(rhs, a.typed().or(want), site)?;
+        // Nor does a count take the type of what it shifts, unless it is of literals alone.
+        let of = a.typed().or(want).filter(|_| !shifts || self.literal_shaped(rhs, site));
+        let mut b = self.fold(rhs, of, site)?;
         // `1 + N`: a number with no type takes the other side's (spec §2.5). A shift's count is
         // apart from what it shifts, and types a literal alone, as the check of one does.
         if a.untyped() && b.typed().is_some() && (!shifts || self.literal_shaped(lhs, site)) {

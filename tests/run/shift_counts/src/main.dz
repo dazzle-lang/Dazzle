@@ -1,0 +1,30 @@
+// A shift's count is any integer, apart from what is shifted (spec §11.1), so arithmetic in it has
+// the type of its own operands (T-1482).
+
+const PLACES = 2
+
+const WIDE: u8 = 3
+
+const HIGH: u32 = 0x01020304u32 >> 8 * PLACES
+
+const FAR: u64 = 1u64 << 32 + WIDE
+
+fn three() -> i8 {
+    return 3
+}
+
+fn main() {
+    let bits: u32 = 0x01020304
+    for i in 0..4 {
+        print!("{} {} ", bits >> 8 * i & 0xff, bits >> i * 8 & 0xff)
+    }
+    println!("")
+    let k: u8 = 3
+    let mut far: u64 = 1
+    far <<= 10 * k
+    far >>= 2 * three()
+    let typed: i64 = 1 << 30 + k
+    println!("{} {} {}", far, typed, 1u64 << 2 * k + 30)
+    println!("{} {} {}", 1u64 << 40, 1u64 << 20 + 20, 1u64 << (30 - 10) * 2)
+    println!("{} {}", HIGH, FAR)
+}

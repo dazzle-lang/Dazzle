@@ -553,7 +553,8 @@ impl Body<'_, '_> {
                 {
                     break 'assign hir::StmtKind::Error;
                 }
-                let v = self.expr(value, Some(&t.ty));
+                let wants = !matches!(op, AssignOp::Shl | AssignOp::Shr) || self.types_count(value);
+                let v = self.expr(value, wants.then_some(&t.ty));
                 self.writing_part = element;
                 // A target that has no type was reported where it was read (invariant 6).
                 if !matches!(t.ty, Ty::Error) {
