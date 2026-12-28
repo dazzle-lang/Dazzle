@@ -610,8 +610,10 @@ for `&str` is one for `const &str`. A `&str` never becomes a `const &str` (`DZ05
 may view a `String`.
 
 **A string literal is a `const &str` wherever one is wanted**, as it is a `const &cstr`.
-Elsewhere it is a `&str`, so `let mut label = "none"` can later take any text. A `let` with no
-type keeps a `const &str` value's type. Because nothing kills it, a `const &str` carries no
+Elsewhere it is a `&str`, so `let mut label = "none"` can later take any text. A `const &str`
+value keeps its type where nothing says another: in a `let` with no type, a tuple or an array, the
+arms of an `if` or a `switch`, and a type parameter worked out from it (§8.1). Beside a `&str`, all
+are `&str`. (D-0277) Because nothing kills it, a `const &str` carries no
 tie (§6.7) and is no view: it can be returned from anything, held in a field and put in a
 container, `List<const &str>`, where a `&str` may not.
 

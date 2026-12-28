@@ -1,0 +1,6 @@
+orc elf elf orc orc none elf
+6 3
+12345 12345 12345
+orc
+orc
+orc elf

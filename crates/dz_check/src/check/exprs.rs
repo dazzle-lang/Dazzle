@@ -8,6 +8,15 @@ impl Body<'_, '_> {
     /// others in it: those are looked at in turn, so one inside another inside another would be
     /// checked twice, or more, at each level (T-0844, T-1494).
     pub(super) fn expr_quiet(&mut self, e: &Expr) -> Ty {
+        match self.own_quiet(e) {
+            Ty::ConstStr => Ty::Str,
+            t => t,
+        }
+    }
+
+    /// [`Self::expr_quiet`] of an expression that says what a type parameter is, where static text
+    /// is a `const &str` (spec §5.3).
+    pub(super) fn own_quiet(&mut self, e: &Expr) -> Ty {
         let holds = match &e.kind {
             ExprKind::Field { base, .. } | ExprKind::Index { base, .. } => {
                 !matches!(base.kind, ExprKind::Path(_))
@@ -30,12 +39,14 @@ impl Body<'_, '_> {
             _ => false,
         };
         if !holds {
+            self.keeps_static = true;
             return self.probe(e, None);
         }
         let key = (self.env, e as *const Expr, e.span.start, e.span.end);
         if let Some(t) = self.quiet_types.get(&key) {
             return t.clone();
         }
+        self.keeps_static = true;
         let t = self.probe(e, None);
         self.quiet_types.insert(key, t.clone());
         t
@@ -59,7 +70,16 @@ impl Body<'_, '_> {
         t
     }
 
+    /// [`Self::expr`] where the value gives what it is put in its type, when nothing is wanted
+    /// there: an element of a tuple or an array, an arm's value. A `const &str` stays one, as in
+    /// a `let` (spec §5.3, D-0277); a literal is a `&str`, which can later be any text.
+    pub(super) fn own_expr(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
+        self.keeps_static = expected.is_none();
+        self.expr(e, expected)
+    }
+
     pub(super) fn expr(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
+        let keeps_static = std::mem::take(&mut self.keeps_static);
         // Standing as a statement is the statement's outermost expression's, read by the
         // kinds that ask (`value_wanted`, `or`): anything else clears it, so it never reaches
         // what is inside, as `return unsafe { n[0] } == 0`'s block once was told (T-0731).
@@ -90,7 +110,7 @@ impl Body<'_, '_> {
         // so nothing converts, and every operation on text applies (spec §5.3). Where a place
         // of it is written, its type is kept (`assign`, `&mut`).
         // A `(const &str)?` wants one too, which becomes its optional (T-0611).
-        if checked.ty == Ty::ConstStr && !self.wants_const_str(expected) {
+        if checked.ty == Ty::ConstStr && !keeps_static && !self.wants_const_str(expected) {
             self.hir.set_expr_type(checked.id, Ty::Str);
             checked.ty = Ty::Str;
         }
@@ -347,7 +367,7 @@ impl Body<'_, '_> {
                     _ => elems
                         .iter()
                         .map(|x| {
-                            let c = self.expr(x, None);
+                            let c = self.own_expr(x, None);
                             self.part_value(x, c)
                         })
                         .collect(),
@@ -1150,7 +1170,7 @@ impl Body<'_, '_> {
                         // Handed on to the `else` block or `else if`, which read it on entry.
                         self.stmt_position = !wanted;
                         self.arm_value = wanted;
-                        let other = self.expr(else_expr, expected);
+                        let other = self.own_expr(else_expr, expected);
                         // The parser only ever produces a block or another `if` here, and
                         // both are single expressions, so the branch is one HIR block.
                         let block = self.hir.block(else_expr.span, vec![]);
@@ -1211,6 +1231,8 @@ impl Body<'_, '_> {
                             (Ty::Optional(inner), ExprKind::DotInfer { .. }) => (**inner).clone(),
                             _ => ret.clone(),
                         };
+                        // What a closure returns says what a type parameter is (`own_expr`).
+                        self.keeps_static = self.body_returns.is_some();
                         let c = self.expr(expr, Some(&want));
                         value = Some(c.id);
                         let t = c.ty;

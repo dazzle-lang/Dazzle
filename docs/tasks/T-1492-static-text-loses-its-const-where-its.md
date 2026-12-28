@@ -2,7 +2,7 @@
 id: T-1492
 title: Static text loses its const where its type is worked out, but for a let
 milestone: M22
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2026-12-28
@@ -41,11 +41,16 @@ have it, and an inferred `T`. A bare literal stays a `&str`, as now, so `let mut
 `same("x")` is still refused. What it could break: `let mut row = [named(0)]`, and then `row[0] = s.as_str()`, which is right today,
 and would want `let mut row: [1]&str`. As a `let mut x = named(0)` does already.
 
+**Done 2026-12-28**, as recommended (D-0277, r525). `tests/run/static_text_kept` has every place, and that reading one as a `&str`, in a tuple, an
+array or a slice, is as it was. A `const &cstr` and a `const &[]T` are still kept by a `let` alone: the question was of text.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
+| what is checked so that it keeps it | `own_expr` and `own_quiet` in `crates/dz_check/src/check/exprs.rs` |
 | what a `let` keeps | the `let` statement in `crates/dz_check/src/check/stmts.rs` |
 | where one not wanted becomes a `&str` | the `Ty::ConstStr` test near the start of `expr`, `crates/dz_check/src/check/exprs.rs` |
 | a tuple's and an array's elements | `crates/dz_check/src/check/aggregates.rs` |
-| `T` from an argument | `crates/dz_check/src/check/calls.rs` |
+| `T` from an argument | `solve_call` and `solve_told` in `crates/dz_check/src/check/generics.rs` |
+| two arms, one of them static | `join` in `crates/dz_hir/src/ty.rs` |

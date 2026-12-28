@@ -225,7 +225,7 @@ impl Body<'_, '_> {
                         c
                     } else {
                         self.arm_value = wanted;
-                        self.expr(e, expected)
+                        self.own_expr(e, expected)
                     };
                     self.stmt_position = false;
                     // A `T?` that is the block's value is used, not discarded; a fallible

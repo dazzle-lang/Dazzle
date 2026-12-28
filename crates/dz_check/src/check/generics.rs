@@ -76,12 +76,16 @@ impl Body<'_, '_> {
             let paired = paired_args(sig, args);
             let elem = sig.variadic.zip(sig.variadic_elem());
             let mut told = Vec::new();
+            let mut literals = Vec::new();
             for &(a, k) in &paired {
                 let p = &sig.params[k];
                 if !p.ty.has_params() || is_closure(a) || elem.is_some_and(|(at, _)| at == k) {
                     continue;
                 }
-                let actual = self.expr_quiet(a);
+                let actual = self.own_quiet(a);
+                if matches!(a.kind, ExprKind::Str(_) | ExprKind::RawStr(_)) {
+                    literals.push(told.len());
+                }
                 told.push((p.ty.clone(), self.read_for_param(a, &p.ty, actual)));
             }
             // `xs: ..T`: each argument given to it is a `T`, and `..ys` a slice of them.
@@ -94,10 +98,17 @@ impl Body<'_, '_> {
                             told.push((sig.params[at].ty.clone(), actual));
                         }
                         None => {
-                            let actual = self.expr_quiet(a);
+                            let actual = self.own_quiet(a);
                             told.push((elem.clone(), self.read_for_param(a, elem, actual)));
                         }
                     }
+                }
+            }
+            // `same(kind.name(), "orc")`: a literal is a `const &str` beside one, so it does not say
+            // that `T` is a `&str` (spec §5.3).
+            for i in literals.into_iter().rev() {
+                if told.iter().any(|(p, t)| *t == Ty::ConstStr && *p == told[i].0) {
+                    told.remove(i);
                 }
             }
             let mut closures = Vec::new();
@@ -617,7 +628,9 @@ impl Body<'_, '_> {
         if told.iter().any(|(_, t)| number(t)) {
             let mut waited = map.clone();
             let typed = |(_, t): &&(Ty, Ty)| !number(t) && !t.mentions_error();
-            for (p, t) in told.iter().filter(typed).chain(closures).chain(made) {
+            let (texts, others): (Vec<_>, Vec<_>) =
+                told.iter().filter(typed).partition(|(_, t)| *t == Ty::ConstStr);
+            for (p, t) in others.into_iter().chain(closures).chain(made).chain(texts) {
                 unify(p, t, &mut waited);
             }
             for (p, t) in told.iter().filter(|t| !number(&t.1) && !typed(t)) {
@@ -637,7 +650,9 @@ impl Body<'_, '_> {
         }
         // `replace(&mut xs, List())`: a constructor whose own arguments nothing here gives has
         // them from the parameter, once the others have said what that is.
-        let open = |t: &Ty| t.mentions_error() || (number(t) && made.is_some());
+        // Static text is a `&str` where another says that `T` is one.
+        let open =
+            |t: &Ty| t.mentions_error() || *t == Ty::ConstStr || (number(t) && made.is_some());
         for (p, t) in told.iter().filter(|t| !open(&t.1)) {
             unify(p, &t.defaulted(), map);
         }

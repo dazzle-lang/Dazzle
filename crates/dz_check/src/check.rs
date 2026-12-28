@@ -188,6 +188,9 @@ struct Body<'a, 'c> {
     /// so its `none`s may wait with that arm's. Taken on entry to [`Self::expr_inner`]: anything
     /// else, an operand or a `let`'s value, is typed on its own (T-1115).
     arm_value: bool,
+    /// Whether the expression about to be checked gives something its own type, so a `const &str`
+    /// is told of as one. Taken on entry to [`Self::expr`]; see [`Self::own_expr`].
+    keeps_static: bool,
     /// The locals `if let` bound, so a write to one is explained as an `if let`'s, not a
     /// loop's (spec §9.4).
     if_let_bindings: Vec<OwnLocal>,
@@ -386,6 +389,7 @@ impl<'a, 'c> Body<'a, 'c> {
             stmt_position: false,
             pending_nones: Vec::new(),
             arm_value: false,
+            keeps_static: false,
             if_let_bindings: Vec::new(),
             literal_typed: HashMap::new(),
             literal_types: HashMap::new(),

@@ -1,0 +1,96 @@
+// Text that never dies keeps its type where nothing says another: in a tuple, an array, the arms of
+// an `if` and a `switch`, and as a `T` (spec §5.3, D-0277, T-1492).
+
+struct Kind {
+    pub name: const &str
+}
+
+fn named(n: i32) -> const &str {
+    return if n == 0 {
+        "orc"
+    } else {
+        "elf"
+    }
+}
+
+fn same<T>(t: T) -> T in t@home {
+    return t
+}
+
+fn pick<T>(a: T, b: T, first: bool) -> T in (a@home, b@home) {
+    return if first {
+        a
+    } else {
+        b
+    }
+}
+
+fn either<view T>(a: T, b: T, first: bool) -> T in (a, b) {
+    return if first {
+        a
+    } else {
+        b
+    }
+}
+
+fn total(xs: &[]&str) -> usize {
+    let mut n = 0 as usize
+    for x in xs {
+        n += x.byte_len
+    }
+    return n
+}
+
+fn pair_len(p: (&str, i32)) -> usize {
+    return p.0.byte_len
+}
+
+fn main() {
+    let pair = (named(0), 3)
+    let r2 = Kind{ name: pair.0 }
+    let row = [named(0), named(1)]
+    let r3 = Kind{ name: row[1] }
+    let two = if pair.1 == 2 {
+        named(0)
+    } else {
+        named(1)
+    }
+    let r4 = Kind{ name: two }
+    let three = switch pair.1 {
+        case 3 {
+            named(0)
+        }
+        default {
+            named(1)
+        }
+    }
+    let r5 = Kind{ name: three }
+    let r6 = Kind{ name: same(named(0)) }
+    let r7 = Kind{ name: pick(named(1), "none", false) }
+    let r8 = Kind{ name: pick("none", named(1), false) }
+    println!("{} {} {} {} {} {} {}", r2.name, r3.name, r4.name, r5.name, r6.name, r7.name, r8.name)
+    println!("{} {}", total(&row), pair_len(pair))
+    let s = format!("{}", 12345)
+    let mixed = if pair.1 == 2 {
+        named(0)
+    } else {
+        s.as_str()
+    }
+    let texts = [named(0), s.as_str(), "x"]
+    println!("{} {} {}", mixed, texts[1], either(named(0), s.as_str(), false))
+    let maybe = if pair.1 == 3 {
+        named(0)
+    } else {
+        none
+    }
+    println!("{}", maybe or "none")
+    let mut kinds = List<Kind>()
+    kinds.push(r2)
+    let names = kinds.map(fn(k) { return k.name })
+    for n in names {
+        println!("{}", Kind{ name: n }.name)
+    }
+    let nested = ((named(0), 1), [named(1)])
+    let r9 = Kind{ name: nested.0.0 }
+    println!("{} {}", r9.name, nested.1[0])
+}

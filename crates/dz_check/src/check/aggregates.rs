@@ -477,7 +477,7 @@ impl Body<'_, '_> {
                 None => variant.fields.get(i),
             };
             let Some(decl) = decl else { continue };
-            told.push((decl.ty.clone(), self.expr_quiet(&f.value)));
+            told.push((decl.ty.clone(), self.own_quiet(&f.value)));
         }
         self.solve_told(&told, &[], None, &mut map);
         params.iter().map(|id| map.get(id).cloned()).collect()
@@ -543,7 +543,7 @@ impl Body<'_, '_> {
         let mut ids = Vec::new();
         let mut found: Option<Ty> = None;
         for x in elems {
-            let mut c = self.expr(x, want_elem.as_ref());
+            let mut c = self.own_expr(x, want_elem.as_ref());
             if want_elem.is_none() {
                 c = self.part_value(x, c);
             }

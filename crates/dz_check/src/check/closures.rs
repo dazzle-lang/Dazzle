@@ -150,6 +150,7 @@ impl Body<'_, '_> {
             // The first `return` with a value says the result: `error(…)` gives none, and a
             // fallible call returned from a fallible closure gives its success type.
             Some(seen) => {
+                let any_text = seen.contains(&Ty::Str);
                 let ret = seen
                     .into_iter()
                     .filter(|_| !unsaid)
@@ -158,7 +159,7 @@ impl Body<'_, '_> {
                         t => t,
                     })
                     .find(|t| !matches!(t, Ty::Never | Ty::Error))
-                    .map(|t| t.defaulted())
+                    .map(|t| if t == Ty::ConstStr && any_text { Ty::Str } else { t.defaulted() })
                     .unwrap_or(if unsaid { Ty::Error } else { Ty::Void });
                 match fn_ty {
                     Ty::Fn { params, kills, main_thread, is_unsafe, view, .. } => Ty::Fn {

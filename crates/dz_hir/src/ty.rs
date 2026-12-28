@@ -1469,6 +1469,11 @@ pub fn join(a: &Ty, b: &Ty) -> Option<Ty> {
             assignable(b, a).then(|| b.clone())
         };
     }
+    // Static text beside any other text is text (spec §5.3).
+    let text = [a, b].map(|t| replace(t, &Ty::ConstStr, &Ty::Str));
+    if text[0] == text[1] && text.iter().all(|t| assignable(t, a) && assignable(t, b)) {
+        return Some(text[0].clone());
+    }
     // A `none` arm still waiting for its type takes the other arm's (spec §9.1, 18.53).
     for (pending, other) in [(a, b), (b, a)] {
         if is_pending_none(pending) {
