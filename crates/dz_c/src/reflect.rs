@@ -26,9 +26,9 @@ pub struct Reflection {
     /// Each type's C name, which names it uniquely, to its id; a generic by its symbol. Ids
     /// count from one: zero is a `Type` nothing gave a type to.
     ids: HashMap<String, u32>,
-    /// Each field's `own` and tag, by its type, its variant (empty for a struct's) and its
-    /// name, read from the declarations: the type table holds neither.
-    facts: HashMap<(SymbolId, String, String), (bool, String)>,
+    /// Each field's tag, by its type, its variant (empty for a struct's) and its name, read
+    /// from the declarations: the type table does not hold it.
+    facts: HashMap<(SymbolId, String, String), String>,
 }
 
 impl Reflection {
@@ -68,10 +68,9 @@ pub fn read_facts(g: &mut Gen<'_>, files: &HashMap<ModuleId, Vec<ParsedFile>>, s
                         for m in &s.members {
                             if let dz_ast::MemberKind::Field(f) = &m.kind {
                                 let t = tag(g, pf.file, f.tag);
-                                g.reflect.facts.insert(
-                                    (sym, String::new(), f.name.name.clone()),
-                                    (f.is_own, t),
-                                );
+                                g.reflect
+                                    .facts
+                                    .insert((sym, String::new(), f.name.name.clone()), t);
                             }
                         }
                     }
@@ -83,10 +82,9 @@ pub fn read_facts(g: &mut Gen<'_>, files: &HashMap<ModuleId, Vec<ParsedFile>>, s
                         for v in &u.variants {
                             for f in &v.fields {
                                 let t = tag(g, pf.file, f.tag);
-                                g.reflect.facts.insert(
-                                    (sym, v.name.name.clone(), f.name.name.clone()),
-                                    (f.is_own, t),
-                                );
+                                g.reflect
+                                    .facts
+                                    .insert((sym, v.name.name.clone(), f.name.name.clone()), t);
                             }
                         }
                     }
@@ -532,7 +530,7 @@ fn describe_named(
                 }
                 let id = g.reflect_id(&t);
                 let owner = f.declared_in.unwrap_or(sym);
-                let (owning, tag) = g
+                let tag = g
                     .reflect
                     .facts
                     .get(&(owner, String::new(), f.name.clone()))
@@ -544,7 +542,7 @@ fn describe_named(
                     ty: id,
                     offset: format!("offsetof({c}, {member})"),
                     vis: vis_name(f.vis),
-                    owning,
+                    owning: matches!(t, Ty::OwnPtr { .. }),
                     tag,
                 });
             }
@@ -579,7 +577,7 @@ fn describe_named(
                         let types = g.table.field_types(sym, args, &v.fields);
                         for (f, t) in v.fields.iter().zip(types) {
                             let id = g.reflect_id(&t);
-                            let (owning, tag) = g
+                            let tag = g
                                 .reflect
                                 .facts
                                 .get(&(sym, v.name.clone(), f.name.clone()))
@@ -590,7 +588,7 @@ fn describe_named(
                                 ty: id,
                                 offset: format!("{base} + offsetof({payload}, {})", field_name(f)),
                                 vis: "Public",
-                                owning,
+                                owning: matches!(t, Ty::OwnPtr { .. }),
                                 tag,
                             });
                         }
