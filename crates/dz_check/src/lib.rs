@@ -3414,7 +3414,8 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
             _ => unreachable!(),
         },
         // A reference or nothing, parenthesised as it is written: `&i32?` would read as a
-        // reference to an optional (T-0323), and `const &str?` as much (T-0611).
+        // reference to an optional (T-0323), and `const &str?` as much (T-0611); so would
+        // `[2]i32?` as an array of them (T-1530).
         Ty::Optional(i)
             if matches!(
                 **i,
@@ -3424,6 +3425,10 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
                     | Ty::CStr
                     | Ty::ConstCStr
                     | Ty::ConstSlice(_)
+                    | Ty::Array { .. }
+                    | Ty::Ptr { .. }
+                    | Ty::OwnPtr { .. }
+                    | Ty::RawCStr
             ) =>
         {
             format!("({})?", name_of(i))

@@ -1,0 +1,21 @@
+// A slice refers to an array that is somewhere, so an optional array is no optional slice, nor is an
+// array of arrays one of slices: each would have to be made into another value (spec §9.1, T-1530).
+// expect: DZ0501, DZ0501, DZ0501, DZ0501
+
+fn last(xs: (&[]i32)?) -> i32 {
+    let some = xs or return 0
+    return some[some.len() - 1]
+}
+
+fn main() {
+    let mut o: ([2]i32)? = [1, 2]
+    let a: (&[]i32)? = o
+    let b: (&mut []i32)? = o
+    let rows = [[1, 2], [3, 4]]
+    let c: [2]&[]i32 = rows
+    println!("{} {} {}", last(o), last(a), c.len())
+    if let &whole = o {
+        println!("{}", last(whole))
+    }
+    println!("{}", b == none)
+}

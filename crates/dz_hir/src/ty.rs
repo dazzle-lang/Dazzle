@@ -1290,6 +1290,12 @@ fn written_as(want: &Ty, have: &Ty) -> bool {
     is_a(want, have) && (have.is_untyped_literal() || is_a(have, want)) && same_clauses(want, have)
 }
 
+/// Whether what a value holds as a `have` can become a `want` with it. A slice is made of an array
+/// that is somewhere, and one inside another value is not made into one that refers to it (T-1530).
+fn held_as(want: &Ty, have: &Ty) -> bool {
+    !matches!((want, have), (Ty::Slice { .. }, Ty::Array { .. })) && assignable(want, have)
+}
+
 /// Can a value of type `actual` be used where `expected` is required?
 ///
 /// This is deliberately strict: there are **no implicit numeric conversions in either
@@ -1348,15 +1354,13 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             pointee_assignable(*want, *have, a, b)
         }
 
-        (Ty::Optional(a), Ty::Optional(b)) => assignable(a, b),
+        (Ty::Optional(a), Ty::Optional(b)) => held_as(a, b),
         // A `T` is the success case of a `T?` wherever one is wanted, as at `return` (spec
         // §9.1, 18.53). Never the reverse: a `T?` becomes a `T` only through `or`.
         (Ty::Optional(a), b) => assignable(a, b),
-        (Ty::Fallible(a), Ty::Fallible(b)) => assignable(a, b),
+        (Ty::Fallible(a), Ty::Fallible(b)) => held_as(a, b),
 
-        (Ty::Array { len: m, elem: a }, Ty::Array { len: n, elem: b }) => {
-            m == n && assignable(a, b)
-        }
+        (Ty::Array { len: m, elem: a }, Ty::Array { len: n, elem: b }) => m == n && held_as(a, b),
         // A `[]mut T` satisfies a `[]T`, exactly as `&mut T` satisfies `&T`; the reverse
         // would silently gain the right to write (spec §5.3, §18.22).
         (Ty::Slice { mutable: false, elem: a }, Ty::Slice { elem: b, .. }) => is_a(a, b),
