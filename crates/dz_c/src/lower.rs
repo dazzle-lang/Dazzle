@@ -1230,6 +1230,16 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         }
 
+        // A `clone` begins with a value at its defaults, and there is none in a field whose type has
+        // no default: what is assigned to it first drops nothing (spec §6.2, T-1485).
+        if let BodyOwner::Copy(_) = &body.owner {
+            let me = body.params.iter().find(|p| body.local(**p).name == "self");
+            if let Some(me) = me {
+                let first = self.ctor_first(&body.local(*me).ty.peeled().clone(), 0, &[]);
+                self.ctor_init_targets = first.into_iter().map(|f| f.1).collect();
+            }
+        }
+
         // `: Base(args)` runs before the body: the base's constructor builds a value whose
         // fields become the inherited ones, which were left at zero (spec §7.3).
         if let (Some(s), Some(init)) = (ctor_self, body.base_init) {

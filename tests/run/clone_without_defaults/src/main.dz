@@ -1,0 +1,67 @@
+// A `clone` gives a field whose type has no default its value first, and that builds it: there was
+// nothing there to drop (spec §6.2, D-0276, T-1485). `closed 0` was printed for one no one made.
+
+struct Handle {
+    pub id: i32
+    pub Handle(n: i32) {
+        id = n
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        println!("closed {}", id)
+    }
+}
+
+struct Window {
+    pub handle: Handle
+    pub title:  String
+    pub Window(n: i32) {
+        handle = Handle(n)
+        title = format!("window {}", n)
+    }
+}
+
+impl Clone for Window {
+    fn clone(&mut self, other: &Self) {
+        handle = Handle(other.handle.id + 100)
+        if other.handle.id == 2 {
+            return
+        }
+        title = other.title.clone()
+        handle = Handle(other.handle.id + 200)
+    }
+}
+
+union Mode {
+    On {}
+    Off { why: String }
+}
+
+struct Both<T> {
+    pub v: T
+    pub n: i32 = 0
+    pub Both(x: T) {
+        v = x
+    }
+}
+
+impl<T: Clone> Clone for Both<T> {
+    fn clone(&mut self, other: &Self) {
+        v = other.v.clone()
+        n = other.n + 1
+    }
+}
+
+fn main() {
+    let a = Window(1)
+    let b = a.clone()
+    println!("{} {}", b.handle.id, b.title)
+    let c = Window(2)
+    let d = c.clone()
+    println!("{} [{}]", d.handle.id, d.title)
+    let g = Both(Window(3))
+    let h = g.clone()
+    println!("{} {}", h.v.handle.id, h.n)
+}

@@ -92,7 +92,9 @@ of a type parameter included, and one inherited from a base with no constructor 
 Until it has, nothing may read that field, and no method of `self` be called (`DZ0590`).
 
 This is why `clone` is safe to write: it always runs on a value at its defaults, so an early
-`return` out of it leaves a valid empty value, not a half-built one.
+`return` out of it leaves a valid empty value, not a half-built one. A field whose type has no
+default has nothing to begin with, so a `clone` gives it a value as a constructor does: at its top
+level, before any `return` and before anything reads it (`DZ0590`). (D-0276)
 
 ## 6.3 Plain data, and `clone`
 

@@ -1,0 +1,9 @@
+[module]
+name = "clone_without_defaults"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,0 +1,73 @@
+// expect: DZ0590, DZ0590, DZ0590
+//
+// A `clone` begins with a value at its defaults, so it gives each field whose type has none its value
+// at its top level, before any `return` and before it reads one, as a constructor does (spec §6.2,
+// D-0276, T-1485).
+// says: this `clone` leaves `h` with no value
+// says: is read before this `clone` gives it a value
+
+struct Handle {
+    pub id: i32
+    pub Handle(n: i32) {
+        id = n
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        println!("closed {}", id)
+    }
+}
+
+struct A {
+    pub h: Handle
+    pub A() {
+        h = Handle(1)
+    }
+}
+
+impl Clone for A {
+    fn clone(&mut self, other: &Self) {
+        if other.h.id == 1 {
+            return
+        }
+        h = Handle(2)
+    }
+}
+
+struct B {
+    pub h: Handle
+    pub n: i32
+    pub B() {
+        h = Handle(1)
+    }
+}
+
+impl Clone for B {
+    fn clone(&mut self, other: &Self) {
+        n = h.id
+        h = Handle(2)
+    }
+}
+
+struct C {
+    pub h: Handle
+    pub C() {
+        h = Handle(1)
+    }
+}
+
+impl Clone for C {
+    fn clone(&mut self, other: &Self) {
+        if other.h.id == 1 {
+            h = Handle(2)
+        } else {
+            h = Handle(3)
+        }
+    }
+}
+
+fn main() {
+    let a = A()
+    let b = B()
+}

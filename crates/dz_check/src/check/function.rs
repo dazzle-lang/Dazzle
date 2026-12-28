@@ -142,9 +142,7 @@ impl Body<'_, '_> {
                 ),
             );
         }
-        if self.hir.owner_is_ctor() {
-            self.require_field_values(f);
-        }
+        self.require_field_values(f);
         self.settle_main_thread(f, sig);
         self.lends_within_ceiling(sig);
         self.pop();
@@ -209,12 +207,15 @@ impl Body<'_, '_> {
     /// A field a constructor does not assign is built at its default, so one with neither a
     /// declared default nor a default its type can give must be assigned, at the body's top level and
     /// before any `return` (spec §6.2). A field of a type parameter counts, since the
-    /// parameter may be such a type.
+    /// parameter may be such a type. So must a `clone`, which begins with a value at its defaults
+    /// (D-0276).
     fn require_field_values(&mut self, f: &FnDecl) {
-        let Some(owner) = self.self_ty else { return };
+        let Some((owner, what)) = builder(self.hir.owner()) else { return };
         let Some(body) = &f.body else { return };
-        let needed: Vec<String> =
-            fields_to_give(self.cx, owner).into_iter().map(|(_, name)| name).collect();
+        let needed: Vec<String> = fields_to_give(self.cx, self.hir.owner(), owner)
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect();
         if needed.is_empty() {
             return;
         }
@@ -249,10 +250,10 @@ impl Body<'_, '_> {
         self.cx.error_help(
             codes::NO_DEFAULT_TO_BUILD,
             f.name.span,
-            format!("this constructor leaves {} with no value", missing.join(", ")),
+            format!("this {what} leaves {} with no value", missing.join(", ")),
             "a field whose type has no default to build here",
             format!(
-                "assign it at the top of the constructor, before any `return`: `{first} = …`, \
+                "assign it at the top of the {what}, before any `return`: `{first} = …`, \
                  or give the field a default where it is declared (spec §6.2)"
             ),
         );
@@ -460,12 +461,25 @@ pub(super) fn has_default_built(cx: &Ctx, t: &Ty, within: Option<SymbolId>) -> b
     }
 }
 
+/// What `body` builds a value of from its defaults, and what a message calls it: a constructor, and
+/// the `clone` of an `impl Clone` (spec §6.2).
+fn builder(body: &BodyOwner) -> Option<(SymbolId, &'static str)> {
+    match body {
+        BodyOwner::Ctor { owner, .. } => Some((*owner, "constructor")),
+        BodyOwner::Copy(owner) => Some((*owner, "`clone`")),
+        _ => None,
+    }
+}
+
 /// The fields a constructor of `owner` must assign: each with neither a declared default nor one
 /// its type can give, by index and name (spec §6.2). A base with no constructor is built from its
 /// fields' defaults, so its own count too; one with a constructor is built through it.
-fn fields_to_give(cx: &Ctx, owner: SymbolId) -> Vec<(usize, String)> {
+///
+/// A `clone` calls no constructor of the base, so it gives those too.
+fn fields_to_give(cx: &Ctx, body: &BodyOwner, owner: SymbolId) -> Vec<(usize, String)> {
     let Some(sig) = cx.table.struct_sig(owner) else { return Vec::new() };
-    let built = |s: SymbolId| cx.table.struct_sig(s).is_some_and(|s| !s.ctors.is_empty());
+    let ctor = matches!(body, BodyOwner::Ctor { .. });
+    let built = |s: SymbolId| ctor && cx.table.struct_sig(s).is_some_and(|s| !s.ctors.is_empty());
     let through_base = sig.base.is_some_and(built);
     let needs = |x: &crate::FieldSig| {
         if x.has_default || x.declared_in.is_some_and(|b| through_base || built(b)) {
@@ -496,8 +510,8 @@ pub(super) fn refuse_read_before_given(cx: &mut Ctx, body: &hir::Body) {
         /// A block has ended: what it assigned may not have been.
         Unset(Vec<(usize, String)>),
     }
-    let BodyOwner::Ctor { owner, .. } = &body.owner else { return };
-    let mut unset = fields_to_give(cx, *owner);
+    let Some((owner, builder)) = builder(&body.owner) else { return };
+    let mut unset = fields_to_give(cx, &body.owner, owner);
     let Some(me) = body.locals.iter().position(|l| l.name == "self") else { return };
     let is_self =
         |e: hir::ExprId| matches!(body.expr(e).kind, hir::ExprKind::Local(l) if l.index() == me);
@@ -562,10 +576,10 @@ pub(super) fn refuse_read_before_given(cx: &mut Ctx, body: &hir::Body) {
         };
         let early = if let Some(index) = field(e) {
             let Some((_, n)) = unset.iter().find(|(i, _)| *i == index) else { continue };
-            (n.clone(), format!("`{n}` is read before this constructor gives it a value"))
+            (n.clone(), format!("`{n}` is read before this {builder} gives it a value"))
         } else if is_self(e) {
             let Some((_, n)) = unset.first() else { continue };
-            (n.clone(), format!("`self` is used before this constructor gives `{n}` a value"))
+            (n.clone(), format!("`self` is used before this {builder} gives `{n}` a value"))
         } else {
             let blocks = dz_hir::walk::blocks_of(body, e);
             next.extend(blocks.into_iter().rev().map(Next::Block));
