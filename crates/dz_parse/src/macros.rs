@@ -8,6 +8,7 @@
 use dz_ast::*;
 use dz_diag::codes;
 use dz_lex::TokenKind;
+use dz_span::Span;
 
 use crate::Parser;
 
@@ -17,6 +18,14 @@ fn is_open(k: TokenKind) -> bool {
 
 fn is_close(k: TokenKind) -> bool {
     matches!(k, TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace)
+}
+
+fn closer(open: TokenKind) -> TokenKind {
+    match open {
+        TokenKind::LParen => TokenKind::RParen,
+        TokenKind::LBracket => TokenKind::RBracket,
+        _ => TokenKind::RBrace,
+    }
 }
 
 impl<'a> Parser<'a> {
@@ -264,63 +273,51 @@ impl<'a> Parser<'a> {
 
     /// One balanced bracketed group, brackets included.
     fn collect_group(&mut self, out: &mut Vec<MacroToken>) {
-        let open = self.peek_token().span;
-        let mut depth = 0i32;
-        loop {
-            let k = self.peek();
-            if k == TokenKind::Eof {
-                self.error_labeled(
-                    codes::UNCLOSED_DELIMITER,
-                    open,
-                    "unclosed bracket in a macro invocation",
-                    "this is never closed",
-                );
-                return;
-            }
-            if is_open(k) {
-                depth += 1;
-            } else if is_close(k) {
-                depth -= 1;
-            }
-            out.push(self.bump_macro_token());
-            if depth <= 0 {
-                return;
-            }
-        }
+        let mut open = Vec::new();
+        while self.collect_bracketed(&mut open, out) && !open.is_empty() {}
     }
 
     /// Tokens up to the end of the line, outside brackets — or up to a `}` that closes the
     /// block the invocation is in.
     fn collect_to_line_end(&mut self, out: &mut Vec<MacroToken>) {
-        let mut depth = 0i32;
-        let mut open = None;
+        let mut open = Vec::new();
         loop {
             let k = self.peek();
-            match k {
-                TokenKind::Eof => {
-                    if let Some(span) = open.filter(|_| depth > 0) {
-                        self.error_labeled(
-                            codes::UNCLOSED_DELIMITER,
-                            span,
-                            "unclosed bracket in a macro invocation",
-                            "this is never closed",
-                        );
-                    }
-                    return;
-                }
-                TokenKind::Terminator if depth == 0 => return,
-                k if is_close(k) && depth == 0 => return,
-                k if is_open(k) => {
-                    if depth == 0 {
-                        open = Some(self.peek_token().span);
-                    }
-                    depth += 1;
-                }
-                k if is_close(k) => depth -= 1,
-                _ => {}
+            let ends = matches!(k, TokenKind::Terminator | TokenKind::Eof) || is_close(k);
+            if (open.is_empty() && ends) || !self.collect_bracketed(&mut open, out) {
+                return;
             }
-            out.push(self.bump_macro_token());
         }
+    }
+
+    /// The next token of an invocation, `open` the brackets it is in. False, with the innermost of
+    /// those reported and nothing taken, where the file ends or another one's bracket closes: the
+    /// `}` of the block after `max!(1, 2`.
+    fn collect_bracketed(
+        &mut self,
+        open: &mut Vec<(TokenKind, Span)>,
+        out: &mut Vec<MacroToken>,
+    ) -> bool {
+        let (k, span) = (self.peek(), self.peek_token().span);
+        if is_open(k) {
+            open.push((k, span));
+        } else if let Some(&(of, at)) = open.last().filter(|_| is_close(k) || k == TokenKind::Eof) {
+            if closer(of) != k {
+                self.error_labeled(
+                    codes::UNCLOSED_DELIMITER,
+                    at,
+                    "unclosed bracket in a macro invocation",
+                    "this is never closed",
+                );
+                // `max!(1, 2]` is closed, by the wrong bracket: a `}` is another's.
+                if k == TokenKind::RBrace || k == TokenKind::Eof {
+                    return false;
+                }
+            }
+            open.pop();
+        }
+        out.push(self.bump_macro_token());
+        true
     }
 
     // --- declarations ----------------------------------------------------------

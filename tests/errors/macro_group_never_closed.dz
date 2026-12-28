@@ -1,0 +1,20 @@
+// A macro's group that nothing closes, or the wrong bracket does, is told at the bracket that opens
+// it, and what is after it is read as it would be (spec §12.5).
+// expect: DZ0208, DZ0208
+
+macro twice -> expr {
+    pattern { ( $a: expr ) }
+    expand { $a * 2 }
+}
+
+fn wrong() {
+    let _x = twice!(1 + 2]
+}
+
+fn main() {
+    let _x = twice!(1 + 2
+}
+
+fn after() {
+    let _y = twice!(3)
+}

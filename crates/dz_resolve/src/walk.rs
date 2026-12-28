@@ -701,7 +701,11 @@ impl<'a, 'w> Walker<'a, 'w> {
                 if let Some(p) = &i.trait_path {
                     self.path(p, PathUse::Type);
                 }
-                self.ty(&i.self_ty);
+                // One that adds to a type nothing declares was told so as its methods were joined
+                // to it (`join_methods`).
+                if !i.inherent || self.self_sym.is_some() {
+                    self.ty(&i.self_ty);
+                }
                 // An implementation's methods see the type's fields unqualified, as the
                 // type's own do (spec §7.3) — all of them in the type's own module, and
                 // only the `pub` ones from anywhere else (spec §4, §7.6).

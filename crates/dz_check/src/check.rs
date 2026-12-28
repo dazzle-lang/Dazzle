@@ -542,6 +542,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 "read `#placement` in the body, where it is where this function's own value \
                  goes (spec §14.6)",
             );
+            return Ty::Error;
         } else if !self.cx.ws.module(self.cx.module).embedded {
             // The allocators are `std`'s own, so a program's container cannot take one
             // (T-0159).
@@ -555,6 +556,7 @@ impl<'a, 'c> Body<'a, 'c> {
                  wants raw memory takes it from C, importing `malloc` and `free` from \
                  `stdlib.h` with a recipe (spec §14.6, §15.1)",
             );
+            return Ty::Error;
         } else {
             self.require_unsafe(span, "`#placement`");
         }

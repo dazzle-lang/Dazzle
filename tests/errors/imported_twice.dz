@@ -1,0 +1,11 @@
+// A name that two imports bring into scope is told at the second (spec §3.3).
+// expect: DZ0308, DZ0308
+
+import std::{ Mat4, Mat4 }
+import std::{ Quat }
+import std::{ Quat }
+
+fn main() {
+    let _m = Mat4()
+    let _q = Quat()
+}

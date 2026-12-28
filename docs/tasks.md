@@ -573,7 +573,7 @@ milestones' open tasks come after.
 - **[T-1488](tasks/T-1488-a-value-left-in-a-channel-whose-receiver.md)** A value left in a channel whose receiver is gone waits for the last sender, and may hang the program · bug, std
 - **[T-1492](tasks/T-1492-static-text-loses-its-const-where-its.md)** Static text loses its const where its type is worked out, but for a let · bug, checker
 
-## none — not scheduled (35 open)
+## none — not scheduled (34 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -598,9 +598,7 @@ milestones' open tasks come after.
 - **[T-0876](tasks/T-0876-tests-threads-thread-local-statics-one.md)** Tests of threads: thread-local statics, one `&mut` twice, exits beside a detached thread · feature, testing
 - **[T-0877](tasks/T-0877-accepted-must-mean-builds.md)** "Accepted" must mean "builds" · feature, testing
 - **[T-0878](tasks/T-0878-mutated-source.md)** Mutated source · feature, testing
-- **[T-0879](tasks/T-0879-tools-must-not-damage-programs.md)** Tools must not damage programs · feature, testing
 - **[T-0880](tasks/T-0880-builds-notice-what-changed.md)** Builds notice what changed · feature, testing
-- **[T-0881](tasks/T-0881-sizes-at-edge.md)** Sizes at the edge · feature, testing
 - **[T-0882](tasks/T-0882-things-with-no-test-at-all.md)** Things with no test at all · feature, testing
 - **[T-0883](tasks/T-0883-what-docs-memory-md-promises.md)** What `docs/memory.md` promises · feature, testing
 - **[T-1061](tasks/T-1061-cranelift-calls-into-c-libraries.md)** Cranelift backend: calls into C libraries · feature, codegen
@@ -610,3 +608,4 @@ milestones' open tasks come after.
 - **[T-1065](tasks/T-1065-cranelift-jit-hot-reload.md)** Cranelift JIT: a rebuilt function swapped into a running program · feature, codegen
 - **[T-1066](tasks/T-1066-lowering-as-data-where-text.md)** The lowering as data where it is C text · feature, codegen
 - **[T-1067](tasks/T-1067-cranelift-code-as-fast-as-tccs.md)** Cranelift backend: small functions inlined, and thread statics by a register · feature, codegen
+- **[T-1499](tasks/T-1499-out-of-memory-names-a-std-line.md)** A region that runs out of memory names a line of `std` · bug, std

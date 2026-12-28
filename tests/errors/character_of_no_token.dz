@@ -1,0 +1,6 @@
+// A character that begins no token (spec §2).
+// expect: DZ0102
+
+fn main() {
+    let _price = 3 € 4
+}

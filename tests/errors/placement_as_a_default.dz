@@ -1,0 +1,11 @@
+// `#placement` is where the function's own value goes, which its body reads; as a default each caller
+// would give its own (spec §12.7, §14.6).
+// expect: DZ0579
+
+fn named(at: ^mut u8 = #placement) -> bool {
+    return at == null
+}
+
+fn main() {
+    println!("{}", named(null))
+}

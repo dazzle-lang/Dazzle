@@ -1,0 +1,49 @@
+// What an `impl World { … }` block may not be: of a type its module does not declare, with a member
+// that is the struct's own, or with other type parameters than the struct's (spec §7.3, D-0139).
+// expect: DZ0320, DZ0320, DZ0322, DZ0322, DZ0322, DZ0323, DZ0323
+
+impl String {
+    fn shouted(&self) -> i32 {
+        return 1
+    }
+}
+
+impl Nowhere {
+    fn get(&self) -> i32 {
+        return 1
+    }
+}
+
+struct World {
+    m_seed: i32 = 0
+}
+
+impl World {
+    size: i32 = 3
+
+    World(seed: i32) {
+        m_seed = seed
+    }
+
+    virtual fn step(&mut self) {
+        m_seed += 1
+    }
+}
+
+struct Grid<T> {
+    cells: List<T> = List<T>()
+}
+
+impl<U> Grid<U> {
+    fn len(&self) -> usize {
+        return cells.len()
+    }
+}
+
+impl Grid {
+    fn bare(&self) -> bool {
+        return cells.is_empty()
+    }
+}
+
+fn main() {}

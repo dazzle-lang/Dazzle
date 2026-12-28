@@ -544,6 +544,13 @@ python3 tools/fuzz_mutate.py target/release/dz --count 1500              # some 
 python3 tools/fuzz_mutate.py target/release/dz --seed 41 --count 1 --keep
 ```
 
+**`tools/fuzz_tools.py`** (T-0879) holds `dz rename` and `dz fix` to damaging no program: a name renamed at random leaves one that prints what it did,
+and a file of `tests/errors` that is fixed has no more errors than before.
+
+```bash
+python3 tools/fuzz_tools.py target/release/dz --count 1000              # some three minutes
+```
+
 **`tools/fuzz_mix.py`** (T-0984) is the one to run first. It writes programs that mix ordinary features,
 containers, `Rc`, unions, defaults and named arguments, `or`, `defer`, loops, closures, traits and moves, and
 checks them against no model: each value says when it is made and when it is dropped, so what a program
