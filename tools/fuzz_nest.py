@@ -103,7 +103,7 @@ def main():
     p.add_argument("--only", help="names, or their first letters, with commas")
     p.add_argument("--print", action="store_true")
     p.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
-    p.add_argument("--work", default=str(ROOT / "target/fuzz_nest"))
+    p.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target/fuzz_nest"))
     args = p.parse_args()
     exe = "dz.exe" if os.name == "nt" else "dz"
     dz = os.environ.get("DZ") or str(ROOT / "target/release" / exe)

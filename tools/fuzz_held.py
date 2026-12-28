@@ -129,7 +129,7 @@ def main():
     a.add_argument("--sample", type=int, default=0, help="at most this many of each depth")
     a.add_argument("--jobs", type=int, default=8)
     a.add_argument("--seed", type=int, default=1)
-    a.add_argument("--work", default="target/fuzz_held")
+    a.add_argument("--work", type=os.path.abspath, default="target/fuzz_held")
     o = a.parse_args()
     dz = os.path.abspath(os.environ.get("DZ", "target/debug/dz" + (".exe" if os.name == "nt" else "")))
     os.makedirs(o.work, exist_ok=True)

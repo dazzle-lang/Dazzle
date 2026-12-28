@@ -2549,7 +2549,7 @@ def main():
     p.add_argument("--on", default="", help="which of track," + ",".join(CONFIGS))
     p.add_argument("--all", action="store_true", help="every program on every compiler")
     p.add_argument("--release", action="store_true", help="gcc and cl optimising, half a minute a program")
-    p.add_argument("--work", default=str(ROOT / "target/fuzz_std"))
+    p.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target/fuzz_std"))
     p.add_argument("--print", action="store_true")
     a = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")

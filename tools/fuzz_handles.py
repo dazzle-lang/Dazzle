@@ -386,7 +386,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dz")
     p.add_argument("--only", default="")
-    p.add_argument("--work", default="target/fuzz_handles")
+    p.add_argument("--work", type=os.path.abspath, default="target/fuzz_handles")
     p.add_argument("--cc", default="clang")
     p.add_argument("--jobs", type=int, default=8)
     a = p.parse_args()

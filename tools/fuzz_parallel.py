@@ -716,7 +716,7 @@ def main():
                     help="also build the refused cases anyway, to see which race when run")
     ap.add_argument("--dz", default=str(ROOT / "target" / "debug" / "dz"),
                     help="a debug build of dz, which reads DZ_FUZZ_ALLOW")
-    ap.add_argument("--work", default=str(WORK),
+    ap.add_argument("--work", type=os.path.abspath, default=str(WORK),
                     help="where the batches are built and the findings written")
     args = ap.parse_args()
     DZ = Path(args.dz)

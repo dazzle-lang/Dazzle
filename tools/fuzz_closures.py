@@ -540,7 +540,7 @@ def main():
     a.add_argument("--batch", type=int, default=40)
     a.add_argument("--jobs", type=int, default=4)
     a.add_argument("--no-run", action="store_true", help="only check")
-    a.add_argument("--work", default="target/fuzz_closures")
+    a.add_argument("--work", type=os.path.abspath, default="target/fuzz_closures")
     o = a.parse_args()
     dz = os.path.abspath(os.environ.get("DZ", "target/debug/dz" + (".exe" if os.name == "nt" else "")))
     work = Path(o.work).resolve()

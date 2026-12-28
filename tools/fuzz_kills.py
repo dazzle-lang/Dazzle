@@ -167,7 +167,7 @@ def main():
     a.add_argument("--jobs", type=int, default=6)
     a.add_argument("--cc", default="clang")
     a.add_argument("--all", action="store_true", help="run every mutant that is accepted")
-    a.add_argument("--work", default=str(ROOT / "target/fuzz_kills"))
+    a.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target/fuzz_kills"))
     o = a.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     dz = os.path.abspath(o.dz)

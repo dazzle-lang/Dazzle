@@ -279,7 +279,7 @@ def main():
     a.add_argument("dz")
     a.add_argument("only", nargs="*", help="which corpora; all without")
     a.add_argument("--jobs", type=int, default=5)
-    a.add_argument("--work", default=str(ROOT / "target/steps_compare"))
+    a.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target/steps_compare"))
     a.add_argument("--batches", default="C:/dzt/audit/rv2")
     a.add_argument("--holes", default="C:/dzt/steps/holes")
     a.add_argument("--out", help="a folder for what each corpus's findings are")

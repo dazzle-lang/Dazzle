@@ -179,7 +179,7 @@ def function(name, place, get, change, way):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--jobs", type=int, default=6)
-    a.add_argument("--work", default="target/fuzz_walks")
+    a.add_argument("--work", type=os.path.abspath, default="target/fuzz_walks")
     a.add_argument("--only", default="", help="the names that have this in them")
     o = a.parse_args()
     dz = os.path.abspath(os.environ.get("DZ", "target/debug/dz" + (".exe" if os.name == "nt" else "")))

@@ -171,7 +171,7 @@ def main():
     p.add_argument("--cc", default="", help="C compilers, `clang,gcc,cl`; none is the one `dz` picks")
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--dz", default=str(ROOT / "target" / "release" / f"dz{EXE}"))
-    p.add_argument("--work", default=str(ROOT / "target" / "fuzz_layout"))
+    p.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target" / "fuzz_layout"))
     p.add_argument("--print", action="store_true", help="write the first program and its header, and run nothing")
     args = p.parse_args()
     args.dz = str(Path(args.dz).resolve())

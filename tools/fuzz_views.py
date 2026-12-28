@@ -379,7 +379,7 @@ def main():
     p.add_argument("--count", type=int, default=100, help="how many, at random; 0 for all")
     p.add_argument("--only", default="", help="which of " + ",".join(FAMILIES) + ", or names of programs")
     p.add_argument("--jobs", type=int, default=4)
-    p.add_argument("--work", default=str(ROOT / "target/fuzz_views"))
+    p.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target/fuzz_views"))
     p.add_argument("--print", action="store_true")
     a = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")

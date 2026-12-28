@@ -177,7 +177,7 @@ def main():
     p.add_argument("--count", type=int, default=200)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--jobs", type=int, default=6)
-    p.add_argument("--work", default=os.path.join(ROOT, "target", "mutate"))
+    p.add_argument("--work", type=os.path.abspath, default=os.path.join(ROOT, "target", "mutate"))
     p.add_argument("--seconds", type=int, default=10, help="for `dz check`; more on a busy machine")
     p.add_argument("--cc", default="clang")
     p.add_argument("--plain", action="store_true", help="with no AddressSanitizer")

@@ -901,7 +901,7 @@ def main():
                     help="run only what is accepted, which any build of dz does")
     ap.add_argument("--newly", action="store_true",
                     help="run only what one of the two reference checks refuses and `dz check` accepts (T-1452)")
-    ap.add_argument("--work", default=str(WORK),
+    ap.add_argument("--work", type=os.path.abspath, default=str(WORK),
                     help="where the batches are built and the findings written")
     args = ap.parse_args()
     DZ = Path(args.dz)

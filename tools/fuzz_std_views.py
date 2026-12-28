@@ -734,7 +734,7 @@ def main():
     a.add_argument("--seed", type=int, default=1)
     a.add_argument("--jobs", type=int, default=6)
     a.add_argument("--only", default="", help="names of containers, with commas between")
-    a.add_argument("--work", default=str(ROOT / "target/fuzz_std_views"))
+    a.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target/fuzz_std_views"))
     a.add_argument("--no-run", action="store_true")
     a.add_argument("--list", action="store_true", help="name each right program that is refused")
     o = a.parse_args()

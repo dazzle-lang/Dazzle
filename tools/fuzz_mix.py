@@ -1892,7 +1892,7 @@ def main():
     p.add_argument("--size", type=int, default=7, help="statements in a function")
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--on", default="", help="which of " + ",".join(CONFIGS))
-    p.add_argument("--work", default=str(ROOT / "target/fuzz_mix"))
+    p.add_argument("--work", type=os.path.abspath, default=str(ROOT / "target/fuzz_mix"))
     p.add_argument("--print", action="store_true")
     p.add_argument("--refused", action="store_true")
     p.add_argument("--cut", action="store_true")

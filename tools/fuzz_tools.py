@@ -129,7 +129,7 @@ def main():
     p.add_argument("--refusals", action="store_true", help="say why each rename was refused")
     p.add_argument("--jobs", type=int, default=6)
     p.add_argument("--seconds", type=int, default=20)
-    p.add_argument("--work", default=os.path.join(ROOT, "target", "fuzz_tools"))
+    p.add_argument("--work", type=os.path.abspath, default=os.path.join(ROOT, "target", "fuzz_tools"))
     a = p.parse_args()
     a.dz, a.work = os.path.abspath(a.dz), os.path.abspath(a.work)
     os.makedirs(a.work, exist_ok=True)
