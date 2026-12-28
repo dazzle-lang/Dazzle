@@ -28,6 +28,12 @@ fn project(name: &str) -> PathBuf {
 /// `dz <args> --timings` in `dir`, with the environment the stamp keys on under the test's
 /// control: `env` sets variables, everything else in `KEYED` is cleared.
 fn dz(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let out = dz_command(dir, args, env).output().expect("failed to run dz");
+    assert!(out.status.success(), "dz {args:?} failed:\n{}", String::from_utf8_lossy(&out.stderr));
+    out
+}
+
+fn dz_command(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     const KEYED: &[&str] = &["DZ_REGIONS", "DZ_CFLAGS", "DZ_FUZZ_ALLOW", "DZ_STAMP_IDENTITY"];
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_dz"));
     cmd.args(args).arg("--timings").current_dir(dir);
@@ -40,9 +46,7 @@ fn dz(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
     for (k, v) in env {
         cmd.env(k, v);
     }
-    let out = cmd.output().expect("failed to run dz");
-    assert!(out.status.success(), "dz {args:?} failed:\n{}", String::from_utf8_lossy(&out.stderr));
-    out
+    cmd
 }
 
 fn skipped(out: &Output) -> bool {
@@ -381,6 +385,97 @@ fn two_builds_at_once_take_turns() {
     let seen = std::fs::read_to_string(dir.join("seen.log")).unwrap();
     assert_eq!(seen.split_whitespace().count(), 1, "both built the library");
     assert_eq!(outs.iter().filter(|o| skipped(o)).count(), 1, "one found it up to date");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A build stopped half way, by whoever closed the terminal: the next one makes what the sources say,
+/// wherever it stopped (T-0880).
+#[test]
+fn a_build_stopped_half_way_is_finished_by_the_next() {
+    let dir = with_library("killed");
+    let write = |n: u128| {
+        std::fs::write(dir.join("tally.c"), format!("int tally(void) {{ return {n}; }}\n"))
+            .unwrap();
+        let main = format!("fn main() {{\n    println!(\"{{}} {n}\", tally::tally())\n}}\n");
+        std::fs::write(dir.join("src/main.dz"), main).unwrap();
+    };
+    std::fs::write(dir.join("tally.h"), "int tally(void);\n").unwrap();
+    write(0);
+    dz(&dir, &["build"], &[]);
+    write(1);
+    let start = std::time::Instant::now();
+    dz(&dir, &["build"], &[]);
+    let whole = start.elapsed().as_millis();
+    for n in 2..10 {
+        write(n);
+        let mut build = dz_command(&dir, &["build"], &[])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis((whole * (n - 1) / 9) as u64));
+        // It may be over already.
+        let _ = build.kill();
+        build.wait().unwrap();
+        let run = dz(&dir, &["run"], &[]);
+        assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), format!("{n} {n}"));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A lockfile that names another commit, as one pulled after somebody's `dz update` does, builds
+/// that commit's code (T-0880).
+#[test]
+fn a_changed_lockfile_builds_again() {
+    let dir = project("lockfile");
+    let repo = dir.join("greet");
+    let git = |args: &[&str]| {
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(&repo).args(["-c", "user.name=t", "-c", "user.email=t@t"]);
+        let out = cmd.args(["-c", "commit.gpgsign=false"]).args(args).output().ok()?;
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    };
+    let hello = |n: i32| {
+        let text = format!("pub fn hello() -> i32 {{\n    return {n}\n}}\n");
+        std::fs::write(repo.join("src/lib.dz"), text).unwrap();
+    };
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    let lib = MANIFEST.replace("stamped", "greet").replace("executable", "static-lib");
+    std::fs::write(repo.join("dazzle.toml"), lib).unwrap();
+    hello(1);
+    if git(&["init", "-q"]).is_none() {
+        eprintln!("skipping: git is not available");
+        return;
+    }
+    let commit = |message: &str| {
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", message]);
+        git(&["rev-parse", "HEAD"]).unwrap()
+    };
+    let first = commit("one");
+    git(&["tag", "v1.0.0"]);
+    let url = repo.to_string_lossy().replace('\\', "/");
+    let dep =
+        format!("std = {{ open = true }}\ngreet = {{ git = \"{url}\", version = \"1.0.0\" }}");
+    let manifest = MANIFEST.replace("std = { open = true }", &dep);
+    std::fs::write(dir.join("dazzle.toml"), manifest).unwrap();
+    let main = "fn main() {\n    println!(\"{}\", greet::hello())\n}\n";
+    std::fs::write(dir.join("src/main.dz"), main).unwrap();
+    assert_eq!(String::from_utf8_lossy(&dz(&dir, &["run"], &[]).stdout).trim(), "1");
+    assert!(skipped(&dz(&dir, &["build"], &[])));
+
+    hello(2);
+    let second = commit("two");
+    git(&["tag", "-f", "v1.0.0"]);
+    assert!(skipped(&dz(&dir, &["build"], &[])), "the lockfile holds the first");
+    let lock = dir.join("dazzle.lock");
+    let text = std::fs::read_to_string(&lock).unwrap();
+    assert!(text.contains(&first), "{text}");
+    std::fs::write(&lock, text.replace(&first, &second)).unwrap();
+    let run = dz(&dir, &["run"], &[]);
+    assert!(!skipped(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "2");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
