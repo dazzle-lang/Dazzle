@@ -466,10 +466,9 @@ milestones' open tasks come after.
 - **[T-0675](tasks/T-0675-local-function-uses-locals-function-around.md)** A local function uses the locals of the function around it (D-0172 rule 4) · feature, checker
 - **[T-0677](tasks/T-0677-local-declaration-that-uses-self-method.md)** A local declaration that uses Self of the method around, or a generic local function or const, is refused · feature, resolve
 
-## M4 — Codegen + runtime shim + `dz run` (2 open)
+## M4 — Codegen + runtime shim + `dz run` (1 open)
 
 - **[T-0884](tasks/T-0884-one-notion-temporary-in-lowering-decided.md)** One notion of a temporary in the lowering, decided once on the HIR · feature, codegen
-- **[T-0889](tasks/T-0889-dz-run-passes-arguments-program.md)** `dz run` passes arguments to the program · feature, tooling
 
 ## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (2 open)
 
@@ -567,7 +566,7 @@ milestones' open tasks come after.
 - **[T-1387](tasks/T-1387-map-with-text-keys-looked-up-by-a-text.md)** `HashMap<&str, V>` is looked up with `&"a"` · feature, std
 - **[T-1388](tasks/T-1388-take-and-replace-of-a-view-struct.md)** `take` and `replace` refuse a view struct · feature, std
 - **[T-1394](tasks/T-1394-reference-checker-over-simple-instructions.md)** The reference checker over simple instructions · feature, flow
-- **[T-1435](tasks/T-1435-text-pushed-through-view-struct-of-self.md)** A text pushed through a view struct made over `self`'s lists goes to the heap · bug, flow
+- **[T-1435](tasks/T-1435-text-pushed-through-view-struct-of-self.md)** A text pushed through a view struct made over `self`'s lists goes to the heap · feature, flow
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
 - **[T-1448](tasks/T-1448-each-format-zeroes-640-bytes-it.md)** Each format! zeroes 640 bytes it does not use · feature, std
 - **[T-1453](tasks/T-1453-kills-of-a-c-class-with-no-destructor.md)** A function that calls a method of a C++ class with no destructor need not say `kills` · bug, flow
