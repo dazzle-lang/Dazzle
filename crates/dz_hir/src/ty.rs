@@ -1239,12 +1239,12 @@ fn pointee_assignable(want_mut: bool, have_mut: bool, want: &Ty, have: &Ty) -> b
 /// already or it cannot be read as one (T-1509).
 fn reads_as(want: &Ty, have: &Ty) -> bool {
     match (want, have) {
+        // Not by `assignable`, which makes a slice of an array a reference refers to.
+        (Ty::Ref { mutable: false, inner: a }, Ty::Ref { inner: b, .. }) => reads_as(a, b),
         (Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }, Ty::Ref { .. })
         | (Ty::Ptr { .. } | Ty::OwnPtr { .. }, Ty::Ptr { .. } | Ty::OwnPtr { .. }) => {
             assignable(want, have)
         }
-        // A slice is made of the array, and it is that slice which is referred to.
-        (Ty::Slice { mutable: false, .. }, Ty::Array { .. }) => assignable(want, have),
         _ => is_a(want, have),
     }
 }
@@ -1317,7 +1317,13 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             true
         }
         // A `&mut T` may be passed where `&T` is wanted, but never the reverse.
-        (Ty::Ref { mutable: false, inner: a }, Ty::Ref { mutable: _, inner: b }) => reads_as(a, b),
+        // One to an array is one to a slice of it, which is made and referred to. A pointer to an
+        // array is none to a slice: nothing would keep the slice for it (T-1524).
+        (Ty::Ref { mutable: false, inner: a }, Ty::Ref { mutable: _, inner: b }) => {
+            reads_as(a, b)
+                || matches!((&**a, &**b), (Ty::Slice { mutable: false, .. }, Ty::Array { .. }))
+                    && assignable(a, b)
+        }
         // Through a writable one what is written is read back as what is there, so the two are
         // the same both ways: a `&mut &str` made of a `const &str`'s place would put text that
         // dies where text that never does is promised (T-1519).

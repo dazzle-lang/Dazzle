@@ -1,0 +1,25 @@
+// expect: DZ0501, DZ0501, DZ0501
+//
+// A `&[3]i32` read as a `&&[]i32` is a reference to a slice made for it. A pointer keeps nothing alive, so
+// one to an array is none to a slice: it read the array's elements as a slice (spec §5.2, T-1524).
+
+fn main() {
+    let a: [3]i32 = [1, 2, 3]
+    let r: &[3]i32 = &a
+    let made: &&[]i32 = r
+    let p: ^&[]i32 = r
+    let q: ^[3]i32 = r
+    let t: ^&[]i32 = q
+    let u: ^&[]i32 = if a[0] == 1 {
+        r
+    } else {
+        made
+    }
+    println!("{} {} {} {}", made.len, unsafe {
+        p^.len
+    }, unsafe {
+        t^.len
+    }, unsafe {
+        u^.len
+    })
+}
