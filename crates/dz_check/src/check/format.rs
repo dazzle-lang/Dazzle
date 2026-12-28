@@ -394,9 +394,29 @@ impl Body<'_, '_> {
         let tail = pieces.pop().unwrap_or_default();
         for (i, (write, piece)) in writes.into_iter().zip(pieces).enumerate() {
             let spec = holes[i].spec.clone().unwrap_or_default();
+            // A formatter just made has nothing asked of it, so a `{}` with no text before it has
+            // nothing to begin.
+            let fresh = i == 0 && piece.is_empty() && spec.is_empty();
             let piece = self.hir.expr(fmt.span, Ty::Str, hir::ExprKind::Str(piece)).id;
-            let spec = self.hir.expr(fmt.span, Ty::Str, hir::ExprKind::Str(spec)).id;
-            stmts.push(self.formatter_call(f, formatter, "begin_arg", vec![piece, spec], span));
+            let (name, args) = match SpecRead::of(&spec) {
+                None if text.is_some() => ("begin_arg", vec![piece]),
+                None => ("begin_line_arg", vec![piece]),
+                Some(s) => {
+                    let mut int = |ty, n: i128| {
+                        self.hir.expr(fmt.span, Ty::Int(ty), hir::ExprKind::Int(n)).id
+                    };
+                    let width = int(IntTy::U32, s.width.into());
+                    let side = int(IntTy::U8, s.side.into());
+                    let precision = int(IntTy::I32, s.precision.map_or(-1, i128::from));
+                    let mut flag =
+                        |b| self.hir.expr(fmt.span, Ty::Bool, hir::ExprKind::Bool(b)).id;
+                    let (zero, hex, upper) = (flag(s.zero), flag(s.hex), flag(s.upper));
+                    ("begin_spec", vec![piece, width, side, zero, hex, upper, precision])
+                }
+            };
+            if !fresh {
+                stmts.push(self.formatter_call(f, formatter, name, args, span));
+            }
             let arg_span = typed[i].0;
             let param = params[i];
             let param_ty = self.hir_local_ty(param);
@@ -997,6 +1017,39 @@ fn spec_kind(spec: &str) -> &str {
     let spec = spec.strip_prefix(SIDES).unwrap_or(spec);
     let after_zero = spec.strip_prefix('0').filter(|_| spec.len() > 1).unwrap_or(spec);
     after_zero.trim_start_matches(|c: char| c.is_ascii_digit())
+}
+
+/// What a placeholder's spec asks for, as `Formatter::begin_spec` takes it. `{:p}` alone asks nothing of
+/// the formatter: it is written by another call.
+struct SpecRead {
+    /// 0 for none, which `{:0}` cannot ask for.
+    width: u32,
+    /// `<`, `^` or `>`, or 0.
+    side: u8,
+    zero: bool,
+    hex: bool,
+    upper: bool,
+    precision: Option<i32>,
+}
+
+impl SpecRead {
+    /// `spec`, which [`spec_fits`] took; `None` for one that is empty.
+    fn of(spec: &str) -> Option<SpecRead> {
+        if spec.is_empty() {
+            return None;
+        }
+        let rest = spec.strip_prefix(SIDES).unwrap_or(spec);
+        let kind = spec_kind(spec);
+        let width = &rest[..rest.len() - kind.len()];
+        Some(SpecRead {
+            width: width.parse().unwrap_or(0),
+            side: if rest.len() < spec.len() { spec.as_bytes()[0] } else { 0 },
+            zero: width.starts_with('0'),
+            hex: kind == "x" || kind == "X",
+            upper: kind == "X",
+            precision: kind.strip_prefix('.').map(|n| n.parse().unwrap_or(i32::MAX)),
+        })
+    }
 }
 
 /// Where the escape sequence at `raw[i]` (a `\`) ends: past `\u{…}`'s closing brace, or

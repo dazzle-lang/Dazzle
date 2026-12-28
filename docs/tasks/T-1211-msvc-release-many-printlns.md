@@ -2,7 +2,7 @@
 id: T-1211
 title: `cl` takes nearly cubic time on a function with many `println!` in a release build
 milestone: M12
-status: open
+status: done
 kind: bug
 area: codegen
 filed: 2026-12-24
@@ -51,6 +51,28 @@ gave 0.997 and 1.016. So under clang both get slower. The threaded programs (`ec
 3. `#[inline]` as MSVC's plain `inline`: against D-0107, which says every call is inlined.
 
 `tools/bench_ab.py --cc cl` was added to measure this.
+
+**Done 2026-12-28**, the first of the three, and one thing more it did not know of. `begin_spec` takes the width, the side, the
+flags and the precision as numbers. With that alone a line of `{}`s was still slow, and was the slower: `begin_arg` has
+`write_str` inline and that `String::push_str`, which a printed line never reaches. A line that is printed, a panic's and the log's
+begin their arguments with `begin_line_arg`, a call. And a `{}` with nothing before it begins nothing at all.
+
+`dz build --release --cc cl` of a `main` of 50 and of 100 lines, in seconds:
+
+| each line | 50 before | 100 before | 50 after | 100 after |
+|---|---|---|---|---|
+| `"{:>8} {:.2} {} {:04x}"` | 54.5 | over 100 | 2.7 | 2.6 |
+| `"{} {}"`, two whole numbers | 10.3 | 45.5 | 1.5 | 1.6 |
+| `"{} {}"`, two texts | 11.2 | 51.7 | 1.6 | 1.9 |
+| `t = format!("{} {}", …)` | | | 12.1 | 45.9 |
+
+Left: a hundred `format!`s into a `String` in one function are as slow as they were, since what makes them quick to run is that
+`push_str` is written into each. That is T-1455.
+
+**The bench suite**, `bench_ab`, clang, 9 runs a side: every program within 2.3% but `frame`, 1.036, and 1.047 with 25 runs. **It is where
+the linker puts things**, not work added. The loop has the same source and one store less, and clang gives the registers of a `main`
+that ends in other calls out otherwise. The same C of both sides, compiled with the same options and linked by hand, where the
+files come in another order, takes 193.6 and 195.4 ms at the least of 40 runs, 1%, against 188.9 and 195.7 as `dz` links them.
 
 ## Where the code is
 

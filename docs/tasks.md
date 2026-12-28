@@ -515,7 +515,7 @@ milestones' open tasks come after.
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
 - **[T-0938](tasks/T-0938-what-release-removes-still-works-or.md)** What a release removes still works, or is rewritten, in a module for an older one · feature, project
 - **[T-0939](tasks/T-0939-change-meaning-said-in-module-for.md)** A change of meaning is said in a module for an older Dazzle · feature, project
-- **[T-1211](tasks/T-1211-msvc-release-many-printlns.md)** `cl` takes nearly cubic time on a function with many `println!` in a release build · bug, codegen
+- **[T-1455](tasks/T-1455-a-hundred-format-in-one-function.md)** cl takes most of a minute on a hundred `format!`s in one function, in a release build · feature, codegen
 - **[T-1468](tasks/T-1468-sort-by-calls-its-function-for.md)** sort_by calls its function through a pointer for every comparison · feature, std
 - **[T-1469](tasks/T-1469-a-text-s-hash-reads-it-a.md)** A text's hash reads it a byte at a time · feature, std
 

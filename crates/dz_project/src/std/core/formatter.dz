@@ -26,14 +26,14 @@ pub struct Formatter {
     /// goes into `m_out`, 2 when it stays in `m_buf` as a panic's message, and 3 when it is a
     /// line of the log. A formatter at its default is 2: it has no string, and writing through
     /// `m_out` was a write through a null pointer from safe code (T-0950).
-    m_stream: i32 = 2
-    m_used: usize = 0
-    m_loc: SourceLocation
-    m_hex: bool = false
-    m_upper: bool = false
+    m_stream:    i32 = 2
+    m_used:      usize = 0
+    m_loc:       SourceLocation
+    m_hex:       bool = false
+    m_upper:     bool = false
     m_precision: u32? = none
-    m_width: u32? = none
-    m_zero: bool = false
+    m_width:     u32? = none
+    m_zero:      bool = false
     /// `<`, `^` or `>` for `{:<N}`, `{:^N}` and `{:>N}`: at the left, in the middle or at the
     /// right of the width, whatever is written. 0 for a width with none.
     m_side: u8 = 0
@@ -43,7 +43,7 @@ pub struct Formatter {
     /// While an argument with a width is written: how many characters it has written so
     /// far, so what falls short of the width can be made up after it.
     m_counting: bool = false
-    m_written: usize = 0
+    m_written:  usize = 0
     /// How much of `m_held` is a number.
     m_held_len: usize = 0
     /// One that does not fit there is written where it goes, and what pads it put before it at
@@ -105,7 +105,9 @@ pub struct Formatter {
     #[inline]
     pub fn write_str(&mut self, s: &str) {
         if m_stream < 0 && !m_counting {
-            unsafe { m_out.push_str(s, m_loc) }
+            unsafe {
+                m_out.push_str(s, m_loc)
+            }
             return
         }
         self.write_str_slowly(s)
@@ -119,14 +121,18 @@ pub struct Formatter {
                 let held = m_held
                 let n = m_held_len
                 m_held_len = 0
-                self.write_str(unsafe { held[0..n] as &str })
+                self.write_str(unsafe {
+                    held[0..n] as &str
+                })
             }
             // As it does a number too long to hold.
             m_long = 0
             m_written += count_chars(s as &[]u8)
         }
         if m_stream < 0 {
-            unsafe { m_out.push_str(s, m_loc) }
+            unsafe {
+                m_out.push_str(s, m_loc)
+            }
             return
         }
         if m_stream == 2 {
@@ -156,7 +162,9 @@ pub struct Formatter {
     pub fn write_char(&mut self, c: char) {
         // ASCII into a `String`, outside a width: one byte, as `String::push` appends it.
         if m_stream < 0 && !m_counting && (c as u32) < 0x80 {
-            unsafe { m_out.push(c, m_loc) }
+            unsafe {
+                m_out.push(c, m_loc)
+            }
             return
         }
         self.write_char_slowly(c)
@@ -166,21 +174,65 @@ pub struct Formatter {
     fn write_char_slowly(&mut self, c: char) {
         let mut encoded: [4]u8 = [0, 0, 0, 0]
         let n = encode_utf8(c, &mut encoded)
-        self.write_str(unsafe { encoded[0..n] as &str })
+        self.write_str(unsafe {
+            encoded[0..n] as &str
+        })
     }
 
-    // A formatting macro lowers to these (spec §12.9): for each placeholder `begin_arg`, the
-    // argument's own `Format::format`, called directly rather than through a vtable, and
-    // `end_arg`; then `finish`. The format string was split and checked where the
-    // invocation was compiled, so each piece and spec arrives as a literal.
+    // A formatting macro lowers to these (spec §12.9): for each placeholder `begin_arg`, or
+    // `begin_spec` when it asks for something, the argument's own `Format::format`, called
+    // directly rather than through a vtable, and `end_arg` after a width; then `finish`. The format
+    // string was split, checked and read where the invocation was compiled, so each piece and each
+    // part of a spec arrives as a literal.
 
-    /// The text since the last placeholder, then this one's spec, which the argument's
-    /// `Format` reads; under a width, the argument's characters are counted from here.
+    /// The text since the last placeholder, then a `{}`.
     #[inline]
-    fn begin_arg(&mut self, piece: &str, spec: &str) kills self@spec {
+    fn begin_arg(&mut self, piece: &str) kills self@spec {
         self.write_str(piece)
-        self.set_spec(spec)
-        if m_width != none {
+        self.clear_spec()
+    }
+
+    /// [`begin_arg`] of a line that is printed, a panic's or the log's, which goes into no `String`: a
+    /// call, for `begin_arg` has all of `String::push_str` where it is written (T-1211).
+    fn begin_line_arg(&mut self, piece: &str) kills self@spec {
+        self.write_str_slowly(piece)
+        self.clear_spec()
+    }
+
+    /// [`begin_arg`] for a placeholder that asks for something, which the argument's `Format` reads;
+    /// under a width, the argument's characters are counted from here.
+    ///
+    /// Its spec comes read, and it is a call: with the text read where each was written, `cl` took a
+    /// minute for fifty lines (T-1211).
+    /// @param width the width, 0 for none
+    /// @param side `<`, `^` or `>`, 0 for none
+    /// @param precision the digits after the point, -1 for none
+    fn begin_spec(
+        &mut self,
+        piece: &str,
+        width: u32,
+        side: u8,
+        zero: bool,
+        hex: bool,
+        upper: bool,
+        precision: i32
+    ) kills self@spec {
+        self.write_str(piece)
+        m_width = if width == 0 {
+            none
+        } else {
+            width
+        }
+        m_precision = if precision < 0 {
+            none
+        } else {
+            precision as u32
+        }
+        m_side = side
+        m_zero = zero
+        m_hex = hex
+        m_upper = upper
+        if width != 0 {
             m_counting = true
             m_written = 0
             m_from = 0
@@ -196,7 +248,13 @@ pub struct Formatter {
         if m_stream != 2 {
             self.flush()
         }
-        m_from = (if m_stream < 0 { unsafe { m_out.byte_len() } } else { m_used }) + 1
+        m_from = if m_stream < 0 {
+            unsafe {
+                m_out.byte_len()
+            }
+        } else {
+            m_used
+        } + 1
     }
 
     /// The end of an argument: what its width still asks for.
@@ -220,7 +278,9 @@ pub struct Formatter {
             self.write_str("null")
             return
         }
-        unsafe { p^.format(&mut self) }
+        unsafe {
+            p^.format(&mut self)
+        }
     }
 
     /// A pointer under `{:p}`: its address, in hex after `0x`, right-aligned in a width as
@@ -233,7 +293,11 @@ pub struct Formatter {
         loop {
             at -= 1
             let d = (n % 16) as u8
-            buf[at] = if d < 10 { '0' as u8 + d } else { 'a' as u8 + d - 10 }
+            buf[at] = if d < 10 {
+                '0' as u8 + d
+            } else {
+                'a' as u8 + d - 10
+            }
             n = n / 16
             if n == 0 {
                 break
@@ -242,7 +306,9 @@ pub struct Formatter {
         at -= 2
         buf[at] = '0' as u8
         buf[at + 1] = 'x' as u8
-        self.write_number(unsafe { buf[at..18] as &str })
+        self.write_number(unsafe {
+            buf[at..18] as &str
+        })
     }
 
     /// Write a number's text, honouring `{:N}` and `{:0N}`. A number that is the whole of its
@@ -284,7 +350,13 @@ pub struct Formatter {
                 return
             }
         }
-        let at = if m_stream < 0 { unsafe { m_out.byte_len() } } else { m_used }
+        let at = if m_stream < 0 {
+            unsafe {
+                m_out.byte_len()
+            }
+        } else {
+            m_used
+        }
         self.write_str(text)
         m_long = at + 1
     }
@@ -300,7 +372,11 @@ pub struct Formatter {
                 } else if m_from > 0 {
                     // In the middle, a space that cannot be shared goes after.
                     let missing = width - m_written
-                    let before = if m_side == '^' as u8 { missing / 2 } else { missing }
+                    let before = if m_side == '^' as u8 {
+                        missing / 2
+                    } else {
+                        missing
+                    }
                     self.pad_before(m_from - 1, before)
                     self.write_fill(' ', missing - before)
                 } else {
@@ -313,7 +389,9 @@ pub struct Formatter {
         let held = m_held
         let n = m_held_len
         m_held_len = 0
-        self.write_padded(unsafe { held[0..n] as &str }, width)
+        self.write_padded(unsafe {
+            held[0..n] as &str
+        }, width)
     }
 
     /// `count` spaces before what was written from `at` on, for `{:>N}` of anything but a number
@@ -323,8 +401,14 @@ pub struct Formatter {
         if m_stream < 0 {
             let mut left = count
             while left > 0 {
-                let n = if left < 16 { left } else { 16 }
-                unsafe { m_out.insert_str_at(at, sub("                ", 0, n), m_loc) }
+                let n = if left < 16 {
+                    left
+                } else {
+                    16
+                }
+                unsafe {
+                    m_out.insert_str_at(at, sub("                ", 0, n), m_loc)
+                }
                 left -= n
             }
             return
@@ -332,25 +416,43 @@ pub struct Formatter {
         let held = m_buf
         let end = m_used
         // A panic's message is cut where its buffer ends.
-        if end < at || (m_stream == 2 && end + count > 512) {
+        if end < at || m_stream == 2 && end + count > 512 {
             return
         }
         m_used = at
         self.write_fill(' ', count)
-        self.write_str(unsafe { held[at..end] as &str })
+        self.write_str(unsafe {
+            held[at..end] as &str
+        })
     }
 
     /// The number `write_long` wrote, which nothing followed, right-aligned in `width`.
     fn pad_long(&mut self, width: usize) {
         let at = m_long - 1
         if m_stream < 0 {
-            let first = unsafe { (m_out.as_str() as &[]u8)[at] }
-            let sign: usize = if m_zero && first == '-' as u8 { 1 } else { 0 }
-            let fill = if m_zero { "0000000000000000" } else { "                " }
+            let first = unsafe {
+                (m_out.as_str() as &[]u8)[at]
+            }
+            let sign: usize = if m_zero && first == '-' as u8 {
+                1
+            } else {
+                0
+            }
+            let fill = if m_zero {
+                "0000000000000000"
+            } else {
+                "                "
+            }
             let mut left = width - m_written
             while left > 0 {
-                let n = if left < 16 { left } else { 16 }
-                unsafe { m_out.insert_str_at(at + sign, sub(fill, 0, n), m_loc) }
+                let n = if left < 16 {
+                    left
+                } else {
+                    16
+                }
+                unsafe {
+                    m_out.insert_str_at(at + sign, sub(fill, 0, n), m_loc)
+                }
                 left -= n
             }
             return
@@ -362,7 +464,9 @@ pub struct Formatter {
         let held = m_buf
         let end = m_used
         m_used = at
-        self.write_padded(unsafe { held[at..end] as &str }, width)
+        self.write_padded(unsafe {
+            held[at..end] as &str
+        }, width)
     }
 
     /// A number's text right-aligned in `width`, with zeros after its sign under `{:0N}`.
@@ -373,10 +477,14 @@ pub struct Formatter {
             self.write_str(text)
             return
         }
-        let sign: usize = if held[0] == '-' as u8 || held[0] == '+' as u8 { 1 } else { 0 }
+        let sign: usize = if held[0] == '-' as u8 || held[0] == '+' as u8 {
+            1
+        } else {
+            0
+        }
         // `inf` and `nan` have no digits to put zeros before; they are padded with spaces,
         // as C's `%08f` does. No hex digit is an `i` or an `n`.
-        let c = (held[sign] as u32) | 0x20
+        let c = held[sign] as u32 | 0x20
         if m_zero && c != 'i' as u32 && c != 'n' as u32 {
             self.write_str(sub(text, 0, sign))
             self.write_fill('0', width - n)
@@ -409,14 +517,18 @@ pub struct Formatter {
         if m_stream != 2 {
             let n = m_used
             m_used = 0
-            self.send(unsafe { m_buf[0..n] as &str })
+            self.send(unsafe {
+                m_buf[0..n] as &str
+            })
         }
     }
 
     /// Text on its way out of a formatter on a stream, or into the log's line.
     fn send(&mut self, text: &str) {
         if m_stream == 3 {
-            m_out = unsafe { log_keep(m_out as ^mut u8, text) as ^mut String }
+            m_out = unsafe {
+                log_keep(m_out as ^mut u8, text) as ^mut String
+            }
         } else {
             stream_write(m_stream, text)
         }
@@ -431,7 +543,9 @@ pub struct Formatter {
 
     /// What a `message()` formatter holds.
     fn message_text(&self) -> &str in self.m_buf {
-        return unsafe { m_buf[0..m_used] as &str }
+        return unsafe {
+            m_buf[0..m_used] as &str
+        }
     }
 
     /// A formatter for a line of the log (spec §12.9), which is given to the log whole by
@@ -443,7 +557,9 @@ pub struct Formatter {
     /// Give the log the line a `line()` formatter holds.
     pub(module) fn end_line(&mut self, level: LogLevel, at: SourceLocation) {
         if m_out == null {
-            log_write(level, unsafe { m_buf[0..m_used] as &str }, at)
+            log_write(level, unsafe {
+                m_buf[0..m_used] as &str
+            }, at)
             m_used = 0
             return
         }
@@ -460,7 +576,7 @@ pub struct Formatter {
         let mut n = bytes.len
         if m_used + n > 512 {
             n = 512 - m_used
-            while n > 0 && ((bytes[n] as u32) & 0xC0) == 0x80 {
+            while n > 0 && (bytes[n] as u32 & 0xC0) == 0x80 {
                 n -= 1
             }
         }
@@ -496,27 +612,33 @@ pub struct Formatter {
 
     /// What a number is padded with to fill its width: `'0'` for `{:0N}`, `' '` otherwise.
     pub fn fill(&self) -> char {
-        return if m_zero { '0' } else { ' ' }
+        return if m_zero {
+            '0'
+        } else {
+            ' '
+        }
     }
 
-    /// Ask for what a placeholder's spec asks for. The formatting macros call this before
-    /// each argument; an implementation may call it to write a part of itself differently.
+    /// Ask for what a placeholder's spec asks for: an implementation may call this to write a part
+    /// of itself differently.
     /// @param spec the spec as it is written after the colon: an optional `<`, `^` or `>`, `0` and
     /// width, `N` or `0N`, then `x`, `X` or `.N`, or empty for `{}`
-    #[inline]
     pub fn set_spec(&mut self, spec: &str) kills self@spec {
+        self.clear_spec()
+        if spec.byte_len > 0 {
+            self.read_spec(spec)
+        }
+    }
+
+    /// As under `{}`: nothing is asked for.
+    #[inline]
+    fn clear_spec(&mut self) kills self@spec {
         m_precision = none
         m_width = none
         m_hex = false
         m_upper = false
         m_zero = false
         m_side = 0
-        // Nearly every placeholder is `{}`, and a macro's spec is a literal: only the C compiler
-        // sees that nothing is asked for, and only while this is short enough to be written where
-        // it is called (T-1447).
-        if spec.byte_len > 0 {
-            self.read_spec(spec)
-        }
     }
 
     /// [`set_spec`] of one that is not empty, with nothing asked for yet.
