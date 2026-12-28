@@ -1,0 +1,90 @@
+// A heap of any size gives back what was put in, largest first, with pushes between the pops (T-1465).
+
+struct Rng {
+    pub state: u64
+
+    pub fn next(&mut self) -> u64 {
+        state = state + 0x9E3779B97F4A7C15
+        let mut z = state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
+        return self.next() % n
+    }
+}
+
+fn mix(h: u64, text: &str) -> u64 {
+    let mut out = h
+    for b in text as &[]u8 {
+        out = (out ^^ b as u64) * 1099511628211
+    }
+    return out
+}
+
+struct Job {
+    pub priority: u32
+    pub name:     String
+}
+
+impl Eq for Job {
+    fn eq(&self, rhs: &Job) -> bool {
+        return priority == rhs.priority
+    }
+}
+
+impl Ord for Job {
+    fn cmp(&self, rhs: &Job) -> Ordering {
+        return priority.cmp(&rhs.priority)
+    }
+}
+
+fn main() {
+    let mut rng = Rng{ state: 1465 }
+    let mut wrong = 0
+    for n in 0..200 {
+        let mut heap = BinaryHeap<u32>()
+        let mut all = List<u32>()
+        for _ in 0..n {
+            let v = rng.below(n as u64 / 2 + 1) as u32
+            heap.push(v)
+            all.push(v)
+            // The largest out now and then.
+            if rng.below(3) == 0 {
+                all.sort()
+                if (heap.pop() or 9999) != (all.pop() or 9999) {
+                    wrong += 1
+                }
+            }
+        }
+        all.sort()
+        loop {
+            let v = heap.pop() or break
+            if v != (all.pop() or 9999) {
+                wrong += 1
+            }
+        }
+        if !all.is_empty() {
+            wrong += 1
+        }
+    }
+    println!("{} wrong", wrong)
+
+    // Elements that own memory, some of them equal: each comes out once.
+    let mut jobs = BinaryHeap<Job>()
+    for i in 0..500 {
+        jobs.push(Job{ priority: rng.below(50) as u32, name: format!("the name of job number {}", i) })
+    }
+    let mut last: u32 = 50
+    let mut bytes: usize = 0
+    let mut fell = true
+    loop {
+        let job = jobs.pop() or break
+        fell = fell && job.priority <= last
+        last = job.priority
+        bytes += job.name.byte_len()
+    }
+    println!("{} {}", fell, bytes)
+}

@@ -6,7 +6,7 @@
 /// `b[i]` reads and writes an element, checked against the length; `as_slice()` views them
 /// all.
 pub struct List<view T> {
-    m_data: own ^mut T = null
+    pub(module) m_data: own ^mut T = null
     m_len: usize = 0
     m_cap: usize = 0
     m_allocator: ^mut Allocator = Allocators::Global

@@ -83,47 +83,175 @@ body method BinaryHeap::push -> void
       move: T
         local _1 v: T
       local _2 loc: SourceLocation
-    let _3 at: usize
+    call-method BinaryHeap::sift_up: void
+      local _0 self: BinaryHeap<T>
       binary -: usize
         call-method List::len: usize
           field #0: List<T>
             local _0 self: BinaryHeap<T>
         int 1: usize
-    while
-      binary >: bool
-        local _3 at: usize
-        int 0: usize
+body method BinaryHeap::sift_up -> void
+  param _0 self: BinaryHeap<T>
+  param _1 at: usize
+  block
+    let _2 data: own ^mut T
+      field #0: own ^mut T
+        field #0: List<T>
+          local _0 self: BinaryHeap<T>
+    let _3 hole: usize
+      local _1 at: usize
+    block-value: void
       block
-        let _4 parent: usize
-          binary /: usize
-            binary -: usize
-              local _3 at: usize
-              int 1: usize
-            int 2: usize
-        if: void
-          unary !: bool
-            binary ==: bool
-              call-method Ord::cmp: Ordering
-                call-method IndexMut::index_mut: &mut T
-                  field #0: List<T>
-                    local _0 self: BinaryHeap<T>
-                  local _4 parent: usize
-                ref: &&mut T
-                  call-method IndexMut::index_mut: &mut T
-                    field #0: List<T>
-                      local _0 self: BinaryHeap<T>
-                    local _3 at: usize
-              enum-variant Ordering#0: Ordering
+        let _4 held: T
+          builtin move_out: T
+            index: T
+              local _2 data: own ^mut T
+              local _3 hole: usize
+        while
+          binary >: bool
+            local _3 hole: usize
+            int 0: usize
           block
-            return: !
-        call-method List::swap: void
-          field #0: List<T>
-            local _0 self: BinaryHeap<T>
-          local _3 at: usize
-          local _4 parent: usize
-        assign =
-          local _3 at: usize
-          local _4 parent: usize
+            let _5 parent: usize
+              binary /: usize
+                binary -: usize
+                  local _3 hole: usize
+                  int 1: usize
+                int 2: usize
+            if: void
+              unary !: bool
+                binary ==: bool
+                  call-method Ord::cmp: Ordering
+                    index: T
+                      local _2 data: own ^mut T
+                      local _5 parent: usize
+                    ref: &T
+                      local _4 held: T
+                  enum-variant Ordering#0: Ordering
+              block
+                break: !
+            builtin construct: void
+              index: T
+                local _2 data: own ^mut T
+                local _3 hole: usize
+              builtin move_out: T
+                index: T
+                  local _2 data: own ^mut T
+                  local _5 parent: usize
+            assign =
+              local _3 hole: usize
+              local _5 parent: usize
+        builtin construct: void
+          index: T
+            local _2 data: own ^mut T
+            local _3 hole: usize
+          move: T
+            local _4 held: T
+body method BinaryHeap::sift_through -> void
+  param _0 self: BinaryHeap<T>
+  block
+    let _1 n: usize
+      call-method List::len: usize
+        field #0: List<T>
+          local _0 self: BinaryHeap<T>
+    if: void
+      binary <: bool
+        local _1 n: usize
+        int 2: usize
+      block
+        return: !
+    let _2 data: own ^mut T
+      field #0: own ^mut T
+        field #0: List<T>
+          local _0 self: BinaryHeap<T>
+    let _3 hole: usize
+      int 0: usize
+    block-value: void
+      block
+        let _4 held: T
+          builtin move_out: T
+            index: T
+              local _2 data: own ^mut T
+              int 0: usize
+        while
+          binary <: bool
+            binary +: usize
+              binary *: usize
+                local _3 hole: usize
+                int 2: usize
+              int 2: usize
+            local _1 n: usize
+          block
+            let _5 left: usize
+              binary +: usize
+                binary *: usize
+                  local _3 hole: usize
+                  int 2: usize
+                int 1: usize
+            let _6 larger: usize
+              binary +: usize
+                local _5 left: usize
+                cast: usize
+                  binary ==: bool
+                    call-method Ord::cmp: Ordering
+                      index: T
+                        local _2 data: own ^mut T
+                        local _5 left: usize
+                      ref: &T
+                        index: T
+                          local _2 data: own ^mut T
+                          binary +: usize
+                            local _5 left: usize
+                            int 1: usize
+                    enum-variant Ordering#0: Ordering
+            builtin construct: void
+              index: T
+                local _2 data: own ^mut T
+                local _3 hole: usize
+              builtin move_out: T
+                index: T
+                  local _2 data: own ^mut T
+                  local _6 larger: usize
+            assign =
+              local _3 hole: usize
+              local _6 larger: usize
+        if: void
+          binary <: bool
+            binary +: usize
+              binary *: usize
+                local _3 hole: usize
+                int 2: usize
+              int 1: usize
+            local _1 n: usize
+          block
+            builtin construct: void
+              index: T
+                local _2 data: own ^mut T
+                local _3 hole: usize
+              builtin move_out: T
+                index: T
+                  local _2 data: own ^mut T
+                  binary +: usize
+                    binary *: usize
+                      local _3 hole: usize
+                      int 2: usize
+                    int 1: usize
+            assign =
+              local _3 hole: usize
+              binary +: usize
+                binary *: usize
+                  local _3 hole: usize
+                  int 2: usize
+                int 1: usize
+        builtin construct: void
+          index: T
+            local _2 data: own ^mut T
+            local _3 hole: usize
+          move: T
+            local _4 held: T
+    call-method BinaryHeap::sift_up: void
+      local _0 self: BinaryHeap<T>
+      local _3 hole: usize
 body method BinaryHeap::pop -> T?
   param _0 self: BinaryHeap<T>
   block
@@ -149,9 +277,8 @@ body method BinaryHeap::pop -> T?
       call-method List::pop: T?
         field #0: List<T>
           local _0 self: BinaryHeap<T>
-    call-method BinaryHeap::sift_down: void
+    call-method BinaryHeap::sift_through: void
       local _0 self: BinaryHeap<T>
-      int 0: usize
     return: !
       local _2 top: T?
 body method BinaryHeap::clear -> void

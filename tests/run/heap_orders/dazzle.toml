@@ -1,0 +1,9 @@
+[module]
+name    = "heap_orders"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

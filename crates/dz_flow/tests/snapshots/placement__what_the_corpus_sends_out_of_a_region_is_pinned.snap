@@ -485,6 +485,8 @@ tests/run/hazards_threads
   src/main.dz:69:17 List<String>  shared region: `main`, lent to another thread
   src/main.dz:70:17 List<String>  shared region: `main`, lent to another thread
   src/main.dz:77:15 Rc<Tex>  heap: a `Weak` can outlive the scope
+tests/run/heap_orders
+  src/main.dz:78:62 String  heap: stored in `jobs` on every pass of a loop
 tests/run/homes_through_calls
   src/main.dz:42:19 Bag  heap: lent to `s.make`, which may build in it, and taken out by `s.make` and moved on (line 44)
   src/main.dz:56:19 Bag  heap: lent to `make_from`, which may build in it, and its elements sent on by `make_from` (line 57)
@@ -1142,4 +1144,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-403 programs, 48 importing C++ or fetching with git left out
+404 programs, 48 importing C++ or fetching with git left out

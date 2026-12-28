@@ -54,15 +54,58 @@ pub struct BinaryHeap<T: Ord> {
     /// @param v the element
     pub fn push(&mut self, v: T, loc: SourceLocation = #location) kills self@items sends v to self {
         m_items.push(v, loc)
-        let mut at = m_items.len() - 1
-        while at > 0 {
-            let parent = (at - 1) / 2
-            if !(m_items[parent] < m_items[at]) {
-                return
+        self.sift_up(m_items.len() - 1)
+    }
+
+    /// Move the element at `at` up until its parent is not smaller: held out while the parents
+    /// come down, each moved once, where swapping it with each moved two (T-1465).
+    #[inline]
+    fn sift_up(&mut self, at: usize) kills self@items {
+        // With the field's type, the list's own pointer, which moving an element out does not
+        // end, as in the sort's `partition_branchless`.
+        let data = m_items.m_data
+        let mut hole = at
+        unsafe {
+            let held = move_out(data[hole])
+            while hole > 0 {
+                let parent = (hole - 1) / 2
+                if !(data[parent] < held) {
+                    break
+                }
+                construct(data[hole], move_out(data[parent]))
+                hole = parent
             }
-            m_items.swap(at, parent)
-            at = parent
+            construct(data[hole], held)
         }
+    }
+
+    /// Put the first element where it belongs, after a `pop` put the last one there. It is
+    /// nearly always small, so the place it leaves goes all the way down, the larger child
+    /// coming up at each step with nothing asked of the element itself, and it goes up from the
+    /// bottom: half the comparisons, and none of them a branch no one can guess (T-1465).
+    #[inline]
+    fn sift_through(&mut self) kills self@items {
+        let n = m_items.len()
+        if n < 2 {
+            return
+        }
+        let data = m_items.m_data
+        let mut hole: usize = 0
+        unsafe {
+            let held = move_out(data[0])
+            while hole * 2 + 2 < n {
+                let left = hole * 2 + 1
+                let larger = left + (data[left] < data[left + 1]) as usize
+                construct(data[hole], move_out(data[larger]))
+                hole = larger
+            }
+            if hole * 2 + 1 < n {
+                construct(data[hole], move_out(data[hole * 2 + 1]))
+                hole = hole * 2 + 1
+            }
+            construct(data[hole], held)
+        }
+        self.sift_up(hole)
     }
 
     /// Take the largest element out.
@@ -75,7 +118,7 @@ pub struct BinaryHeap<T: Ord> {
         let last = m_items.len() - 1
         m_items.swap(0, last)
         let top = m_items.pop()
-        self.sift_down(0)
+        self.sift_through()
         return top
     }
 
