@@ -1,0 +1,21 @@
+// T-1504: a declaration whose value is a block takes several lines, each at its indentation.
+
+struct Settings {
+    pub size: i32 = { let a = 1
+        a + 2 }
+    pub step: fn(i32) -> i32 = fn(n: i32) -> i32 { let m = n + 1
+        return m * 2 }
+    pub text: &str = `raw
+  as it is`
+
+    const LIMIT: i32 = { let k = 4
+        k * k }
+
+    pub fn each(&self, by: fn(i32) -> i32 = fn(n: i32) -> i32 { let m = n - 1
+        return m }) -> i32 {
+        return by(self.size)
+    }
+}
+
+const TOP: i32 = { let k = 4
+    k * k }

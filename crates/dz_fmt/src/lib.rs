@@ -190,12 +190,10 @@ impl<'a> Printer<'a> {
         }
     }
 
-    /// Emit a complete line at the current indent.
+    /// Emit a complete line at the current indent; every line of it, where a block in a
+    /// field's default, say, has made it several (T-1504).
     fn line(&mut self, text: &str) {
-        self.flush_blank();
-        self.write_indent();
-        self.out.push_str(text);
-        self.out.push('\n');
+        self.emit_multiline(text);
     }
 
     /// Write the blank line an author left, unless it would open a scope: there is never a
