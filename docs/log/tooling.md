@@ -5214,3 +5214,9 @@ instance: a signature that holds for one and not for another would be an error i
 T-0583 taught the parser that a type ending in `>>` or `?` ends its line, and asked it only at a statement's end. A cast has its value read on before that: the next line's first token made the `<` of `List<List<i32>>` a less-than,
 or, where it is also an infix operator, went on with the value and said nothing, so `let a = n as i32?` and `-b` were one subtraction. The error was reported; the silent half was found by putting every start of a line
 after each ending and comparing the tree with the one after a single `>`, where the lexer ends the line. That comparison is the test. An expansion has no lines to ask of, so a macro's body still has the fault.
+
+## A rename follows a body's own declarations (T-1483; 2026-12-28)
+
+A `const` or a type declared in a function is lifted out of it before resolution under a name of its own, and what reads a tree afterwards has only that. The editor looked the written name up again,
+as a length or a type, and found the module's of the same name: `dz rename` changed the declaration and half its uses, and the program still compiled, with other numbers. The lifting says now which of its names each use is,
+and the editor asks that. It was found by renaming at random over `tests/run` and holding each program to its output, which finds what a test of one name cannot: a name written twice.

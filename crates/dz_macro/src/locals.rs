@@ -35,12 +35,8 @@ use crate::walk::{self, Hooks};
 /// Lifts every file's local declarations to module level. A file the parser saw none in, and
 /// that had no macro invocation (whose expansion may have written one), is left as it is, and
 /// so not copied if it is shared.
-/// Returns each lifted name with the name it was written with, for [`show_as_written`].
-pub fn hoist(
-    files: &mut HashMap<ModuleId, Vec<ParsedFile>>,
-    diags: &mut Diagnostics,
-) -> Vec<(String, String)> {
-    let mut names = Vec::new();
+pub fn hoist(files: &mut HashMap<ModuleId, Vec<ParsedFile>>, diags: &mut Diagnostics) -> Lifted {
+    let mut lifted_names = Lifted::default();
     let mut ids: Vec<ModuleId> = files.keys().copied().collect();
     ids.sort();
     for module in ids {
@@ -62,14 +58,25 @@ pub fn hoist(
                 pending: HashSet::new(),
                 said: HashSet::new(),
                 lifted: Vec::new(),
-                names: &mut names,
+                names: &mut lifted_names,
             };
             walk::items(&mut h, &mut ast.items);
             let lifted = h.lifted;
             ast.items.extend(lifted);
         }
     }
-    names
+    lifted_names
+}
+
+/// What [`hoist`] renamed.
+#[derive(Default)]
+pub struct Lifted {
+    /// Each lifted name with the name it was written with, for [`show_as_written`].
+    pub names: Vec<(String, String)>,
+    /// Each use of a local declaration, by where the name is written, and the name it was given.
+    /// The editor reads the source, where `Inner` in a body may be the body's or the module's,
+    /// and finds it here (T-1483).
+    pub uses: HashMap<(FileId, Span), String>,
 }
 
 /// Every diagnostic names a lifted declaration as it was written (D-0172 rule 7): the checker
@@ -154,7 +161,7 @@ struct Hoist<'a> {
     /// times is said once.
     said: HashSet<(Span, String)>,
     lifted: Vec<Item>,
-    names: &'a mut Vec<(String, String)>,
+    names: &'a mut Lifted,
 }
 
 /// The name a declaration is written with, if it has one.
@@ -301,7 +308,8 @@ impl Hoist<'_> {
         None
     }
 
-    fn rename(seg: &mut PathSegment, l: &Local) {
+    fn rename(&mut self, seg: &mut PathSegment, l: &Local) {
+        self.names.uses.insert((self.file, seg.name.span), l.hidden.clone());
         seg.name.name = l.hidden.clone();
         // The parameters it took from the functions around, after its own: added only where
         // the use spells the type's arguments or the type has none of its own, since an
@@ -711,7 +719,7 @@ impl Hooks for Hoist<'_> {
             };
             if let Some(written) = local {
                 let hidden = self.hidden(&written);
-                self.names.push((hidden.clone(), written.clone()));
+                self.names.names.push((hidden.clone(), written.clone()));
                 let members = type_members(&item.kind);
                 let entry = Local { hidden: hidden.clone(), added: extra, own, members };
                 let is_type = matches!(
@@ -759,7 +767,7 @@ impl Hooks for Hoist<'_> {
                 }
                 Some((_, Some(l))) => {
                     let l = l.clone();
-                    Self::rename(&mut p.segments[0], &l);
+                    self.rename(&mut p.segments[0], &l);
                 }
                 None => {}
             }
@@ -768,13 +776,15 @@ impl Hooks for Hoist<'_> {
         // `Shape::Circle`, `Parsed::new`: a path through a local type.
         if let Some((_, Some(l))) = self.find(&name, true, false) {
             let l = l.clone();
-            Self::rename(&mut p.segments[0], &l);
+            self.rename(&mut p.segments[0], &l);
         }
     }
 
     fn bare_case(&mut self, v: &mut VariantPat) {
         if let Some((_, Some(l))) = self.find(&v.name.name, false, true) {
-            v.constant = Some(Path::from(Ident::new(v.name.span, &l.hidden)));
+            let hidden = l.hidden.clone();
+            v.constant = Some(Path::from(Ident::new(v.name.span, &hidden)));
+            self.names.uses.insert((self.file, v.name.span), hidden);
         }
     }
 
@@ -791,7 +801,7 @@ impl Hooks for Hoist<'_> {
         }
         if let Some((_, Some(l))) = self.find(&name, true, false) {
             let l = l.clone();
-            Self::rename(&mut p.segments[0], &l);
+            self.rename(&mut p.segments[0], &l);
         }
     }
 

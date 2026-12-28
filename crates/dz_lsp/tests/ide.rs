@@ -2157,6 +2157,45 @@ fn main() {
 }
 ";
 
+/// A `const` or a type declared in a function is the function's wherever it is written, a length or
+/// a type included, and not the module's of the same name (D-0172, T-1483).
+#[test]
+fn a_body_s_own_declarations_are_renamed_whole() {
+    const TEXT: &str = "
+const N: usize = 3
+struct Part { pub a: i32 = 1 }
+enum Mode { Slow, Fast }
+
+fn first(p: &Part) -> [N]i32 { return [p.a, 0, 0] }
+
+fn main() {
+    const N: usize = 2
+    struct Part { pub a: i64 = 2 }
+    enum Mode { Off, On }
+    let mine: [N]i32
+    let part: Part = Part{}
+    let many: Part? = none
+    let mode: Mode = Mode::On
+    println!(\"{} {} {} {}\", mine.len, part.a, many == none, mode == Mode::Off)
+}
+";
+    let (a, f) = program("body_declarations", TEXT);
+    let named = |needle: &str, nth: usize, count: usize| {
+        let spans = ide::rename(&a, f, at(&a, f, needle, 0) + nth as u32, "Fresh").unwrap();
+        assert_eq!(spans.len(), count, "{needle}: {spans:?}");
+    };
+    named("N: usize = 3", 0, 2);
+    named("N: usize = 2", 0, 2);
+    named("[N]i32\n    let part", 1, 2);
+    named("Part { pub a: i32", 0, 2);
+    named("Part { pub a: i64", 0, 4);
+    named("Part? =", 0, 4);
+    named("Mode { Slow", 0, 1);
+    named("Mode { Off", 0, 4);
+    named("Mode::On", 0, 4);
+    named("On }", 0, 2);
+}
+
 /// The field a `#for` names: its hover says what the block may do with it, and every spelling
 /// of it is one name to go to and to rename (spec §13.6).
 #[test]

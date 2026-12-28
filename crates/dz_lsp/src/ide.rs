@@ -1632,7 +1632,9 @@ impl<'a> Query<'a> {
         Some(match r {
             Ref::Local(b, l) => b.local(*l).name.clone(),
             Ref::LoopField(b, c) => self.field_name(b, *c)?.to_owned(),
-            Ref::Symbol(s) | Ref::Ctor(s, _) => self.res.symbol(*s).name.clone(),
+            Ref::Symbol(s) | Ref::Ctor(s, _) => {
+                dz_resolve::shown(&self.res.symbol(*s).name).to_owned()
+            }
             Ref::Field(s, i) => self.fields(*s)?.get(*i)?.name.clone(),
             Ref::VariantField(s, v, i) => self.variants(*s)?.get(*v)?.fields.get(*i)?.name.clone(),
             Ref::Variant(s, v) => self.variants(*s)?.get(*v)?.name.clone(),

@@ -279,6 +279,11 @@ impl<'a> Query<'a> {
     fn path_ref(&self, file: FileId, tokens: &[Token], i: usize, text: &str) -> Option<Ref<'a>> {
         let module = self.module_of(file)?;
         let name = tokens[i].text(text);
+        // A declaration of the body around it is the module's under another name (D-0172).
+        let written = |j: usize| {
+            let lifted = self.a.local_uses.get(&(file, tokens[j].span));
+            lifted.map_or_else(|| tokens[j].text(text), String::as_str)
+        };
         // `f::Type`, the type of a `#for`'s field.
         if tokens.get(i + 1).map(|t| t.kind) == Some(TokenKind::ColonColon)
             && tokens.get(i + 2).is_some_and(|t| t.text(text) == "Type")
@@ -297,8 +302,7 @@ impl<'a> Query<'a> {
             {
                 start -= 2;
             }
-            let before: Vec<&str> =
-                (start..i - 1).step_by(2).map(|j| tokens[j].text(text)).collect();
+            let before: Vec<&str> = (start..i - 1).step_by(2).map(written).collect();
             if let Some((m, used)) = self.res.module_prefix(file, &before) {
                 if used == before.len() {
                     return self.res.lookup(m, name).map(Ref::Symbol);
@@ -319,7 +323,7 @@ impl<'a> Query<'a> {
         if i >= 1 && tokens[i - 1].kind == TokenKind::Dot {
             return None;
         }
-        self.res.lookup_in_file(module, file, name).map(Ref::Symbol)
+        self.res.lookup_in_file(module, file, written(i)).map(Ref::Symbol)
     }
 
     fn member_ref(&self, owner: SymbolId, name: &str) -> Ref<'a> {

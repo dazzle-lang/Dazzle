@@ -84,6 +84,8 @@ pub struct Analysis {
     pub expanded: HashMap<FileId, std::sync::Arc<dz_ast::SourceFileAst>>,
     /// Every invocation that was expanded, and where its macro is declared.
     pub expansions: Vec<dz_macro::Record>,
+    /// Each use of a declaration made inside a function, and the name it has in `files`.
+    pub local_uses: HashMap<(FileId, dz_span::Span), String>,
     pub resolution: Option<Resolution>,
     /// The typed tree, when checking ran (spec §17.1). `dz hir` prints it, and from M5 on
     /// flow analysis and codegen consume it.
@@ -313,6 +315,7 @@ pub fn analyse_selecting(
             files: HashMap::new(),
             expanded: HashMap::new(),
             expansions: Vec::new(),
+            local_uses: HashMap::new(),
             resolution: None,
             hir: None,
             table: None,
@@ -444,7 +447,7 @@ pub fn analyse_selecting(
         let to = if diags.has_errors() { &mut quiet } else { &mut diags };
         dz_macro::hoist(&mut files, to)
     } else {
-        Vec::new()
+        dz_macro::Lifted::default()
     };
 
     lap = timings.lap("#if and macros", lap);
@@ -681,8 +684,8 @@ pub fn analyse_selecting(
 
     // Names as written first, so `annotate`'s dedup also catches a mistake in a bound that
     // lifting copied onto a local declaration (D-0172).
-    dz_macro::show_as_written(&lifted, &mut diags);
-    dz_macro::show_as_written(&lifted, &mut flow_diags);
+    dz_macro::show_as_written(&lifted.names, &mut diags);
+    dz_macro::show_as_written(&lifted.names, &mut flow_diags);
     dz_macro::annotate(&expansions, &map, &mut diags);
     diags.sort_by_position();
     let this = dz_project::compat::Version::this();
@@ -693,6 +696,7 @@ pub fn analyse_selecting(
         files,
         expanded,
         expansions,
+        local_uses: lifted.uses,
         resolution,
         hir,
         table,

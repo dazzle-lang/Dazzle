@@ -76,7 +76,7 @@ pub fn intrinsic_literals(ast: &mut SourceFileAst, names: &[&str]) -> Vec<(Span,
     find.found
 }
 
-pub use locals::{hoist, show_as_written};
+pub use locals::{hoist, show_as_written, Lifted};
 
 /// Expand every invocation in the workspace, in place, and say what was expanded.
 pub fn expand(
