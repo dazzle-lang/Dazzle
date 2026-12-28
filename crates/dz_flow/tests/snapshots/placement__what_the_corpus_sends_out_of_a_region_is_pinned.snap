@@ -587,6 +587,8 @@ tests/run/map_values_that_grow
 tests/run/method_values
   src/main.dz:71:21 String::from  heap: passed to a function value
   src/main.dz:80:21 String::from  heap: passed to a function value
+tests/run/nested_calls
+  src/main.dz:36:30 String  heap: the value of a block (line 38)
 tests/run/nested_generics
   src/main.dz:43:18 String  heap: passed to `rows[…].push`
   src/main.dz:48:55 List<Tree<Wrap<Wrap<i32>>>>  heap: passed to `spawn` (line 50)
