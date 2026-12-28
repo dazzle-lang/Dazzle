@@ -26,6 +26,7 @@ pub use body::{clause_paths, declared};
 pub(crate) use held::with_held;
 pub use narrow::{body_kills, body_kills_cached, BodyKills, BodyKillsCache};
 pub(crate) use report::runs_as_default;
+pub(crate) use report::CLOSURES_TOGETHER;
 pub use report::{report, report_homes, report_missing_in};
 
 use std::cell::RefCell;

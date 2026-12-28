@@ -1,0 +1,47 @@
+// expect: DZ0424, DZ0424
+// says: `left` and `right` both write `p`
+// says: call what writes each field
+// T-1446: two closures that run at the same time and write two fields of one value both write it, since a
+// closure is given to its call with all that it captured. The message names the closures and the way out, whether
+// the value is a parameter or a local. In a method, a closure captures each field that it names, so two fields are two.
+
+struct Pair {
+    pub a: i32
+    pub b: i32
+
+    pub fn both(&mut self) lends self {
+        let left = fn() { a += 1 }
+        let right = fn() { b += 1 }
+        parallel {
+            left()
+            right()
+        }
+    }
+}
+
+fn of_a_parameter(p: &mut Pair) lends p {
+    let left = fn() { p.a += 1 }
+    let right = fn() { p.b += 1 }
+    parallel {
+        left()
+        right()
+    }
+}
+
+fn of_a_local() {
+    let mut p = Pair{}
+    let left = fn() { p.a += 1 }
+    let right = fn() { p.b += 1 }
+    parallel {
+        left()
+        right()
+    }
+    println!("{} {}", p.a, p.b)
+}
+
+fn main() {
+    let mut p = Pair{}
+    p.both()
+    of_a_parameter(&mut p)
+    of_a_local()
+}

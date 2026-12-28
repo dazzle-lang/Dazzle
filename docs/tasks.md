@@ -554,7 +554,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (18 open)
+## M22 — Placement finished (17 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -571,7 +571,6 @@ milestones' open tasks come after.
 - **[T-1394](tasks/T-1394-reference-checker-over-simple-instructions.md)** The reference checker over simple instructions · feature, flow
 - **[T-1435](tasks/T-1435-text-pushed-through-view-struct-of-self.md)** A text pushed through a view struct made over `self`'s lists goes to the heap · bug, flow
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
-- **[T-1446](tasks/T-1446-dz0424-local-or-self-fields-does.md)** DZ0424 of a local's or self's fields does not name the way out · bug, flow
 - **[T-1448](tasks/T-1448-each-format-zeroes-640-bytes-it.md)** Each format! zeroes 640 bytes it does not use · feature, std
 - **[T-1453](tasks/T-1453-kills-of-a-c-class-with-no-destructor.md)** A function that calls a method of a C++ class with no destructor need not say `kills` · bug, flow
 

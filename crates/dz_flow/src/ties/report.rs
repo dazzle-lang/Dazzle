@@ -520,16 +520,23 @@ pub fn report(
             Some(p) => format!("`{writer}` {writes} `{p}`"),
             None => format!("`{writer}` writes through this"),
         };
-        diags.push(
-            Diagnostic::error(codes::PARALLEL_CONFLICT, message)
-                .at(file, c.other_at, label)
-                .with_secondary(file, c.writer_at, wrote)
-                .with_help(
-                    "the calls in `parallel` run at the same time, so a place one of them writes \
-                     is touched by no other: give each call memory of its own, or call these two \
-                     one after the other (spec §22.3)",
-                ),
-        );
+        let d = Diagnostic::error(codes::PARALLEL_CONFLICT, message)
+            .at(file, c.other_at, label)
+            .with_secondary(file, c.writer_at, wrote)
+            .with_help(
+                "the calls in `parallel` run at the same time, so a place one of them writes \
+                 is touched by no other: give each call memory of its own, or call these two \
+                 one after the other (spec §22.3)",
+            );
+        // The two may write fields of their own, which a call would say and a closure does not.
+        let is_whole = |p: &Place| {
+            p.steps.is_empty()
+                && matches!(body.local(p.local).ty.peeled_refs(), dz_hir::ty::Ty::Named { .. })
+        };
+        let of_closures = c.other_writes
+            && c.place.as_ref().is_some_and(is_whole)
+            && (is_closure(body, c.writer) || is_closure(body, c.other));
+        diags.push(if of_closures { d.with_note(CLOSURES_TOGETHER) } else { d });
     }
     for (sym, at, through) in &a.thread_locals_lent {
         let name = &res.symbol(*sym).name;
@@ -1680,9 +1687,22 @@ fn call_name(body: &Body, res: &Resolution, call: dz_hir::ExprId) -> String {
             dz_hir::ExprKind::Local(l) => format!("{}.{name}", body.local(l).name),
             _ => name.clone(),
         },
-        dz_hir::Callee::Value(_) => "the function value".to_owned(),
+        dz_hir::Callee::Value(f) => match body.expr(*f).kind {
+            dz_hir::ExprKind::Local(l) => body.local(l).name.clone(),
+            _ => "the function value".to_owned(),
+        },
     }
 }
+
+/// Whether `call` calls a function value, which a closure is.
+fn is_closure(body: &Body, call: dz_hir::ExprId) -> bool {
+    matches!(&body.expr(call).kind, dz_hir::ExprKind::Call { callee: dz_hir::Callee::Value(_), .. })
+}
+
+/// Said where two closures that run at the same time write one value (T-1446).
+pub(crate) const CLOSURES_TOGETHER: &str = "a closure is given to its call with all that it captured, so two that write two fields \
+     of one value both write it: call what writes each field, `parallel { add(&mut p.a)  add(&mut p.b) }` \
+     (spec §22.7)";
 
 /// The `in` a function could write, for [`narrower_in`].
 struct NarrowerIn {

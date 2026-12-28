@@ -361,11 +361,7 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
              other (spec §22.3)",
                 );
             let d = match by_value {
-                true => d.with_note(
-                    "a closure is given to its call with all that it captured, so two that write two fields \
-             of one value both write it: call what writes each field, `parallel { add(&mut p.a)  add(&mut p.b) }` \
-             (spec §22.7)",
-                ),
+                true => d.with_note(crate::ties::CLOSURES_TOGETHER),
                 false => d,
             };
             with_shared_note(d, rc)
