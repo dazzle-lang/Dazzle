@@ -1,0 +1,43 @@
+// expect: DZ0503, DZ0503, DZ0503, DZ0503, DZ0503
+// says: write its fields, `Slot::Two{ … }`, or give it a `Two` already made
+//
+// `Slot::Two(1, 2)` calls the constructor of the struct that the variant carries, and `Slot::Two(two)`
+// wraps one already made (spec §7.5). A struct with no constructor has none to call (T-1518): it was
+// accepted, and the build then failed.
+
+struct Empty {}
+
+struct Two {
+    pub a: i32
+    pub b: i32
+}
+
+struct Made {
+    pub a: i32
+
+    pub Made(a: i32) {
+        self.a = a
+    }
+}
+
+union Slot {
+    Empty
+    Two
+    Made
+}
+
+union Either<T> {
+    Empty
+    Two
+}
+
+fn main() {
+    let _pair = Slot::Two(1, 2)
+    let _one = Slot::Two(Empty{})
+    let _none = Slot::Empty()
+    let _dot: Slot = .Empty(7)
+    let _generic = Either<i32>::Two(1, 2)
+    let _fields = Slot::Two{ a: 1, b: 2 }
+    let _wrapped = Slot::Two(Two{ a: 1, b: 2 })
+    let _called = Slot::Made(1)
+}

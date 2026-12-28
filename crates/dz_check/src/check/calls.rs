@@ -988,6 +988,19 @@ impl Body<'_, '_> {
                     for a in args {
                         self.expr(a, None);
                     }
+                    let union = self.cx.res.symbol(owner).name.clone();
+                    let name = self.cx.res.symbol(carried).name.clone();
+                    let variant = &last.name.name;
+                    self.cx.error_help(
+                        codes::NOT_CALLABLE,
+                        last.span,
+                        format!("`{name}` has no constructor for `{union}::{variant}(…)` to call"),
+                        format!("only a `{name}` can be given here"),
+                        format!(
+                            "write its fields, `{union}::{variant}{{ … }}`, or give it a `{name}` \
+                             already made (spec §7.5)"
+                        ),
+                    );
                     return self.mk(e, Ty::Error, hir::ExprKind::Error);
                 }
             }
