@@ -41,6 +41,27 @@ impl Drop for Noisy {
     }
 }
 
+// A request that has the way to answer it.
+struct Ask {
+    pub n:     i32
+    pub reply: Sender<i32>
+}
+
+struct Link {
+    pub back: Sender<Link>
+
+    pub Link(b: Sender<Link>) {
+        back = b
+    }
+}
+
+/// Answers one, and ends once a second is queued.
+fn answer_one(jobs: Receiver<Ask>, asked: Receiver<i32>) {
+    let a = jobs.recv() or return
+    a.reply.send(a.n * 2)
+    let _queued = asked.recv()
+}
+
 fn main() {
     // Eight threads ask for the table at once, and it is built once.
     let (totals, results) = channel<i64>()
@@ -96,10 +117,44 @@ fn main() {
     }
     println!("sent: {}", tx2.send(8))
 
-    // What no one received is dropped with the channel.
+    // What no one received is dropped with the receiver.
     let (tx3, rx3) = channel<Noisy>()
     tx3.send(Noisy{ id: 1 })
     tx3.send(Noisy{ id: 2 })
     let first = rx3.recv() or Noisy{}
     println!("received {}", first.id)
+
+    // At that moment, while a sender lives, and no later (D-0274, T-1488).
+    let (tx4, rx4) = channel<Noisy>()
+    tx4.send(Noisy{ id: 4 })
+    {
+        let _gone = rx4
+    }
+    println!("sent: {}", tx4.send(Noisy{ id: 5 }))
+
+    // So who waits for the answer of a request that nobody took hears that there is none.
+    let (jobs, inbox) = channel<Ask>()
+    let (told, asked) = channel<i32>()
+    let mut worker = spawn(answer_one, inbox, asked)
+    for i in 1..3 {
+        let (reply, answer) = channel<i32>()
+        jobs.send(Ask{ n: i, reply: reply })
+        if i == 2 {
+            told.send(0)
+        }
+        println!("asked {}, told {}", i, answer.recv() or -1)
+    }
+    worker.join()
+
+    // The queue may hold the last senders of its own channel.
+    let (tx5, rx5) = channel<Link>()
+    tx5.send(Link(tx5.clone()))
+    let last = tx5.clone()
+    tx5.send(Link(last))
+    {
+        let _mine = tx5
+    }
+    {
+        let _gone = rx5
+    }
 }

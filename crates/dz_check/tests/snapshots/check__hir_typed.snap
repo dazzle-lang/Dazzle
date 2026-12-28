@@ -30784,7 +30784,12 @@ body drop Receiver -> void
       field #4: bool
         local _2 s: &mut ChannelState<T>
       bool false: bool
-    let _3 gone: bool
+    let _3 _left: Deque<T>
+      call take: Deque<T>
+        ref mut: &mut Deque<T>
+          field #2: Deque<T>
+            local _2 s: &mut ChannelState<T>
+    let _4 gone: bool
       binary ==: bool
         field #3: usize
           local _2 s: &mut ChannelState<T>
@@ -30792,7 +30797,7 @@ body drop Receiver -> void
     call channel_unlock: void
       local _2 s: &mut ChannelState<T>
     if: void
-      local _3 gone: bool
+      local _4 gone: bool
       block
         block-value: void
           block

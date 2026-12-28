@@ -4,5 +4,10 @@ empty: true
 got: 7
 sent: false
 received 1
+dropped 4
+dropped 5
+sent: false
+asked 1, told 2
+asked 2, told -1
 dropped 1
 dropped 2

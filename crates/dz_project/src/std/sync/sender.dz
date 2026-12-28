@@ -53,7 +53,7 @@ impl<T> Drop for Sender<T> {
         let gone = last && !s.receiving
         channel_unlock(s)
         if gone {
-            // The last end: what no one received goes with the state.
+            // The last end. The queue is empty: the receiver took what was in it.
             unsafe {
                 destroy(state[0])
                 Allocators::Global.free(

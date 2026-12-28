@@ -2,7 +2,7 @@
 id: T-1488
 title: A value left in a channel whose receiver is gone waits for the last sender, and may hang the program
 milestone: M22
-status: open
+status: done
 kind: bug
 area: std
 filed: 2026-12-27
@@ -51,6 +51,10 @@ the memory of a long queue whose senders live on. Nothing written today would se
 The change: `Receiver`'s `drop` takes `items` out under the lock (`take(&mut s.items)`), and lets them go after unlocking, since
 one of them may hold a `Sender` of this same channel, whose `drop` takes the lock. The free of the state then has to be decided
 after that. And the sentence of §22.14, with a row in §21.
+
+**Done 2026-12-28**, as recommended (D-0274, r522). The receiver's `drop` takes the queue out under the lock and lets it go after giving the
+lock back. `tests/run/channels` has the request that no one took, which waited for ever before, and a queue that holds the last
+senders of its own channel.
 
 ## Where the code is
 

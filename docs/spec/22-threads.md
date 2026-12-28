@@ -786,8 +786,10 @@ fn main() {
   gone and nothing is left, which is how a receiver knows sending is over. **`try_recv()`**
   does not wait, and gives `none` when nothing is there now.
 - A `Sender<T>` is `Send` and `Share`, and a `Receiver<T>` is `Send`, when `T` is `Send`.
-  Neither holds an `Rc`, which `spawn` refuses (§22.4). What no one received is dropped with
-  the channel, when its last end goes.
+  Neither holds an `Rc`, which `spawn` refuses (§22.4).
+- What no one received is dropped when the `Receiver` is, though senders are left (D-0274). So a
+  request that carries the `Sender` of its answer is never kept by a thread that has ended: that
+  `Sender` goes with it, and whoever waits for the answer gets `none`.
 
 Not built: a bounded channel, whose `send` waits when it is full, and one with several
 receivers. Either can be added beside this one.

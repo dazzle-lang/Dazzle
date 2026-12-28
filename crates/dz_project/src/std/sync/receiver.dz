@@ -42,10 +42,12 @@ impl<T> Drop for Receiver<T> {
         let s = unsafe { state or return }
         channel_lock(s)
         s.receiving = false
+        // Nobody can receive what is queued any more (spec §22.14). It goes as this ends, with the
+        // lock given back: a sender of this same channel may be in it, and its `drop` takes the lock.
+        let _left = take(&mut s.items)
         let gone = s.senders == 0
         channel_unlock(s)
         if gone {
-            // The last end: what no one received goes with the state.
             unsafe {
                 destroy(state[0])
                 Allocators::Global.free(
