@@ -425,6 +425,9 @@ jobs:
       - name: What runs with no call written, beside a view
         run: python3 tools/fuzz_handles.py target/debug/dz --work target/handles
 
+      - name: Text that dies, where static text is promised
+        run: python3 tools/fuzz_static_text.py target/debug/dz --count 400 --jobs 4 --work target/static_text
+
   # Spec §22 promises that safe code has no data race either. The evidence is every program
   # that starts a thread, and `examples/ecs`, built under ThreadSanitizer with regions on and
   # off and with the memory tracker (T-0248). A job of its own, since ThreadSanitizer cannot be

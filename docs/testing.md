@@ -557,6 +557,14 @@ python3 tools/fuzz_handles.py target/release/dz              # all of them, some
 python3 tools/fuzz_handles.py target/release/dz --only sort  # those with that in their name
 ```
 
+**`tools/fuzz_static_text.py`** (T-1523) declares a place that holds a `const &str` in a random type, takes it on through
+references, slices, calls, closures and arms whose types may have dropped the `const` at any level, and writes text that is freed
+through the last. What `dz check` accepts is run, and a promised text that reads as the freed one is a hole. It needs no sanitizer.
+
+```bash
+python3 tools/fuzz_static_text.py target/release/dz --seed 2 --count 3000
+```
+
 **`tools/fuzz_mutate.py`** (T-0877, T-0878) changes a word or a line of the programs of `tests/run`, and holds each that `dz check`
 still accepts: its C builds with every warning an error, it runs with AddressSanitizer, and it never ends at code marked unreachable.
 
