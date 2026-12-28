@@ -1,0 +1,5 @@
+line 1
+line 2
+main ends
+drop a static of the program
+the log closes after 2 lines

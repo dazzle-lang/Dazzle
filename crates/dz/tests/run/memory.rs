@@ -156,6 +156,48 @@ fn regions_run_past_the_end_of_their_stack() {
     let _ = std::fs::remove_dir_all(&copy);
 }
 
+/// Runs the release build of the project in `dir` `times` over: each ends with code `code`, however
+/// its threads run on.
+fn ends_every_time(dir: &Path, name: &str, times: usize, code: i32) {
+    let built = Command::new(dz()).args(["build", "--release"]).arg(dir).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let exe = dir.join("build/c/bin").join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    for run in 0..times {
+        let out = Command::new(&exe).output().unwrap();
+        assert_eq!(out.status.code(), Some(code), "{name}, run {run}: {}", out.status);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A program ends with its code though its threads run on, whichever ends it (T-1513). On Windows it
+/// crashed now and then, in a quarter of the runs where many threads print as `main` returns, so
+/// each is run many times.
+#[test]
+fn a_program_ends_with_its_code_beside_threads_that_run_on() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let manifest = |name: &str| {
+        format!(
+            "[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std = {{ open = true }}\n\n[build]\noutput = \"executable\"\n"
+        )
+    };
+    let prints = "fn prints() {\n    loop {\n        println!(\"a thread that runs on\")\n        \
+                  Time::sleep(Duration::from_millis(1))\n    }\n}\n\nfn main() {\n    for _ in 0..100 {\n        \
+                  let _t = spawn(prints)\n    }\n    Time::sleep(Duration::from_millis(40))\n";
+    for (name, end, code) in [
+        ("returned_beside_threads", "}\n", 0),
+        ("exited_beside_threads", "    Process::exit(7)\n}\n", 7),
+    ] {
+        let dir = scratch(&format!("dz_{name}"), &manifest(name), &format!("{prints}{end}"));
+        ends_every_time(&dir, name, 30, code);
+    }
+    let many = copy_fixture("exit_on_many_threads", "dz_exit_on_many_threads");
+    ends_every_time(&many, "exit_on_many_threads", 30, 0);
+}
+
 /// A container asked for more than an allocation holds panics at the line that asked (spec
 /// §14.4, T-0788), where it got a small block and wrote past it. A program panics once, so
 /// `tests/run/capacity_overflow` runs one request for each name it is given, and each is

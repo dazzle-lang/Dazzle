@@ -1,0 +1,24 @@
+// `exit` on many threads at once, and `main` returning beside them (spec §14.4, T-1513): the first to
+// come ends the program and decides its code, and the rest wait. C says nothing of `exit` called twice.
+static READY: Atomic<i32> = Atomic<i32>(0)
+
+const THREADS: i32 = 64
+
+fn stop() {
+    READY.add(1)
+    while READY.load() <= THREADS {
+        Time::sleep(Duration::from_millis(1))
+    }
+    Process::exit(0)
+}
+
+fn main() {
+    println!("all of them end it")
+    for _ in 0..THREADS {
+        let _t = spawn(stop)
+    }
+    while READY.load() < THREADS {
+        Time::sleep(Duration::from_millis(1))
+    }
+    READY.add(1)
+}

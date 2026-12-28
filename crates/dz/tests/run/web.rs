@@ -15,6 +15,7 @@ const HOST_ONLY: &[(&str, &str)] = &[
         "exit_on_a_thread",
         "`main` never yields, so the page never hears that a thread called `exit`",
     ),
+    ("exit_on_many_threads", "64 threads are 64 workers of a page"),
     ("thread_statics", "its C library starts the threads, which a web build does not see (T-0503)"),
 ];
 

@@ -968,7 +968,10 @@ fn harness_main(tests: &[(String, String)], bench: bool, profile: bool) -> Strin
         let q = quote(name);
         let _ = writeln!(list, "        puts({q});");
         let call = if bench { format!("dz_run_bench({c})") } else { format!("{c}()") };
-        let _ = writeln!(dispatch, "    if (strcmp(argv[1], {q}) == 0) {{ {call}; return 0; }}");
+        let _ = writeln!(
+            dispatch,
+            "    if (strcmp(argv[1], {q}) == 0) {{ {call}; dz_end_first(0); return 0; }}"
+        );
     }
     let timing = if bench {
         "\nstatic void dz_run_bench(void (*body)(void)) {\n\
@@ -1676,14 +1679,15 @@ impl<'a> Gen<'a> {
             matches!(sym.and_then(|s| self.table.get(s)), Some(ItemSig::Fn(f)) if f.fallible);
         let failed = self.res.lookup(self.res.prelude, "main_failed");
         let Some(failed) = failed.filter(|_| fallible).and_then(|s| self.fn_name(s, &[])) else {
-            return format!("    {entry}();\n    return 0;\n");
+            return format!("    {entry}();\n    dz_end_first(0);\n    return 0;\n");
         };
         let result = self.c_ty(&Ty::Fallible(std::sync::Arc::new(Ty::Void)));
         // The caller keeps the error, and nothing frees a region here: its message is on the heap.
         let place =
             if self.named_takes_result(entry) { self.heap_placement_text() } else { String::new() };
         format!(
-            "    {result} ran = {entry}({place});\n    return ran.ok ? 0 : {failed}(ran.error);\n"
+            "    {result} ran = {entry}({place});\n    const int code = ran.ok ? 0 : {failed}(ran.error);\n    \
+             dz_end_first(code);\n    return code;\n"
         )
     }
 

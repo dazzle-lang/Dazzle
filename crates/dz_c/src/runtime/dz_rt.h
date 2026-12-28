@@ -539,6 +539,8 @@ void dz_thread_statics_drop(void);
 // Whether the program's statics may be dropped as it ends: no other thread of its own is
 // running, which might be using one (spec §7.7, D-0186).
 bool dz_statics_unused(void);
+// Called before `exit(code)` and before `main` returns `code`: it comes back on one thread only.
+void dz_end_first(int32_t code);
 // The type table's row `id` (spec §13.5), in `dz_glue.c`.
 const void* dz_reflect_entry(uint32_t id);
 /* `fill` run once, by the first thread to ask, every caller returning only once it has: the

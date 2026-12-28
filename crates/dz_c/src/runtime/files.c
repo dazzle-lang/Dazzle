@@ -966,7 +966,51 @@ void dz_native_process_env_done(dz_str value) { (void)value; }
 
 void dz_native_process_flush(void) { fflush(stdout); }
 
+// How a program ends beside threads that run on (T-1513).
+//
+// Microsoft's C library, linked into the program, takes its streams down and only then ends the
+// process: a thread that printed in between was given a lock no longer there, and the program crashed
+// where it should have ended with a code. So the process is ended by the last thing `exit` runs,
+// before that. It is the last for being registered first, ahead of the constructors of C++, whose
+// destructors then run as they should. The other C libraries end the process first, or keep the locks.
+#if defined(_MSC_VER)
+static atomic_bool dz_ends_by_itself;
+static int32_t dz_end_code;
+static void __cdecl dz_end_process(void) {
+    if (!atomic_load(&dz_ends_by_itself)) { return; }
+    fflush(NULL);
+    ExitProcess((UINT)dz_end_code);
+}
+static void __cdecl dz_end_register(void) { atexit(&dz_end_process); }
+#pragma section(".CRT$XCB", long, read)
+extern void(__cdecl* const dz_end_registered)(void);
+__declspec(allocate(".CRT$XCB")) void(__cdecl* const dz_end_registered)(void) = dz_end_register;
+#pragma comment(linker, "/include:dz_end_registered")
+#endif
+
+// One thread ends the program, the first to come here, and another that comes meanwhile waits for
+// the end: C leaves undefined what `exit` called twice does. One already ending it goes on, as a
+// `drop` that `exit` runs may ask for it again. Not on the web, where a thread's `exit` is the
+// page's to carry out, once the page's own thread lets it, so that thread must not wait for it.
+void dz_end_first(int32_t code) {
+#if !defined(__EMSCRIPTEN__)
+    static atomic_int ending;
+    static _Thread_local bool mine;
+    if (!mine && atomic_exchange(&ending, 1) != 0) {
+        for (;;) { dz_native_sleep_nanos(1000000000); }
+    }
+    mine = true;
+#endif
+#if defined(_MSC_VER)
+    dz_end_code = code;
+    atomic_store(&dz_ends_by_itself, true);
+#else
+    (void)code;
+#endif
+}
+
 void dz_native_process_exit(int32_t code) {
+    dz_end_first(code);
     fflush(NULL);
     exit(code);
 }

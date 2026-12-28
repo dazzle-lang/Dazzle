@@ -1,0 +1,16 @@
+[module]
+name    = "cpp_statics_at_the_end"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+log = { cpp = "log" }
+
+[cpp.libs.log]
+root         = "vendor"
+sources      = ["log.cpp"]
+include_dirs = ["."]
+import       = ["log.h"]
+
+[build]
+output = "executable"

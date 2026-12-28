@@ -1,0 +1,23 @@
+// A C++ library's static object is destroyed as the program ends, after Dazzle's own statics, though a
+// thread runs on and the program ends before C takes its streams down (spec §14.4, T-1513).
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        if !self.name.is_empty() {
+            println!("drop {}", self.name)
+        }
+    }
+}
+
+static KEPT: Mutex<Loud> = Mutex<Loud>(Loud{ name: String("a static") })
+
+fn main() {
+    KEPT.lock().get_mut().name.push_str(" of the program")
+    log::log_line(1)
+    log::log_line(2)
+    println!("main ends")
+    Process::exit(0)
+}

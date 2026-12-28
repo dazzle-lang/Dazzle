@@ -1,0 +1,9 @@
+[module]
+name    = "exit_on_many_threads"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
