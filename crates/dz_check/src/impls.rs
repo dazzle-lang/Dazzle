@@ -637,23 +637,23 @@ impl TypeTable {
     /// destructor as part of the derived one, and reporting the base's `impl Drop` as the
     /// derived type's would emit a second destructor that ran the same body twice.
     pub fn impls_for(&self, ty: &Ty) -> Vec<(usize, TraitRef, HashMap<u32, Ty>)> {
-        self.impls_of(ty, None)
+        self.impls_of(ty, |_| true)
     }
 
-    /// [`impls_for`](Self::impls_for), of one trait when `only` names it. Each
+    /// [`impls_for`](Self::impls_for), of the traits `wanted` says yes to. Each
     /// implementation of another trait is passed over before asking whether it applies,
     /// which is most of the asking: instantiation resolves every operator and call this way,
     /// and was half of an editor's keystroke on the roguelike (T-0023).
     fn impls_of(
         &self,
         ty: &Ty,
-        only: Option<SymbolId>,
+        wanted: impl Fn(SymbolId) -> bool,
     ) -> Vec<(usize, TraitRef, HashMap<u32, Ty>)> {
-        let wanted = |i: &usize| only.is_none_or(|t| self.impls[*i].trait_ref.trait_sym == t);
+        let wanted = |i: &usize| wanted(self.impls[*i].trait_ref.trait_sym);
         let direct: Vec<(usize, TraitRef, HashMap<u32, Ty>)> = self
             .impls_that_might_apply(ty)
             .into_iter()
-            .filter(wanted)
+            .filter(&wanted)
             .filter_map(|i| {
                 let imp = &self.impls[i];
                 let map = self.impl_applies(imp, ty)?;
@@ -680,7 +680,7 @@ impl TypeTable {
             // base the type adds fields to: `Eq` on `Vec2` would call two `Vec3`s equal
             // whatever their `z` (spec §7.3, T-0619). Fields are flat, the base's first.
             let adds_fields = self.struct_sig(base).map_or(0, |s| s.fields.len()) < own_fields;
-            for i in self.impls_that_might_apply(&base_ty).into_iter().filter(wanted) {
+            for i in self.impls_that_might_apply(&base_ty).into_iter().filter(&wanted) {
                 let imp = &self.impls[i];
                 if Some(imp.trait_ref.trait_sym) == self.drop_trait
                     || Some(imp.trait_ref.trait_sym) == self.copy_trait
@@ -715,7 +715,7 @@ impl TypeTable {
         };
         self.with_bases(sym).into_iter().skip(1).find(|&base| {
             let base_ty = Ty::Named { sym: base, args: self.args_as(sym, &args, base) };
-            !self.impls_of(&base_ty, Some(trait_sym)).is_empty()
+            !self.impls_of(&base_ty, |t| t == trait_sym).is_empty()
         })
     }
 
@@ -743,7 +743,7 @@ impl TypeTable {
 
     /// The implementation of exactly `r` for `ty`.
     pub fn impl_of(&self, r: &TraitRef, ty: &Ty) -> Option<(usize, HashMap<u32, Ty>)> {
-        self.impls_of(ty, Some(r.trait_sym))
+        self.impls_of(ty, |t| t == r.trait_sym)
             .into_iter()
             .find(|(_, x, _)| x.trait_sym == r.trait_sym && x.args == r.args)
             .map(|(i, _, m)| (i, m))
@@ -814,10 +814,35 @@ impl TypeTable {
                 return true;
             }
         }
-        let direct = if ty::is_abstract(t) { self.abstract_bounds(t) } else { self.traits_of(t) };
+        let direct = if ty::is_abstract(t) {
+            self.abstract_bounds(t)
+        } else {
+            // Only what leads to `r`: `List<List<i32>>` asked about each trait a `List` has, each
+            // of which asks the same of its elements, took four times as long a level (T-1457).
+            let leads = |x| self.requires(x, r.trait_sym);
+            self.impls_of(t, leads).into_iter().map(|(_, r, _)| r).collect()
+        };
         self.trait_closure(&direct, t)
             .iter()
             .any(|x| x.trait_sym == r.trait_sym && x.args == r.args)
+    }
+
+    /// Whether `t` is `wanted`, or a trait that requires it, by name alone (spec §7.6).
+    fn requires(&self, t: SymbolId, wanted: SymbolId) -> bool {
+        let mut seen = vec![t];
+        let mut next = 0;
+        while let Some(&t) = seen.get(next) {
+            if t == wanted {
+                return true;
+            }
+            for s in self.supertraits(t) {
+                if !seen.contains(&s.trait_sym) {
+                    seen.push(s.trait_sym);
+                }
+            }
+            next += 1;
+        }
+        false
     }
 
     /// Does `t` implement `r` itself, rather than by way of a trait that requires it? What
@@ -854,7 +879,8 @@ impl TypeTable {
         arg: Option<&Ty>,
         ret: Option<&Ty>,
     ) -> Option<(usize, HashMap<u32, Ty>)> {
-        let found: Vec<(usize, TraitRef, HashMap<u32, Ty>)> = self.impls_of(recv, Some(trait_sym));
+        let found: Vec<(usize, TraitRef, HashMap<u32, Ty>)> =
+            self.impls_of(recv, |t| t == trait_sym);
         if found.len() > 1 {
             let by = |pick: &dyn Fn(&crate::FnSig) -> bool| {
                 found.iter().position(|(_, r, _)| {

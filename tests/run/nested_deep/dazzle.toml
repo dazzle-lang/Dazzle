@@ -1,0 +1,9 @@
+[module]
+name    = "nested_deep"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

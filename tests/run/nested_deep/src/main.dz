@@ -1,0 +1,68 @@
+// Twenty-four loops one in another, each checked once more than the one around it, was sixteen million
+// checks of the innermost (T-1456); and what a list of lists has was asked of each level four times
+// over (T-1457). Neither ended.
+fn count(once: &List<i32>) -> i32 {
+    let mut n = 0
+    for &x0 in once {
+        for &x1 in once {
+            for &x2 in once {
+                for &x3 in once {
+                    for &x4 in once {
+                        for &x5 in once {
+                            for &x6 in once {
+                                for &x7 in once {
+                                    for &x8 in once {
+                                        for &x9 in once {
+                                            for &x10 in once {
+                                                for &x11 in once {
+                                                    for &x12 in once {
+                                                        for &x13 in once {
+                                                            for &x14 in once {
+                                                                for &x15 in once {
+                                                                    for &x16 in once {
+                                                                        for &x17 in once {
+                                                                            for &x18 in once {
+                                                                                for &x19 in once {
+                                                                                    for &x20 in once {
+                                                                                        for &x21 in once {
+                                                                                            for &x22 in once {
+                                                                                                for &x23 in once {
+                                                                                                    n += x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17 + x18 + x19 + x20 + x21 + x22 + x23
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return n
+}
+
+fn main() {
+    let mut once = List<i32>()
+    once.push(1)
+    println!("{}", count(&once))
+
+    let mut deep = List<List<List<List<List<List<List<List<List<List<List<List<List<List<String>>>>>>>>>>>>>>()
+    deep.push(List<List<List<List<List<List<List<List<List<List<List<List<List<String>>>>>>>>>>>>>())
+    let copy = deep.clone()
+    deep.clear()
+    println!("{} {}", deep.len(), copy.len())
+}

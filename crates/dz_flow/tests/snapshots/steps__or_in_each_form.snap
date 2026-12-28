@@ -52,17 +52,15 @@ b2:
     %4 = &e.message
     arg· := %4
     fmt· = call `Formatter::stream`(0) [format]
-    %5 = &mut fmt·
-    call `Formatter::begin_arg`(%5, lit, lit) [format]
-    %6 = &arg·*
+    %5 = &arg·*
+    %6 = &mut fmt·
+    call `Format::format`(%5, %6) [format]
     %7 = &mut fmt·
-    call `Format::format`(%6, %7) [format]
-    %8 = &mut fmt·
-    call `Formatter::finish`(%8, lit) [format]
+    call `Formatter::finish`(%7, lit) [format]
     drop fmt·
-    %9 := lit
+    %8 := lit
     drop e
-    return %9
+    return %8
 
 fn `t_ignore`(n: i32)
 b0:

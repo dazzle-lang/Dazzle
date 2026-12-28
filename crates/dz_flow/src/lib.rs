@@ -920,12 +920,20 @@ impl<'a> Flow<'a> {
         self.quiet = was_quiet;
         // A pass starts again from the body's end, when that is reachable, and from each
         // `continue`: not from a `return`, which leaves the function, nor a `break` (T-0227).
-        let ended = std::mem::replace(&mut self.moved, entry);
+        let ended = std::mem::replace(&mut self.moved, entry.clone());
         if !diverges {
             join(&mut self.moved, ended);
         }
         for state in first.continues {
             join(&mut self.moved, state);
+        }
+        // The next pass starts as this one did, so it would end as it did, and nothing is told of
+        // it here. Walked all the same, each loop doubled the time of the one around it (T-1456).
+        if was_quiet && self.freed_by.is_empty() && self.moved == entry {
+            for state in first.breaks {
+                join(&mut self.moved, state);
+            }
+            return;
         }
         let again = self.moved.clone();
         revive_fresh(self);
