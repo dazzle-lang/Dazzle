@@ -161,7 +161,7 @@ def run(dz, file, cc):
         (at / "dazzle.toml").write_text(MANIFEST, encoding="utf-8")
         b = subprocess.run([dz, "build", str(at)], capture_output=True, env=env, timeout=300)
         if b.returncode:
-            return "unbuilt", b.stderr.decode("utf-8", "replace")[-600:]
+            return "unbuilt", f"ended with {b.returncode}: " + " ".join(b.stderr.decode("utf-8", "replace").split())[-600:]
         made = re.search(r"built (.*)", b.stderr.decode("utf-8", "replace") + b.stdout.decode("utf-8", "replace"))
         r = subprocess.run([made.group(1).strip()], capture_output=True, env=env, timeout=60,
                            stdin=subprocess.DEVNULL, cwd=file.parent)

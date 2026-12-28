@@ -96,7 +96,7 @@ def fix(a, name):
     text = open(os.path.join(ROOT, "tests", "errors", name), encoding="utf-8", newline="").read()
     open(main, "w", encoding="utf-8", newline="").write(text)
     env = dict(os.environ, NO_COLOR="1")
-    _, had = run([a.dz, "check", at], env, a.seconds)
+    checked, had = run([a.dz, "check", at], env, a.seconds)
     code, out = run([a.dz, "fix", at], env, a.seconds)
     now = open(main, encoding="utf-8", newline="").read()
     if code == "time" or "panicked at" in out or code not in (0, 1):
@@ -104,11 +104,15 @@ def fix(a, name):
     elif now == text:
         verdict = "nothing to do"
     else:
-        _, has = run([a.dz, "check", at], env, a.seconds)
-        run([a.dz, "fix", at], env, a.seconds)
+        rechecked, has = run([a.dz, "check", at], env, a.seconds)
+        twice, _ = run([a.dz, "fix", at], env, a.seconds)
         again = open(main, encoding="utf-8", newline="").read()
         old, new = errors(had), errors(has)
-        if sum(new.values()) > sum(old.values()):
+        # One that was stopped, for want of time say, has said nothing of the errors there are.
+        ended = [checked, rechecked, twice]
+        if any(c not in (0, 1) for c in ended):
+            verdict = "no answer, %s" % ended
+        elif sum(new.values()) > sum(old.values()):
             verdict = "more errors than before"
         elif again != now:
             verdict = "a second run changes it again"
