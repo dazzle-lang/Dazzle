@@ -213,6 +213,18 @@ pub struct List<view T> {
         let count = m_len
         let mut kept: usize = 0
         m_len = 0
+        if T::is_trivially_copyable && sizeof(T) <= LIST_BRANCHLESS_SIZE {
+            // Each is copied down whether it stays or not, and the next is written over one that
+            // does not: with no branch on the answer there is none to guess wrong.
+            for i in 0..count {
+                let stays = keep(unsafe { &m_data[i] })
+                unsafe { construct(m_data[kept], move_out(m_data[i])) }
+                kept += if stays { 1 } else { 0 }
+                m_len = kept
+            }
+            self.hide_from(m_len)
+            return
+        }
         for i in 0..count {
             if keep(unsafe { &m_data[i] }) {
                 if kept != i {
@@ -255,15 +267,42 @@ pub struct List<view T> {
 
     /// Put the elements in the opposite order.
     pub fn reverse(&mut self) kills self@items {
-        if m_len < 2 {
-            return
+        let data = m_data
+        let mut front: usize = 0
+        let mut back = m_len
+        // Four from each end at a time, all read before any is written: the C compiler then swaps
+        // them as one, which it does not do for one pair a turn, where a write could be to what
+        // the next reads.
+        while back - front >= 8 {
+            back -= 4
+            unsafe {
+                let a = move_out(data[front])
+                let b = move_out(data[front + 1])
+                let c = move_out(data[front + 2])
+                let d = move_out(data[front + 3])
+                let w = move_out(data[back])
+                let x = move_out(data[back + 1])
+                let y = move_out(data[back + 2])
+                let z = move_out(data[back + 3])
+                construct(data[front], z)
+                construct(data[front + 1], y)
+                construct(data[front + 2], x)
+                construct(data[front + 3], w)
+                construct(data[back], d)
+                construct(data[back + 1], c)
+                construct(data[back + 2], b)
+                construct(data[back + 3], a)
+            }
+            front += 4
         }
-        let mut i: usize = 0
-        let mut j = m_len - 1
-        while i < j {
-            self.swap(i, j)
-            i += 1
-            j -= 1
+        while back - front >= 2 {
+            back -= 1
+            unsafe {
+                let a = move_out(data[front])
+                construct(data[front], move_out(data[back]))
+                construct(data[back], a)
+            }
+            front += 1
         }
     }
 

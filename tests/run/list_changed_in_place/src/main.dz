@@ -1,0 +1,124 @@
+// `reverse` swaps four from each end at a time while it can, and `retain` copies small plain
+// elements down whether they stay or not (T-1500): each length, and each kind of element,
+// against one worked out by hand.
+
+/// Larger than what `retain` copies either way.
+struct Wide {
+    pub n:    i32 = 0
+    pub rest: [5]i64 = [0, 0, 0, 0, 0]
+
+    pub Wide(n: i32) {
+        self.n = n
+        rest[4] = n as i64
+    }
+
+    pub fn is(&self, n: i32) -> bool {
+        return self.n == n && rest[4] == n as i64
+    }
+}
+
+fn is_reversed(count: i32) -> bool {
+    let mut numbers = List<i32>()
+    let mut words = List<String>()
+    let mut wides = List<Wide>()
+    let mut bytes = List<u8>()
+    for i in 0..count {
+        numbers.push(i)
+        words.push(format!("word {}", i))
+        wides.push(Wide(i))
+        bytes.push(i as u8)
+    }
+    numbers.reverse()
+    words.reverse()
+    wides.reverse()
+    bytes.reverse()
+    for i in 0..count {
+        let n = count - 1 - i
+        let at = i as usize
+        if numbers[at] != n || words[at] != format!("word {}", n) || !wides[at].is(n) || bytes[at] != n as u8 {
+            return false
+        }
+    }
+    return numbers.len() == count as usize && words.len() == count as usize
+}
+
+/// What stays of `0..count` where each that a `rule` holds of does, and that the rule was asked of
+/// each once, in order.
+fn is_retained(count: i32, rule: view fn(i32) -> bool) -> bool {
+    let mut numbers = List<i32>()
+    let mut words = List<String>()
+    let mut wides = List<Wide>()
+    let mut want = List<i32>()
+    for i in 0..count {
+        numbers.push(i)
+        words.push(format!("{}", i))
+        wides.push(Wide(i))
+        if rule(i) {
+            want.push(i)
+        }
+    }
+    let mut next = 0
+    let mut in_order = true
+    numbers.retain(fn(n) {
+        in_order = in_order && n == next
+        next += 1
+        return rule(n)
+    })
+    let mut at = 0
+    words.retain(fn(_) {
+        at += 1
+        return rule(at - 1)
+    })
+    wides.retain(fn(w) { return rule(w.n) })
+    if !in_order || next != count || numbers != want || words.len() != want.len() || wides.len() != want.len() {
+        return false
+    }
+    for i in 0..want.len() {
+        let n = want[i]
+        if words[i] != format!("{}", n) || !wides[i].is(n) {
+            return false
+        }
+    }
+    return true
+}
+
+fn main() {
+    let mut reversed = 0
+    let mut retained = 0
+    for count in 0..40 {
+        reversed += if is_reversed(count) {
+            1
+        } else {
+            0
+        }
+        retained += if is_retained(count, fn(n) { return n % 3 != 1 }) {
+            1
+        } else {
+            0
+        }
+        retained += if is_retained(count, fn(_) { return true }) {
+            1
+        } else {
+            0
+        }
+        retained += if is_retained(count, fn(_) { return false }) {
+            1
+        } else {
+            0
+        }
+        retained += if is_retained(count, fn(n) { return n > 7 }) {
+            1
+        } else {
+            0
+        }
+    }
+    println!("reversed {} of 40, retained {} of 160", reversed, retained)
+
+    let mut all = List<String>()
+    for i in 0..11 {
+        all.push(format!("{}", i))
+    }
+    all.reverse()
+    all.retain(fn(s) { return s.len() == 1 })
+    println!("{} of one digit, first {} last {}", all.len(), all[0], all[all.len() - 1])
+}

@@ -1,0 +1,2 @@
+reversed 40 of 40, retained 160 of 160
+10 of one digit, first 9 last 0

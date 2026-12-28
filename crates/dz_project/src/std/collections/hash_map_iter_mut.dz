@@ -25,7 +25,7 @@ impl<view K: Hash + Eq, view V> Iterate for HashMapIterMut<K, V> {
 
     #[inline]
     fn get(&mut self) -> (&K, &mut V) in self@items {
-        return (m_map.key_at(m_walk.slot) or unreachable, m_map.value_at_mut(m_walk.slot) or unreachable)
+        return m_map.entry_at_mut(m_walk.slot)
     }
 
     #[inline]

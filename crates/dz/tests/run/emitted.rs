@@ -273,6 +273,31 @@ fn another_modules_inline_reaches_its_instances() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An iterator over a map asks once whether it is past the last entry (T-1500), and is not read there.
+#[test]
+fn a_map_iterator_is_not_read_past_its_end() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = scratch(
+        "dz_map_past_end",
+        "[module]\nname = \"past\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        "fn main() {\n    let mut map = HashMap<i32, i32>()\n    map.insert(1, 2)\n    let mut it = map.iter()\n    while it.valid() {\n        println!(\"{}\", it.get().1)\n        it.advance()\n    }\n    println!(\"unreached {}\", it.get().1)\n}\n",
+    );
+    for mode in ["--debug", "--release"] {
+        let out = Command::new(dz())
+            .args(["run", dir.to_str().unwrap(), mode])
+            .output()
+            .expect("failed to run dz");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{mode}: expected a panic\n{stderr}");
+        assert!(stderr.contains("past its last entry"), "{mode}: {stderr}");
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("unreached"), "{mode}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Every index of a `List` in a loop is checked, whether or not the loop grows it: `dst` is
 /// shorter than `src`, and the write past its end panics in every build, naming its line. (The C++ output
 /// indexed such a loop's lists through slices taken before it, T-0215; the C output reaches

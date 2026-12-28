@@ -2798,6 +2798,56 @@ body method HashMap::full_in_group -> u64
                   local _0 self: HashMap<K, V>
                 local _1 at: usize
         const CTRL_HIGH_BITS: u64
+body method HashMap::entry_at -> (&K, &V)
+  param _0 self: HashMap<K, V>
+  param _1 slot: usize
+  block
+    if: void
+      binary >=: bool
+        local _1 slot: usize
+        field #4: usize
+          local _0 self: HashMap<K, V>
+      block
+        call map_walk_past_the_end: void
+    return: !
+      block-value: (&K, &V)
+        block
+          tuple: (&K, &V)
+            ref: &K
+              index: K
+                field #1: own ^mut K
+                  local _0 self: HashMap<K, V>
+                local _1 slot: usize
+            ref: &V
+              index: V
+                field #2: own ^mut V
+                  local _0 self: HashMap<K, V>
+                local _1 slot: usize
+body method HashMap::entry_at_mut -> (&K, &mut V)
+  param _0 self: HashMap<K, V>
+  param _1 slot: usize
+  block
+    if: void
+      binary >=: bool
+        local _1 slot: usize
+        field #4: usize
+          local _0 self: HashMap<K, V>
+      block
+        call map_walk_past_the_end: void
+    return: !
+      block-value: (&K, &mut V)
+        block
+          tuple: (&K, &mut V)
+            ref: &K
+              index: K
+                field #1: own ^mut K
+                  local _0 self: HashMap<K, V>
+                local _1 slot: usize
+            ref mut: &mut V
+              index: V
+                field #2: own ^mut V
+                  local _0 self: HashMap<K, V>
+                local _1 slot: usize
 body method HashMap::checked_full -> bool
   param _0 self: HashMap<K, V>
   param _1 slot: usize
@@ -3673,6 +3723,10 @@ body fn map_slot_out_of_bounds -> void
               call-method Formatter::message_text: &str
                 local _6 fmt·: Formatter
               local _5 arg·: SourceLocation
+body fn map_walk_past_the_end -> void
+  block
+    builtin panic: !
+      str "an iterator over a HashMap is past its last entry": &str
 body const CTRL_GROUP -> void
   block
     int 8: usize
@@ -4193,23 +4247,12 @@ body impl#23 method get -> (&K, &V)
   param _0 self: HashMapIter<K, V>
   block
     return: !
-      tuple: (&K, &V)
-        or: &K
-          call-method HashMap::key_at: (&K)?
-            field #0: &HashMap<K, V>
-              local _0 self: HashMapIter<K, V>
-            field #0: usize
-              field #1: HashMapWalk
-                local _0 self: HashMapIter<K, V>
-          unreachable
-        or: &V
-          call-method HashMap::value_at: (&V)?
-            field #0: &HashMap<K, V>
-              local _0 self: HashMapIter<K, V>
-            field #0: usize
-              field #1: HashMapWalk
-                local _0 self: HashMapIter<K, V>
-          unreachable
+      call-method HashMap::entry_at: (&K, &V)
+        field #0: &HashMap<K, V>
+          local _0 self: HashMapIter<K, V>
+        field #0: usize
+          field #1: HashMapWalk
+            local _0 self: HashMapIter<K, V>
 body impl#23 method advance -> void
   param _0 self: HashMapIter<K, V>
   block
@@ -4245,23 +4288,12 @@ body impl#24 method get -> (&K, &mut V)
   param _0 self: HashMapIterMut<K, V>
   block
     return: !
-      tuple: (&K, &mut V)
-        or: &K
-          call-method HashMap::key_at: (&K)?
-            field #0: &mut HashMap<K, V>
-              local _0 self: HashMapIterMut<K, V>
-            field #0: usize
-              field #1: HashMapWalk
-                local _0 self: HashMapIterMut<K, V>
-          unreachable
-        or: &mut V
-          call-method HashMap::value_at_mut: (&mut V)?
-            field #0: &mut HashMap<K, V>
-              local _0 self: HashMapIterMut<K, V>
-            field #0: usize
-              field #1: HashMapWalk
-                local _0 self: HashMapIterMut<K, V>
-          unreachable
+      call-method HashMap::entry_at_mut: (&K, &mut V)
+        field #0: &mut HashMap<K, V>
+          local _0 self: HashMapIterMut<K, V>
+        field #0: usize
+          field #1: HashMapWalk
+            local _0 self: HashMapIterMut<K, V>
 body impl#24 method advance -> void
   param _0 self: HashMapIterMut<K, V>
   block
@@ -5427,7 +5459,60 @@ body method List::retain -> void
       field #1: usize
         local _0 self: List<T>
       int 0: usize
-    for _4 i
+    if: void
+      binary &&: bool
+        type-query T::is_trivially_copyable: bool
+        binary <=: bool
+          type-query T::size: usize
+          const LIST_BRANCHLESS_SIZE: usize
+      block
+        for _4 i
+          range: usize..usize
+            int 0: i32
+            local _2 count: usize
+          block
+            let _5 stays: bool
+              call-value: bool
+                local _1 keep: view fn(&T) -> bool
+                block-value: &T
+                  block
+                    ref: &T
+                      index: T
+                        field #0: own ^mut T
+                          local _0 self: List<T>
+                        local _4 i: usize
+            block-value: void
+              block
+                builtin construct: void
+                  index: T
+                    field #0: own ^mut T
+                      local _0 self: List<T>
+                    local _3 kept: usize
+                  builtin move_out: T
+                    index: T
+                      field #0: own ^mut T
+                        local _0 self: List<T>
+                      local _4 i: usize
+            assign +=
+              local _3 kept: usize
+              if: usize
+                local _5 stays: bool
+                block
+                  int 1: usize
+                block
+                  block-value: usize
+                    block
+                      int 0: usize
+            assign =
+              field #1: usize
+                local _0 self: List<T>
+              local _3 kept: usize
+        call-method List::hide_from: void
+          local _0 self: List<T>
+          field #1: usize
+            local _0 self: List<T>
+        return: !
+    for _6 i
       range: usize..usize
         int 0: i32
         local _2 count: usize
@@ -5441,12 +5526,12 @@ body method List::retain -> void
                   index: T
                     field #0: own ^mut T
                       local _0 self: List<T>
-                    local _4 i: usize
+                    local _6 i: usize
           block
             if: void
               binary !=: bool
                 local _3 kept: usize
-                local _4 i: usize
+                local _6 i: usize
               block
                 block-value: void
                   block
@@ -5459,7 +5544,7 @@ body method List::retain -> void
                         index: T
                           field #0: own ^mut T
                             local _0 self: List<T>
-                          local _4 i: usize
+                          local _6 i: usize
             assign +=
               local _3 kept: usize
               int 1: usize
@@ -5476,7 +5561,7 @@ body method List::retain -> void
                       index: T
                         field #0: own ^mut T
                           local _0 self: List<T>
-                        local _4 i: usize
+                        local _6 i: usize
     call-method List::hide_from: void
       local _0 self: List<T>
       field #1: usize
@@ -5566,34 +5651,174 @@ body method List::append -> void
 body method List::reverse -> void
   param _0 self: List<T>
   block
-    if: void
-      binary <: bool
-        field #1: usize
-          local _0 self: List<T>
+    let _1 data: own ^mut T
+      field #0: own ^mut T
+        local _0 self: List<T>
+    let _2 front: usize
+      int 0: usize
+    let _3 back: usize
+      field #1: usize
+        local _0 self: List<T>
+    while
+      binary >=: bool
+        binary -: usize
+          local _3 back: usize
+          local _2 front: usize
+        int 8: usize
+      block
+        assign -=
+          local _3 back: usize
+          int 4: usize
+        block-value: void
+          block
+            let _4 a: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  local _2 front: usize
+            let _5 b: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  binary +: usize
+                    local _2 front: usize
+                    int 1: usize
+            let _6 c: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  binary +: usize
+                    local _2 front: usize
+                    int 2: usize
+            let _7 d: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  binary +: usize
+                    local _2 front: usize
+                    int 3: usize
+            let _8 w: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  local _3 back: usize
+            let _9 x: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  binary +: usize
+                    local _3 back: usize
+                    int 1: usize
+            let _10 y: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  binary +: usize
+                    local _3 back: usize
+                    int 2: usize
+            let _11 z: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  binary +: usize
+                    local _3 back: usize
+                    int 3: usize
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                local _2 front: usize
+              move: T
+                local _11 z: T
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                binary +: usize
+                  local _2 front: usize
+                  int 1: usize
+              move: T
+                local _10 y: T
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                binary +: usize
+                  local _2 front: usize
+                  int 2: usize
+              move: T
+                local _9 x: T
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                binary +: usize
+                  local _2 front: usize
+                  int 3: usize
+              move: T
+                local _8 w: T
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                local _3 back: usize
+              move: T
+                local _7 d: T
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                binary +: usize
+                  local _3 back: usize
+                  int 1: usize
+              move: T
+                local _6 c: T
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                binary +: usize
+                  local _3 back: usize
+                  int 2: usize
+              move: T
+                local _5 b: T
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                binary +: usize
+                  local _3 back: usize
+                  int 3: usize
+              move: T
+                local _4 a: T
+        assign +=
+          local _2 front: usize
+          int 4: usize
+    while
+      binary >=: bool
+        binary -: usize
+          local _3 back: usize
+          local _2 front: usize
         int 2: usize
       block
-        return: !
-    let _1 i: usize
-      int 0: usize
-    let _2 j: usize
-      binary -: usize
-        field #1: usize
-          local _0 self: List<T>
-        int 1: usize
-    while
-      binary <: bool
-        local _1 i: usize
-        local _2 j: usize
-      block
-        call-method List::swap: void
-          local _0 self: List<T>
-          local _1 i: usize
-          local _2 j: usize
-        assign +=
-          local _1 i: usize
-          int 1: usize
         assign -=
-          local _2 j: usize
+          local _3 back: usize
+          int 1: usize
+        block-value: void
+          block
+            let _12 a: T
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  local _2 front: usize
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                local _2 front: usize
+              builtin move_out: T
+                index: T
+                  local _1 data: own ^mut T
+                  local _3 back: usize
+            builtin construct: void
+              index: T
+                local _1 data: own ^mut T
+                local _3 back: usize
+              move: T
+                local _12 a: T
+        assign +=
+          local _2 front: usize
           int 1: usize
 body method List::shrink_to_fit -> void
   param _0 self: List<T>

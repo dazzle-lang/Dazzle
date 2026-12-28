@@ -1,0 +1,9 @@
+[module]
+name    = "list_changed_in_place"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

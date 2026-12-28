@@ -327,6 +327,25 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         } & CTRL_HIGH_BITS
     }
 
+    /// The key and the value of a slot an iterator is at, which a `HashMapWalk` found full: only
+    /// that it is not past the last is asked, once.
+    #[inline]
+    pub(module) fn entry_at(&self, slot: usize) -> (&K, &V) in self@items {
+        if slot >= m_slots {
+            map_walk_past_the_end()
+        }
+        return unsafe { (&m_keys[slot], &m_values[slot]) }
+    }
+
+    /// As `entry_at`, with the value to change in place.
+    #[inline]
+    pub(module) fn entry_at_mut(&mut self, slot: usize) -> (&K, &mut V) in self@items {
+        if slot >= m_slots {
+            map_walk_past_the_end()
+        }
+        return unsafe { (&m_keys[slot], &mut m_values[slot]) }
+    }
+
     /// Whether `slot` holds an entry, after checking the slot exists.
     #[inline]
     fn checked_full(&self, slot: usize, loc: SourceLocation) -> bool {
@@ -614,6 +633,11 @@ pub struct HashMap<view K: Hash + Eq, view V> {
 // enough for the C compiler to write where they are called.
 fn map_slot_out_of_bounds(slot: usize, slots: usize, loc: SourceLocation) {
     panic!("slot {} is out of bounds for a HashMap of {} slots", slot, slots, loc)
+}
+
+// Reached only where `get` is called on an iterator that is not `valid`.
+fn map_walk_past_the_end() {
+    panic!("an iterator over a HashMap is past its last entry")
 }
 
 /// How many control bytes a lookup reads at once, as one 64-bit word.
