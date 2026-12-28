@@ -1,0 +1,9 @@
+[module]
+name    = "after_a_return"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

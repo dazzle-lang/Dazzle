@@ -1,0 +1,20 @@
+// A type parameter names a type and holds no value: each of these had no error, and the program did
+// not build (spec §3.3, T-1498).
+// expect: DZ0503, DZ0503, DZ0503, DZ0503, DZ0503, DZ0503
+
+fn takes(n: i32) {
+    println!("{}", n)
+}
+
+fn f<T: Clone + Ord>(x: T) -> Ordering {
+    println!("{}", T)
+    let _a = [T]
+    takes(T)
+    let _b = T
+    let _c = T.clone()
+    return x.cmp(&T)
+}
+
+fn main() {
+    let _o = f(1)
+}

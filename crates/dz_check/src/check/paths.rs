@@ -168,6 +168,8 @@ impl Body<'_, '_> {
             let names: Vec<&str> = p.segments.iter().map(|s| s.name.name.as_str()).collect();
             if self.cx.res.module_prefix(self.cx.file, &names).is_some() {
                 self.not_a_value(p, e.span, "a module");
+            } else if names.len() == 1 && self.cx.param_in_scope(names[0]).is_some() {
+                self.not_a_value(p, e.span, "a type parameter");
             }
             return self.mk(e, Ty::Error, hir::ExprKind::Error);
         };

@@ -220,7 +220,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                         self.push(Stmt::Expr(v));
                     }
                     if matches!(dest, Dest::Return) && matches!(ty, Ty::Void) {
-                        self.finish_return();
+                        // Where a value is promised, this is past a `return` that gave it.
+                        let gives = matches!(self.body.ret, Ty::Void) || self.value_body;
+                        if gives || self.ctor_ret.is_some() {
+                            self.finish_return();
+                        } else {
+                            self.push(Stmt::Expr(Expr::unreachable()));
+                        }
                     }
                     return;
                 }

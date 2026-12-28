@@ -1,0 +1,50 @@
+// What is written after a `return` that gives the value is never reached, and its C ends there with no
+// value to give (spec §6.4, T-1498).
+
+struct D {
+    pub n: i32 = 0
+}
+
+impl Drop for D {
+    fn drop(&mut self) {
+        println!("drop {}", n)
+    }
+}
+
+fn take(d: D) {
+    println!("{}", d.n)
+}
+
+fn plain(x: i32) -> i32 {
+    return x
+    take(D{ n: x })
+}
+
+fn tried(x: i32) !-> i32 {
+    return x
+    take(D{ n: x })
+}
+
+fn text(x: i32) -> String {
+    return format!("{}", x)
+    take(D{ n: x })
+}
+
+struct Made {
+    pub d: D
+
+    pub Made(n: i32) {
+        d = D{ n: n }
+        take(D{ n: n + 1 })
+    }
+}
+
+fn main() {
+    println!("{} {} {}", plain(1), tried(2) or 0, text(3))
+    let g = fn(x: i32) -> i32 {
+        return x
+        take(D{ n: x })
+    }
+    println!("{}", g(4))
+    let _m = Made(5)
+}
