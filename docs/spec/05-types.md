@@ -607,7 +607,8 @@ constant's. The constness is the reference's, since what it points at never dies
 same `{ ptr, byte_len }` as a `&str`, and the same type in C. It reads as a `&str` wherever a
 `const &str` is not wanted (a call, a comparison, `{}`, `.byte_len`), so every implementation
 for `&str` is one for `const &str`. A `&str` never becomes a `const &str` (`DZ0501`), since it
-may view a `String`.
+may view a `String`. Nor is a `&mut` of a `const &str` a `&mut &str`, or a `&mut []const &str` a
+`&mut []&str`: what is written through one is read back as text that never dies.
 
 **A string literal is a `const &str` wherever one is wanted**, as it is a `const &cstr`.
 Elsewhere it is a `&str`, so `let mut label = "none"` can later take any text. A `const &str`

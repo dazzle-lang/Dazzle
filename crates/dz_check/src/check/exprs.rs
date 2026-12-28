@@ -79,7 +79,8 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn expr(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
-        let keeps_static = std::mem::take(&mut self.keeps_static);
+        let lends_place = std::mem::take(&mut self.lends_place);
+        let keeps_static = std::mem::take(&mut self.keeps_static) || lends_place;
         // Standing as a statement is the statement's outermost expression's, read by the
         // kinds that ask (`value_wanted`, `or`): anything else clears it, so it never reaches
         // what is inside, as `return unsafe { n[0] } == 0`'s block once was told (T-0731).
@@ -116,6 +117,7 @@ impl Body<'_, '_> {
         }
         // And static C text a borrowed C string (T-0112).
         if checked.ty == Ty::ConstCStr
+            && !lends_place
             && !matches!(expected.map(|t| self.subst(t)), Some(Ty::ConstCStr | Ty::RawCStr))
         {
             self.hir.set_expr_type(checked.id, Ty::CStr);
@@ -123,7 +125,8 @@ impl Body<'_, '_> {
         }
         // So is a static table a read-only slice (§5.3, T-0110).
         if let Ty::ConstSlice(elem) = checked.ty.clone() {
-            if !matches!(expected.map(|t| self.subst(t)), Some(Ty::ConstSlice(_))) {
+            let wanted = matches!(expected.map(|t| self.subst(t)), Some(Ty::ConstSlice(_)));
+            if !wanted && !lends_place {
                 let read = Ty::Slice { mutable: false, elem };
                 self.hir.set_expr_type(checked.id, read.clone());
                 checked.ty = read;
@@ -415,12 +418,26 @@ impl Body<'_, '_> {
                     }
                     _ => None,
                 };
-                // Through a `&mut`, a `const &str` place is written, so it keeps its type.
-                let inner = if *mutable && wanted.is_none() {
+                // Through a `&mut`, a `const &str` place is written, so it keeps its type,
+                // whatever is wanted (T-1519). A value made here is read back by nobody else.
+                let place = match &expr.kind {
+                    ExprKind::Path(_) | ExprKind::Field { .. } | ExprKind::Deref(_) => true,
+                    ExprKind::Index { index, .. } => !matches!(index.kind, ExprKind::Range { .. }),
+                    _ => false,
+                };
+                let mut inner = if *mutable && wanted.is_none() {
                     self.expr_inner(expr, None)
                 } else {
+                    self.lends_place = *mutable && place;
                     self.expr(expr, wanted.as_ref())
                 };
+                if let Some(want) = wanted.as_ref().filter(|_| *mutable && !place) {
+                    let want = self.subst(want);
+                    if !want.is_wildcard() && !inner.ty.is_wildcard() && ty::is_a(&want, &inner.ty)
+                    {
+                        inner.ty = want;
+                    }
+                }
                 if *mutable {
                     // One that has no type was reported where it was read (invariant 6).
                     if !matches!(self.expr_quiet(expr), Ty::Error) {

@@ -191,6 +191,9 @@ struct Body<'a, 'c> {
     /// Whether the expression about to be checked gives something its own type, so a `const &str`
     /// is told of as one. Taken on entry to [`Self::expr`]; see [`Self::own_expr`].
     keeps_static: bool,
+    /// Whether it is a place that a `&mut` is made to, which is told of as what it is: what is
+    /// written there is read back as that. Taken on entry to [`Self::expr`] too.
+    lends_place: bool,
     /// The locals `if let` bound, so a write to one is explained as an `if let`'s, not a
     /// loop's (spec §9.4).
     if_let_bindings: Vec<OwnLocal>,
@@ -390,6 +393,7 @@ impl<'a, 'c> Body<'a, 'c> {
             pending_nones: Vec::new(),
             arm_value: false,
             keeps_static: false,
+            lends_place: false,
             if_let_bindings: Vec::new(),
             literal_typed: HashMap::new(),
             literal_types: HashMap::new(),

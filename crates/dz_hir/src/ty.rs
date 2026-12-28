@@ -1251,7 +1251,7 @@ fn reads_as(want: &Ty, have: &Ty) -> bool {
 
 /// Whether a `have` is a `want` as it is, in C too, where a part of a value has one type: two
 /// references that differ in what may be written are two types there.
-fn is_a(want: &Ty, have: &Ty) -> bool {
+pub fn is_a(want: &Ty, have: &Ty) -> bool {
     if want.is_wildcard() || have.is_wildcard() {
         return true;
     }
@@ -1263,7 +1263,7 @@ fn is_a(want: &Ty, have: &Ty) -> bool {
         | (Ty::Slice { mutable: false, elem: a }, Ty::ConstSlice(b))
         | (Ty::ConstSlice(a), Ty::ConstSlice(b)) => is_a(a, b),
         (Ty::Slice { mutable: true, elem: a }, Ty::Slice { mutable: true, elem: b }) => {
-            is_a(a, b) && same_clauses(a, b)
+            written_as(a, b)
         }
         (Ty::Slice { .. } | Ty::Optional(_), _) => false,
         (Ty::Array { len: m, elem: a }, Ty::Array { len: n, elem: b }) => m == n && is_a(a, b),
@@ -1274,7 +1274,7 @@ fn is_a(want: &Ty, have: &Ty) -> bool {
         | (
             Ty::Ptr { mutable: want, inner: a } | Ty::OwnPtr { mutable: want, inner: a },
             Ty::Ptr { mutable: have, inner: b } | Ty::OwnPtr { mutable: have, inner: b },
-        ) => want == have && is_a(a, b) && (!*want || same_clauses(a, b)),
+        ) => want == have && if *want { written_as(a, b) } else { is_a(a, b) },
         (Ty::Ptr { .. } | Ty::OwnPtr { .. }, Ty::Ref { .. }) => false,
         // A `view fn` has what its closure captures beside the function.
         (Ty::Fn { ret: a, view: v, .. }, Ty::Fn { ret: b, view: w, .. }) => {
@@ -1282,6 +1282,12 @@ fn is_a(want: &Ty, have: &Ty) -> bool {
         }
         _ => assignable(want, have),
     }
+}
+
+/// Whether elements that are `have`s may be written as `want`s: each is the other, so what one side
+/// writes is what the other says is there. A number with no type yet is what it is written as.
+fn written_as(want: &Ty, have: &Ty) -> bool {
+    is_a(want, have) && (have.is_untyped_literal() || is_a(have, want)) && same_clauses(want, have)
 }
 
 /// Can a value of type `actual` be used where `expected` is required?
@@ -1312,8 +1318,11 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
         }
         // A `&mut T` may be passed where `&T` is wanted, but never the reverse.
         (Ty::Ref { mutable: false, inner: a }, Ty::Ref { mutable: _, inner: b }) => reads_as(a, b),
+        // Through a writable one what is written is read back as what is there, so the two are
+        // the same both ways: a `&mut &str` made of a `const &str`'s place would put text that
+        // dies where text that never does is promised (T-1519).
         (Ty::Ref { mutable: true, inner: a }, Ty::Ref { mutable: true, inner: b }) => {
-            reads_as(a, b) && same_clauses(a, b)
+            reads_as(a, b) && reads_as(b, a) && same_clauses(a, b)
         }
 
         // Pointers follow references (spec §5.2, §18.37): a writable one satisfies a
@@ -1346,14 +1355,21 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
         // would silently gain the right to write (spec §5.3, §18.22).
         (Ty::Slice { mutable: false, elem: a }, Ty::Slice { elem: b, .. }) => is_a(a, b),
         // What is written through it is read back by the other side, so it covers no less
-        // and no more: the same function types, clauses and all (T-0300).
+        // and no more: the same function types, clauses and all (T-0300), and the same text
+        // that never dies (T-1519).
         (Ty::Slice { mutable: true, elem: a }, Ty::Slice { mutable: true, elem: b }) => {
-            is_a(a, b) && same_clauses(a, b)
+            written_as(a, b)
         }
         // A fixed array converts to a view of its elements. Producing a `[]mut T` this way
         // additionally needs the array's *place* to be writable, which is not a question a
         // type can answer — the caller checks it (see `coerce_to_slice` in `dz_check`).
-        (Ty::Slice { elem: a, .. }, Ty::Array { elem: b, .. }) => is_a(a, b),
+        (Ty::Slice { mutable, elem: a }, Ty::Array { elem: b, .. }) => {
+            if *mutable {
+                written_as(a, b)
+            } else {
+                is_a(a, b)
+            }
+        }
         // And a reference to one is a view of its elements already, `&[N]T` a `&[]T` (spec
         // §5.3): it lends the array, which a read of the array behind it would move when its
         // elements are not plain data (T-0581). `&mut` for a `[]mut T`, as `&mut T` for `&T`.
@@ -1361,7 +1377,11 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             if matches!(&**inner, Ty::Array { .. }) && (*have || !*mutable) =>
         {
             let Ty::Array { elem: b, .. } = &**inner else { unreachable!() };
-            is_a(a, b) && (!*mutable || same_clauses(a, b))
+            if *mutable {
+                written_as(a, b)
+            } else {
+                is_a(a, b)
+            }
         }
 
         (Ty::Range(a), Ty::Range(b)) => assignable(a, b),

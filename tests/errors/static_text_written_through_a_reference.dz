@@ -1,0 +1,42 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+//
+// What is written through a `&mut` is read back as what is there, so a `&mut &str` is no reference to a
+// `const &str`: text that dies was put where text that never does is promised, and read after it was
+// freed (spec §5.3, T-1519).
+
+struct Kind {
+    pub name: const &str
+    pub list: const &[]i32
+}
+
+fn put(x: &mut &str, s: &str) kills x sends s to x {
+    x = s
+}
+
+fn put_list(x: &mut &[]i32, s: &[]i32) kills x sends s to x {
+    x = s
+}
+
+fn fill(xs: &mut []&str, s: &str) kills xs sends s to xs {
+    xs[0] = s
+}
+
+fn change(k: &mut Kind, s: &str, n: &[]i32) kills k {
+    put(&mut k.name, s)
+    put_list(&mut k.list, n)
+}
+
+fn main() {
+    let mut row: [2]const &str = ["orc", "elf"]
+    let mut pair: (const &str, i32) = ("orc", 1)
+    let mut maybe: (const &str)? = "orc"
+    let s = format!("a text long enough for the heap {}", 1)
+    fill(&mut row, s.as_str())
+    let r: &mut (&str, i32) = &mut pair
+    r.0 = s.as_str()
+    let q: &mut (&str)? = &mut maybe
+    q = s.as_str()
+    let w: &mut []&str = &mut row
+    w[1] = s.as_str()
+    println!("{} {}", row[0], pair.0)
+}
