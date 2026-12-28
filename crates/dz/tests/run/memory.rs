@@ -972,3 +972,32 @@ fn main() {{
     assert!(out.status.success(), "{stderr}");
     assert!(!stderr.contains("leak"), "{stderr}");
 }
+
+/// A panic that memory ran out names the line of the program that asked, wherever the value
+/// is: in a region, on the heap or behind a lock (T-1499). The first named a line of `std`.
+#[test]
+fn running_out_of_memory_names_the_line_that_asked() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = scratch(
+        "dz_out_of_memory",
+        "[module]\nname = \"asks\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        "fn in_a_region(n: usize) -> usize {\n    let mut xs = List<i32>()\n    xs.reserve(n)\n    return xs.len()\n}\n\nfn grown(n: usize) -> usize {\n    let mut xs = List<i32>()\n    xs.push(1)\n    xs.reserve(n)\n    return xs.len()\n}\n\nfn made(n: usize) -> List<i32> {\n    return List<i32>(n)\n}\n\nfn main() {\n    let huge = (1 as usize) << 60\n    let args = Process::args()\n    let which = args[1].as_str()\n    let len = if which == \"region\" { in_a_region(huge) } else if which == \"grown\" { grown(huge) } else { made(huge).len() }\n    println!(\"{}\", len)\n}\n",
+    );
+    for mode in ["--debug", "--release"] {
+        for (case, line) in [("region", 3), ("grown", 10), ("made", 15)] {
+            let out = Command::new(dz())
+                .args(["run", mode, dir.to_str().unwrap(), "--", case])
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&out.stderr).replace("\\", "/");
+            assert!(!out.status.success(), "{case}: {stderr}");
+            let first = stderr.lines().find(|l| l.starts_with("panic")).unwrap_or_default();
+            assert!(first.contains("out of memory allocating"), "{mode} {case}: {stderr}");
+            assert!(first.ends_with(&format!("src/main.dz:{line}")), "{mode} {case}: {stderr}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

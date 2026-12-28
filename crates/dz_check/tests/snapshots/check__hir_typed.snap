@@ -23384,8 +23384,9 @@ body method OwnerArena::next_chunk -> void
   param _0 self: OwnerArena
   param _1 size: usize
   param _2 align: usize
+  param _3 loc: SourceLocation
   block
-    let _3 wanted: usize
+    let _4 wanted: usize
       binary +: usize
         binary +: usize
           const OWNER_HEADER: usize
@@ -23397,7 +23398,7 @@ body method OwnerArena::next_chunk -> void
           local _0 self: OwnerArena
         null: ^mut u8
       block
-        let _4 next: ^mut u8
+        let _5 next: ^mut u8
           block-value: ^mut u8
             block
               index: ^mut u8
@@ -23408,22 +23409,22 @@ body method OwnerArena::next_chunk -> void
         if: void
           binary &&: bool
             binary !=: bool
-              local _4 next: ^mut u8
+              local _5 next: ^mut u8
               null: ^mut u8
             binary >=: bool
               block-value: usize
                 block
                   index: usize
                     cast: ^mut usize
-                      local _4 next: ^mut u8
+                      local _5 next: ^mut u8
                     int 1: usize
-              local _3 wanted: usize
+              local _4 wanted: usize
           block
             call-method OwnerArena::enter: void
               local _0 self: OwnerArena
-              local _4 next: ^mut u8
+              local _5 next: ^mut u8
             return: !
-    let _5 cap: usize
+    let _6 cap: usize
       if: usize
         binary >: bool
           binary *: usize
@@ -23442,13 +23443,13 @@ body method OwnerArena::next_chunk -> void
               const OWNER_CHUNK: usize
     if: void
       binary >: bool
-        local _3 wanted: usize
-        local _5 cap: usize
+        local _4 wanted: usize
+        local _6 cap: usize
       block
         assign =
-          local _5 cap: usize
-          local _3 wanted: usize
-    let _6 a: &mut Allocator
+          local _6 cap: usize
+          local _4 wanted: usize
+    let _7 a: &mut Allocator
       block-value: &mut Allocator
         block
           or: &mut Allocator
@@ -23456,19 +23457,20 @@ body method OwnerArena::next_chunk -> void
               local _0 self: OwnerArena
             builtin panic: !
               str "an owner arena with no allocator": &str
-    let _7 chunk: ^mut u8
+    let _8 chunk: ^mut u8
       call-method Allocator::alloc: ^mut u8
-        local _6 a: &mut Allocator
-        local _5 cap: usize
+        local _7 a: &mut Allocator
+        local _6 cap: usize
         int 16: usize
+        local _3 loc: SourceLocation
     block-value: void
       block
         assign =
           index: usize
             cast: ^mut usize
-              local _7 chunk: ^mut u8
+              local _8 chunk: ^mut u8
             int 1: usize
-          local _5 cap: usize
+          local _6 cap: usize
         if: void
           binary ==: bool
             field #2: ^mut u8
@@ -23478,20 +23480,20 @@ body method OwnerArena::next_chunk -> void
             assign =
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _7 chunk: ^mut u8
+                  local _8 chunk: ^mut u8
                 int 0: usize
               null: ^mut u8
             assign =
               field #1: ^mut u8
                 local _0 self: OwnerArena
-              local _7 chunk: ^mut u8
+              local _8 chunk: ^mut u8
           block
             block-value: void
               block
                 assign =
                   index: ^mut u8
                     cast: ^mut ^mut u8
-                      local _7 chunk: ^mut u8
+                      local _8 chunk: ^mut u8
                     int 0: usize
                   index: ^mut u8
                     cast: ^mut ^mut u8
@@ -23504,10 +23506,10 @@ body method OwnerArena::next_chunk -> void
                       field #2: ^mut u8
                         local _0 self: OwnerArena
                     int 0: usize
-                  local _7 chunk: ^mut u8
+                  local _8 chunk: ^mut u8
     call-method OwnerArena::enter: void
       local _0 self: OwnerArena
-      local _7 chunk: ^mut u8
+      local _8 chunk: ^mut u8
 body method OwnerArena::aligned -> usize
   param _0 self: OwnerArena
   param _1 align: usize
@@ -23551,6 +23553,7 @@ body method OwnerArena::alloc_slow -> ^mut u8
   param _0 self: OwnerArena
   param _1 size: usize
   param _2 align: usize
+  param _3 loc: SourceLocation
   block
     if: void
       call-assoc OwnerArena::is_large: bool
@@ -23562,7 +23565,8 @@ body method OwnerArena::alloc_slow -> ^mut u8
             block
               call c_malloc: ^mut u8
                 local _1 size: usize
-    let _3 start: usize
+                local _3 loc: SourceLocation
+    let _4 start: usize
       if: usize
         binary ==: bool
           field #2: ^mut u8
@@ -23585,7 +23589,7 @@ body method OwnerArena::alloc_slow -> ^mut u8
           null: ^mut u8
         binary >: bool
           binary +: usize
-            local _3 start: usize
+            local _4 start: usize
             local _1 size: usize
           field #4: usize
             local _0 self: OwnerArena
@@ -23594,8 +23598,9 @@ body method OwnerArena::alloc_slow -> ^mut u8
           local _0 self: OwnerArena
           local _1 size: usize
           local _2 align: usize
+          local _3 loc: SourceLocation
         assign =
-          local _3 start: usize
+          local _4 start: usize
           call-method OwnerArena::aligned: usize
             local _0 self: OwnerArena
             local _2 align: usize
@@ -23603,25 +23608,25 @@ body method OwnerArena::alloc_slow -> ^mut u8
       field #3: usize
         local _0 self: OwnerArena
       binary +: usize
-        local _3 start: usize
+        local _4 start: usize
         local _1 size: usize
-    let _4 p: ^mut u8
+    let _5 p: ^mut u8
       block-value: &mut u8
         block
           ref mut: &mut u8
             index: u8
               field #2: ^mut u8
                 local _0 self: OwnerArena
-              local _3 start: usize
+              local _4 start: usize
     return: !
       block-value: ^mut u8
         block
-          local _4 p: ^mut u8
+          local _5 p: ^mut u8
 body impl#186 method alloc -> ^mut u8
   param _0 self: OwnerArena
   param _1 size: usize
   param _2 align: usize
-  param _3 _loc: SourceLocation
+  param _3 loc: SourceLocation
   block
     if: void
       binary &&: bool
@@ -23670,6 +23675,7 @@ body impl#186 method alloc -> ^mut u8
             local _0 self: OwnerArena
             local _1 size: usize
             local _2 align: usize
+            local _3 loc: SourceLocation
 body impl#186 method realloc -> ^mut u8
   param _0 self: OwnerArena
   param _1 p: ^mut u8
@@ -23911,8 +23917,9 @@ body method ScopeArena::grow -> void
   param _0 self: ScopeArena
   param _1 size: usize
   param _2 align: usize
+  param _3 loc: SourceLocation
   block
-    let _3 stack: bool
+    let _4 stack: bool
       binary &&: bool
         unary !: bool
           call memory_checking: bool
@@ -23922,20 +23929,20 @@ body method ScopeArena::grow -> void
               static SCOPE_POOL: ScopePool
     if: void
       binary &&: bool
-        local _3 stack: bool
+        local _4 stack: bool
         call-method ScopeArena::grow_on_stack: bool
           local _0 self: ScopeArena
           local _1 size: usize
           local _2 align: usize
       block
         return: !
-    let _4 wanted: usize
+    let _5 wanted: usize
       binary +: usize
         binary +: usize
           const SCOPE_HEADER: usize
           local _2 align: usize
         local _1 size: usize
-    let _5 cap: usize
+    let _6 cap: usize
       if: usize
         binary >: bool
           binary *: usize
@@ -23955,50 +23962,51 @@ body method ScopeArena::grow -> void
     if: void
       binary ||: bool
         binary >: bool
-          local _4 wanted: usize
-          local _5 cap: usize
+          local _5 wanted: usize
+          local _6 cap: usize
         call memory_checking: bool
       block
         assign =
-          local _5 cap: usize
-          local _4 wanted: usize
-    let _6 large: ^mut u8
+          local _6 cap: usize
+          local _5 wanted: usize
+    let _7 large: ^mut u8
       call-method ScopeArena::large: ^mut u8
         local _0 self: ScopeArena
-    let _7 spare: ^mut u8
+    let _8 spare: ^mut u8
       call-method ScopeArena::spare: ^mut u8
         local _0 self: ScopeArena
-    let _8 chunk: ^mut u8
+    let _9 chunk: ^mut u8
       block-value: ^mut u8
         block
           call-method ScopePool::take: ^mut u8
             static SCOPE_POOL: ScopePool
-            local _5 cap: usize
+            local _6 cap: usize
+            local _3 loc: SourceLocation
     block-value: void
       block
-        let _9 header: ^mut ^mut u8
+        let _10 header: ^mut ^mut u8
           cast: ^mut ^mut u8
-            local _8 chunk: ^mut u8
+            local _9 chunk: ^mut u8
         assign =
           index: ^mut u8
-            local _9 header: ^mut ^mut u8
+            local _10 header: ^mut ^mut u8
             int 0: usize
           field #0: ^mut u8
             local _0 self: ScopeArena
         assign =
           index: ^mut u8
-            local _9 header: ^mut ^mut u8
+            local _10 header: ^mut ^mut u8
             int 2: usize
-          local _6 large: ^mut u8
+          local _7 large: ^mut u8
         assign =
           index: ^mut u8
-            local _9 header: ^mut ^mut u8
+            local _10 header: ^mut ^mut u8
             int 3: usize
-          local _7 spare: ^mut u8
+          local _8 spare: ^mut u8
     assign =
       field #0: ^mut u8
         local _0 self: ScopeArena
-      local _8 chunk: ^mut u8
+      local _9 chunk: ^mut u8
     assign =
       field #2: usize
         local _0 self: ScopeArena
@@ -24006,7 +24014,7 @@ body method ScopeArena::grow -> void
         block
           index: usize
             cast: ^mut usize
-              local _8 chunk: ^mut u8
+              local _9 chunk: ^mut u8
             int 1: usize
     assign =
       field #1: usize
@@ -24313,6 +24321,7 @@ body method ScopeArena::keep_spare -> void
               const SCOPE_CLASSES: usize
               type-query usize::size: usize
             type-query usize::align: usize
+            intrinsic #location: SourceLocation
         block-value: void
           block
             let _5 heads: ^mut ^mut u8
@@ -24848,6 +24857,7 @@ body method ScopeArena::alloc_slow -> ^mut u8
   param _0 self: ScopeArena
   param _1 size: usize
   param _2 align: usize
+  param _3 loc: SourceLocation
   block
     if: void
       call-assoc ScopeArena::is_large: bool
@@ -24858,6 +24868,7 @@ body method ScopeArena::alloc_slow -> ^mut u8
           call-method ScopeArena::alloc_large: ^mut u8
             local _0 self: ScopeArena
             local _1 size: usize
+            local _3 loc: SourceLocation
     if: void
       binary &&: bool
         binary >=: bool
@@ -24866,19 +24877,19 @@ body method ScopeArena::alloc_slow -> ^mut u8
         unary !: bool
           call memory_checking: bool
       block
-        let _3 q: ^mut u8
+        let _4 q: ^mut u8
           call-method ScopeArena::take_spare: ^mut u8
             local _0 self: ScopeArena
             local _1 size: usize
             local _2 align: usize
         if: void
           binary !=: bool
-            local _3 q: ^mut u8
+            local _4 q: ^mut u8
             null: ^mut u8
           block
             return: !
-              local _3 q: ^mut u8
-    let _4 start: usize
+              local _4 q: ^mut u8
+    let _5 start: usize
       call-method ScopeArena::aligned: usize
         local _0 self: ScopeArena
         local _2 align: usize
@@ -24890,7 +24901,7 @@ body method ScopeArena::alloc_slow -> ^mut u8
           null: ^mut u8
         binary >: bool
           binary +: usize
-            local _4 start: usize
+            local _5 start: usize
             local _1 size: usize
           field #2: usize
             local _0 self: ScopeArena
@@ -24899,8 +24910,9 @@ body method ScopeArena::alloc_slow -> ^mut u8
           local _0 self: ScopeArena
           local _1 size: usize
           local _2 align: usize
+          local _3 loc: SourceLocation
         assign =
-          local _4 start: usize
+          local _5 start: usize
           call-method ScopeArena::aligned: usize
             local _0 self: ScopeArena
             local _2 align: usize
@@ -24908,23 +24920,24 @@ body method ScopeArena::alloc_slow -> ^mut u8
       field #1: usize
         local _0 self: ScopeArena
       binary +: usize
-        local _4 start: usize
+        local _5 start: usize
         local _1 size: usize
-    let _5 p: ^mut u8
+    let _6 p: ^mut u8
       block-value: &mut u8
         block
           ref mut: &mut u8
             index: u8
               field #0: ^mut u8
                 local _0 self: ScopeArena
-              local _4 start: usize
+              local _5 start: usize
     return: !
       block-value: ^mut u8
         block
-          local _5 p: ^mut u8
+          local _6 p: ^mut u8
 body method ScopeArena::alloc_large -> ^mut u8
   param _0 self: ScopeArena
   param _1 size: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary ==: bool
@@ -24936,124 +24949,128 @@ body method ScopeArena::alloc_large -> ^mut u8
           local _0 self: ScopeArena
           int 0: usize
           int 1: usize
-    let _2 first: ^mut u8
+          local _2 loc: SourceLocation
+    let _3 first: ^mut u8
       call-method ScopeArena::large: ^mut u8
         local _0 self: ScopeArena
-    let _3 block: ^mut u8
+    let _4 block: ^mut u8
       call c_malloc: ^mut u8
         binary +: usize
           const SCOPE_LARGE_HEADER: usize
           local _1 size: usize
+        local _2 loc: SourceLocation
     block-value: void
       block
-        let _4 links: ^mut ^mut u8
+        let _5 links: ^mut ^mut u8
           cast: ^mut ^mut u8
-            local _3 block: ^mut u8
+            local _4 block: ^mut u8
         assign =
           index: ^mut u8
-            local _4 links: ^mut ^mut u8
+            local _5 links: ^mut ^mut u8
             int 0: usize
           null: ^mut u8
         assign =
           index: ^mut u8
-            local _4 links: ^mut ^mut u8
+            local _5 links: ^mut ^mut u8
             int 1: usize
-          local _2 first: ^mut u8
+          local _3 first: ^mut u8
         assign =
           index: usize
             cast: ^mut usize
-              local _3 block: ^mut u8
+              local _4 block: ^mut u8
             int 2: usize
           local _1 size: usize
         if: void
           binary !=: bool
-            local _2 first: ^mut u8
+            local _3 first: ^mut u8
             null: ^mut u8
           block
             assign =
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _2 first: ^mut u8
+                  local _3 first: ^mut u8
                 int 0: usize
-              local _3 block: ^mut u8
+              local _4 block: ^mut u8
     call-method ScopeArena::set_large: void
       local _0 self: ScopeArena
-      local _3 block: ^mut u8
+      local _4 block: ^mut u8
     return: !
       block-value: &mut u8
         block
           ref mut: &mut u8
             index: u8
-              local _3 block: ^mut u8
+              local _4 block: ^mut u8
               const SCOPE_LARGE_HEADER: usize
 body method ScopeArena::realloc_large -> ^mut u8
   param _0 self: ScopeArena
   param _1 p: ^mut u8
   param _2 size: usize
+  param _3 loc: SourceLocation
   block
     block-value: !
       block
-        let _3 old: ^mut u8
+        let _4 old: ^mut u8
           cast: ^mut u8
             binary -: usize
               cast: usize
                 local _1 p: ^mut u8
               const SCOPE_LARGE_HEADER: usize
-        let _4 block: ^mut u8
+        let _5 block: ^mut u8
           call c_realloc: ^mut u8
-            local _3 old: ^mut u8
+            local _4 old: ^mut u8
             binary +: usize
               const SCOPE_LARGE_HEADER: usize
               local _2 size: usize
-        let _5 links: ^mut ^mut u8
+            local _3 loc: SourceLocation
+        let _6 links: ^mut ^mut u8
           cast: ^mut ^mut u8
-            local _4 block: ^mut u8
-        let _6 prev: ^mut u8
+            local _5 block: ^mut u8
+        let _7 prev: ^mut u8
           index: ^mut u8
-            local _5 links: ^mut ^mut u8
+            local _6 links: ^mut ^mut u8
             int 0: usize
-        let _7 next: ^mut u8
+        let _8 next: ^mut u8
           index: ^mut u8
-            local _5 links: ^mut ^mut u8
+            local _6 links: ^mut ^mut u8
             int 1: usize
         if: void
           binary ==: bool
-            local _6 prev: ^mut u8
+            local _7 prev: ^mut u8
             null: ^mut u8
           block
             call-method ScopeArena::set_large: void
               local _0 self: ScopeArena
-              local _4 block: ^mut u8
+              local _5 block: ^mut u8
           block
             block-value: void
               block
                 assign =
                   index: ^mut u8
                     cast: ^mut ^mut u8
-                      local _6 prev: ^mut u8
+                      local _7 prev: ^mut u8
                     int 1: usize
-                  local _4 block: ^mut u8
+                  local _5 block: ^mut u8
         if: void
           binary !=: bool
-            local _7 next: ^mut u8
+            local _8 next: ^mut u8
             null: ^mut u8
           block
             assign =
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _7 next: ^mut u8
+                  local _8 next: ^mut u8
                 int 0: usize
-              local _4 block: ^mut u8
+              local _5 block: ^mut u8
         assign =
           index: usize
             cast: ^mut usize
-              local _4 block: ^mut u8
+              local _5 block: ^mut u8
             int 2: usize
           local _2 size: usize
         return: !
           ref mut: &mut u8
             index: u8
-              local _4 block: ^mut u8
+              local _5 block: ^mut u8
               const SCOPE_LARGE_HEADER: usize
 body method ScopeArena::free_large -> void
   param _0 self: ScopeArena
@@ -25197,7 +25214,7 @@ body impl#187 method alloc -> ^mut u8
   param _0 self: ScopeArena
   param _1 size: usize
   param _2 align: usize
-  param _3 _loc: SourceLocation
+  param _3 loc: SourceLocation
   block
     if: void
       binary &&: bool
@@ -25246,6 +25263,7 @@ body impl#187 method alloc -> ^mut u8
             local _0 self: ScopeArena
             local _1 size: usize
             local _2 align: usize
+            local _3 loc: SourceLocation
 body impl#187 method realloc -> ^mut u8
   param _0 self: ScopeArena
   param _1 p: ^mut u8
@@ -25393,6 +25411,7 @@ body impl#187 method realloc -> ^mut u8
             local _0 self: ScopeArena
             local _1 p: ^mut u8
             local _3 new_size: usize
+            local _5 loc: SourceLocation
     let _10 q: ^mut u8
       call-method ScopeArena::take_spare: ^mut u8
         local _0 self: ScopeArena
@@ -26904,73 +26923,75 @@ body method ScopePool::drop_segment -> void
 body method ScopePool::take -> ^mut u8
   param _0 self: ScopePool
   param _1 cap: usize
+  param _2 loc: SourceLocation
   block
-    let _2 prev: ^mut u8
+    let _3 prev: ^mut u8
       null: ^mut u8
-    let _3 chunk: ^mut u8
+    let _4 chunk: ^mut u8
       field #0: ^mut u8
         local _0 self: ScopePool
     while
       binary !=: bool
-        local _3 chunk: ^mut u8
+        local _4 chunk: ^mut u8
         null: ^mut u8
       block
         block-value: void
           block
-            let _4 next: ^mut u8
+            let _5 next: ^mut u8
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _3 chunk: ^mut u8
+                  local _4 chunk: ^mut u8
                 int 0: usize
             if: void
               binary >=: bool
                 index: usize
                   cast: ^mut usize
-                    local _3 chunk: ^mut u8
+                    local _4 chunk: ^mut u8
                   int 1: usize
                 local _1 cap: usize
               block
                 if: void
                   binary ==: bool
-                    local _2 prev: ^mut u8
+                    local _3 prev: ^mut u8
                     null: ^mut u8
                   block
                     assign =
                       field #0: ^mut u8
                         local _0 self: ScopePool
-                      local _4 next: ^mut u8
+                      local _5 next: ^mut u8
                   block
                     block-value: void
                       block
                         assign =
                           index: ^mut u8
                             cast: ^mut ^mut u8
-                              local _2 prev: ^mut u8
+                              local _3 prev: ^mut u8
                             int 0: usize
-                          local _4 next: ^mut u8
+                          local _5 next: ^mut u8
                 return: !
-                  local _3 chunk: ^mut u8
+                  local _4 chunk: ^mut u8
             assign =
-              local _2 prev: ^mut u8
-              local _3 chunk: ^mut u8
+              local _3 prev: ^mut u8
+              local _4 chunk: ^mut u8
             assign =
-              local _3 chunk: ^mut u8
-              local _4 next: ^mut u8
-    let _5 fresh: ^mut u8
+              local _4 chunk: ^mut u8
+              local _5 next: ^mut u8
+    let _6 fresh: ^mut u8
       call c_malloc: ^mut u8
         local _1 cap: usize
+        local _2 loc: SourceLocation
     block-value: void
       block
         assign =
           index: usize
             cast: ^mut usize
-              local _5 fresh: ^mut u8
+              local _6 fresh: ^mut u8
             int 1: usize
           local _1 cap: usize
     return: !
       block-value: ^mut u8
         block
-          local _5 fresh: ^mut u8
+          local _6 fresh: ^mut u8
 body method ScopePool::give -> void
   param _0 self: ScopePool
   param _1 chunk: ^mut u8
@@ -27623,15 +27644,16 @@ body method SharedArena::big_alloc -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
   param _2 align: usize
+  param _3 loc: SourceLocation
   block
-    let _3 block: ^mut u8
+    let _4 block: ^mut u8
       null: ^mut u8
     if: void
       unary !: bool
         call-assoc SharedArena::checked: bool
       block
         assign =
-          local _3 block: ^mut u8
+          local _4 block: ^mut u8
           call-method SharedArena::take_kept: ^mut u8
             local _0 self: SharedArena
             local _1 size: usize
@@ -27639,10 +27661,10 @@ body method SharedArena::big_alloc -> ^mut u8
             bool false: bool
     if: void
       binary ==: bool
-        local _3 block: ^mut u8
+        local _4 block: ^mut u8
         null: ^mut u8
       block
-        let _4 extra: usize
+        let _5 extra: usize
           if: usize
             binary >: bool
               local _2 align: usize
@@ -27653,14 +27675,15 @@ body method SharedArena::big_alloc -> ^mut u8
               block-value: usize
                 block
                   int 0: usize
-        let _5 start: ^mut u8
+        let _6 start: ^mut u8
           call c_malloc: ^mut u8
             binary +: usize
               binary +: usize
                 const SHARED_BIG_HEADER: usize
                 local _1 size: usize
-              local _4 extra: usize
-        let _6 skip: usize
+              local _5 extra: usize
+            local _3 loc: SourceLocation
+        let _7 skip: usize
           int 0: usize
         if: void
           binary >: bool
@@ -27668,46 +27691,46 @@ body method SharedArena::big_alloc -> ^mut u8
             int 16: usize
           block
             assign =
-              local _6 skip: usize
+              local _7 skip: usize
               binary %: usize
                 binary -: usize
                   local _2 align: usize
                   binary %: usize
                     binary +: usize
                       cast: usize
-                        local _5 start: ^mut u8
+                        local _6 start: ^mut u8
                       const SHARED_BIG_HEADER: usize
                     local _2 align: usize
                 local _2 align: usize
         block-value: void
           block
             assign =
-              local _3 block: ^mut u8
+              local _4 block: ^mut u8
               ref mut: &mut u8
                 index: u8
-                  local _5 start: ^mut u8
-                  local _6 skip: usize
+                  local _6 start: ^mut u8
+                  local _7 skip: usize
             assign =
               index: usize
                 cast: ^mut usize
-                  local _3 block: ^mut u8
+                  local _4 block: ^mut u8
                 int 2: usize
               local _1 size: usize
             assign =
               index: usize
                 cast: ^mut usize
-                  local _3 block: ^mut u8
+                  local _4 block: ^mut u8
                 int 3: usize
-              local _6 skip: usize
+              local _7 skip: usize
     call-method SharedArena::hold: void
       local _0 self: SharedArena
-      local _3 block: ^mut u8
+      local _4 block: ^mut u8
     return: !
       block-value: &mut u8
         block
           ref mut: &mut u8
             index: u8
-              local _3 block: ^mut u8
+              local _4 block: ^mut u8
               const SHARED_BIG_HEADER: usize
 body method SharedArena::release -> void
   param _0 block: ^mut u8
@@ -27729,8 +27752,9 @@ body method SharedArena::grow_big -> ^mut u8
   param _2 old_size: usize
   param _3 new_size: usize
   param _4 align: usize
+  param _5 loc: SourceLocation
   block
-    let _5 old: ^mut u8
+    let _6 old: ^mut u8
       call-assoc SharedArena::big_header: ^mut u8
         local _1 p: ^mut u8
     if: void
@@ -27743,32 +27767,33 @@ body method SharedArena::grow_big -> ^mut u8
             block
               index: usize
                 cast: ^mut usize
-                  local _5 old: ^mut u8
+                  local _6 old: ^mut u8
                 int 3: usize
           int 0: usize
       block
-        let _6 q: ^mut u8
+        let _7 q: ^mut u8
           call-method SharedArena::big_alloc: ^mut u8
             local _0 self: SharedArena
             local _3 new_size: usize
             local _4 align: usize
+            local _5 loc: SourceLocation
         block-value: void
           block
             builtin memcpy: void
-              local _6 q: ^mut u8
+              local _7 q: ^mut u8
               local _1 p: ^mut u8
               local _2 old_size: usize
         call-method SharedArena::unhold: void
           local _0 self: SharedArena
-          local _5 old: ^mut u8
+          local _6 old: ^mut u8
         call-assoc SharedArena::release: void
-          local _5 old: ^mut u8
+          local _6 old: ^mut u8
         return: !
-          local _6 q: ^mut u8
+          local _7 q: ^mut u8
     call-method SharedArena::unhold: void
       local _0 self: SharedArena
-      local _5 old: ^mut u8
-    let _7 block: ^mut u8
+      local _6 old: ^mut u8
+    let _8 block: ^mut u8
       call-method SharedArena::take_kept: ^mut u8
         local _0 self: SharedArena
         local _3 new_size: usize
@@ -27776,7 +27801,7 @@ body method SharedArena::grow_big -> ^mut u8
         bool true: bool
     if: void
       binary !=: bool
-        local _7 block: ^mut u8
+        local _8 block: ^mut u8
         null: ^mut u8
       block
         block-value: void
@@ -27784,39 +27809,40 @@ body method SharedArena::grow_big -> ^mut u8
             builtin memcpy: void
               ref mut: &mut u8
                 index: u8
-                  local _7 block: ^mut u8
+                  local _8 block: ^mut u8
                   const SHARED_BIG_HEADER: usize
               local _1 p: ^mut u8
               local _2 old_size: usize
         call c_free: void
-          local _5 old: ^mut u8
+          local _6 old: ^mut u8
       block
         block-value: void
           block
             assign =
-              local _7 block: ^mut u8
+              local _8 block: ^mut u8
               call c_realloc: ^mut u8
-                local _5 old: ^mut u8
+                local _6 old: ^mut u8
                 binary +: usize
                   const SHARED_BIG_HEADER: usize
                   local _3 new_size: usize
+                local _5 loc: SourceLocation
             block-value: void
               block
                 assign =
                   index: usize
                     cast: ^mut usize
-                      local _7 block: ^mut u8
+                      local _8 block: ^mut u8
                     int 2: usize
                   local _3 new_size: usize
     call-method SharedArena::hold: void
       local _0 self: SharedArena
-      local _7 block: ^mut u8
+      local _8 block: ^mut u8
     return: !
       block-value: &mut u8
         block
           ref mut: &mut u8
             index: u8
-              local _7 block: ^mut u8
+              local _8 block: ^mut u8
               const SHARED_BIG_HEADER: usize
 body method SharedArena::big_header -> ^mut u8
   param _0 p: ^mut u8
@@ -27896,6 +27922,7 @@ body method SharedArena::big_free -> void
 body method SharedArena::small_alloc -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary !=: bool
@@ -27903,34 +27930,34 @@ body method SharedArena::small_alloc -> ^mut u8
           local _0 self: SharedArena
         null: ^mut ^mut u8
       block
-        let _2 k: usize
+        let _3 k: usize
           call-assoc SharedArena::class_up: usize
             local _1 size: usize
         block-value: void
           block
-            let _3 p: ^mut u8
+            let _4 p: ^mut u8
               index: ^mut u8
                 field #4: ^mut ^mut u8
                   local _0 self: SharedArena
-                local _2 k: usize
-            let _4 at: usize
-              local _2 k: usize
+                local _3 k: usize
+            let _5 at: usize
+              local _3 k: usize
             if: void
               binary &&: bool
                 binary &&: bool
                   binary &&: bool
                     binary ==: bool
-                      local _3 p: ^mut u8
+                      local _4 p: ^mut u8
                       null: ^mut u8
                     binary >: bool
-                      local _2 k: usize
+                      local _3 k: usize
                       int 0: usize
                   binary !=: bool
                     index: ^mut u8
                       field #4: ^mut ^mut u8
                         local _0 self: SharedArena
                       binary -: usize
-                        local _2 k: usize
+                        local _3 k: usize
                         int 1: usize
                     null: ^mut u8
                 binary >=: bool
@@ -27940,38 +27967,38 @@ body method SharedArena::small_alloc -> ^mut u8
                         field #4: ^mut ^mut u8
                           local _0 self: SharedArena
                         binary -: usize
-                          local _2 k: usize
+                          local _3 k: usize
                           int 1: usize
                     int 1: usize
                   local _1 size: usize
               block
                 assign =
-                  local _4 at: usize
+                  local _5 at: usize
                   binary -: usize
-                    local _2 k: usize
+                    local _3 k: usize
                     int 1: usize
                 assign =
-                  local _3 p: ^mut u8
+                  local _4 p: ^mut u8
                   index: ^mut u8
                     field #4: ^mut ^mut u8
                       local _0 self: SharedArena
-                    local _4 at: usize
+                    local _5 at: usize
             if: void
               binary !=: bool
-                local _3 p: ^mut u8
+                local _4 p: ^mut u8
                 null: ^mut u8
               block
                 assign =
                   index: ^mut u8
                     field #4: ^mut ^mut u8
                       local _0 self: SharedArena
-                    local _4 at: usize
+                    local _5 at: usize
                   index: ^mut u8
                     cast: ^mut ^mut u8
-                      local _3 p: ^mut u8
+                      local _4 p: ^mut u8
                     int 0: usize
                 return: !
-                  local _3 p: ^mut u8
+                  local _4 p: ^mut u8
     if: void
       binary ||: bool
         binary ==: bool
@@ -27986,7 +28013,7 @@ body method SharedArena::small_alloc -> ^mut u8
           field #3: usize
             local _0 self: SharedArena
       block
-        let _5 cap: usize
+        let _6 cap: usize
           if: usize
             binary >: bool
               binary *: usize
@@ -28005,55 +28032,56 @@ body method SharedArena::small_alloc -> ^mut u8
                   const SHARED_CHUNK: usize
         if: void
           binary >: bool
-            local _5 cap: usize
+            local _6 cap: usize
             const SHARED_CHUNK_MAX: usize
           block
             assign =
-              local _5 cap: usize
+              local _6 cap: usize
               const SHARED_CHUNK_MAX: usize
         if: void
           binary <: bool
-            local _5 cap: usize
+            local _6 cap: usize
             binary +: usize
               const SHARED_CHUNK_HEADER: usize
               local _1 size: usize
           block
             assign =
-              local _5 cap: usize
+              local _6 cap: usize
               binary +: usize
                 const SHARED_CHUNK_HEADER: usize
                 local _1 size: usize
-        let _6 chunk: ^mut u8
+        let _7 chunk: ^mut u8
           call c_malloc: ^mut u8
-            local _5 cap: usize
+            local _6 cap: usize
+            local _2 loc: SourceLocation
         block-value: void
           block
             assign =
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _6 chunk: ^mut u8
+                  local _7 chunk: ^mut u8
                 int 0: usize
               field #1: ^mut u8
                 local _0 self: SharedArena
             assign =
               index: usize
                 cast: ^mut usize
-                  local _6 chunk: ^mut u8
+                  local _7 chunk: ^mut u8
                 int 1: usize
-              local _5 cap: usize
+              local _6 cap: usize
         assign =
           field #1: ^mut u8
             local _0 self: SharedArena
-          local _6 chunk: ^mut u8
+          local _7 chunk: ^mut u8
         assign =
           field #3: usize
             local _0 self: SharedArena
-          local _5 cap: usize
+          local _6 cap: usize
         assign =
           field #2: usize
             local _0 self: SharedArena
           const SHARED_CHUNK_HEADER: usize
-    let _7 p: ^mut u8
+    let _8 p: ^mut u8
       block-value: &mut u8
         block
           ref mut: &mut u8
@@ -28069,7 +28097,7 @@ body method SharedArena::small_alloc -> ^mut u8
     return: !
       block-value: ^mut u8
         block
-          local _7 p: ^mut u8
+          local _8 p: ^mut u8
 body method SharedArena::is_last -> bool
   param _0 self: SharedArena
   param _1 p: ^mut u8
@@ -28170,6 +28198,7 @@ body method SharedArena::alloc_locked -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
   param _2 align: usize
+  param _3 loc: SourceLocation
   block
     if: void
       call-assoc SharedArena::is_big: bool
@@ -28181,11 +28210,13 @@ body method SharedArena::alloc_locked -> ^mut u8
             local _0 self: SharedArena
             local _1 size: usize
             local _2 align: usize
+            local _3 loc: SourceLocation
     return: !
       call-method SharedArena::small_alloc: ^mut u8
         local _0 self: SharedArena
         call-assoc SharedArena::rounded: usize
           local _1 size: usize
+        local _3 loc: SourceLocation
 body method SharedArena::free_locked -> void
   param _0 self: SharedArena
   param _1 p: ^mut u8
@@ -28289,7 +28320,7 @@ body impl#190 method alloc -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
   param _2 align: usize
-  param _3 _loc: SourceLocation
+  param _3 loc: SourceLocation
   block
     call-method SharedArena::lock: void
       local _0 self: SharedArena
@@ -28298,6 +28329,7 @@ body impl#190 method alloc -> ^mut u8
         local _0 self: SharedArena
         local _1 size: usize
         local _2 align: usize
+        local _3 loc: SourceLocation
     call-method SharedArena::unlock: void
       local _0 self: SharedArena
     return: !
@@ -28310,7 +28342,7 @@ body impl#190 method realloc -> ^mut u8
   param _2 old_size: usize
   param _3 new_size: usize
   param _4 align: usize
-  param _5 _loc: SourceLocation
+  param _5 loc: SourceLocation
   block
     call-method SharedArena::lock: void
       local _0 self: SharedArena
@@ -28324,6 +28356,7 @@ body impl#190 method realloc -> ^mut u8
             local _0 self: SharedArena
             local _3 new_size: usize
             local _4 align: usize
+            local _5 loc: SourceLocation
         call-method SharedArena::unlock: void
           local _0 self: SharedArena
         return: !
@@ -28359,6 +28392,7 @@ body impl#190 method realloc -> ^mut u8
             local _2 old_size: usize
             local _3 new_size: usize
             local _4 align: usize
+            local _5 loc: SourceLocation
         call-method SharedArena::unlock: void
           local _0 self: SharedArena
         return: !
@@ -28368,6 +28402,7 @@ body impl#190 method realloc -> ^mut u8
         local _0 self: SharedArena
         local _3 new_size: usize
         local _4 align: usize
+        local _5 loc: SourceLocation
     let _9 kept: usize
       if: usize
         binary <: bool

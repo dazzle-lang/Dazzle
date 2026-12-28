@@ -114,7 +114,7 @@ pub(module) struct OwnerArena {
     /// Move to a chunk with room for `size` bytes at `align`: the next one kept from an
     /// earlier fill when it is big enough, or a new one from the owner's allocator, linked
     /// in after this one.
-    fn next_chunk(&mut self, size: usize, align: usize) {
+    fn next_chunk(&mut self, size: usize, align: usize, loc: SourceLocation) {
         let wanted = OWNER_HEADER + align + size
         if m_chunk != null {
             let next = unsafe { (m_chunk as ^mut ^mut u8)[0] }
@@ -128,7 +128,7 @@ pub(module) struct OwnerArena {
             cap = wanted
         }
         let a = unsafe { m_parent or panic!("an owner arena with no allocator") }
-        let chunk = a.alloc(cap, 16)
+        let chunk = a.alloc(cap, 16, loc)
         unsafe {
             (chunk as ^mut usize)[1] = cap
             if m_chunk == null {
@@ -158,18 +158,18 @@ pub(module) struct OwnerArena {
         return (size >= OWNER_LARGE || memory_checking()) && align <= OWNER_HEADER
     }
 
-    fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
+    fn alloc_slow(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 in self@* {
         if OwnerArena::is_large(size, align) {
             // A block of its own, which the caller frees by its size. Counted, as its chunks
             // are by the allocator they come from: what is bumped into them takes no memory.
             #if PROFILE {
                 profile_count(false, size)
             }
-            return unsafe { c_malloc(size) }
+            return unsafe { c_malloc(size, loc) }
         }
         let mut start = if m_chunk == null { m_cap } else { self.aligned(align) }
         if m_chunk == null || start + size > m_cap {
-            self.next_chunk(size, align)
+            self.next_chunk(size, align, loc)
             start = self.aligned(align)
         }
         m_used = start + size
@@ -181,7 +181,7 @@ pub(module) struct OwnerArena {
 impl Allocator for OwnerArena {
     /// A small block that fits in the current chunk is a pointer bump, as in a region, and
     /// only that is here so the C compiler can inline it; everything else is `alloc_slow`.
-    fn alloc(&mut self, size: usize, align: usize, _loc: SourceLocation) -> ^mut u8 {
+    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 {
         if size < OWNER_LARGE && m_chunk != null {
             let start = self.aligned(align)
             if start + size <= m_cap {
@@ -190,7 +190,7 @@ impl Allocator for OwnerArena {
                 return unsafe { p }
             }
         }
-        return unsafe { self.alloc_slow(size, align) }
+        return unsafe { self.alloc_slow(size, align, loc) }
     }
 
     fn realloc(

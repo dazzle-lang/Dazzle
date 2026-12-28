@@ -592,7 +592,8 @@ struct ScopePool {
 
     /// A chunk for a region: the first free one big enough, or a new one.
     /// @param cap the bytes it must hold, at least
-    pub(module) fn take(&mut self, cap: usize) -> ^mut u8 in self@* {
+    /// @param loc the line that asked, named where there is no memory left
+    pub(module) fn take(&mut self, cap: usize, loc: SourceLocation) -> ^mut u8 in self@* {
         let mut prev: ^mut u8 = null
         let mut chunk = m_free
         while chunk != null {
@@ -610,7 +611,7 @@ struct ScopePool {
                 chunk = next
             }
         }
-        let fresh = c_malloc(cap)
+        let fresh = c_malloc(cap, loc)
         unsafe {
             (fresh as ^mut usize)[1] = cap
         }

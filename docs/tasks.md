@@ -571,7 +571,7 @@ milestones' open tasks come after.
 - **[T-1488](tasks/T-1488-a-value-left-in-a-channel-whose-receiver.md)** A value left in a channel whose receiver is gone waits for the last sender, and may hang the program · bug, std
 - **[T-1492](tasks/T-1492-static-text-loses-its-const-where-its.md)** Static text loses its const where its type is worked out, but for a let · bug, checker
 
-## none — not scheduled (34 open)
+## none — not scheduled (33 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -606,4 +606,3 @@ milestones' open tasks come after.
 - **[T-1065](tasks/T-1065-cranelift-jit-hot-reload.md)** Cranelift JIT: a rebuilt function swapped into a running program · feature, codegen
 - **[T-1066](tasks/T-1066-lowering-as-data-where-text.md)** The lowering as data where it is C text · feature, codegen
 - **[T-1067](tasks/T-1067-cranelift-code-as-fast-as-tccs.md)** Cranelift backend: small functions inlined, and thread statics by a register · feature, codegen
-- **[T-1499](tasks/T-1499-out-of-memory-names-a-std-line.md)** A region that runs out of memory names a line of `std` · bug, std
