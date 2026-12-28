@@ -25,6 +25,16 @@ static inline double dz_tcc_fabs(double x) {
 #define fabs(x) dz_tcc_fabs(x)
 #define fabsf(x) ((float)dz_tcc_fabs((double)(x)))
 #endif
+#if defined(__MINGW32__) && defined(__SSE2__) && !defined(__OPTIMIZE__) && !defined(__clang__) && !defined(__TINYC__)
+// MinGW's `sqrt` rounds twice, once to the 64 bits of the old floating-point unit, so one root in 4000
+// is off by its last bit. GCC writes the instruction itself when it optimises, and then a debug build
+// and a release one differed (T-1516). A `float` has bits to spare, and comes out right.
+static inline double dz_gcc_sqrt(double x) {
+    __asm__("sqrtsd %0, %0" : "+x"(x));
+    return x;
+}
+#define sqrt(x) dz_gcc_sqrt(x)
+#endif
 
 // `memmove`. The one a program links from Visual Studio copies more than 8 KiB down by less than 64
 // bytes a byte at a time, 40 to 60 times slower than it should: taking the first element out of a
