@@ -1,0 +1,56 @@
+// expect: DZ0301, DZ0301, DZ0301
+//
+// The arguments a constructor gives its base are read as any other expression is: with the parameters
+// and the fields in scope, and a name that is neither is an error (spec §7.3, T-1515). None was looked
+// up, so `dz check` took them all, and the build failed with an error of the compiler's own.
+
+const EXTRA: i32 = 4
+
+struct Base {
+    pub v: i32
+
+    pub Base(v: i32) {
+        self.v = v
+    }
+}
+
+struct Plain : Base {
+    pub Plain(l: i32) : Base(n) {
+        println!("{}", l)
+    }
+}
+
+struct Holds<T> {
+    pub v: T
+
+    pub Holds(v: T) {
+        self.v = v
+    }
+}
+
+struct Generic<T> : Holds<T> {
+    pub Generic(l: T) : Holds(missing) {
+        let _l = l
+    }
+}
+
+fn call(f: view fn(i32) -> i32) -> i32 {
+    return f(1)
+}
+
+struct Closure : Base {
+    pub Closure(l: i32) : Base(call(fn(z) { return z + l + lost })) {}
+}
+
+struct Right : Base {
+    pub w: i32 = 2
+
+    pub Right(l: i32) : Base(call(fn(z) { return z + l + EXTRA + w })) {}
+}
+
+fn main() {
+    let _plain = Plain(1)
+    let _generic = Generic<i32>(1)
+    let _closure = Closure(1)
+    let _right = Right(1)
+}

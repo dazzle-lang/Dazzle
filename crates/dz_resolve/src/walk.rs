@@ -1008,6 +1008,11 @@ impl<'a, 'w> Walker<'a, 'w> {
             self.ty(ret);
             self.exported = None;
         }
+        // What a constructor gives its base, written before the body (spec §7.3). Whether the path
+        // names the base is the checker's to say.
+        for a in f.base_init.iter().flat_map(|init| &init.args) {
+            self.expr(a);
+        }
         if let Some(body) = &f.body {
             self.block(body);
         }

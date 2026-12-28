@@ -135,6 +135,18 @@ def ask(dz, work, files, first):
     return out
 
 
+MANIFEST = '''[module]
+name    = "kills"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
+'''
+
+
 def run(dz, file, cc):
     env = dict(os.environ, DZ_CC=cc, DZ_REGIONS="0", ASAN_OPTIONS="detect_leaks=0",
                DZ_CFLAGS="-fsanitize=address,undefined -g -O1")
@@ -142,7 +154,12 @@ def run(dz, file, cc):
     if not re.search(r"^fn main\(", file.read_text(encoding="utf-8"), re.M):
         return "no main", "nothing to run"
     try:
-        b = subprocess.run([dz, "build", str(file)], capture_output=True, env=env, timeout=300)
+        # `dz build` takes a project, not a file.
+        at = file.parent / ("run-" + file.stem)
+        (at / "src").mkdir(parents=True, exist_ok=True)
+        (at / "src" / "main.dz").write_bytes(file.read_bytes())
+        (at / "dazzle.toml").write_text(MANIFEST, encoding="utf-8")
+        b = subprocess.run([dz, "build", str(at)], capture_output=True, env=env, timeout=300)
         if b.returncode:
             return "unbuilt", b.stderr.decode("utf-8", "replace")[-600:]
         made = re.search(r"built (.*)", b.stderr.decode("utf-8", "replace") + b.stdout.decode("utf-8", "replace"))
