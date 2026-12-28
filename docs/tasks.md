@@ -571,7 +571,7 @@ milestones' open tasks come after.
 - **[T-1488](tasks/T-1488-a-value-left-in-a-channel-whose-receiver.md)** A value left in a channel whose receiver is gone waits for the last sender, and may hang the program · bug, std
 - **[T-1492](tasks/T-1492-static-text-loses-its-const-where-its.md)** Static text loses its const where its type is worked out, but for a let · bug, checker
 
-## none — not scheduled (29 open)
+## none — not scheduled (28 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -592,7 +592,6 @@ milestones' open tasks come after.
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
 - **[T-0875](tasks/T-0875-handles-in-ties-fuzzer-aliasing-matrix.md)** Handles in the ties fuzzer and the aliasing matrix · feature, testing
-- **[T-0878](tasks/T-0878-mutated-source.md)** Mutated source · feature, testing
 - **[T-0882](tasks/T-0882-things-with-no-test-at-all.md)** Things with no test at all · feature, testing
 - **[T-0883](tasks/T-0883-what-docs-memory-md-promises.md)** What `docs/memory.md` promises · feature, testing
 - **[T-1061](tasks/T-1061-cranelift-calls-into-c-libraries.md)** Cranelift backend: calls into C libraries · feature, codegen
