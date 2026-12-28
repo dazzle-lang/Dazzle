@@ -15,7 +15,7 @@ Found by timing `std` beside Rust, one operation at a time.
 - **`List::retain`** branched on each answer, which on numbers of no order is guessed wrong half of the time. Elements that are
   trivially copyable and no larger than `LIST_BRANCHLESS_SIZE` are copied down whether they stay or not.
 - **`HashMap`'s iterators** asked twice whether the slot is one of the map's and whether it is full, for the key and for the value. They ask once
-  whether the slot is past the last. `get` of an iterator that is not `valid` says so.
+  whether the slot is past the last. `get` of an iterator that is not `valid` says so. (That was too little: T-1510.)
 
 | | Before | After | Rust |
 |---|---|---|---|
@@ -37,4 +37,4 @@ What was tried and gave nothing worth its lines: `join` working out its length f
 |---|---|
 | the lists | `std/collections/list.dz`: `retain`, `reverse` |
 | the maps | `std/collections/hash_map.dz`: `entry_at`, `entry_at_mut` |
-| the tests | `tests/run/list_changed_in_place`; `a_map_iterator_is_not_read_past_its_end` in `crates/dz/tests/run/emitted.rs` |
+| the tests | `tests/run/list_changed_in_place`; `a_map_iterator_reads_no_slot_without_an_entry` in `crates/dz/tests/run/emitted.rs` |

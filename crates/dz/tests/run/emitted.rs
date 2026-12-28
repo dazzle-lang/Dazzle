@@ -273,29 +273,49 @@ fn another_modules_inline_reaches_its_instances() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An iterator over a map asks once whether it is past the last entry (T-1500), and is not read there.
+/// An iterator over a map asks once whether it is at an entry (T-1500), and nothing is read where it is
+/// not: past the last, or where the map was cleared or grew since the iterator came there, which left
+/// it reading memory given back (T-1510).
 #[test]
-fn a_map_iterator_is_not_read_past_its_end() {
+fn a_map_iterator_reads_no_slot_without_an_entry() {
     if c_compiler().is_none() {
         eprintln!("skipping: no C compiler available");
         return;
     }
-    let dir = scratch(
-        "dz_map_past_end",
-        "[module]\nname = \"past\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn main() {\n    let mut map = HashMap<i32, i32>()\n    map.insert(1, 2)\n    let mut it = map.iter()\n    while it.valid() {\n        println!(\"{}\", it.get().1)\n        it.advance()\n    }\n    println!(\"unreached {}\", it.get().1)\n}\n",
-    );
-    for mode in ["--debug", "--release"] {
-        let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
-            .output()
-            .expect("failed to run dz");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(!out.status.success(), "{mode}: expected a panic\n{stderr}");
-        assert!(stderr.contains("past its last entry"), "{mode}: {stderr}");
-        assert!(!String::from_utf8_lossy(&out.stdout).contains("unreached"), "{mode}");
+    let cases = [
+        ("past", "    while it.valid() {\n        it.advance()\n    }\n"),
+        ("cleared", "    map.clear()\n"),
+        ("grown", "    map.clear()\n    map.reserve(4096)\n"),
+        ("replaced", "    map = HashMap<i32, String>()\n"),
+    ];
+    for (name, change) in cases {
+        for iter in ["iter", "iter_mut"] {
+            let main = format!(
+                "fn main() {{\n    let mut map = HashMap<i32, String>()\n    \
+                 map.insert(1, String(\"a text long enough to have memory of its own\"))\n    \
+                 let mut it = map.{iter}()\n    println!(\"{{}}\", it.get().1)\n{change}    \
+                 println!(\"unreached {{}}\", it.get().1)\n}}\n"
+            );
+            let dir = scratch(
+                &format!("dz_map_{iter}_{name}"),
+                "[module]\nname = \"walk\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+                &main,
+            );
+            for mode in ["--debug", "--release"] {
+                let out = Command::new(dz())
+                    .args(["run", dir.to_str().unwrap(), mode])
+                    .output()
+                    .expect("failed to run dz");
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                assert!(!out.status.success(), "{iter} {name} {mode}: expected a panic\n{stderr}");
+                assert!(stderr.contains("at no entry"), "{iter} {name} {mode}: {stderr}");
+                assert!(stdout.starts_with("a text long"), "{iter} {name} {mode}: {stdout}");
+                assert!(!stdout.contains("unreached"), "{iter} {name} {mode}: {stdout}");
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Every index of a `List` in a loop is checked, whether or not the loop grows it: `dst` is

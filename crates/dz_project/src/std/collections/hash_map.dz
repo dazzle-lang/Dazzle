@@ -327,12 +327,13 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         } & CTRL_HIGH_BITS
     }
 
-    /// The key and the value of a slot an iterator is at, which a `HashMapWalk` found full: only
-    /// that it is not past the last is asked, once.
+    /// The key and the value of the slot an iterator is at. The walk found it full, but an iterator
+    /// kept in a variable may be asked again after the map was cleared or grew (T-1510), so that it is
+    /// still a slot with an entry is asked, once for both.
     #[inline]
     pub(module) fn entry_at(&self, slot: usize) -> (&K, &V) in self@items {
-        if slot >= m_slots {
-            map_walk_past_the_end()
+        if slot >= m_slots || !self.full(slot) {
+            map_walk_at_no_entry()
         }
         return unsafe { (&m_keys[slot], &m_values[slot]) }
     }
@@ -340,8 +341,8 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// As `entry_at`, with the value to change in place.
     #[inline]
     pub(module) fn entry_at_mut(&mut self, slot: usize) -> (&K, &mut V) in self@items {
-        if slot >= m_slots {
-            map_walk_past_the_end()
+        if slot >= m_slots || !self.full(slot) {
+            map_walk_at_no_entry()
         }
         return unsafe { (&m_keys[slot], &mut m_values[slot]) }
     }
@@ -635,9 +636,9 @@ fn map_slot_out_of_bounds(slot: usize, slots: usize, loc: SourceLocation) {
     panic!("slot {} is out of bounds for a HashMap of {} slots", slot, slots, loc)
 }
 
-// Reached only where `get` is called on an iterator that is not `valid`.
-fn map_walk_past_the_end() {
-    panic!("an iterator over a HashMap is past its last entry")
+// Reached only where `get` is called on an iterator that is not `valid`, or whose map changed.
+fn map_walk_at_no_entry() {
+    panic!("an iterator over a HashMap is at no entry: it is past the last, or the map changed")
 }
 
 /// How many control bytes a lookup reads at once, as one 64-bit word.
@@ -731,8 +732,9 @@ fn first_byte(bits: u64) -> usize {
 }
 
 /// Where a walk over a map's entries is, for its iterators. What a group's control bytes said is
-/// kept, so the step from one entry to the next in the group waits for no memory (T-1462). A map
-/// cannot gain or lose an entry while something walks it (spec §6.7), so it stays true.
+/// kept, so the step from one entry to the next in the group waits for no memory (T-1462). A `for`
+/// over a map holds it still, but an iterator in a variable may outlive a change to it, so what is
+/// kept may be old: `slot` is checked again where it is read (T-1510).
 struct HashMapWalk {
     /// The entry's slot, or the map's slot count past the last.
     pub slot: usize = 0

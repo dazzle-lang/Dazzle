@@ -2803,12 +2803,17 @@ body method HashMap::entry_at -> (&K, &V)
   param _1 slot: usize
   block
     if: void
-      binary >=: bool
-        local _1 slot: usize
-        field #4: usize
-          local _0 self: HashMap<K, V>
+      binary ||: bool
+        binary >=: bool
+          local _1 slot: usize
+          field #4: usize
+            local _0 self: HashMap<K, V>
+        unary !: bool
+          call-method HashMap::full: bool
+            local _0 self: HashMap<K, V>
+            local _1 slot: usize
       block
-        call map_walk_past_the_end: void
+        call map_walk_at_no_entry: void
     return: !
       block-value: (&K, &V)
         block
@@ -2828,12 +2833,17 @@ body method HashMap::entry_at_mut -> (&K, &mut V)
   param _1 slot: usize
   block
     if: void
-      binary >=: bool
-        local _1 slot: usize
-        field #4: usize
-          local _0 self: HashMap<K, V>
+      binary ||: bool
+        binary >=: bool
+          local _1 slot: usize
+          field #4: usize
+            local _0 self: HashMap<K, V>
+        unary !: bool
+          call-method HashMap::full: bool
+            local _0 self: HashMap<K, V>
+            local _1 slot: usize
       block
-        call map_walk_past_the_end: void
+        call map_walk_at_no_entry: void
     return: !
       block-value: (&K, &mut V)
         block
@@ -3723,10 +3733,10 @@ body fn map_slot_out_of_bounds -> void
               call-method Formatter::message_text: &str
                 local _6 fmt·: Formatter
               local _5 arg·: SourceLocation
-body fn map_walk_past_the_end -> void
+body fn map_walk_at_no_entry -> void
   block
     builtin panic: !
-      str "an iterator over a HashMap is past its last entry": &str
+      str "an iterator over a HashMap is at no entry: it is past the last, or the map changed": &str
 body const CTRL_GROUP -> void
   block
     int 8: usize
