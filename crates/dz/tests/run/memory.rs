@@ -103,6 +103,59 @@ fn regions_run_without_their_stack() {
     });
 }
 
+/// Regions that fill their stack (D-0156, T-0883): the rest of what they hold is the heap's, a region
+/// opened there too, and the stack is used again once they end. A stack is 16 GiB of address space, so
+/// it is made 4 MiB in the C of the program, where the constant is one function.
+#[test]
+fn regions_run_past_the_end_of_their_stack() {
+    let gnu = |cc: &String| !cc.contains("tcc") && !cc.to_lowercase().ends_with("cl");
+    let Some(cc) = c_compiler().filter(gnu) else {
+        eprintln!("skipping: no clang or GCC available");
+        return;
+    };
+    let copy = copy_fixture("region_stack_filled", "dz_stack_filled");
+    let made = Command::new(dz()).arg("c").arg(&copy).output().unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let c = copy.join("build/c");
+    let at = c.join("std.inst.c");
+    let text = std::fs::read_to_string(&at).unwrap();
+    let full = "UINT64_C(17179869184)";
+    assert_eq!(text.matches(full).count(), 1, "`SCOPE_STACK` is not where it was");
+    std::fs::write(&at, text.replace(full, "UINT64_C(4194304)")).unwrap();
+    // A program that never asks for more would pass whatever is done when it is full.
+    let std_c = c.join("std.c");
+    let text = std::fs::read_to_string(&std_c).unwrap();
+    let past = "> std__SCOPE_STACK()) {";
+    assert!(text.contains(past), "`commit_to` does not ask whether the stack is full");
+    let told = format!("{past} extern int dz_was_full; dz_was_full = 1;");
+    std::fs::write(&std_c, text.replacen(past, &told, 1)).unwrap();
+    std::fs::write(
+        c.join("full.c"),
+        "#include <stdio.h>\n#include <stdlib.h>\nint dz_was_full;\n\
+         static void say(void) { fprintf(stderr, \"full: %d\\n\", dz_was_full); }\n\
+         __attribute__((constructor)) static void start(void) { atexit(say); }\n",
+    )
+    .unwrap();
+    let sources = std::fs::read_dir(&c).unwrap().map(|e| e.unwrap().path());
+    let sources: Vec<PathBuf> =
+        sources.filter(|p| p.extension().is_some_and(|e| e == "c")).collect();
+    let exe = copy.join("filled.exe");
+    let built = Command::new(&cc)
+        .args(["-std=c11", "-O1", "-w", "-fno-strict-aliasing", "-o"])
+        .arg(&exe)
+        .args(&sources)
+        .args(if cfg!(windows) { &[][..] } else { &["-lm", "-pthread"] })
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let out = Command::new(&exe).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && stderr.contains("full: 1"), "{}: {stderr}", out.status);
+    let expected = std::fs::read_to_string(copy.join("expected.txt")).unwrap();
+    assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), normalise(&expected));
+    let _ = std::fs::remove_dir_all(&copy);
+}
+
 /// A container asked for more than an allocation holds panics at the line that asked (spec
 /// §14.4, T-0788), where it got a small block and wrote past it. A program panics once, so
 /// `tests/run/capacity_overflow` runs one request for each name it is given, and each is

@@ -420,7 +420,7 @@ A change to any of the above must keep these:
 6. **A failed reservation falls back to heap chunks, never panics.**
    `regions_run_without_their_stack` (Linux only) runs eight region-heavy programs under
    `ulimit -v 4194304` and expects what they print uncapped. **A full stack falls back
-   too**: checked by hand, with `expr` rebuilt on a 64 MiB stack (T-0478); no test.
+   too**: `regions_run_past_the_end_of_their_stack` fills one of 4 MiB (T-0883).
 7. **A thread's end gives back its stack, and the runtime keeps at most four
    reservations**: `foreign_thread_regions`.
 8. **The runtime's C is warning-clean** on clang, gcc and `cl /W4` (`CLAUDE.md`, invariant

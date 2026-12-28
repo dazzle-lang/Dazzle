@@ -1,0 +1,59 @@
+// More in regions than their stack holds: `regions_run_past_the_end_of_their_stack` makes it 4 MiB
+// (T-0883). As it is, of 16 GiB, it is never full.
+
+fn text(i: i32) -> String {
+    return format!("the text of number {} is long enough", i)
+}
+
+// Small blocks, more of them than the stack holds; every one keeps what was written to it.
+fn many(count: i32) -> i64 {
+    let mut all = List<String>()
+    for i in 0..count {
+        all.push(text(i))
+    }
+    let mut sum: i64 = 0
+    for i in 0..count {
+        if all[i as usize] == text(i) {
+            sum += i as i64
+        }
+    }
+    return sum
+}
+
+// A region inside another, each opened where the stack is full already.
+fn nested(depth: i32) -> i64 {
+    let mut all = List<String>()
+    for i in 0..4000 {
+        all.push(text(i + depth))
+    }
+    let below = if depth == 0 {
+        0 as i64
+    } else {
+        nested(depth - 1)
+    }
+    let mut good: i64 = 0
+    for i in 0..4000 {
+        if all[i as usize] == text(i + depth) {
+            good += 1
+        }
+    }
+    return good + below
+}
+
+fn on_a_thread(count: i32) {
+    println!("{} {}", many(count), nested(5))
+}
+
+fn main() {
+    println!("{}", many(100))
+    println!("{}", many(40000))
+    // After it, the stack is empty again and used.
+    println!("{}", many(100))
+    println!("{}", nested(12))
+    for i in 0..5 {
+        print!("{} ", many(20000 + i))
+    }
+    println!("")
+    let mut t = spawn(on_a_thread, 40000)
+    t.join()
+}
