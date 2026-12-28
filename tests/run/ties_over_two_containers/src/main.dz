@@ -1,0 +1,50 @@
+// One tie over containers of two types, whichever is changed, and a map whose values are changed while its keys are read
+// (spec §6.7, T-1480, T-1481). The first of the two checks took a tie for its first path, and a value for its map.
+
+struct Index {
+    pub m_at:    HashMap<i32, i32>
+    pub m_gone:  HashSet<i32>
+    pub m_order: List<i32>
+    tie @all = m_at, m_gone, m_order
+
+    pub fn put(&mut self, k: i32, v: i32) kills self@all {
+        m_at.insert(k, v)
+        m_order.push(k)
+    }
+
+    pub fn forget(&mut self, k: i32) kills self@all {
+        m_gone.insert(k)
+        let _ = m_at.remove(&k)
+    }
+
+    pub fn forgive(&mut self) kills self@all {
+        m_gone.clear()
+    }
+
+    pub fn first(&self) -> (&i32)? in self@all@* {
+        return m_order.get(0)
+    }
+}
+
+struct Entry {
+    pub name: String
+    pub tags: List<i32>
+}
+
+fn main() {
+    let mut i = Index{}
+    i.put(1, 10)
+    i.put(2, 20)
+    i.forget(1)
+    println!("{} {} {}", i.m_at.len(), i.m_gone.len(), i.first() or -1)
+    i.forgive()
+    println!("{}", i.m_gone.len())
+
+    let mut m = HashMap<String, Entry>()
+    m.insert(String("a"), Entry{ name: String("first") })
+    for &k, &mut e in m {
+        e.tags.push(1)
+        e.name.push_str(" and more")
+        println!("{} {} {}", k, e.name, e.tags.len())
+    }
+}

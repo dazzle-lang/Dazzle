@@ -2,7 +2,7 @@
 id: T-1480
 title: A tie over two containers of different types refuses every method that changes the second
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-27
@@ -31,6 +31,8 @@ The same mistake makes `m_index.remove(&m_slots[i].key)`, with one tie over both
 other.
 
 **Until then:** one `tie` for each container.
+
+**Done 2026-12-28.** The check over simple instructions, which decides since T-1452, keeps each path of a tie as itself. `tests/run/ties_over_two_containers`.
 
 ## Cause
 

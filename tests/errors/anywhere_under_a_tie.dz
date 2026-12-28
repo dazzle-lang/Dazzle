@@ -1,0 +1,39 @@
+// After a call whose result is `in self@all@*`, `@all` being a tie over a map and a list, a change of either ends the result
+// (spec §6.7, T-1454).
+// expect: DZ0413, DZ0413, DZ0413, DZ0414
+
+struct Index {
+    pub at: HashMap<i32, i32>
+    pub order: List<i32>
+    pub other: List<i32>
+    tie @all = at, order
+
+    pub fn first(&self) -> (&i32)? in self@all@* {
+        return order.get(0)
+    }
+
+    pub fn wrong(&self) -> (&i32)? in self@all@* {
+        return other.get(0)
+    }
+
+    pub fn clear(&mut self) kills self@all {
+        at.clear()
+        order.clear()
+    }
+}
+
+fn main() {
+    let mut i = Index{}
+    let a = i.first() or return
+    i.order.push(1)
+    println!("{}", a)
+    let b = i.first() or return
+    i.at.insert(1, 1)
+    println!("{}", b)
+    let c = i.first() or return
+    i.clear()
+    println!("{}", c)
+    let d = i.first() or return
+    i.other.push(1)
+    println!("{}", d)
+}

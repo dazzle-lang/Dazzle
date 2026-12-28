@@ -2,7 +2,7 @@
 id: T-1481
 title: Changing what a map's value owns, in a loop over the map, ends the reference to the key
 milestone: M22
-status: open
+status: done
 kind: bug
 area: flow
 filed: 2026-12-27
@@ -30,6 +30,8 @@ fn main() {
 same for an optional of the item; neither has the key.
 
 **Until then:** `let name = k.clone()` before the change.
+
+**Done 2026-12-28.** The check over simple instructions, which decides since T-1452, tells what a value owns from the map that holds the value. `tests/run/ties_over_two_containers`.
 
 ## Where the code is
 

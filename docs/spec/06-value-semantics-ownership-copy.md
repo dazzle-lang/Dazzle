@@ -622,8 +622,9 @@ See D-0155.
 result that may be anywhere: a trait method's or a function type's, which have no body to say
 more, or a `pub` function's that keeps room to change, as a wide `kills` does. A change made
 through such a result is a change anywhere under the place, so it ends every other view into
-it. `@*` ends a result's `in` and is written nowhere else (`DZ0914`): a `kills` already names
-everything a place owns.
+it. After a tie, `in self@all@*`, it is anywhere under what the tie names, whatever the types of
+its fields. `@*` ends a result's `in` and is written nowhere else (`DZ0914`): a `kills` already
+names everything a place owns.
 
 **Every result that points says `in`** (`DZ0439` without). Its places are under the function's
 **view inputs**: its reference, pointer, slice and `&str` parameters, and `self`. `dz fix`

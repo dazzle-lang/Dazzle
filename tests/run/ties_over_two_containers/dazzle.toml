@@ -1,0 +1,9 @@
+[module]
+name    = "ties_over_two_containers"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

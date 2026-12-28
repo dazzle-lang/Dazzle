@@ -1345,6 +1345,8 @@ impl Walker<'_> {
         let mut steps = Vec::new();
         // Set once a step names something a path cannot reach into, with why.
         let mut ended: Option<String> = None;
+        // The path is at a tie of fields of different types: `@*` is still under all of them.
+        let mut several = false;
         // The value is a pointer held in a field, whose `[*]` is the memory behind it.
         let mut pointer_field = false;
         for step in path {
@@ -1352,7 +1354,8 @@ impl Walker<'_> {
                 TieStep::Field(f) | TieStep::Tie(f) => f.span,
                 TieStep::Elements(s) | TieStep::Keyed(_, s, _) => *s,
             };
-            if let Some(why) = &ended {
+            let under = matches!(step, TieStep::Tie(t) if t.name == "*") && several;
+            if let Some(why) = ended.as_ref().filter(|_| !under) {
                 return Err(error(
                     codes::TIE_PATH_UNRESOLVED,
                     span,
@@ -1389,6 +1392,7 @@ impl Walker<'_> {
                 // caller's to say, from the `Step::Anywhere` it finds, as for `@home`.
                 TieStep::Tie(t) if t.name == "*" => {
                     ended = Some("`@*`, which names all of it".to_owned());
+                    several = false;
                     steps.push(Step::Anywhere);
                 }
                 TieStep::Tie(t) => {
@@ -1399,6 +1403,7 @@ impl Walker<'_> {
                         // A tie standing for several places names all their memory at once;
                         // a path can go on into them only where there is one type to go on
                         // into.
+                        several = true;
                         ended =
                             Some(format!("`@{}`, which ties fields of different types", t.name));
                     }
