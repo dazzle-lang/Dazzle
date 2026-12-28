@@ -10,7 +10,7 @@
     cargo build --release -p dz
     python3 tools/fuzz_tools.py target/release/dz --count 500
 """
-import argparse, collections, functools, os, random, re, shutil, sys, threading
+import argparse, collections, functools, os, random, re, shutil, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -25,20 +25,21 @@ def errors(out):
     return collections.Counter(re.findall(r"^error\[(DZ\d+)\]", out, re.M))
 
 
-def said(out):
-    # A panic and the stack under it name what is declared, and its columns.
-    lines = out.replace("\r\n", "\n").split("\n")
-    return [re.sub(r":\d+", "", l) for l in lines if not re.match(r"panic: |  .*::|  at ", l)]
+def said(dz, at):
+    # What the program writes and how it ends: warnings, panics and stacks name what is declared.
+    p = subprocess.run([dz, "run", at], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, NO_COLOR="1"), timeout=120)
+    return p.returncode, p.stdout, p.stderr.decode("utf-8", "replace")
 
 
 @functools.lru_cache(maxsize=None)
-def printed_by(dz, work, name):
+def said_before(dz, work, name):
     at = os.path.join(work, "p_%s_%d" % (name, threading.get_ident()))
     shutil.rmtree(at, ignore_errors=True)
     shutil.copytree(os.path.join(ROOT, "tests", "run", name), at, ignore=shutil.ignore_patterns("build"))
-    _, out = run([dz, "run", at], dict(os.environ, NO_COLOR="1"), 60)
+    got = said(dz, at)
     shutil.rmtree(at, ignore_errors=True)
-    return out
+    return got[:2]
 
 
 def rename(a, seed, programs):
@@ -70,10 +71,11 @@ def rename(a, seed, programs):
     elif now == text:
         verdict = "nothing to do"
     else:
-        code, out = run([a.dz, "run", at], env, 60)
+        ended, wrote, out = said(a.dz, at)
         if "error[" in out:
             verdict = "does not build"
-        elif said(out) != said(printed_by(a.dz, a.work, name)):
+        elif (ended, wrote) != said_before(a.dz, a.work, name):
+            out = "ended %s, wrote %r" % (ended, wrote[:300])
             verdict = "prints other names" if SAYS_NAMES.search(text) else "prints something else"
         else:
             verdict = "ok"
