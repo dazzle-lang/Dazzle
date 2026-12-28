@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Every container and generic operation with every kind of element type, against a model.
 
-python3 tools/matrix.py [--mode=asan|ubsan|gcc] [--types=a,b] [--ops=x,y] [--jobs=N] [--split=1] [--regions=0]
-One program per type holds every operation; one that fails to build is split by operation.
+python3 tools/matrix.py [--mode=asan|ubsan|gcc|cl] [--types=a,b] [--ops=x,y] [--jobs=N] [--split=1] [--regions=0]
+One program per type holds every operation; one that fails to build is split by operation. A warning of
+the C compiler is an error. Exits 1 if any is wrong (T-0874).
 """
-import os, re, signal, subprocess, sys
+import os, re, shutil, signal, subprocess, sys
 
 EXE = ".exe" if os.name == "nt" else ""
 ROOT = os.getcwd()          # run it from the repository's root
@@ -18,6 +19,17 @@ sources = ["src/**/*.dz"]
 [dependencies]
 std = { open = true }
 '''
+# What the project of a type from C says beside it, and the folder its header is in.
+WIDE = '''wide = { cpp = "wide" }
+
+[cpp.libs.wide]
+root = "vendor/wide"
+include_dirs = ["."]
+import = ["wide.h"]
+keeps = []
+thread_safe = ["at_32", "at_64"]
+'''
+LIBS = {"wide": (WIDE, ROOT + "/tests/run/stack_over_aligned/vendor")}
 
 
 def sh(cmd, env, t):
@@ -44,6 +56,10 @@ T = {
     "i32": ("i32", "", "i", 'println!("{}", v)', lambda i: "%d" % i, "0", 1),
     "u8": ("u8", "", "i as u8", 'println!("{}", v)', lambda i: "%d" % i, "0", 1),
     "i64": ("i64", "", "(i as i64) * 5000000000", 'println!("{}", v)', lambda i: "%d" % (i * 5000000000), "0", 1),
+    "i8": ("i8", "", "(i as i8) - 3", 'println!("{}", v)', lambda i: "%d" % (i - 3), "0", 1),
+    "u16": ("u16", "", "(i as u16) * 2900", 'println!("{}", v)', lambda i: "%d" % (i * 2900), "0", 1),
+    "u64": ("u64", "", "(i as u64) * 100000000000000000", 'println!("{}", v)', lambda i: "%d" % (i * 10**17), "0", 1),
+    "f64": ("f64", "", "(i as f64) + 0.25", 'println!("{}", v)', lambda i: "%d.25" % i, "0", 1),
     "f32": ("f32", "", "(i as f32) + 0.5f", 'println!("{}", v)', lambda i: "%d.5" % i, "0", 1),
     "bool": ("bool", "", "i % 2 == 0", 'println!("{}", v)', lambda i: "true" if i % 2 == 0 else "false", "false", 1),
     "char": ("char", "", "if i % 2 == 0 { 'a' } else { 'é' }", 'println!("{}", v)', lambda i: "a" if i % 2 == 0 else "é", None, 1),
@@ -75,6 +91,10 @@ T = {
     "opti": ("i32?", "", "opti(i)", 'if let x = v { println!("some {}", x) } else { println!("none") }', lambda i: "some %d" % i if i % 2 == 0 else "none", "none", 1),
     "opts": ("Os", "struct Os { pub o: String? }\n", 'if i % 2 == 0 { Os{ o: format!("o{}%s", i) } } else { Os{} }'.replace('%s', LONG), 'if let &x = v.o { println!("some {}", x) } else { println!("none") }', lambda i: "some o%d%s" % (i, LONG) if i % 2 == 0 else "none", "none", 0),
     "arr64": ("[64]u8", "fn mkb(i: i32) -> [64]u8 {\n    let mut b: [64]u8\n    b[0] = i as u8\n    b[63] = (i + 1) as u8\n    return b\n}\n", "mkb(i)", 'println!("{} {} {}", v[0], v[1], v[63])', lambda i: "%d 0 %d" % (i, i + 1), "0 0 0", 1),
+    "optstr": ("String?", "", "opts(i)", 'if let &x = v { println!("some {}", x) } else { println!("none") }', lambda i: "some q%d%s" % (i, LONG) if i % 2 == 0 else "none", "none", 1),
+    "parts": ("(i32?, [2]String, u8)", "", '(opti(i), [String("x"), format!("y{}%s", i)], i as u8)'.replace('%s', LONG), 'println!("{} {} {} {}", v.0 or -1, v.1[0], v.1[1], v.2)', lambda i: "%d x y%d%s %d" % (i if i % 2 == 0 else -1, i, LONG, i), None, 0),
+    # Aligned past what an allocator gives by itself, as an AVX vector is.
+    "wide": ("wide::Wide32", "", "mkwide(i)", 'println!("{} {}", v.x[0], wide::at_32(v))', lambda i: "%d true" % i, "0 true", 1),
     "zero": ("[0]i32", "", "[]", 'println!("z{}", v.len)', lambda i: "z0", None, 1),
     "big": ("Big", "struct Big { pub a: [40]i64\n    pub s: String }\n", "mkbig(i)", 'println!("{} {} {}", v.a[0], v.a[39], v.s)', lambda i: "0 %d b%d%s" % (i, i, LONG), "0 0 ", 0),
 }
@@ -82,8 +102,23 @@ HELP = {
     "list": "fn nums(i: i32) -> List<i32> {\n    let mut xs = List<i32>()\n    xs.push(i)\n    xs.push(i + 1)\n    xs.push(i + 2)\n    return xs\n}\n",
     "nil": "fn nil(i: i32) -> Nil {\n    let _ = i\n    return Nil{}\n}\n",
     "opti": "fn opti(i: i32) -> i32? {\n    if i % 2 == 0 {\n        return i\n    }\n    return none\n}\n",
+    "parts": "fn opti(i: i32) -> i32? {\n    if i % 2 == 0 {\n        return i\n    }\n    return none\n}\n",
+    "optstr": 'fn opts(i: i32) -> String? {\n    if i % 2 == 0 {\n        return format!("q{}%s", i)\n    }\n    return none\n}\n'.replace('%s', LONG),
+    "wide": "fn mkwide(i: i32) -> wide::Wide32 {\n    let mut w: wide::Wide32\n    w.x[0] = i as f32\n    return w\n}\n",
     "big": 'fn mkbig(i: i32) -> Big {\n    let mut b: Big\n    b.a[39] = i as i64\n    b.s = format!("b{}%s", i)\n    return b\n}\n'.replace('%s', LONG),
 }
+
+# What is no program: a handle may be null itself, so `or` and `if let` on an optional one reach what it holds, and an
+# `Rc` is not `Send`. A `const &str` is a `&str` once it went through an `if` (T-1492).
+SKIP = {("box", "optional"), ("box", "result"), ("rc", "optional"), ("rc", "result"), ("rc", "channel"),
+        ("str", "result")}
+
+
+def fits(t, o):
+    """Whether operation `o` is one for type `t`."""
+    needs = OPS[o][0]
+    return (t, o) not in SKIP and not ("d" in needs and T[t][5] is None) and not ("c" in needs and not T[t][6])
+
 
 # operations: (needs, Dazzle body, model giving a list of items: ints are values, "D" a default, strings are printed as they are)
 OPS = {}
@@ -440,8 +475,8 @@ def program(t, ops):
            'fn fails(i: i32) !-> %s {\n    if i < 0 {\n        return error("failed")\n    }\n    return mk(i)\n}\n\n' % ty]
     want, mains = [], []
     for o in ops:
-        needs, f = OPS[o]
-        if ("d" in needs and dflt is None) or ("c" in needs and not clone):
+        f = OPS[o][1]
+        if not fits(t, o):
             continue
         body, out = f()
         src.append("fn op_%s() {\n%s}\n\n" % (o, body.replace("$T", ty)))
@@ -467,9 +502,12 @@ def program(t, ops):
     return text_, want
 
 
+WARN = "-Wall -Wextra -Werror"
+
+
 def asan(env):
     """Set `env` to build and run under AddressSanitizer."""
-    env["DZ_CFLAGS"] = "-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+    env["DZ_CFLAGS"] = WARN + " -fsanitize=address,undefined -fno-omit-frame-pointer -g"
     env["ASAN_OPTIONS"] = "detect_leaks=1"
     if os.name == "nt":
         # Leaks are not looked for on Windows, and the runtime is a DLL beside clang's libraries.
@@ -482,17 +520,24 @@ def one(t, ops, mode, work):
     d = "%s/%s_%s_%s" % (work, t, "all" if len(ops) > 3 else "_".join(ops), mode)
     os.makedirs(d + "/src", exist_ok=True)
     src, want = program(t, ops)
-    open(d + "/dazzle.toml", "w", encoding="utf-8", newline="\n").write(TOML)
+    open(d + "/dazzle.toml", "w", encoding="utf-8", newline="\n").write(TOML + LIBS.get(t, ("",))[0])
+    if t in LIBS:
+        shutil.copytree(LIBS[t][1], d + "/vendor", dirs_exist_ok=True)
     open(d + "/src/main.dz", "w", encoding="utf-8", newline="\n").write(src)
     env = dict(os.environ, DZ_CACHE_DIR=HERE + "/cache")
     code, out = sh([DZ, "check", d], env, 100)
     if code != 0:
         return "refused", out
-    args = [DZ, "run", d, "--cc", "gcc" if mode == "gcc" else "clang"]
+    args = [DZ, "run", d, "--cc", mode if mode in ("gcc", "cl") else "clang"]
     if mode == "asan":
         asan(env)
     elif mode in ("ubsan", "gcc"):
-        env["DZ_CFLAGS"] = "-fsanitize=undefined -fno-sanitize-recover=all -g"
+        env["DZ_CFLAGS"] = WARN + " -fsanitize=undefined -fno-sanitize-recover=all -g"
+        if mode == "gcc" and os.name == "nt":
+            env["DZ_CFLAGS"] = WARN  # MinGW has no such run-time.
+        args.append("--release")
+    elif mode == "cl":
+        env["DZ_CFLAGS"] = "/WX"
         args.append("--release")
     code, out = sh(args, env, 100)
     got = [l.rstrip() for l in out.splitlines()]
@@ -521,14 +566,14 @@ def main():
         print(program(types[0], ops)[0])
         return
     n = int(opt.get("lines", 9))
+    wrong = 0
 
     def run(t):
         what, out = one(t, ops, mode, work)
         res = [(t, "all", what, out)]
         if what != "ok" and len(ops) > 1:
             for o in ops:
-                needs = OPS[o][0]
-                if ("d" in needs and T[t][5] is None) or ("c" in needs and not T[t][6]):
+                if not fits(t, o):
                     continue
                 w, x = one(t, [o], mode, work)
                 if w != "ok":
@@ -537,6 +582,7 @@ def main():
     with ThreadPoolExecutor(int(opt.get("jobs", 4))) as pool:
         for res in pool.map(run, types):
             t, _, what, _ = res[0]
+            wrong += what != "ok"
             print("%-8s %s" % (t, "ok" if what == "ok" else "%d operations wrong" % (len(res) - 1)))
             told = set()
             for t, o, w, x in res[1:]:
@@ -552,6 +598,7 @@ def main():
                 for l in keep[at:at + n]:
                     print("      " + l[:190])
             sys.stdout.flush()
+    sys.exit(1 if wrong else 0)
 
 
 if __name__ == "__main__":
