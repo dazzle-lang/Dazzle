@@ -2,29 +2,32 @@
 /// map.values_mut()` changes them in place.
 pub view struct HashMapValuesMut<view K: Hash + Eq, view V> {
     m_map:  &mut HashMap<K, V>
-    m_slot: usize = 0
+    m_walk: HashMapWalk
 
     /// What the map holds, so a value outlives the iterator it came from (spec §6.7).
     tie @items = m_map@items
 
     pub HashMapValuesMut(map: &mut HashMap<K, V> into @items) {
         m_map = map
-        m_slot = first_entry_from(map, 0)
+        m_walk.step(map)
     }
 }
 
 impl<view K: Hash + Eq, view V> Iterate for HashMapValuesMut<K, V> {
     type Item = &mut V
 
+    #[inline]
     fn valid(&self) -> bool {
-        return m_slot < m_map.slot_count()
+        return m_walk.slot < m_map.slot_count()
     }
 
+    #[inline]
     fn get(&mut self) -> &mut V in self@items {
-        return m_map.value_at_mut(m_slot) or unreachable
+        return m_map.value_at_mut(m_walk.slot) or unreachable
     }
 
+    #[inline]
     fn advance(&mut self) {
-        m_slot = first_entry_from(m_map, m_slot + 1)
+        m_walk.step(m_map)
     }
 }

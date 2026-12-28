@@ -580,6 +580,8 @@ tests/run/map_values_that_grow
   src/main.dz:60:25 HashMap<i32, List<i32>>  heap: stored in `m` on every pass of a loop
   src/main.dz:61:25 List<i32>  heap: stored in `inner`, which is stored in turn
   src/main.dz:71:21 List<i32>  heap: passed to `g.insert`
+tests/run/map_walks
+  src/main.dz:74:18 String  heap: stored in `m` on every pass of a loop
 tests/run/method_values
   src/main.dz:71:21 String::from  heap: passed to a function value
   src/main.dz:80:21 String::from  heap: passed to a function value
@@ -1140,4 +1142,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-400 programs, 48 importing C++ or fetching with git left out
+401 programs, 48 importing C++ or fetching with git left out

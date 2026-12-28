@@ -1,29 +1,32 @@
 /// Steps through a map's entries in slot order, handing out `(&K, &V)`: `for k, &v in map`.
 pub view struct HashMapIter<view K: Hash + Eq, view V> {
     m_map:  &HashMap<K, V>
-    m_slot: usize = 0
+    m_walk: HashMapWalk
 
     /// What the map holds, so an entry outlives the iterator it came from (spec §6.7).
     tie @items = m_map@items
 
     pub HashMapIter(map: &HashMap<K, V> into @items) {
         m_map = map
-        m_slot = first_entry_from(map, 0)
+        m_walk.step(map)
     }
 }
 
 impl<view K: Hash + Eq, view V> Iterate for HashMapIter<K, V> {
     type Item = (&K, &V)
 
+    #[inline]
     fn valid(&self) -> bool {
-        return m_slot < m_map.slot_count()
+        return m_walk.slot < m_map.slot_count()
     }
 
+    #[inline]
     fn get(&mut self) -> (&K, &V) in self@items {
-        return (m_map.key_at(m_slot) or unreachable, m_map.value_at(m_slot) or unreachable)
+        return (m_map.key_at(m_walk.slot) or unreachable, m_map.value_at(m_walk.slot) or unreachable)
     }
 
+    #[inline]
     fn advance(&mut self) {
-        m_slot = first_entry_from(m_map, m_slot + 1)
+        m_walk.step(m_map)
     }
 }

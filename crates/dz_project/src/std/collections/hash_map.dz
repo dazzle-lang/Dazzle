@@ -223,6 +223,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// How many slots there are, for visiting every entry: slots `0..slot_count()`, each
     /// holding an entry or not — what the map's iterators walk. `for k, &v in map` is the
     /// usual way to visit the entries.
+    #[inline]
     pub fn slot_count(&self) -> usize {
         return m_slots
     }
@@ -230,6 +231,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// The key in a slot. Panics when there is no such slot.
     /// @param slot the slot, below `slot_count()`
     /// @return the key, or `none` when the slot is empty
+    #[inline]
     pub fn key_at(&self, slot: usize, loc: SourceLocation = #location) -> (&K)? in self@items {
         if !self.checked_full(slot, loc) {
             return none
@@ -240,6 +242,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// The value in a slot. Panics when there is no such slot.
     /// @param slot the slot, below `slot_count()`
     /// @return the value, or `none` when the slot is empty
+    #[inline]
     pub fn value_at(&self, slot: usize, loc: SourceLocation = #location) -> (&V)? in self@items {
         if !self.checked_full(slot, loc) {
             return none
@@ -250,6 +253,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     /// The value in a slot, to change in place. Panics when there is no such slot.
     /// @param slot the slot, below `slot_count()`
     /// @return the value, or `none` when the slot is empty
+    #[inline]
     pub fn value_at_mut(&mut self, slot: usize, loc: SourceLocation = #location) -> (&mut V)? in self@items {
         if !self.checked_full(slot, loc) {
             return none
@@ -257,10 +261,18 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return unsafe { &mut m_values[slot] }
     }
 
+    /// The slots that hold an entry of the group at `at`, a multiple of `CTRL_GROUP` below the slot
+    /// count: the top bit of each one's byte.
+    #[inline]
+    pub(module) fn full_in_group(&self, at: usize) -> u64 {
+        return ~unsafe { load_group(m_ctrl, at) } & CTRL_HIGH_BITS
+    }
+
     /// Whether `slot` holds an entry, after checking the slot exists.
+    #[inline]
     fn checked_full(&self, slot: usize, loc: SourceLocation) -> bool {
         if slot >= m_slots {
-            panic!("slot {} is out of bounds for a HashMap of {} slots", slot, m_slots, loc)
+            map_slot_out_of_bounds(slot, m_slots, loc)
         }
         return self.full(slot)
     }
@@ -478,6 +490,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     }
 }
 
+// Out of line, as `list_index_out_of_bounds` is: what `key_at` and `value_at` ask is then small
+// enough for the C compiler to write where they are called.
+fn map_slot_out_of_bounds(slot: usize, slots: usize, loc: SourceLocation) {
+    panic!("slot {} is out of bounds for a HashMap of {} slots", slot, slots, loc)
+}
+
 /// How many control bytes a lookup reads at once, as one 64-bit word.
 const CTRL_GROUP: usize = 8
 
@@ -564,13 +582,31 @@ fn first_byte(bits: u64) -> usize {
     return (((lowest >> 7) * 0x0001020304050607) >> 56) as usize
 }
 
-/// The first slot from `slot` on that holds an entry, or the slot count when none does.
-fn first_entry_from<view K: Hash + Eq, view V>(map: &HashMap<K, V>, slot: usize) -> usize {
-    let mut i = slot
-    while i < map.slot_count() && map.key_at(i) == none {
-        i += 1
+/// Where a walk over a map's entries is, for its iterators. What a group's control bytes said is
+/// kept, so the step from one entry to the next in the group waits for no memory (T-1462). A map
+/// cannot gain or lose an entry while something walks it (spec §6.7), so it stays true.
+struct HashMapWalk {
+    /// The entry's slot, or the map's slot count past the last.
+    pub slot: usize = 0
+    /// The group read next.
+    m_group: usize = 0
+    /// The slots of the group read last that hold an entry not yet come to, a bit each.
+    m_full: u64 = 0
+
+    /// On to the next entry.
+    #[inline]
+    pub fn step<view K: Hash + Eq, view V>(&mut self, map: &HashMap<K, V>) {
+        while m_full == 0 {
+            if m_group >= map.slot_count() {
+                slot = map.slot_count()
+                return
+            }
+            m_full = map.full_in_group(m_group)
+            m_group += CTRL_GROUP
+        }
+        slot = m_group - CTRL_GROUP + first_byte(m_full)
+        m_full = m_full & (m_full - 1)
     }
-    return i
 }
 
 impl<view K: Hash + Eq, view V> Iterable for HashMap<K, V> {

@@ -1,0 +1,96 @@
+// A walk over a map comes to every entry once and nothing else, whatever the map's size and however many were
+// taken out (T-1462).
+
+fn check(entries: i32, take: i32) -> bool {
+    let mut m = HashMap<i32, i64>()
+    let mut left: i64 = 0
+    for i in 0..entries {
+        m.insert(i * 7919, i as i64)
+    }
+    for i in 0..entries {
+        if take > 0 && i % take == 0 {
+            let _ = m.remove(&(i * 7919))
+        } else {
+            left += i as i64
+        }
+    }
+    let mut seen = List<bool>()
+    for _ in 0..entries {
+        seen.push(false)
+    }
+    let mut n: usize = 0
+    let mut sum: i64 = 0
+    for k, v in m {
+        let i = (k / 7919) as usize
+        if seen[i] || i as i64 != v {
+            return false
+        }
+        seen[i] = true
+        n += 1
+        sum += v
+    }
+    if n != m.len() || sum != left {
+        return false
+    }
+    for _, &mut v in m {
+        v += 1
+    }
+    let mut keys: i64 = 0
+    for k in m.keys() {
+        keys += (k / 7919) as i64
+    }
+    let mut values: i64 = 0
+    for v in m.values() {
+        values += v
+    }
+    for &mut v in m.values_mut() {
+        v -= 1
+    }
+    for v in m.values() {
+        values -= v
+    }
+    return keys == left && values == n as i64
+}
+
+fn main() {
+    let mut wrong = 0
+    for entries in 0..150 {
+        for take in [0, 1, 2, 3, 10] {
+            if !check(entries, take) {
+                println!("wrong: {} without one in {}", entries, take)
+                wrong += 1
+            }
+        }
+    }
+    println!("{} wrong", wrong)
+    println!("{} {}", check(5000, 0), check(5000, 3))
+
+    // Left in the middle, and an empty one.
+    let mut m = HashMap<String, i32>()
+    for _ in m {
+        println!("nothing is in it")
+    }
+    for i in 0..20 {
+        m.insert(format!("k{}", i), i)
+    }
+    let mut n = 0
+    for _, v in m {
+        n += 1
+        if n == 5 {
+            break
+        }
+        if v < 0 {
+            continue
+        }
+    }
+    println!("{}", n)
+    let mut s = HashSet<i32>()
+    for i in 0..40 {
+        s.insert(i)
+    }
+    let mut sum = 0
+    for v in s {
+        sum += v
+    }
+    println!("{}", sum)
+}

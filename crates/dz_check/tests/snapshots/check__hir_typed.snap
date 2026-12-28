@@ -2418,6 +2418,20 @@ body method HashMap::value_at_mut -> (&mut V)?
               field #2: own ^mut V
                 local _0 self: HashMap<K, V>
               local _1 slot: usize
+body method HashMap::full_in_group -> u64
+  param _0 self: HashMap<K, V>
+  param _1 at: usize
+  block
+    return: !
+      binary &: u64
+        unary ~: u64
+          block-value: u64
+            block
+              call load_group: u64
+                field #0: own ^mut u8
+                  local _0 self: HashMap<K, V>
+                local _1 at: usize
+        const CTRL_HIGH_BITS: u64
 body method HashMap::checked_full -> bool
   param _0 self: HashMap<K, V>
   param _1 slot: usize
@@ -2429,46 +2443,11 @@ body method HashMap::checked_full -> bool
         field #4: usize
           local _0 self: HashMap<K, V>
       block
-        block-value: !
-          block
-            formatted: !
-              bind _3 arg·
-                ref: &usize
-                  local _1 slot: usize
-              bind _4 arg·
-                ref: &usize
-                  field #4: usize
-                    local _0 self: HashMap<K, V>
-              bind _5 arg·
-                local _2 loc: SourceLocation
-              block
-                let _6 fmt·: Formatter
-                  call-assoc Formatter::message: Formatter
-                call-method Formatter::begin_arg: void
-                  local _6 fmt·: Formatter
-                  str "slot ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _3 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _6 fmt·: Formatter
-                call-method Formatter::begin_arg: void
-                  local _6 fmt·: Formatter
-                  str " is out of bounds for a HashMap of ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _4 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _6 fmt·: Formatter
-                call-method Formatter::finish: void
-                  local _6 fmt·: Formatter
-                  str " slots": &str
-                builtin panic: !
-                  call-method Formatter::message_text: &str
-                    local _6 fmt·: Formatter
-                  local _5 arg·: SourceLocation
+        call map_slot_out_of_bounds: void
+          local _1 slot: usize
+          field #4: usize
+            local _0 self: HashMap<K, V>
+          local _2 loc: SourceLocation
     return: !
       call-method HashMap::full: bool
         local _0 self: HashMap<K, V>
@@ -3287,6 +3266,50 @@ body method HashMap::show -> void
                     local _1 i: usize
                     type-query V::size: usize
           type-query V::size: usize
+body fn map_slot_out_of_bounds -> void
+  param _0 slot: usize
+  param _1 slots: usize
+  param _2 loc: SourceLocation
+  block
+    block-value: !
+      block
+        formatted: !
+          bind _3 arg·
+            ref: &usize
+              local _0 slot: usize
+          bind _4 arg·
+            ref: &usize
+              local _1 slots: usize
+          bind _5 arg·
+            local _2 loc: SourceLocation
+          block
+            let _6 fmt·: Formatter
+              call-assoc Formatter::message: Formatter
+            call-method Formatter::begin_arg: void
+              local _6 fmt·: Formatter
+              str "slot ": &str
+              str "": &str
+            call-method Format::format: void
+              deref: usize
+                local _3 arg·: &usize
+              ref mut: &mut Formatter
+                local _6 fmt·: Formatter
+            call-method Formatter::begin_arg: void
+              local _6 fmt·: Formatter
+              str " is out of bounds for a HashMap of ": &str
+              str "": &str
+            call-method Format::format: void
+              deref: usize
+                local _4 arg·: &usize
+              ref mut: &mut Formatter
+                local _6 fmt·: Formatter
+            call-method Formatter::finish: void
+              local _6 fmt·: Formatter
+              str " slots": &str
+            builtin panic: !
+              call-method Formatter::message_text: &str
+                local _6 fmt·: Formatter
+              local _5 arg·: SourceLocation
 body const CTRL_GROUP -> void
   block
     int 8: usize
@@ -3439,29 +3462,70 @@ body fn first_byte -> usize
               int 7: u64
             int 283686952306183: u64
           int 56: u64
-body fn first_entry_from -> usize
-  param _0 map: &HashMap<K, V>
-  param _1 slot: usize
+body field-default HashMapWalk.0 -> void
   block
-    let _2 i: usize
-      local _1 slot: usize
+    int 0: usize
+body field-default HashMapWalk.1 -> void
+  block
+    int 0: usize
+body field-default HashMapWalk.2 -> void
+  block
+    int 0: u64
+body method HashMapWalk::step -> void
+  param _0 self: HashMapWalk
+  param _1 map: &HashMap<K, V>
+  block
     while
-      binary &&: bool
-        binary <: bool
-          local _2 i: usize
-          call-method HashMap::slot_count: usize
-            local _0 map: &HashMap<K, V>
-        binary ==: bool
-          call-method HashMap::key_at: (&K)?
-            local _0 map: &HashMap<K, V>
-            local _2 i: usize
-          none: (&K)?
+      binary ==: bool
+        field #2: u64
+          local _0 self: HashMapWalk
+        int 0: u64
       block
+        if: void
+          binary >=: bool
+            field #1: usize
+              local _0 self: HashMapWalk
+            call-method HashMap::slot_count: usize
+              local _1 map: &HashMap<K, V>
+          block
+            assign =
+              field #0: usize
+                local _0 self: HashMapWalk
+              call-method HashMap::slot_count: usize
+                local _1 map: &HashMap<K, V>
+            return: !
+        assign =
+          field #2: u64
+            local _0 self: HashMapWalk
+          call-method HashMap::full_in_group: u64
+            local _1 map: &HashMap<K, V>
+            field #1: usize
+              local _0 self: HashMapWalk
         assign +=
-          local _2 i: usize
-          int 1: usize
-    return: !
-      local _2 i: usize
+          field #1: usize
+            local _0 self: HashMapWalk
+          const CTRL_GROUP: usize
+    assign =
+      field #0: usize
+        local _0 self: HashMapWalk
+      binary +: usize
+        binary -: usize
+          field #1: usize
+            local _0 self: HashMapWalk
+          const CTRL_GROUP: usize
+        call first_byte: usize
+          field #2: u64
+            local _0 self: HashMapWalk
+    assign =
+      field #2: u64
+        local _0 self: HashMapWalk
+      binary &: u64
+        field #2: u64
+          local _0 self: HashMapWalk
+        binary -: u64
+          field #2: u64
+            local _0 self: HashMapWalk
+          int 1: u64
 body impl#12 method iter -> HashMapIter<K, V>
   param _0 self: HashMap<K, V>
   block
@@ -3704,9 +3768,6 @@ body copy HashMap -> void
         local _0 self: HashMap<K, V>
       field #5: usize
         local _1 other: &HashMap<K, V>
-body field-default HashMapIter.1 -> void
-  block
-    int 0: usize
 body ctor HashMapIter#0 -> void
   param _0 self: HashMapIter<K, V>
   param _1 map: &HashMap<K, V>
@@ -3715,19 +3776,18 @@ body ctor HashMapIter#0 -> void
       field #0: &HashMap<K, V>
         local _0 self: HashMapIter<K, V>
       local _1 map: &HashMap<K, V>
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapIter<K, V>
-      call first_entry_from: usize
-        local _1 map: &HashMap<K, V>
-        int 0: usize
+      local _1 map: &HashMap<K, V>
 body impl#18 method valid -> bool
   param _0 self: HashMapIter<K, V>
   block
     return: !
       binary <: bool
-        field #1: usize
-          local _0 self: HashMapIter<K, V>
+        field #0: usize
+          field #1: HashMapWalk
+            local _0 self: HashMapIter<K, V>
         call-method HashMap::slot_count: usize
           field #0: &HashMap<K, V>
             local _0 self: HashMapIter<K, V>
@@ -3740,32 +3800,26 @@ body impl#18 method get -> (&K, &V)
           call-method HashMap::key_at: (&K)?
             field #0: &HashMap<K, V>
               local _0 self: HashMapIter<K, V>
-            field #1: usize
-              local _0 self: HashMapIter<K, V>
+            field #0: usize
+              field #1: HashMapWalk
+                local _0 self: HashMapIter<K, V>
           unreachable
         or: &V
           call-method HashMap::value_at: (&V)?
             field #0: &HashMap<K, V>
               local _0 self: HashMapIter<K, V>
-            field #1: usize
-              local _0 self: HashMapIter<K, V>
+            field #0: usize
+              field #1: HashMapWalk
+                local _0 self: HashMapIter<K, V>
           unreachable
 body impl#18 method advance -> void
   param _0 self: HashMapIter<K, V>
   block
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapIter<K, V>
-      call first_entry_from: usize
-        field #0: &HashMap<K, V>
-          local _0 self: HashMapIter<K, V>
-        binary +: usize
-          field #1: usize
-            local _0 self: HashMapIter<K, V>
-          int 1: usize
-body field-default HashMapIterMut.1 -> void
-  block
-    int 0: usize
+      field #0: &HashMap<K, V>
+        local _0 self: HashMapIter<K, V>
 body ctor HashMapIterMut#0 -> void
   param _0 self: HashMapIterMut<K, V>
   param _1 map: &mut HashMap<K, V>
@@ -3774,19 +3828,18 @@ body ctor HashMapIterMut#0 -> void
       field #0: &mut HashMap<K, V>
         local _0 self: HashMapIterMut<K, V>
       local _1 map: &mut HashMap<K, V>
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapIterMut<K, V>
-      call first_entry_from: usize
-        local _1 map: &mut HashMap<K, V>
-        int 0: usize
+      local _1 map: &mut HashMap<K, V>
 body impl#19 method valid -> bool
   param _0 self: HashMapIterMut<K, V>
   block
     return: !
       binary <: bool
-        field #1: usize
-          local _0 self: HashMapIterMut<K, V>
+        field #0: usize
+          field #1: HashMapWalk
+            local _0 self: HashMapIterMut<K, V>
         call-method HashMap::slot_count: usize
           field #0: &HashMap<K, V>
             local _0 self: HashMapIterMut<K, V>
@@ -3799,32 +3852,26 @@ body impl#19 method get -> (&K, &mut V)
           call-method HashMap::key_at: (&K)?
             field #0: &mut HashMap<K, V>
               local _0 self: HashMapIterMut<K, V>
-            field #1: usize
-              local _0 self: HashMapIterMut<K, V>
+            field #0: usize
+              field #1: HashMapWalk
+                local _0 self: HashMapIterMut<K, V>
           unreachable
         or: &mut V
           call-method HashMap::value_at_mut: (&mut V)?
             field #0: &mut HashMap<K, V>
               local _0 self: HashMapIterMut<K, V>
-            field #1: usize
-              local _0 self: HashMapIterMut<K, V>
+            field #0: usize
+              field #1: HashMapWalk
+                local _0 self: HashMapIterMut<K, V>
           unreachable
 body impl#19 method advance -> void
   param _0 self: HashMapIterMut<K, V>
   block
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapIterMut<K, V>
-      call first_entry_from: usize
-        field #0: &mut HashMap<K, V>
-          local _0 self: HashMapIterMut<K, V>
-        binary +: usize
-          field #1: usize
-            local _0 self: HashMapIterMut<K, V>
-          int 1: usize
-body field-default HashMapKeys.1 -> void
-  block
-    int 0: usize
+      field #0: &mut HashMap<K, V>
+        local _0 self: HashMapIterMut<K, V>
 body ctor HashMapKeys#0 -> void
   param _0 self: HashMapKeys<K, V>
   param _1 map: &HashMap<K, V>
@@ -3833,19 +3880,18 @@ body ctor HashMapKeys#0 -> void
       field #0: &HashMap<K, V>
         local _0 self: HashMapKeys<K, V>
       local _1 map: &HashMap<K, V>
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapKeys<K, V>
-      call first_entry_from: usize
-        local _1 map: &HashMap<K, V>
-        int 0: usize
+      local _1 map: &HashMap<K, V>
 body impl#20 method valid -> bool
   param _0 self: HashMapKeys<K, V>
   block
     return: !
       binary <: bool
-        field #1: usize
-          local _0 self: HashMapKeys<K, V>
+        field #0: usize
+          field #1: HashMapWalk
+            local _0 self: HashMapKeys<K, V>
         call-method HashMap::slot_count: usize
           field #0: &HashMap<K, V>
             local _0 self: HashMapKeys<K, V>
@@ -3857,25 +3903,18 @@ body impl#20 method get -> &K
         call-method HashMap::key_at: (&K)?
           field #0: &HashMap<K, V>
             local _0 self: HashMapKeys<K, V>
-          field #1: usize
-            local _0 self: HashMapKeys<K, V>
+          field #0: usize
+            field #1: HashMapWalk
+              local _0 self: HashMapKeys<K, V>
         unreachable
 body impl#20 method advance -> void
   param _0 self: HashMapKeys<K, V>
   block
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapKeys<K, V>
-      call first_entry_from: usize
-        field #0: &HashMap<K, V>
-          local _0 self: HashMapKeys<K, V>
-        binary +: usize
-          field #1: usize
-            local _0 self: HashMapKeys<K, V>
-          int 1: usize
-body field-default HashMapValues.1 -> void
-  block
-    int 0: usize
+      field #0: &HashMap<K, V>
+        local _0 self: HashMapKeys<K, V>
 body ctor HashMapValues#0 -> void
   param _0 self: HashMapValues<K, V>
   param _1 map: &HashMap<K, V>
@@ -3884,19 +3923,18 @@ body ctor HashMapValues#0 -> void
       field #0: &HashMap<K, V>
         local _0 self: HashMapValues<K, V>
       local _1 map: &HashMap<K, V>
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapValues<K, V>
-      call first_entry_from: usize
-        local _1 map: &HashMap<K, V>
-        int 0: usize
+      local _1 map: &HashMap<K, V>
 body impl#21 method valid -> bool
   param _0 self: HashMapValues<K, V>
   block
     return: !
       binary <: bool
-        field #1: usize
-          local _0 self: HashMapValues<K, V>
+        field #0: usize
+          field #1: HashMapWalk
+            local _0 self: HashMapValues<K, V>
         call-method HashMap::slot_count: usize
           field #0: &HashMap<K, V>
             local _0 self: HashMapValues<K, V>
@@ -3908,25 +3946,18 @@ body impl#21 method get -> &V
         call-method HashMap::value_at: (&V)?
           field #0: &HashMap<K, V>
             local _0 self: HashMapValues<K, V>
-          field #1: usize
-            local _0 self: HashMapValues<K, V>
+          field #0: usize
+            field #1: HashMapWalk
+              local _0 self: HashMapValues<K, V>
         unreachable
 body impl#21 method advance -> void
   param _0 self: HashMapValues<K, V>
   block
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapValues<K, V>
-      call first_entry_from: usize
-        field #0: &HashMap<K, V>
-          local _0 self: HashMapValues<K, V>
-        binary +: usize
-          field #1: usize
-            local _0 self: HashMapValues<K, V>
-          int 1: usize
-body field-default HashMapValuesMut.1 -> void
-  block
-    int 0: usize
+      field #0: &HashMap<K, V>
+        local _0 self: HashMapValues<K, V>
 body ctor HashMapValuesMut#0 -> void
   param _0 self: HashMapValuesMut<K, V>
   param _1 map: &mut HashMap<K, V>
@@ -3935,19 +3966,18 @@ body ctor HashMapValuesMut#0 -> void
       field #0: &mut HashMap<K, V>
         local _0 self: HashMapValuesMut<K, V>
       local _1 map: &mut HashMap<K, V>
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapValuesMut<K, V>
-      call first_entry_from: usize
-        local _1 map: &mut HashMap<K, V>
-        int 0: usize
+      local _1 map: &mut HashMap<K, V>
 body impl#22 method valid -> bool
   param _0 self: HashMapValuesMut<K, V>
   block
     return: !
       binary <: bool
-        field #1: usize
-          local _0 self: HashMapValuesMut<K, V>
+        field #0: usize
+          field #1: HashMapWalk
+            local _0 self: HashMapValuesMut<K, V>
         call-method HashMap::slot_count: usize
           field #0: &HashMap<K, V>
             local _0 self: HashMapValuesMut<K, V>
@@ -3959,22 +3989,18 @@ body impl#22 method get -> &mut V
         call-method HashMap::value_at_mut: (&mut V)?
           field #0: &mut HashMap<K, V>
             local _0 self: HashMapValuesMut<K, V>
-          field #1: usize
-            local _0 self: HashMapValuesMut<K, V>
+          field #0: usize
+            field #1: HashMapWalk
+              local _0 self: HashMapValuesMut<K, V>
         unreachable
 body impl#22 method advance -> void
   param _0 self: HashMapValuesMut<K, V>
   block
-    assign =
-      field #1: usize
+    call-method HashMapWalk::step<K, V>: void
+      field #1: HashMapWalk
         local _0 self: HashMapValuesMut<K, V>
-      call first_entry_from: usize
-        field #0: &mut HashMap<K, V>
-          local _0 self: HashMapValuesMut<K, V>
-        binary +: usize
-          field #1: usize
-            local _0 self: HashMapValuesMut<K, V>
-          int 1: usize
+      field #0: &mut HashMap<K, V>
+        local _0 self: HashMapValuesMut<K, V>
 body field-default HashSet.0 -> void
   block
     call-ctor HashMap#0: HashMap<T, bool>
