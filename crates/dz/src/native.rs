@@ -53,6 +53,8 @@ fn implementation_unit(dir: &Path, lib: &CppLib, headers: &[PathBuf]) -> std::io
 
 /// One source to compile.
 struct Job<'w> {
+    /// What compiles it: the C compiler, or the C++ one.
+    by: &'w str,
     module: &'w Module,
     lib: &'w CppLib,
     source: PathBuf,
@@ -60,15 +62,20 @@ struct Job<'w> {
     args: Vec<String>,
 }
 
-/// Compile every vendored library the workspace uses, returning the objects to link.
-///
-/// `opt` is the build's optimisation flags, shared with the generated code so a debug
-/// build is debuggable all the way into the library.
-pub fn build_libraries(
-    ws: &Workspace,
-    cxx: &str,
+/// A compiler and the build's optimisation flags in its spelling, shared with the generated code
+/// so a debug build is debuggable all the way into the library.
+pub struct Tool<'a> {
+    pub compiler: &'a str,
+    pub opt: Vec<String>,
+}
+
+/// Compile every vendored library the workspace uses, returning the objects to link: its C
+/// sources by `c`, and its C++ ones by `cpp` (spec §16.5, T-1511).
+pub fn build_libraries<'w>(
+    ws: &'w Workspace,
+    c: &'w Tool<'_>,
+    cpp: &'w Tool<'_>,
     build_dir: &Path,
-    opt: &[String],
     cpp_standard: &str,
 ) -> Result<Vec<PathBuf>, Diagnostics> {
     use crate::toolchain::{define, include_dir, language, no_warnings};
@@ -77,8 +84,9 @@ pub fn build_libraries(
     let mut jobs = Vec::new();
     // The libraries' objects name many of the same headers too (T-0756).
     let lookups = Lookups::default();
-    // The compiler's file, since one upgraded in place is another compiler (T-0852).
-    let tool = crate::fresh::tool_line(cxx).unwrap_or_default();
+    // The compilers' files, since one upgraded in place is another compiler (T-0852).
+    let line = |t: &Tool| crate::fresh::tool_line(t.compiler).unwrap_or_default();
+    let (c_line, cpp_line) = (line(c), line(cpp));
 
     for (module, lib) in ws.cpp_libs() {
         let dir = build_dir.join("obj").join(&lib.name);
@@ -114,13 +122,15 @@ pub fn build_libraries(
         let mut stale = 0usize;
         for source in &sources {
             let mut args: Vec<String> = Vec::new();
-            match dz_project::source_language(source) {
-                Some(SourceLang::C) => args.extend(language(cxx, true, cpp_standard)),
-                Some(SourceLang::Cpp) => args.extend(language(cxx, false, cpp_standard)),
+            let (by, tool, is_c) = match dz_project::source_language(source) {
+                Some(SourceLang::C) => (c, &c_line, true),
+                Some(SourceLang::Cpp) => (cpp, &cpp_line, false),
                 // The manifest refused anything else when it was read.
                 None => continue,
-            }
-            args.extend(opt.iter().cloned());
+            };
+            let cxx = by.compiler;
+            args.extend(language(cxx, is_c, cpp_standard));
+            args.extend(by.opt.iter().cloned());
             // A library's warnings are not the project's to fix; invariant 7 is about the
             // code Dazzle generates.
             args.push(no_warnings(cxx));
@@ -181,7 +191,7 @@ pub fn build_libraries(
 
             if !up_to_date_in(&object, &lookups) {
                 stale += 1;
-                jobs.push(Job { module, lib, source: source.clone(), object, args });
+                jobs.push(Job { by: cxx, module, lib, source: source.clone(), object, args });
             }
         }
         if stale > 0 {
@@ -193,7 +203,7 @@ pub fn build_libraries(
         }
     }
 
-    run_jobs(cxx, jobs, &mut diags);
+    run_jobs(jobs, &mut diags);
     if diags.has_errors() {
         Err(diags)
     } else {
@@ -202,13 +212,14 @@ pub fn build_libraries(
 }
 
 /// Run the compiles, as many at once as there are cores.
-fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
+fn run_jobs(jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
     let limit = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let mut pending = jobs.into_iter();
     let mut running: Vec<(Job<'_>, Child, std::time::SystemTime)> = Vec::new();
     loop {
         while running.len() < limit {
             let Some(job) = pending.next() else { break };
+            let cxx = job.by;
             // Its stamp goes before the object does: a build stopped between the two would leave
             // a new object, or half of one, under what was said of the old, which a header put
             // back makes true again (T-0850).
@@ -237,6 +248,7 @@ fn run_jobs(cxx: &str, jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
             return;
         }
         let (job, child, began) = running.remove(0);
+        let cxx = job.by;
         match child.wait_with_output() {
             Ok(out) if out.status.success() => write_stamp(&job.source, &job.object, began),
             Ok(out) => {

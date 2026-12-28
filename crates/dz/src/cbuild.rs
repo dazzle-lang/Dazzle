@@ -604,12 +604,17 @@ pub fn build(
     // driver into `build/c/obj/` (spec §15.1); a program with C++ among them links through
     // the C++ driver (T-0351).
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    let mut lib_opt = library_flags(&optimisation_flags(&native_cc, optimize), web);
-    lib_opt.extend(pic);
-    if threads {
-        lib_opt.push("-pthread".into());
-    }
-    let built = crate::native::build_libraries(ws, &native_cc, c_dir, &lib_opt, &standard);
+    let cxx = cxx_of(&native_cc, ws, compilers.cxx);
+    let with = |compiler| {
+        let mut opt = library_flags(&optimisation_flags(compiler, optimize), web);
+        opt.extend(library.iter().flat_map(|k| crate::library::object_flags(*k, compiler)));
+        if threads {
+            opt.push("-pthread".into());
+        }
+        crate::native::Tool { compiler, opt }
+    };
+    let (c_tool, cpp_tool) = (with(&native_cc), with(&cxx));
+    let built = crate::native::build_libraries(ws, &c_tool, &cpp_tool, c_dir, &standard);
     let mut lib_objects = match built {
         Ok(objects) => objects,
         Err(diags) => {
@@ -662,8 +667,8 @@ pub fn build(
         }
         eprintln!("note: {why}");
     }
-    let cxx = cxx_of(&native_cc, ws, compilers.cxx);
-    let wrappers = match crate::wrap::build(ws, res, &cxx, c_dir, &lib_opt, &standard, &texts) {
+    let wrappers = crate::wrap::build(ws, res, &cxx, c_dir, &cpp_tool.opt, &standard, &texts);
+    let wrappers = match wrappers {
         Ok(wrappers) => wrappers,
         Err(e) => {
             eprintln!("error: {e}");
@@ -1847,13 +1852,20 @@ pub fn build_libraries_for(
     let root = ws.module(ws.root);
     let chosen = c_compiler(compilers.cc, optimize, ws, root.is_library(), c_dir);
     let cc = chosen.native.unwrap_or(chosen.cc);
-    let mut opt =
-        library_flags(&optimisation_flags(&cc, optimize), ws.target == dz_project::Target::Web);
-    if root.is_library() {
-        opt.extend(crate::library::object_flags(root.build.output, &cc));
-    }
+    let cxx = match has_cpp_sources(ws) {
+        true => cxx_of(&cc, ws, compilers.cxx),
+        false => cc.clone(),
+    };
+    let with = |compiler| {
+        let web = ws.target == dz_project::Target::Web;
+        let mut opt = library_flags(&optimisation_flags(compiler, optimize), web);
+        if root.is_library() {
+            opt.extend(crate::library::object_flags(root.build.output, compiler));
+        }
+        crate::native::Tool { compiler, opt }
+    };
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard).map(|_| ())
+    crate::native::build_libraries(ws, &with(&cc), &with(&cxx), c_dir, &standard).map(|_| ())
 }
 
 /// The C compiler of a build, for the C `dz` writes.

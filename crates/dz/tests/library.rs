@@ -349,3 +349,47 @@ fn a_library_is_not_run_profiled_or_built_for_the_web() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `--cxx` names the C++ compiler, before `[build] cxx`: only a program with C++ in it asks for one.
+#[test]
+fn the_cxx_flag_names_the_cpp_compiler() {
+    let Some(cc) = c_compiler() else { return };
+    let dir = std::env::temp_dir().join("dz_cxx_flag");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::create_dir_all(dir.join("vendor")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"flagged\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n\
+         [cpp.libs.one]\nroot = \"vendor\"\nsources = [\"one.cpp\"]\n\n[build]\noutput = \"executable\"\ncxx = \"no-compiler-of-the-manifest\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("vendor/one.cpp"), "extern \"C\" int one() { return 1; }\n").unwrap();
+    std::fs::write(dir.join("src/main.dz"), "fn main() {\n    println!(\"built\")\n}\n").unwrap();
+    let run = |more: &[&str]| {
+        let mut c = Command::new(dz());
+        c.arg("run").arg(&dir).args(["--cc", &cc]).args(more).env_remove("DZ_CXX");
+        c.output().unwrap()
+    };
+    let o = run(&[]);
+    assert!(
+        !o.status.success() && said(&o).contains("no-compiler-of-the-manifest"),
+        "{}",
+        said(&o)
+    );
+    for flag in [&["--cxx", "no-compiler-of-the-flag"][..], &["--cxx=no-compiler-of-the-flag"]] {
+        let o = run(flag);
+        assert!(
+            !o.status.success() && said(&o).contains("no-compiler-of-the-flag"),
+            "{}",
+            said(&o)
+        );
+        assert!(!said(&o).contains("of-the-manifest"), "{}", said(&o));
+    }
+    if let Some(cxx) = cxx_compiler(&cc) {
+        let o = run(&["--cxx", &cxx]);
+        assert!(o.status.success(), "{}", said(&o));
+        assert!(said(&o).contains("built"), "{}", said(&o));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
