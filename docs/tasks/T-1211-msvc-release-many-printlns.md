@@ -74,6 +74,8 @@ the linker puts things**, not work added. The loop has the same source and one s
 that ends in other calls out otherwise. The same C of both sides, compiled with the same options and linked by hand, where the
 files come in another order, takes 193.6 and 195.4 ms at the least of 40 runs, 1%, against 188.9 and 195.7 as `dz` links them.
 
+The owner accepted that loss of `frame`, 2026-12-28.
+
 ## Where the code is
 
 | What | Where |
