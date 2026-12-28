@@ -172,6 +172,20 @@ fn write_float(f: &mut Formatter, value: f64, single: bool) {
     } else {
         -1
     }
+    // Room for a sign, 16 digits, a point and 24 more, or for a sign, `0.` and 22, which is what
+    // nearly every one takes: zeroing the room for any was much of the time of a short one (T-1464).
+    let size = value.abs()
+    if size < 1e15 && (precision >= 0 || size >= 0.00001 || size == 0) {
+        let mut buf: [48]u8
+        let n = format_float(value, precision, single, buf[0..48])
+        f.write_number(unsafe { buf[0..n] as &str })
+        return
+    }
+    write_any_float(f, value, single, precision)
+}
+
+/// [`write_float`] of a very large or very small one, or of `inf` or `NaN`.
+fn write_any_float(f: &mut Formatter, value: f64, single: bool, precision: i32) {
     // Room for any: the smallest `f64` above zero is `0.`, 323 zeros and a `5`, and the largest
     // has 309 digits before its point, with a sign and the 24 after it.
     let mut buf: [336]u8

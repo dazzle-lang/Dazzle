@@ -372,6 +372,9 @@ pub trait Text {
     /// @return the nearest `f64`, or `none` for anything else and for one past what an `f64` holds
     fn parse_f64(&self) -> f64? {
         let t = self.text()
+        if let quick = text_parse_quick(t) {
+            return quick
+        }
         if !is_decimal_number(t) {
             return parse_float_word(t)
         }
@@ -381,6 +384,13 @@ pub trait Text {
     /// As `parse_f64`, and the nearest `f32`: not the nearest `f64` rounded again.
     fn parse_f32(&self) -> f32? {
         let t = self.text()
+        if let quick = text_parse_quick(t) {
+            // The nearest `f32` to it is the text's too, unless it is exactly between two, one bit
+            // past those an `f32` has. It is 0 or from 1e-22 to 1e38, where each has them all.
+            if (quick.to_bits() & 0x1fffffff) != 0x10000000 {
+                return quick as f32
+            }
+        }
         if !is_decimal_number(t) {
             let word = parse_float_word(t) or return none
             return word as f32
@@ -752,6 +762,9 @@ fn is_decimal_number(t: &str) -> bool {
     return i == b.len
 }
 
+/// The number, where it is one of those a file is full of, up to 19 digits and a small exponent,
+/// that one multiply or divide gives exactly; `none` for any other text (T-1464).
+extern fn text_parse_quick(text: &str) -> f64?
 /// The C library's conversion, which rounds correctly; the text has been checked to be a
 /// plain decimal number first.
 extern fn text_parse_f64(text: &str) -> f64?

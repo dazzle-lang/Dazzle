@@ -1,0 +1,129 @@
+// Floats with a fixed number of digits, `{:.N}`, are the exact value rounded half to even, and a text is
+// parsed to the nearest float, whichever of the runtime's ways gives it (T-1464). `expected.txt` was worked out
+// with exact fractions.
+
+struct Rng {
+    pub state: u64
+
+    pub fn next(&mut self) -> u64 {
+        state = state + 0x9E3779B97F4A7C15
+        let mut z = state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
+        return self.next() % n
+    }
+}
+
+fn mix(h: u64, text: &str) -> u64 {
+    let mut out = h
+    for b in text as &[]u8 {
+        out = (out ^^ b as u64) * 1099511628211
+    }
+    return out
+}
+
+fn hash_of(rng: &mut Rng, h: u64) -> u64 {
+    // 53 bits divided by a power of two, so every one of them counts.
+    let m = (rng.next() >> 11) as f64
+    let mut by: f64 = 1
+    for _ in 0..rng.below(70) {
+        by *= 2
+    }
+    let v = if rng.below(2) == 0 {
+        m / by
+    } else {
+        -m / by
+    }
+    let mut out = h
+    out = mix(out, format!("{:.0} ", v))
+    out = mix(out, format!("{:.1} ", v))
+    out = mix(out, format!("{:.2} ", v))
+    out = mix(out, format!("{:.3} ", v))
+    out = mix(out, format!("{:.6} ", v))
+    out = mix(out, format!("{:.17} ", v))
+    out = mix(out, format!("{:.24} ", v))
+    let single = (m / by) as f32
+    return mix(out, format!("{:.2} {:.9} ", single, single))
+}
+
+fn main() {
+    for v in [
+        0.0,
+        -0.0,
+        0.5,
+        1.5,
+        2.5,
+        0.125,
+        0.375,
+        9.995,
+        99.995,
+        999999.9999999,
+        0.00390625,
+        0.001,
+        1e-07,
+        5e-324,
+        9007199254740992.0,
+        9.223372036854775e+18,
+        9.223372036854776e+18,
+        999999999999999.9,
+        1000000000000000.0,
+        1e+22,
+        -0.049999999,
+    ] {
+        println!("{:.0} {:.1} {:.2} {:.3} {:.6}", v, v, v, v, v)
+    }
+    let mut rng = Rng{ state: 1464 }
+    let mut h: u64 = 14695981039346656037
+    for _ in 0..20000 {
+        h = hash_of(&mut rng, h)
+    }
+    println!("{:x}", h)
+
+    for t in [
+        "16777217",
+        "16777219",
+        "16777217.0000001",
+        "16777216.9999999",
+        "8388608.5",
+        "8388609.5",
+        "8388609.50001",
+        "0.5000000298023224",
+        "1.00000005960464477539",
+        "3.4028235e22",
+        "1e22",
+        "1e-22",
+        "0.1",
+        "-0",
+        "-.5",
+        "7.",
+        "+2.5E1",
+        "1e-45",
+        "123456789012345678901234567890",
+    ] {
+        println!("{} {:x} {:x}", t, (t.parse_f64() or 1.0).to_bits(), (t.parse_f32() or 1.0).to_bits())
+    }
+    for t in ["", ".", "-", "1e", "1e+", "e5", "1.2.3", " 1", "1 ", "0x10", "1_000", "--1", "1f"] {
+        println!("[{}] {} {}", t, t.parse_f64() == none, t.parse_f32() == none)
+    }
+    // Decimals of every length, most of them by the quick way and some not.
+    h = 14695981039346656037
+    for _ in 0..20000 {
+        let mut whole = rng.next()
+        for _ in 0..rng.below(20) {
+            whole /= 10
+        }
+        let mut after = rng.next()
+        for _ in 0..rng.below(20) {
+            after /= 10
+        }
+        let text = format!("{}.{}e{}", whole, after, rng.below(16) as i32 - 8)
+        let wide = text.parse_f64() or unreachable
+        let near = text.parse_f32() or unreachable
+        h = mix(h, format!("{:x} {:x} ", wide.to_bits(), near.to_bits()))
+    }
+    println!("{:x}", h)
+}

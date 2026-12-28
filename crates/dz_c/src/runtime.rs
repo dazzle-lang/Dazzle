@@ -59,6 +59,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "text_find" => "size_t dz_native_text_find(dz_str hay, dz_str needle, size_t from);",
         "text_parse_f64" => "struct opt_f64 dz_native_text_parse_f64(dz_str text);",
         "text_parse_f32" => "struct opt_f32 dz_native_text_parse_f32(dz_str text);",
+        "text_parse_quick" => "struct opt_f64 dz_native_text_parse_quick(dz_str text);",
         "process_env" => "struct opt_str dz_native_process_env(dz_str name);",
         "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "process_exit" => "void dz_native_process_exit(int32_t code);",

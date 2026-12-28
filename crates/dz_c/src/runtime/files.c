@@ -621,6 +621,13 @@ static double dz_nearest_double(const uint8_t* p, size_t len, double beside) {
 }
 #endif
 
+struct opt_f64 dz_native_text_parse_quick(dz_str text) {
+    struct opt_f64 o;
+    memset(&o, 0, sizeof o);
+    o.has = dz_parse_f64_fast(text.ptr, text.len, &o.value);
+    return o;
+}
+
 // `strtod` on the whole text, which must all be taken. Past what an `f64` holds is `none`
 // (spec §14.4), where `strtod` says infinity.
 struct opt_f64 dz_native_text_parse_f64(dz_str text) {
@@ -673,7 +680,11 @@ struct opt_f32 dz_native_text_parse_f32(dz_str text) {
     if (!wide.has) { return o; }
     const double v = wide.value;
     float f = (float)v;
-    if (dz_f32_wide(f) != v) {
+    // Exactly halfway is one bit, the first an `f32` has no room for, and none after it; only an
+    // `f32` below 2^-126 has room for fewer. `nextafterf` was most of what this took (T-1464).
+    uint64_t bits;
+    memcpy(&bits, &v, sizeof bits);
+    if ((bits & 0x1fffffff) == 0x10000000 || (fabs(v) < 0x1p-126 && dz_f32_wide(f) != v)) {
         const float g = nextafterf(f, v > dz_f32_wide(f) ? INFINITY : -INFINITY);
         if ((dz_f32_wide(f) + dz_f32_wide(g)) / 2 == v) {
             uint8_t exact[256];

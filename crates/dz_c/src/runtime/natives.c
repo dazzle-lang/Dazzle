@@ -507,6 +507,65 @@ static size_t dz_exact_fixed(double value, int32_t precision, char* buf, size_t 
 #endif
 #endif
 
+// `%.*f` for the numbers a program shows, a score or a frame's time, in a few multiplies (T-1464):
+// whether it is one of them, and `*len` how many bytes. The value is m / 2^k with nothing lost, and
+// while what is left of the fraction, below 2^k, times ten fits a word, each digit after the point
+// is exact: the rounding, half to even, is the same as `snprintf`'s.
+static bool dz_fixed_fast(double value, int32_t precision, char* buf, size_t cap, size_t* len) {
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    const int biased = (int)((bits >> 52) & 0x7ff);
+    uint64_t m = bits & 0xfffffffffffffull;
+    int k = 0;
+    if (biased != 0) {
+        m |= 1ull << 52;
+        k = 1075 - biased;
+        // An `f32` widened, or a number like 0.25, has zeros at the end to take off.
+        while (k > 60 && (m & 1) == 0) { m >>= 1; --k; }
+        // Below 1/256 with every bit used, or 2^63 and past it.
+        if (k > 60 || k < -10) { return false; }
+    } else if (m != 0) {
+        return false;
+    }
+    if (precision > 24 || cap < 48) { return false; }
+    uint64_t whole = k > 0 ? m >> k : m << -k;
+    uint64_t rest = k > 0 ? m & ((1ull << k) - 1) : 0;
+    char after[24];
+    for (int32_t i = 0; i < precision; ++i) {
+        rest *= 10;
+        after[i] = (char)('0' + (k > 0 ? rest >> k : 0));
+        rest = k > 0 ? rest & ((1ull << k) - 1) : 0;
+    }
+    if (k > 0) {
+        const uint64_t half = 1ull << (k - 1);
+        const bool odd = precision > 0 ? (after[precision - 1] & 1) != 0 : (whole & 1) != 0;
+        bool up = rest > half || (rest == half && odd);
+        for (int32_t i = precision; up && i > 0; --i) {
+            if (after[i - 1] == '9') {
+                after[i - 1] = '0';
+            } else {
+                ++after[i - 1];
+                up = false;
+            }
+        }
+        whole += up;
+    }
+    char before[20];
+    size_t n = 0, at = sizeof before;
+    do {
+        before[--at] = (char)('0' + whole % 10);
+        whole /= 10;
+    } while (whole != 0);
+    if (bits >> 63) { buf[n++] = '-'; }
+    while (at < sizeof before) { buf[n++] = before[at++]; }
+    if (precision > 0) {
+        buf[n++] = '.';
+        for (int32_t i = 0; i < precision; ++i) { buf[n++] = after[i]; }
+    }
+    *len = n;
+    return true;
+}
+
 size_t dz_native_format_float(double value, int32_t precision, bool single, struct sl_u8 out) {
     if (out.len == 0) { return 0; }
     char* buf = (char*)out.ptr;
@@ -517,6 +576,8 @@ size_t dz_native_format_float(double value, int32_t precision, bool single, stru
         return n;
     }
     if (precision < 0) { return dz_shortest_fixed(value, single, buf, out.len); }
+    size_t len = 0;
+    if (dz_fixed_fast(value, precision, buf, out.len, &len)) { return len; }
 #if defined(__TINYC__) && defined(_WIN32)
     return dz_exact_fixed(value, precision, buf, out.len);
 #else

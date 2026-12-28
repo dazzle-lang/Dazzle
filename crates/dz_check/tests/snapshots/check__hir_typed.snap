@@ -9626,15 +9626,67 @@ body fn write_float -> void
             block
               unary -: i32
                 int 1: i32
-    let _5 buf: [336]u8
+    let _5 size: f64
+      call-method Float::abs: f64
+        local _1 value: f64
+    if: void
+      binary &&: bool
+        binary <: bool
+          local _5 size: f64
+          float 1000000000000000: f64
+        binary ||: bool
+          binary ||: bool
+            binary >=: bool
+              local _4 precision: i32
+              int 0: i32
+            binary >=: bool
+              local _5 size: f64
+              float 0.00001: f64
+          binary ==: bool
+            local _5 size: f64
+            float 0: f64
+      block
+        let _6 buf: [48]u8
+          (uninitialised)
+        let _7 n: usize
+          call format_float: usize
+            local _1 value: f64
+            local _4 precision: i32
+            local _2 single: bool
+            slice: &mut []u8
+              local _6 buf: [48]u8
+              int 0: usize
+              int 48: usize
+        call-method Formatter::write_number: void
+          local _0 f: &mut Formatter
+          block-value: &str
+            block
+              cast: &str
+                slice: &mut []u8
+                  local _6 buf: [48]u8
+                  int 0: usize
+                  local _7 n: usize
+        return: !
+    call write_any_float: void
+      local _0 f: &mut Formatter
+      local _1 value: f64
+      local _2 single: bool
+      local _4 precision: i32
+body fn write_any_float -> void
+  param _0 f: &mut Formatter
+  param _1 value: f64
+  param _2 single: bool
+  param _3 precision: i32
+  block
+    let _4 buf: [336]u8
       (uninitialised)
-    let _6 n: usize
+    let _5 n: usize
       call format_float: usize
         local _1 value: f64
-        local _4 precision: i32
+        local _3 precision: i32
         local _2 single: bool
         slice: &mut []u8
-          local _5 buf: [336]u8
+          local _4 buf: [336]u8
           int 0: usize
           int 336: usize
     call-method Formatter::write_number: void
@@ -9643,9 +9695,9 @@ body fn write_float -> void
         block
           cast: &str
             slice: &mut []u8
-              local _5 buf: [336]u8
+              local _4 buf: [336]u8
               int 0: usize
-              local _6 n: usize
+              local _5 n: usize
 body fn write_long_float -> void
   param _0 f: &mut Formatter
   param _1 value: f64
@@ -32359,6 +32411,13 @@ body method Text::parse_f64 -> f64?
     let _1 t: &str
       call-method Text::text: &str
         local _0 self: Self
+    if-let: void
+      call text_parse_quick: f64?
+        local _1 t: &str
+      bind _2 quick
+      block
+        return: !
+          local _2 quick: f64
     if: void
       unary !: bool
         call is_decimal_number: bool
@@ -32376,12 +32435,28 @@ body method Text::parse_f32 -> f32?
     let _1 t: &str
       call-method Text::text: &str
         local _0 self: Self
+    if-let: void
+      call text_parse_quick: f64?
+        local _1 t: &str
+      bind _2 quick
+      block
+        if: void
+          binary !=: bool
+            binary &: u64
+              call-method FloatBits::to_bits: u64
+                local _2 quick: f64
+              int 536870911: u64
+            int 268435456: u64
+          block
+            return: !
+              cast: f32
+                local _2 quick: f64
     if: void
       unary !: bool
         call is_decimal_number: bool
           local _1 t: &str
       block
-        let _2 word: f64
+        let _3 word: f64
           or: f64
             call parse_float_word: f64?
               local _1 t: &str
@@ -32389,7 +32464,7 @@ body method Text::parse_f32 -> f32?
               none: f32?
         return: !
           cast: f32
-            local _2 word: f64
+            local _3 word: f64
     return: !
       call text_parse_f32: f32?
         local _1 t: &str
@@ -33376,6 +33451,10 @@ body fn is_decimal_number -> bool
         local _2 i: usize
         len: usize
           local _1 b: &[]u8
+body fn text_parse_quick -> f64?
+  param _0 text: &str
+  block
+    (empty)
 body fn text_parse_f64 -> f64?
   param _0 text: &str
   block
