@@ -249,8 +249,10 @@ fn a_panic_ends_the_program_whatever_its_function_does() {
         ),
     ] {
         let dir = project(name, &main(sink));
-        let built = dz(&dir, &["build"]);
-        assert!(built.ok, "{}", built.stderr);
+        // Run once before it is timed: Windows may hold a program it has never seen for ten
+        // seconds and more, while its antivirus looks at it (T-1521).
+        let first = dz(&dir, &["run"]);
+        assert!(!first.ok, "{name}: {}", first.stderr);
         let started = Instant::now();
         let ran = dz(&dir, &["run"]);
         assert!(!ran.ok, "{name}");
@@ -291,6 +293,8 @@ fn the_log_under_track_memory() {
          let p: ^mut List<i64> = unsafe { &mut a }\n    \
          unsafe { (p as ^mut usize)[2] += 1 }\n    println!(\"{}\", a.len())\n}\n",
     );
+    // Once before it is timed, as above.
+    dz_with(&dir2, &["run", "--track-memory"], &[("DZ_REGIONS", "0")]);
     let started = Instant::now();
     let ran = dz_with(&dir2, &["run", "--track-memory"], &[("DZ_REGIONS", "0")]);
     assert!(!ran.ok && ran.stderr.contains("panic: free of 24 bytes"), "{}", ran.stderr);
