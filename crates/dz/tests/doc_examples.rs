@@ -31,6 +31,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "../../dz_driver/tests/parallel/mod.rs"]
+mod parallel;
+
 /// Programs that name one of these use a library the test does not fetch.
 const LIBRARIES: &[&str] = &["rl::"];
 
@@ -386,6 +389,73 @@ fn check_errors(dir: &Path, text: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
+/// How a sample was held to what it can be held to.
+#[derive(Clone, Copy, PartialEq)]
+enum Held {
+    Checked,
+    Parsed,
+    Sketch,
+    Claimed,
+}
+
+/// How `ex` was judged, in a project at `dir`, and what is wrong with it.
+fn judge(dir: &Path, ex: &Example) -> (Held, Option<String>) {
+    if ex.sketch {
+        return (Held::Sketch, None);
+    }
+    let program = ex.text.lines().any(|l| l.starts_with("fn main("));
+    let library = LIBRARIES.iter().any(|l| ex.text.contains(l));
+    let said = match claims(&ex.text) {
+        Ok(said) => said,
+        Err(why) => {
+            return (Held::Claimed, Some(format!("{}:\n{}\n{why}\n", ex.place, ex.text)));
+        }
+    };
+    let errors_said: Vec<(usize, String)> = said
+        .iter()
+        .filter_map(|(l, c)| match c {
+            Claim::Error(code) => Some((*l, code.clone())),
+            Claim::Panics => None,
+        })
+        .collect();
+    let panics = said.iter().find(|(_, c)| *c == Claim::Panics).map(|(l, _)| *l);
+    if !errors_said.is_empty() || panics.is_some() || ex.output.is_some() {
+        // A claim needs the whole of what it is about: nothing elided, no library.
+        let problem = if elides(&ex.text) || library {
+            Some(
+                "makes a claim, so it must be whole: it elides something or names a library\n"
+                    .into(),
+            )
+        } else if !errors_said.is_empty() {
+            if panics.is_some() || ex.output.is_some() {
+                Some("claims both an error and a run; a refused program does not run\n".into())
+            } else {
+                error_claims_wrong(dir, &ex.text, &errors_said)
+            }
+        } else if !program {
+            Some("claims what it does when run, so it needs a `fn main`\n".into())
+        } else {
+            run_claims_wrong(dir, &ex.text, panics, ex.output.as_deref())
+        };
+        let wrong = problem.map(|problem| format!("{}:\n{}\n{problem}", ex.place, ex.text));
+        return (Held::Claimed, wrong);
+    }
+    let (held, errors) = if program && !library && !elides(&ex.text) {
+        (Held::Checked, check_errors(dir, &ex.text))
+    } else {
+        (Held::Parsed, fragment_errors(&ex.place, &ex.text))
+    };
+    let problem = match (&ex.error, errors) {
+        (None, Some(errors)) => errors,
+        (Some(code), None) => format!("is accepted, and its fence says {code}\n"),
+        (Some(code), Some(errors)) if !errors.contains(&format!("[{code}]")) => {
+            format!("is not refused with {code}, its fence's code:\n{errors}")
+        }
+        _ => return (held, None),
+    };
+    (held, Some(format!("{}:\n{}\n{problem}", ex.place, ex.text)))
+}
+
 #[test]
 fn every_example_in_the_shipped_documents_is_valid() {
     let mut examples = Vec::new();
@@ -403,71 +473,19 @@ fn every_example_in_the_shipped_documents_is_valid() {
     std_comments(&root().join("crates/dz_project/src/std"), &mut examples);
 
     let dir = std::env::temp_dir().join(format!("dz-doc-examples-{}", std::process::id()));
-    let (mut checked, mut parsed, mut sketches, mut claimed) = (0, 0, 0, 0);
-    let mut wrong = Vec::new();
-    for ex in &examples {
-        if ex.sketch {
-            sketches += 1;
-            continue;
-        }
-        let program = ex.text.lines().any(|l| l.starts_with("fn main("));
-        let library = LIBRARIES.iter().any(|l| ex.text.contains(l));
-        let said = match claims(&ex.text) {
-            Ok(said) => said,
-            Err(why) => {
-                wrong.push(format!("{}:\n{}\n{why}\n", ex.place, ex.text));
-                continue;
-            }
-        };
-        let errors_said: Vec<(usize, String)> = said
-            .iter()
-            .filter_map(|(l, c)| match c {
-                Claim::Error(code) => Some((*l, code.clone())),
-                Claim::Panics => None,
-            })
-            .collect();
-        let panics = said.iter().find(|(_, c)| *c == Claim::Panics).map(|(l, _)| *l);
-        if !errors_said.is_empty() || panics.is_some() || ex.output.is_some() {
-            // A claim needs the whole of what it is about: nothing elided, no library.
-            let problem = if elides(&ex.text) || library {
-                Some(
-                    "makes a claim, so it must be whole: it elides something or names a library\n"
-                        .into(),
-                )
-            } else if !errors_said.is_empty() {
-                if panics.is_some() || ex.output.is_some() {
-                    Some("claims both an error and a run; a refused program does not run\n".into())
-                } else {
-                    error_claims_wrong(&dir, &ex.text, &errors_said)
-                }
-            } else if !program {
-                Some("claims what it does when run, so it needs a `fn main`\n".into())
-            } else {
-                run_claims_wrong(&dir, &ex.text, panics, ex.output.as_deref())
-            };
-            claimed += 1;
-            if let Some(problem) = problem {
-                wrong.push(format!("{}:\n{}\n{problem}", ex.place, ex.text));
-            }
-            continue;
-        }
-        let errors = if program && !library && !elides(&ex.text) {
-            checked += 1;
-            check_errors(&dir, &ex.text)
-        } else {
-            parsed += 1;
-            fragment_errors(&ex.place, &ex.text)
-        };
-        let problem = match (&ex.error, errors) {
-            (None, Some(errors)) => errors,
-            (Some(code), None) => format!("is accepted, and its fence says {code}\n"),
-            (Some(code), Some(errors)) if !errors.contains(&format!("[{code}]")) => {
-                format!("is not refused with {code}, its fence's code:\n{errors}")
-            }
-            _ => continue,
-        };
-        wrong.push(format!("{}:\n{}\n{problem}", ex.place, ex.text));
-    }
+    // Each in a project of its own, on every core: one after another they took sixteen minutes.
+    let examples: Vec<(PathBuf, Example)> =
+        examples.into_iter().enumerate().map(|(nth, ex)| (dir.join(nth.to_string()), ex)).collect();
+    let judged = parallel::filter_map(&examples, |(dir, ex)| {
+        let judged = judge(dir, ex);
+        let _ = std::fs::remove_dir_all(dir);
+        Some(judged)
+    });
+    let count = |held: Held| judged.iter().filter(|(h, _)| *h == held).count();
+    let (checked, parsed) = (count(Held::Checked), count(Held::Parsed));
+    let (sketches, claimed) = (count(Held::Sketch), count(Held::Claimed));
+    let mut wrong: Vec<String> = judged.into_iter().filter_map(|(_, wrong)| wrong).collect();
+    wrong.sort();
     let _ = std::fs::remove_dir_all(&dir);
 
     assert!(

@@ -16,8 +16,10 @@ use dz_span::FileId;
 
 mod parallel;
 
-/// How many positions per program to damage. Enough to hit every construct in them.
-const POSITIONS: usize = 40;
+/// How many damaged programs there are in all, about. It is shared out between the programs, whose
+/// number grows with every feature: at forty positions in each, the 410 of 2026-12-28 made 80,000 and
+/// took 27 of the 40 minutes the whole suite does.
+const CASES: usize = 12_000;
 
 fn programs() -> Vec<(PathBuf, String)> {
     let run = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run");
@@ -95,11 +97,13 @@ fn problems(a: &Analysis) -> Option<String> {
     None
 }
 
-fn damaged(text: &str) -> Vec<(String, String)> {
+/// `text` damaged at `positions` places, from the `nth` token on, so that programs that share how they
+/// begin are not all broken at the same words.
+fn damaged(text: &str, positions: usize, nth: usize) -> Vec<(String, String)> {
     let tokens = dz_lex::lex(FileId(0), text).tokens;
-    let stride = (tokens.len() / POSITIONS).max(1);
+    let stride = (tokens.len() / positions).max(1);
     let mut out = Vec::new();
-    for (n, t) in tokens.iter().enumerate().step_by(stride) {
+    for (n, t) in tokens.iter().enumerate().skip(nth % stride).step_by(stride) {
         let (s, e) = (t.span.start as usize, t.span.end as usize);
         out.push((format!("token {n} deleted"), format!("{}{}", &text[..s], &text[e..])));
         out.push((format!("cut at token {n}"), text[..s].to_owned()));
@@ -115,19 +119,22 @@ fn damaged(text: &str) -> Vec<(String, String)> {
 
 #[test]
 fn editor_mode_survives_every_damaged_program() {
-    // Some seven thousand analyses, no two of which can see each other's work, so they are
+    // Some ten thousand analyses, no two of which can see each other's work, so they are
     // run on every core (`parallel`). Left as one serial loop this test alone was three
     // quarters of `cargo test --workspace`.
     //
-    // All the damaged text is built up front: the corpus is under 100 KB, so two hundred
-    // variants of every program is a few tens of megabytes, and having the whole list in
-    // hand is what lets a spare thread pick up the next case rather than wait for the
+    // All the damaged text is built up front: a few tens of megabytes, and having the whole list
+    // in hand is what lets a spare thread pick up the next case rather than wait for the
     // program it was given.
-    let cases: Vec<(PathBuf, String, String, String)> = programs()
+    let programs = programs();
+    // Each position is damaged in five ways.
+    let positions = (CASES / 5 / programs.len()).max(4);
+    let cases: Vec<(PathBuf, String, String, String)> = programs
         .into_iter()
-        .flat_map(|(root, text)| {
+        .enumerate()
+        .flat_map(|(nth, (root, text))| {
             let name = root.file_name().unwrap().to_string_lossy().into_owned();
-            damaged(&text)
+            damaged(&text, positions, nth * 7)
                 .into_iter()
                 .map(move |(what, broken)| (root.clone(), name.clone(), what, broken))
         })
