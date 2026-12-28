@@ -1,0 +1,9 @@
+[module]
+name    = "never_where_a_value_is_wanted"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -370,6 +370,9 @@ pub enum Stmt {
     },
     /// `#line N "file"` before the statement that follows (spec §16.3).
     Line(u32, String),
+    /// What follows in this list is not reached, for an expression that never gives a value was
+    /// evaluated here, `f(panic!())`. Not written: only the lowering reads it (T-1496).
+    Unreached,
 }
 
 /// What the trace frame's line is set with, `dz_tf.line = N`, before a statement's `#line`.
@@ -425,6 +428,7 @@ pub fn drop_idle_lines(stmts: &mut Vec<Stmt>) {
                 | Stmt::Block(_)
                 | Stmt::Line(..)
                 | Stmt::Goto(_)
+                | Stmt::Unreached
                 | Stmt::Break
                 | Stmt::Continue => false,
             };
@@ -523,7 +527,9 @@ fn leaves(stmts: &[Stmt]) -> bool {
         Some(Stmt::Block(b)) => leaves(b),
         Some(Stmt::If { then, els, .. }) => leaves(then) && leaves(els),
         Some(Stmt::Expr(e)) => e.is_unreachable(),
-        Some(Stmt::Return(_) | Stmt::Goto(_) | Stmt::Break | Stmt::Continue) => true,
+        Some(Stmt::Return(_) | Stmt::Goto(_) | Stmt::Break | Stmt::Continue | Stmt::Unreached) => {
+            true
+        }
         _ => false,
     }
 }
@@ -708,6 +714,7 @@ fn print_stmt<'a>(s: &'a Stmt, indent: usize, out: &mut String, at: &mut Anchor<
                 let _ = writeln!(out, "{b}:;");
             }
         }
+        Stmt::Unreached => {}
         Stmt::Break => {
             pad(indent, out);
             out.push_str("break;\n");

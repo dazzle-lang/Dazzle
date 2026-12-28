@@ -110,6 +110,23 @@ impl Body<'_, '_> {
             .zip(value_args)
             .map(|(v, a)| (a.span, self.subst(&v.ty).defaulted()))
             .collect();
+        // One that never gives a value ends the invocation: those before it are evaluated, and
+        // nothing is written (T-1496).
+        if let Some(last) = typed.iter().position(|(_, t)| matches!(t, Ty::Never)) {
+            if typed[..last].iter().any(|(_, t)| t.mentions_error()) {
+                return self.mk(e, result, hir::ExprKind::Error);
+            }
+            let mut stmts = Vec::with_capacity(last + 1);
+            for (v, (at, t)) in values.iter().zip(&typed).take(last) {
+                let kind = hir::ExprKind::Ref { mutable: false, place: v.id, temporary: true };
+                let read = self.hir.expr(*at, Ty::reference(false, t.clone()), kind).id;
+                stmts
+                    .push(self.hir.stmt(*at, hir::StmtKind::Let { local: None, init: Some(read) }));
+            }
+            stmts.push(self.hir.stmt(typed[last].0, hir::StmtKind::Expr(values[last].id)));
+            let block = self.hir.block(e.span, stmts);
+            return self.mk(e, Ty::Never, hir::ExprKind::Block(block));
+        }
         let (Some(formatter), Some(format_trait)) = (
             self.cx.prelude_decl("Formatter", SymbolKind::Struct),
             self.cx.prelude_trait("Format"),

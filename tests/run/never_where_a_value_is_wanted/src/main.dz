@@ -1,0 +1,201 @@
+// An expression that never gives a value, `return`, `break` or `panic!`, stands where one is wanted: what is
+// before it in its statement runs, and nothing after it does (spec §9.2, T-1496).
+
+struct Save {
+    pub slot: i32
+    pub name: String
+}
+
+union Move {
+    To { n: i32 }
+    Stay {}
+}
+
+struct Loud {
+    pub n: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", n)
+    }
+}
+
+fn loud(n: i32) -> i32 {
+    println!("  loud {}", n)
+    return n
+}
+
+fn load(n: i32) -> i32 {
+    return n
+}
+
+fn add(a: i32, b: i32) -> i32 {
+    return a + b
+}
+
+fn size(s: String) -> usize {
+    return s.byte_len()
+}
+
+fn same<T>(t: T) -> T in t@home {
+    return t
+}
+
+fn argument() -> i32 {
+    let a = add(loud(1), return 7)
+    println!("not reached {}", a)
+    return a
+}
+
+fn first_argument() -> i32 {
+    return add(return 7, loud(1))
+}
+
+fn held() -> i32 {
+    let l = Loud{ n: 3 }
+    let a = add(l.n, return 7)
+    println!("not reached {} {}", a, l.n)
+    return a
+}
+
+fn text() -> i32 {
+    let n = size(return 7)
+    return n as i32
+}
+
+fn literal() -> i32 {
+    let s = Save{ slot: loud(2), name: return 7 }
+    return s.slot
+}
+
+fn variant() -> i32 {
+    let m = Move::To{ n: return 7 }
+    return switch m {
+        case To(t) { t.n }
+        case Stay(_) { 0 }
+    }
+}
+
+fn tuple() -> i32 {
+    let t = (loud(4), return 7)
+    return t.0
+}
+
+fn array() -> i32 {
+    let xs = [loud(5), return 7]
+    return xs[0]
+}
+
+fn index(xs: &[]i32) -> i32 {
+    return xs[return 7]
+}
+
+fn operators() -> i32 {
+    let a = loud(6) + (return 7)
+    return -(return a)
+}
+
+fn chosen(c: bool) -> i32 {
+    let a = load(if c {
+        return 7
+    } else {
+        return 8
+    })
+    return a
+}
+
+fn right_of_and(c: bool) -> i32 {
+    if c && (return 7) {
+        return 1
+    }
+    return 2
+}
+
+fn generic() -> i32 {
+    return same<i32>(return 7)
+}
+
+fn written() -> i32 {
+    println!("not written {} {}", loud(8), return 7)
+    return 1
+}
+
+fn formatted() -> i32 {
+    let s = format!("{}", return 7)
+    return s.byte_len() as i32
+}
+
+fn range() -> i32 {
+    for i in 0..(return 7) {
+        println!("not reached {}", i)
+    }
+    return 1
+}
+
+fn looped() -> i32 {
+    let mut sum = 0
+    for i in 0..10 {
+        sum += add(i, if i == 3 {
+            break
+        } else {
+            1
+        })
+        sum += load(if i == 1 {
+            continue
+        } else {
+            10
+        })
+        println!("  pass {}", i)
+    }
+    return sum
+}
+
+fn deferred() -> i32 {
+    defer println!("  deferred")
+    return load(return 7)
+}
+
+fn assigned() -> i32 {
+    let mut a = 1
+    a = return 7
+    return a
+}
+
+// What is not written yet, as one meets it. None is called.
+fn later(c: bool) -> i32 {
+    let s = Save{ slot: panic!("later"), name: panic!("later {}", c) }
+    let n = load(panic!("later"))
+    let x = panic!("later")
+    return s.slot + n + load(x)
+}
+
+fn later_text() -> String {
+    return panic!("later")
+}
+
+fn main() {
+    let xs = [1, 2, 3]
+    println!("argument {}", argument())
+    println!("first_argument {}", first_argument())
+    println!("held {}", held())
+    println!("text {}", text())
+    println!("literal {}", literal())
+    println!("variant {}", variant())
+    println!("tuple {}", tuple())
+    println!("array {}", array())
+    println!("index {}", index(&xs))
+    println!("operators {}", operators())
+    println!("chosen {} {}", chosen(true), chosen(false))
+    println!("right_of_and {} {}", right_of_and(true), right_of_and(false))
+    println!("generic {}", generic())
+    println!("written {}", written())
+    println!("formatted {}", formatted())
+    println!("range {}", range())
+    println!("looped {}", looped())
+    println!("deferred {}", deferred())
+    println!("assigned {}", assigned())
+    if xs[0] == 2 {
+        println!("{} {}", later(true), later_text())
+    }
+}

@@ -817,6 +817,13 @@ impl Body<'_, '_> {
                 let ids = self.fn_value_args(&params, args, span);
                 ((**ret).clone(), ids)
             }
+            // Nothing is called of what never comes, `panic!(…).draw()`.
+            Ty::Never => {
+                for a in args {
+                    self.expr(a, None);
+                }
+                return c;
+            }
             t => {
                 if matches!(t.peeled_refs(), Ty::Optional(inner) if matches!(**inner, Ty::Fn { .. }))
                 {

@@ -35,7 +35,26 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// The value of `e`. One that never gives any, `panic!()` or `return` where a value is wanted,
+    /// is evaluated here, and what the statement does after it is not written: what would take the
+    /// value never runs (T-1496).
     pub(super) fn expr(&mut self, e: ExprId) -> Expr {
+        if self.unreached() {
+            return Expr::raw("0");
+        }
+        let v = self.expr_or_none(e);
+        if !matches!(self.ty(e), Ty::Never) {
+            return v;
+        }
+        if !v.is_simple() {
+            self.push(Stmt::Expr(v));
+        }
+        self.push(Stmt::Unreached);
+        Expr::raw("0")
+    }
+
+    /// [`Self::expr`], where nothing takes the value and one that never comes ends nothing.
+    pub(super) fn expr_or_none(&mut self, e: ExprId) -> Expr {
         let outer = std::mem::replace(&mut self.at, self.body.expr(e).span);
         let v = self.expr_here(e);
         self.at = outer;

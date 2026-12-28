@@ -210,7 +210,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.block_into(body, dest);
             }
             _ => {
-                let v = if matches!(dest, Dest::Return) { self.returned(e) } else { self.expr(e) };
+                let v = match (&dest, &ty) {
+                    (_, Ty::Never) => self.expr_or_none(e),
+                    (Dest::Return, _) => self.returned(e),
+                    _ => self.expr(e),
+                };
                 if matches!(ty, Ty::Never | Ty::Void) {
                     if !v.is_simple() {
                         self.push(Stmt::Expr(v));

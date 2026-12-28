@@ -132,7 +132,7 @@ pub fn elide_body(
                         !in_slot && !exits && !v.as_ref().is_some_and(|v| mentions(&v.text(), x));
                     break;
                 }
-                Stmt::Break | Stmt::Continue | Stmt::Goto(_) => break,
+                Stmt::Break | Stmt::Continue | Stmt::Goto(_) | Stmt::Unreached => break,
                 _ => {}
             }
             let text = texts[j].get_or_insert_with(|| text_of(s));

@@ -806,6 +806,10 @@ impl Body<'_, '_> {
                 if called {
                     self.method_callee = Some(e.span);
                 }
+                // Nothing is read of what never comes, `panic!(…).x`.
+                if matches!(b.ty, Ty::Never) {
+                    return b;
+                }
                 if matches!(b.ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                     self.require_unsafe(e.span, "reaching through a `^T` with `.`");
                 }

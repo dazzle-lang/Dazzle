@@ -807,6 +807,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             (s, _) => s,
         };
         let list = self.out.last_mut().expect("an open statement list");
+        // Only that the end of the body is not reached is still said, to C.
+        let said = matches!(&s, Stmt::Expr(e) if e.is_unreachable());
+        if matches!(list.last(), Some(Stmt::Unreached)) && !said {
+            return;
+        }
         match s {
             Stmt::Assign { place, op: "=", value } => match union_stores(&place, &value) {
                 Some(stores) => {
@@ -1246,10 +1251,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.block_stmts(root, Dest::None);
             // What the body declared, and the parameters it took by value, are dropped
             // before the object is handed back, as at any `return` (spec §6.6).
-            let diverged = self.out.last().and_then(|o| o.last()).is_some_and(|s| {
-                matches!(s, Stmt::Return(_) | Stmt::Break | Stmt::Continue | Stmt::Goto(_))
-            });
-            if !diverged {
+            if !self.ends_in_jump() {
                 self.finish_return();
             }
         } else if matches!(body.ret, Ty::Void) && !body.fallible && !value_body {

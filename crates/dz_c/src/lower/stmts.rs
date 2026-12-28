@@ -239,6 +239,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         match init {
             Some(e) => {
                 let et = self.ty(e).clone();
+                if matches!(et, Ty::Never) {
+                    self.expr(e);
+                    return;
+                }
                 if !nrv {
                     if let Some(place) = self.or_in_place(e, &lt) {
                         // Nothing to drop: `or_in_place` takes no type that has.
@@ -325,6 +329,11 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// Is `e` control flow, which writes its value into a destination rather than being one?
     pub(super) fn is_control(&self, e: ExprId) -> bool {
+        self.is_flow(e) && !matches!(self.ty(e), Ty::Never)
+    }
+
+    /// Is `e` control flow, whether or not a value ever comes of it?
+    fn is_flow(&self, e: ExprId) -> bool {
         matches!(
             self.body.expr(e).kind,
             ExprKind::Block(_)
@@ -337,12 +346,12 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     fn expr_stmt(&mut self, e: ExprId) {
-        if self.is_control(e) {
+        if self.is_flow(e) {
             self.value_into(e, Dest::None);
             return;
         }
         let ty = self.ty(e).clone();
-        let v = self.expr(e);
+        let v = self.expr_or_none(e);
         if matches!(ty, Ty::Never) || self.ends_in_jump() {
             if !matches!(v, Expr::Raw(ref s) if s == "0") {
                 self.push(Stmt::Expr(v));

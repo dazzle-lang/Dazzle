@@ -16,9 +16,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// Ends the innermost scope, dropping what it holds unless its end is unreachable.
     pub(super) fn end_scope(&mut self) {
         let scope = self.scopes.pop().expect("a scope to end");
-        let diverged = self.out.last().and_then(|o| o.last()).is_some_and(|s| {
-            matches!(s, Stmt::Return(_) | Stmt::Break | Stmt::Continue | Stmt::Goto(_))
-        });
+        let diverged = self.ends_in_jump();
         if !diverged {
             for (place, glue) in scope.drops.iter().rev() {
                 let s = self.drop_stmt(place, glue);
@@ -173,8 +171,17 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     pub(super) fn ends_in_jump(&self) -> bool {
         self.out.last().and_then(|o| o.last()).is_some_and(|s| {
-            matches!(s, Stmt::Return(_) | Stmt::Break | Stmt::Continue | Stmt::Goto(_))
+            matches!(
+                s,
+                Stmt::Return(_) | Stmt::Break | Stmt::Continue | Stmt::Goto(_) | Stmt::Unreached
+            )
         })
+    }
+
+    /// Whether what is lowered now is past an expression that never gives a value, whose
+    /// statement was cut short there (T-1496).
+    pub(super) fn unreached(&self) -> bool {
+        self.out.iter().any(|o| matches!(o.last(), Some(Stmt::Unreached)))
     }
 
     /// Drops the temporaries the statement just lowered made.

@@ -1,0 +1,29 @@
+  loud 1
+argument 7
+first_argument 7
+  drop 3
+held 7
+text 7
+  loud 2
+literal 7
+variant 7
+  loud 4
+tuple 7
+  loud 5
+array 7
+index 7
+  loud 6
+operators 7
+chosen 7 8
+right_of_and 7 2
+generic 7
+  loud 8
+written 7
+formatted 7
+range 7
+  pass 0
+  pass 2
+looped 26
+  deferred
+deferred 7
+assigned 7

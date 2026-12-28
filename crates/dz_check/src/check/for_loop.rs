@@ -45,6 +45,10 @@ impl Body<'_, '_> {
         subject = self.read_to_one(subject_ast.span, subject);
         self.endless_head = endless;
         self.reaching_into = reached_into;
+        // Nothing to go over ever comes, so no pass runs: `for x in panic!(…)`.
+        if matches!(subject.ty, Ty::Never) {
+            return hir::StmtKind::Expr(subject.id);
+        }
         // Each pass reads through the pointer, whatever it points at gives (§5.2, T-1401).
         if let Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } = subject.ty.peeled_refs() {
             if inner.element().is_some() || matches!(**inner, Ty::Named { .. } | Ty::Range(_)) {
