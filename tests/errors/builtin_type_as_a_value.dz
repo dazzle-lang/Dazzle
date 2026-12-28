@@ -1,0 +1,20 @@
+// A type of the language is no function: a number converts with `as`, and each of the others is
+// made its own way, which the help says (T-1503).
+// expect: DZ0503, DZ0503, DZ0503, DZ0503, DZ0503
+
+struct Plain {
+    pub x: i32
+
+    pub fn three() -> Self {
+        return Self(3)
+    }
+}
+
+fn main() {
+    let n: i32 = 3
+    let whole = bool(n)
+    let letter = char(n)
+    let text = str("a")
+    let wide = i64(n)
+    println!("{}", Plain::three().x)
+}

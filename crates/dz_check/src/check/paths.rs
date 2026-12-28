@@ -150,7 +150,22 @@ impl Body<'_, '_> {
                      (spec §5.3)"
                         .to_owned()
                 } else {
-                    format!("convert with `as`: `x as {name}` (spec §10.6)")
+                    // Only what `as` does make (spec §10.6): the help sent `bool(x)` to a cast
+                    // that is refused (T-1503).
+                    match name {
+                        "Self" => "make one with its fields, `Self { … }`, or with a \
+                                   constructor, by the type's own name (spec §7.3)"
+                            .to_owned(),
+                        "bool" => "compare, which gives a `bool`: `x != 0`".to_owned(),
+                        "char" => "a `u8` converts with `as`, `b as char`; for a wider integer, \
+                                   `char::from_u32(n)` is a `char?` (spec §10.6)"
+                            .to_owned(),
+                        "str" => "text is borrowed from what owns it: `s.as_str()` of a `String`, \
+                                  `str::from_utf8(bytes)` of bytes (spec §5.3)"
+                            .to_owned(),
+                        "void" => "a function that returns nothing has no value".to_owned(),
+                        _ => format!("convert with `as`: `x as {name}` (spec §10.6)"),
+                    }
                 };
                 self.cx.error_help(
                     codes::NOT_CALLABLE,
