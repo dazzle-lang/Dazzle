@@ -91,7 +91,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/static_text_kept` | `dz/tests/run.rs` | static text keeps its type in a tuple, an array, the arms of an `if` and a `switch` and as a `T` (§5.3, T-1492) |
 | `tests/errors/static_text_written_through_a_reference.dz`, `dz_hir/tests/writable.rs` | `dz_driver`, `dz_hir` | a `&mut` is taken only for one of the same type, in every shape a value has (§5.2, §5.3, T-1519) |
 | `tests/run/square_roots` | `dz/tests/run.rs` | a square root is the nearest number to the true one by every C compiler, in a debug build as in a release one (T-1516) |
-| `tests/run/cpp_statics_at_the_end` | `dz/tests/run.rs` | a C++ library's static object is destroyed as the program ends, after Dazzle's own statics (T-1513) |
+| `tests/run/cpp_statics_at_the_end` | `dz/tests/run.rs` | a C++ library's static object is destroyed as the program ends, after Dazzle's own statics (T-1513); through TCC, whose C library is another, in that order too (T-1520) |
 | `tests/run/packs` | " | **Type parameter packs** (§8.7, r155): a pack inferred from a function type and the arguments, written out, empty, forwarded to another pack function, kept in a local and spread later, `countof`, a pack function as a value; tuples of known types, a tuple with a pack and more, and one of eighteen elements spread into a call and a tuple literal |
 | `tests/run/pack_types` | " | Packs on a struct, a union, a trait used as a bound and an implementation for a pack struct (§8.7, r156) |
 | `tests/run/pack_patterns` | " | `..pattern` per element (§8.7, r156): a fold into a variadic slice, into a function value, into another pack function and a tuple literal, `..R` in a type, and a pack solved from `fn(..A?)` |
