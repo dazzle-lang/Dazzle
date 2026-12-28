@@ -506,20 +506,35 @@ pub fn analyse_selecting(
         if parsed_cleanly || tolerant {
             let editor = (mode == Mode::Editor).then_some(entry);
             let checked = check(&ws, &r, &files, &map, flags.as_ref(), editor, keys.as_deref());
-            lap = timings.lap("type check", lap);
             let checked_cleanly = resolved_cleanly && !checked.diagnostics.has_errors();
             if parsed_cleanly {
                 diags.extend(checked.diagnostics);
                 withdraw_used_dependencies(&r, &checked.hir, &map, &dropped, &mut diags);
             }
-            debug_assert!(
-                !checked_cleanly || checked.hir.first_error().is_none(),
-                "a program was told of no mistake, and one was found at {}",
-                checked.hir.first_error().map_or_else(String::new, |(file, span)| {
-                    let at = map.get(file);
-                    format!("{}: {:?}", at.name(), at.text().get(span.range()))
-                })
-            );
+            // A mistake found and not told of is the compiler's: `dz check` said that all was well,
+            // and only a build that nothing could be made of it (T-1517).
+            let untold = checked_cleanly.then(|| checked.hir.first_error()).flatten();
+            if let Some((file, span)) = untold {
+                let at = map.get(file);
+                debug_assert!(
+                    false,
+                    "a program was told of no mistake, and one was found at {}: {:?}",
+                    at.name(),
+                    at.text().get(span.range())
+                );
+                diags.push(
+                    Diagnostic::error(
+                        codes::INTERNAL_ERROR,
+                        "the compiler makes no sense of this, and has no error that says why",
+                    )
+                    .at(file, span, "in here")
+                    .with_help(
+                        "the program has a mistake here that the compiler fails to explain: please report it, with this code",
+                    ),
+                );
+            }
+            let checked_cleanly = checked_cleanly && untold.is_none();
+            lap = timings.lap("type check", lap);
             // Ownership runs on the typed tree (spec §17.2). Skipped when anything before
             // it failed: a body whose types are unknown moves values of unknown kinds, and
             // every answer this pass gave would be a guess.

@@ -142,6 +142,10 @@ def case(a, seed, programs):
         verdict = "compiler panic, %s" % code
     elif code == 1 and "error" not in out:
         verdict = "refused with no error"
+    elif "DZ0804" in out:
+        verdict = "a mistake with no message"
+    elif code == 0 and a.check_only:
+        verdict = "ok"
     elif code == 0:
         # More memory than there is, is for the program to say, not the sanitizer.
         env.update(ASAN_OPTIONS="allocator_may_return_null=1")
@@ -184,6 +188,7 @@ def main():
     p.add_argument("--work", type=os.path.abspath, default=os.path.join(ROOT, "target", "mutate"))
     p.add_argument("--seconds", type=int, default=10, help="for `dz check`; more on a busy machine")
     p.add_argument("--cc", default="clang")
+    p.add_argument("--check-only", action="store_true", help="ask `dz check` alone, which is many times faster")
     p.add_argument("--plain", action="store_true", help="with no AddressSanitizer")
     p.add_argument("--unsafe", action="store_true", help="the programs with `unsafe` too")
     p.add_argument("--keep", action="store_true")

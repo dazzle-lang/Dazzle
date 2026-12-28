@@ -1,0 +1,19 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+// says: this array's elements disagree: `i32` and `&str`
+// says: this array's elements disagree: `String` and `&String`
+//
+// `[1, "x"]` is as wrong where it is given to a generic function as anywhere else (spec §5.3, T-1517).
+// What `T` is was asked of it quietly, was "something wrong", and nothing was said the second time.
+
+fn take<T>(_x: T) {}
+
+fn main() {
+    let words = [String("a"), String("b")]
+    take([1, "x"])
+    take([[1, "x"], [2, 3]])
+    take(([1, "x"], 2))
+    take(&[1, "x"])
+    take([words[0], &words[1]])
+    take([1, 2])
+    take([[1, 2], [3, 4]])
+}

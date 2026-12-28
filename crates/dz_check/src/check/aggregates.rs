@@ -548,14 +548,19 @@ impl Body<'_, '_> {
                 c = self.part_value(x, c);
             }
             match &want_elem {
-                Some(w) => self.expect(w, &c.ty, x.span),
+                Some(w) if !w.mentions_error() => self.expect(w, &c.ty, x.span),
                 // No annotation: the first element sets the type and the rest must join
-                // with it. One diagnostic per disagreeing element, at that element.
-                None => {
+                // with it. One diagnostic per disagreeing element, at that element. Nor does a
+                // type that is wrong say anything: it may be this very array's, found when a
+                // generic call asked it quietly what its parameter is (T-1517).
+                _ => {
                     found = match found {
                         None => Some(c.ty.clone()),
                         Some(prev) => match join(&prev, &c.ty) {
                             Some(j) => Some(j),
+                            None if prev.mentions_error() || c.ty.mentions_error() => {
+                                Some(Ty::Error)
+                            }
                             None => {
                                 // Shown defaulted: an unannotated `[1, "two"]` is settling
                                 // on `i32`, and `{integer}` would name a thing the user
