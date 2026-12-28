@@ -5220,3 +5220,8 @@ after each ending and comparing the tree with the one after a single `>`, where 
 A `const` or a type declared in a function is lifted out of it before resolution under a name of its own, and what reads a tree afterwards has only that. The editor looked the written name up again,
 as a length or a type, and found the module's of the same name: `dz rename` changed the declaration and half its uses, and the program still compiled, with other numbers. The lifting says now which of its names each use is,
 and the editor asks that. It was found by renaming at random over `tests/run` and holding each program to its output, which finds what a test of one name cannot: a name written twice.
+
+## A comment after a doc comment (T-1489; 2026-12-28)
+
+`dz fmt` printed the comments before a declaration's first doc comment and none after it, so a note between the docs and the `fn` came out inside the body. The test that puts a comment after every token of the corpus had passed over it:
+it compared the comments without their order. Comments put in at random over 5,300 files, held to their order too, found this one mistake and no other.

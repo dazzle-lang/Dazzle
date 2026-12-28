@@ -387,13 +387,36 @@ impl<'a> Printer<'a> {
         if self.blank_line_before(anchor) {
             self.pending_blank = true;
         }
+        self.docs_and_attrs(docs, attrs);
+    }
+
+    /// The doc comments and attributes of a declaration, a variant or a statement, with the
+    /// comments written among them and between them and what they are of. Nothing printed those,
+    /// so they came out inside the declaration's body (T-1489).
+    fn docs_and_attrs(&mut self, docs: &Docs, attrs: &[Attr]) {
+        let mut end = 0;
         for d in docs {
+            self.emit_comments_before(d.start);
             let text = self.text(*d).trim_end().to_owned();
             self.line(&text);
+            end = end.max(d.end);
         }
         for a in attrs {
+            self.emit_comments_before(a.span.start);
             let rendered = self.attr(a);
             self.line(&rendered);
+            end = end.max(a.span.end);
+        }
+        if end == 0 {
+            return;
+        }
+        while let Some(c) = self.next_comment() {
+            let between = self.src.get(end as usize..c.span.start as usize);
+            if !between.is_some_and(|t| t.trim().is_empty()) {
+                break;
+            }
+            self.emit_comments_before(c.span.start + 1);
+            end = c.span.end;
         }
     }
 
@@ -611,14 +634,7 @@ impl<'a> Printer<'a> {
                 self.line(&format!("{vis}union {}{} {{", u.name.name, generics_str(&u.generics)));
                 self.indent += 1;
                 for v in &u.variants {
-                    self.emit_comments_before(v.span.start);
-                    if self.blank_line_before(v.span.start) {
-                        self.pending_blank = true;
-                    }
-                    for d in &v.docs {
-                        let t = self.text(*d).trim_end().to_owned();
-                        self.line(&t);
-                    }
+                    self.prologue(v.span, &v.docs, &[]);
                     // `Point {}` declares a variant with no payload; a bare `Point` carries
                     // the struct of that name (spec §7.5), so the braces are kept.
                     if v.has_payload && v.fields.is_empty() {
@@ -660,14 +676,7 @@ impl<'a> Printer<'a> {
                 self.line(&format!("{vis}enum {}{} {{", e.name.name, backing));
                 self.indent += 1;
                 for v in &e.variants {
-                    self.emit_comments_before(v.span.start);
-                    if self.blank_line_before(v.span.start) {
-                        self.pending_blank = true;
-                    }
-                    for d in &v.docs {
-                        let t = self.text(*d).trim_end().to_owned();
-                        self.line(&t);
-                    }
+                    self.prologue(v.span, &v.docs, &[]);
                     match &v.value {
                         Some(val) => {
                             let s = format!("{} = {}", v.name.name, self.expr(val));
@@ -990,15 +999,7 @@ impl<'a> Printer<'a> {
     }
 
     fn stmt(&mut self, s: &Stmt) {
-        let anchor = s.docs.first().map(|d| d.start).unwrap_or(s.span.start);
-        self.emit_comments_before(anchor);
-        if self.blank_line_before(anchor) {
-            self.pending_blank = true;
-        }
-        for d in &s.docs {
-            let t = self.text(*d).trim_end().to_owned();
-            self.line(&t);
-        }
+        self.prologue(s.span, &s.docs, &[]);
 
         match &s.kind {
             StmtKind::CfgIf(c) => {

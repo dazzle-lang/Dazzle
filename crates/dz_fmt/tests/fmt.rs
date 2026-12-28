@@ -371,6 +371,16 @@ fn doc_comments_stay_attached() {
     assert!(out.starts_with("/// docs\npub fn f()"), "{out}");
 }
 
+/// A comment between a doc comment or an attribute and what it is of came out inside the body (T-1489).
+#[test]
+fn a_comment_after_a_doc_comment_stays_above_the_declaration() {
+    unchanged(
+        "/// Docs.\n// a note\npub struct A {\n    /// Docs.\n    // a note\n    pub a: i32\n}\n\n/// Docs.\n#[inline]\n// a note\n/* and another */\nfn f() {\n    let a = 1\n}\n",
+    );
+    unchanged("/// Docs.\n// a note\n#[inline] // why\nfn f() {\n    let a = 1\n}\n");
+    unchanged("enum E {\n    /// Docs.\n    // a note\n    A\n    // of the next\n    /// Docs.\n    B\n}\n");
+}
+
 #[test]
 fn blank_lines_between_declarations_collapse_to_one() {
     let out = fmt("fn a() {}\n\n\n\n\nfn b() {}\n");
