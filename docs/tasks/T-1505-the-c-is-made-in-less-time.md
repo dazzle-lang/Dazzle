@@ -30,12 +30,12 @@ An edit of one line and its debug build with the TCC that comes with `dz`, least
 
 (The first column was measured apart, by 5 runs.) The C written is the same, byte for byte, for the 451 projects of `tests/run` and `tests/bench_programs`, debug and release.
 
-What is left of the phase is lowering itself, spread over all of it. The largest thing one thread does alone is now the type check, T-1506.
+What is left of the phase is lowering itself, spread over all of it. The largest thing one thread did alone was then the type check, T-1506.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
-| the threads | `on_each` in `crates/dz_flow/src/share.rs`, used by `RcWrites::worked_out` and `dz_c` |
+| the threads | `on_each` in `crates/dz_span/src/share.rs`, used by `RcWrites::worked_out` and `dz_c` |
 | the queue of functions | `lower` in `crates/dz_c/src/lib.rs`, `unguarded` in `crates/dz_c/src/lower.rs` |
 | the types asked once | `drop_is_std_only` in `crates/dz_c/src/glue.rs` |

@@ -6,6 +6,8 @@
 //! what keeps diagnostics honest once `#line` directives (spec §16.3) map generated C++
 //! back to Dazzle source.
 
+pub mod share;
+
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 

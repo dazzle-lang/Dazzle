@@ -492,7 +492,7 @@ pub fn unguarded(g: &Gen<'_>, bodies: &[&Body]) -> Vec<HashSet<ExprId>> {
         true => b.exprs.len(),
         false => 0,
     };
-    dz_flow::share::on_each(bodies, size, |body| {
+    dz_span::share::on_each(bodies, size, |body| {
         // The C of `std`'s is one for every program, so what a program's functions do is not asked.
         let of_std = res.module_of_file(body.file) == Some(res.prelude);
         dz_flow::ties::unguarded(body, table, res, (!of_std).then(|| writes.clone()))

@@ -27,7 +27,7 @@ struct Ceiling<'a> {
 ///
 /// Checked where the implementation is written, so a missing method or a mismatched
 /// signature is reported at the `impl`, never at some later use.
-pub(super) fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
+pub(super) fn check_impl<'a>(cx: &mut Ctx<'a>, it: &Item, i: &'a ImplDecl) {
     let Some(&idx) = cx.impl_at.get(&crate::impls::impl_key(cx.file, it, i)) else { return };
     let imp = cx.table.impls()[idx].clone();
     let trait_sym = imp.trait_ref.trait_sym;
@@ -211,7 +211,7 @@ pub(super) fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
             _ => BodyOwner::ImplMethod { imp: idx as u32, name: f.name.name.clone() },
         };
         cx.push_params(&sig.generics);
-        function_body(cx, privileged, owner, f, &sig, Some(imp.self_ty.clone()));
+        cx.body_waits(privileged, owner, f, &sig, Some(imp.self_ty.clone()));
         cx.pop_params();
     }
     cx.pop_params();

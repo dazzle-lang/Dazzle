@@ -556,7 +556,7 @@ pub fn lower(
     let defs = std::mem::take(&mut g.defs);
     // Finding a text's words is most of making its piece, so the threads share it (T-1505): a
     // few bytes of C are about what an expression is.
-    let words = dz_flow::share::on_each(
+    let words = dz_span::share::on_each(
         &defs,
         |(_, _, def, _)| def.len() / 16,
         |(_, _, def, proto)| pieces::words_of(proto, def),

@@ -312,6 +312,18 @@ impl Diagnostics {
         self.items.truncate(len);
     }
 
+    /// Those after `len`, taken out.
+    pub fn split_off(&mut self, len: usize) -> Vec<Diagnostic> {
+        self.items.split_off(len)
+    }
+
+    /// Put each group before the diagnostic that is at its place now, the places in order.
+    pub fn insert_groups(&mut self, groups: Vec<(usize, Vec<Diagnostic>)>) {
+        for (at, group) in groups.into_iter().rev().filter(|(_, g)| !g.is_empty()) {
+            self.items.splice(at..at, group);
+        }
+    }
+
     pub fn error_count(&self) -> usize {
         self.items.iter().filter(|d| d.severity == Severity::Error).count()
     }

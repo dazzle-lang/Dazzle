@@ -16,7 +16,6 @@ use dz_hir::{Body, BodyOwner, Callee as Hir, ExprId, ExprKind};
 use dz_resolve::SymbolId;
 
 use super::program::Program;
-use crate::share;
 use crate::steps::{
     types, Callee, Given, Instr, Made, NameId, NameKind, Op, Part, Path, Step, Steps, Terminator,
 };
@@ -89,7 +88,7 @@ pub fn find(program: &Program<'_>) -> Birthplaces {
     let bodies: Vec<&Body> = (program.hir.bodies().flat_map(|(_, body)| body.with_closures()))
         .filter(|b| !program.is_of_std(&b.owner))
         .collect();
-    let parts = share::on_each(&bodies, |b| b.exprs.len(), |b| program.keep_lowered(b));
+    let parts = dz_span::share::on_each(&bodies, |b| b.exprs.len(), |b| program.keep_lowered(b));
     let lowered: Vec<_> = (bodies.iter().zip(&parts))
         .flat_map(|(b, parts)| parts.iter().map(|s| (*b, s.clone())))
         .collect();

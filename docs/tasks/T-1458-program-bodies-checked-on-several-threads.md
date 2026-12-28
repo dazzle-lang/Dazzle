@@ -46,7 +46,7 @@ same, byte for byte, on eight threads as before on one.
 
 | What | Where |
 |---|---|
-| sharing out | `crates/dz_flow/src/share.rs`: `on_each` |
+| sharing out | `crates/dz_span/src/share.rs`: `on_each` |
 | the checks | `check_each` in `crates/dz_flow/src/lib.rs` |
 | the placement | `staying_params` and `place_inner` in `crates/dz_flow/src/placement.rs` |
 | what the threads share | `crates/dz_flow/src/steps/ties/program.rs`: `Program`, `locked`, `asks_others` |

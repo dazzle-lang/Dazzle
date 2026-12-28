@@ -41,7 +41,6 @@ pub mod no_heap;
 pub mod placement;
 pub mod rc_writes;
 pub mod release;
-pub mod share;
 pub mod steps;
 pub(crate) mod storing;
 pub(crate) mod thread_reads;
@@ -202,7 +201,7 @@ fn check_each(
         Part::Body(body) => body.exprs.len(),
         Part::Impl(_) => 1,
     };
-    share::on_each(parts, size, |part| {
+    dz_span::share::on_each(parts, size, |part| {
         let cx = Program { hir, table, res, map, writes, second, first_too };
         let mut found = Diagnostics::new();
         let ((), read_others) = second.with_others(|| match part {

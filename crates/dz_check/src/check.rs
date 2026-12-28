@@ -54,8 +54,7 @@ use self::args::{paired_args, renamed_positional};
 use self::calls::is_source_location;
 use self::coerce::view_pointer;
 use self::conformance::{check_impl, check_overrides, report_duplicate_methods};
-use self::decls::function_body;
-pub(crate) use self::decls::item;
+pub(crate) use self::decls::{function_body, item};
 use self::format::format_literal;
 use self::function::{
     default_ctor, has_default_built, refuse_read_before_given, warn_saved_references,

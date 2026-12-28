@@ -2,7 +2,8 @@
 //!
 //! A body is checked and placed by what it says and by what is known of the others before, so any
 //! thread may do any of them, and what they find is put in the order of the bodies: nothing that is
-//! said depends on which thread was first. The C's texts are shared out by it too (`dz_c`).
+//! said depends on which thread was first. Type checking the bodies (`dz_check`), ownership and placement
+//! (`dz_flow`) and the C's texts (`dz_c`) are shared out by it.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -20,14 +21,25 @@ pub fn on_each<T: Sync, R: Send>(
     size: impl Fn(&T) -> usize,
     work: impl Fn(&T) -> R + Sync,
 ) -> Vec<R> {
+    on_each_with(items, size, || (), |(), item| work(item))
+}
+
+/// [`on_each`], `work` also given what `start` makes once on each thread.
+pub fn on_each_with<S, T: Sync, R: Send>(
+    items: &[T],
+    size: impl Fn(&T) -> usize,
+    start: impl Fn() -> S + Sync,
+    work: impl Fn(&mut S, &T) -> R + Sync,
+) -> Vec<R> {
     // The largest first, so that no thread is left with one at the end.
     let mut order: Vec<usize> = (0..items.len()).collect();
     order.sort_by_cached_key(|at| std::cmp::Reverse(size(&items[*at])));
     let taken = AtomicUsize::new(0);
     let run = &|| {
         let mut out = Vec::new();
+        let mut own = None;
         while let Some(at) = order.get(taken.fetch_add(1, Ordering::Relaxed)) {
-            out.push((*at, work(&items[*at])));
+            out.push((*at, work(own.get_or_insert_with(&start), &items[*at])));
         }
         out
     };

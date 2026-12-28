@@ -499,7 +499,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (14 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -515,7 +515,6 @@ milestones' open tasks come after.
 - **[T-1455](tasks/T-1455-a-hundred-format-in-one-function.md)** cl takes most of a minute on a hundred `format!`s in one function, in a release build · feature, codegen
 - **[T-1468](tasks/T-1468-sort-by-calls-its-function-for.md)** sort_by calls its function through a pointer for every comparison · feature, std
 - **[T-1469](tasks/T-1469-a-text-s-hash-reads-it-a.md)** A text's hash reads it a byte at a time · feature, std
-- **[T-1506](tasks/T-1506-bodies-are-type-checked-on-one-thread.md)** Bodies are type-checked one after another, on one thread · feature, checker
 
 ## M13 — Hot reload (§17.6) (2 open)
 

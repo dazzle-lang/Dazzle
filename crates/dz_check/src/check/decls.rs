@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(crate) fn item(cx: &mut Ctx, it: &Item) {
+pub(crate) fn item<'a>(cx: &mut Ctx<'a>, it: &'a Item) {
     match &it.kind {
         // Removed by the driver before this phase (spec §12.10).
         ItemKind::CfgIf(_) => {}
@@ -29,7 +29,7 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                     );
                 }
                 cx.push_params(&sig.generics);
-                function_body(cx, None, BodyOwner::Fn(sym), f, &sig, None);
+                cx.body_waits(None, BodyOwner::Fn(sym), f, &sig, None);
                 cx.pop_params();
             }
         }
@@ -139,7 +139,7 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                         if let Some(sig) = sig {
                             let owner = BodyOwner::TraitDefaults { owner: sym, name: key };
                             cx.push_params(&sig.generics);
-                            function_body(cx, Some(sym), owner, f, &sig, None);
+                            cx.body_waits(Some(sym), owner, f, &sig, None);
                             cx.pop_params();
                         }
                     }
@@ -149,7 +149,7 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                 if let Some(sig) = sig {
                     let owner = BodyOwner::Method { owner: sym, name: key };
                     cx.push_params(&sig.generics);
-                    function_body(cx, Some(sym), owner, f, &sig, None);
+                    cx.body_waits(Some(sym), owner, f, &sig, None);
                     cx.pop_params();
                 }
             }
@@ -194,29 +194,8 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
     }
 }
 
-/// Check one function's body, or, for the editor, put back what checking the same text
-/// under the same interface made before ([`crate::reuse`], T-0023). Every function body
-/// goes through here, so nothing else needs to know the bodies can be kept.
-pub(super) fn function_body(
-    cx: &mut Ctx,
-    privileged: Option<SymbolId>,
-    owner: BodyOwner,
-    f: &FnDecl,
-    sig: &FnSig,
-    self_full: Option<Ty>,
-) {
-    let file = cx.file;
-    let key = cx.reuse.as_ref().and_then(|_| crate::reuse::key(cx.map, file, &owner, f));
-    if let Some((key, extent)) = &key {
-        if let Some((body, diags, optionals)) =
-            cx.reuse.as_mut().and_then(|r| r.reuse(key, file, *extent))
-        {
-            cx.hir.push(body);
-            cx.diags.extend(diags);
-            cx.written_optionals.extend(optionals);
-            return;
-        }
-    }
+/// Check one function's body, where [`Ctx::check_waiting`] has put what was in scope there.
+pub(crate) fn function_body(cx: &mut Ctx, w: &crate::bodies::Waiting) {
     let (diags_from, optionals_from) = (cx.diags.len(), cx.written_optionals.len());
     // `let k = 7` then `take(k)` wanting a `u64`: `k` is a `u64`. A body is checked in one
     // pass, so one whose literal-typed bindings meet such a use is checked again, each
@@ -224,10 +203,11 @@ pub(super) fn function_body(
     // type another, `let b = 0` compared with it, so a few passes at most.
     let mut types: HashMap<(u32, u32), (Ty, Span)> = HashMap::new();
     for pass in 0.. {
-        let mut body = Body::new(cx, privileged, sig.ret.clone(), owner.clone(), f.name.span);
-        body.self_full = self_full.clone();
+        let (ret, owner) = (w.sig.ret.clone(), w.owner.clone());
+        let mut body = Body::new(cx, w.privileged, ret, owner, w.f.name.span);
+        body.self_full = w.self_full.clone();
         body.literal_types = types.clone();
-        let root = body.function(f, sig);
+        let root = body.function(w.f, &w.sig);
         let found = body.finish(root);
         let fresh: Vec<_> = found.into_iter().filter(|(k, _)| !types.contains_key(k)).collect();
         if fresh.is_empty() || pass == 3 {
@@ -237,13 +217,6 @@ pub(super) fn function_body(
         cx.written_optionals.truncate(optionals_from);
         cx.hir.pop();
         types.extend(fresh);
-    }
-    if let (Some((key, extent)), Some(made)) = (key, cx.hir.last()) {
-        let diags: Vec<Diagnostic> = cx.diags.iter().skip(diags_from).cloned().collect();
-        let optionals = &cx.written_optionals[optionals_from..];
-        if let Some(r) = cx.reuse.as_mut() {
-            r.keep(key, file, extent, made, &diags, optionals);
-        }
     }
 }
 
@@ -270,7 +243,7 @@ fn refuse_generic_method(cx: &mut Ctx, f: &FnDecl, why: &str) {
     );
 }
 
-fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
+fn check_members<'a>(cx: &mut Ctx<'a>, sym: SymbolId, members: &'a [Member]) {
     check_owns_are_released(cx, sym);
     // Constructors are addressed by position in declaration order (spec §7.2), and methods
     // by key, since two may share a name (spec §18.27).
@@ -289,10 +262,10 @@ fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
     check_members_end(cx, sym, members);
 }
 
-fn check_member(
-    cx: &mut Ctx,
+fn check_member<'a>(
+    cx: &mut Ctx<'a>,
     sym: SymbolId,
-    m: &Member,
+    m: &'a Member,
     keys: &[String],
     ctors: &mut usize,
     fns: &mut usize,
@@ -414,7 +387,7 @@ fn check_member(
                     // The method's own parameters on top of the struct's, which the caller
                     // has already pushed (spec §8.1).
                     cx.push_params(&sig.generics);
-                    function_body(cx, Some(sym), owner, f, &sig, None);
+                    cx.body_waits(Some(sym), owner, f, &sig, None);
                     cx.pop_params();
                 }
             }
@@ -469,7 +442,7 @@ fn check_member(
                 };
                 let owner = BodyOwner::Ctor { owner: sym, index: *ctors };
                 *ctors += 1;
-                function_body(cx, Some(sym), owner, f, &sig, None);
+                cx.body_waits(Some(sym), owner, f, &sig, None);
             }
             // Checked once for the whole struct, below.
             MemberKind::Tie(_) | MemberKind::TypeAlias { .. } | MemberKind::Error => {}

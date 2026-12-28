@@ -88,6 +88,30 @@ impl Hir {
         id
     }
 
+    /// The bodies after the first `len`, taken out.
+    pub fn split_off(&mut self, len: usize) -> Vec<std::sync::Arc<Body>> {
+        let out = self.bodies.split_off(len);
+        self.index.retain(|_, id| id.index() < len);
+        out
+    }
+
+    /// Put each group of bodies before the one that is at its place now, the places in order.
+    pub fn insert_groups(&mut self, groups: Vec<(usize, Vec<std::sync::Arc<Body>>)>) {
+        let Some(first) = groups.first().map(|(at, _)| *at) else { return };
+        let mut rest = self.bodies.split_off(first).into_iter();
+        let mut taken = first;
+        let mut add = |b: std::sync::Arc<Body>| {
+            self.index.insert(b.owner.clone(), BodyId(self.bodies.len() as u32));
+            self.bodies.push(b);
+        };
+        for (at, group) in groups {
+            rest.by_ref().take(at - taken).for_each(&mut add);
+            taken = at;
+            group.into_iter().for_each(&mut add);
+        }
+        rest.for_each(add);
+    }
+
     pub fn body(&self, id: BodyId) -> &Body {
         &self.bodies[id.index()]
     }

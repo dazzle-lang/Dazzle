@@ -31,11 +31,11 @@ use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::{assignable, FnKills, Ty};
 use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId, StmtId, StmtKind};
 use dz_resolve::{Resolution, SymbolId, SymbolKind};
+use dz_span::share::on_each;
 
 use crate::births::{BirthSet, Births};
 use crate::drop_points::DropPoints;
 use crate::implicit::{self, Built, Defaults};
-use crate::share::on_each;
 use crate::thread_reads::ThreadReads;
 use crate::ties::Step;
 

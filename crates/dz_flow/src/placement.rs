@@ -69,7 +69,6 @@ use dz_project::ModuleId;
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::{FileId, Span};
 
-use crate::share;
 use crate::ties::{analyse_regions, Refusal, RegionRefusal};
 
 /// Every body's sites, by the body's owner. A body with no site has no entry.
@@ -1321,7 +1320,7 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
                     .copied()
                     .collect();
                 let started = settling.clock;
-                let of_each = share::on_each(
+                let of_each = dz_span::share::on_each(
                     &at_once,
                     |b| b.exprs.len(),
                     |b| inputs_left(b, table, res, &known),
@@ -1811,7 +1810,8 @@ fn place_inner(
         .filter(|body| partly.is_none_or(|p| (p.places)(body)))
         .collect();
     let cx = Inputs { hir, table, res, results: &results, staying: &staying, arenas: &arenas };
-    let placed = share::on_each(&bodies, |b| b.exprs.len(), |b| place_body(&cx, b, proposer));
+    let placed =
+        dz_span::share::on_each(&bodies, |b| b.exprs.len(), |b| place_body(&cx, b, proposer));
     for (body, placed) in bodies.into_iter().zip(placed) {
         if let Some(placed) = placed {
             out.bodies.insert(body.owner.clone(), placed);

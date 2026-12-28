@@ -25,6 +25,7 @@ use dz_project::{ModuleId, Workspace};
 use dz_resolve::{ParsedFile, Resolution, SymbolId, SymbolKind};
 use dz_span::{FileId, SourceMap, Span};
 
+mod bodies;
 mod bounds;
 mod build;
 mod check;
@@ -38,6 +39,7 @@ mod constants;
 mod instances;
 pub mod lift;
 mod lower_type;
+mod shared;
 mod signatures;
 
 mod moves;
@@ -2139,11 +2141,11 @@ pub fn check_from_reusing(
 /// layer's four passes over its own modules before the next layer's begin. Every check
 /// makes the same layers whether or not it starts from one kept, so what a kept layer
 /// stands for is exactly what checking its modules would make here.
-fn check_layered(
-    ws: &Workspace,
-    res: &Resolution,
-    files: &HashMap<ModuleId, Vec<ParsedFile>>,
-    map: &SourceMap,
+fn check_layered<'a>(
+    ws: &'a Workspace,
+    res: &'a Resolution,
+    files: &'a HashMap<ModuleId, Vec<ParsedFile>>,
+    map: &'a SourceMap,
     start: Option<Layer>,
     mut keep: Option<Keep<'_>>,
     reuse: Option<&mut Option<reuse::Session>>,
@@ -2182,7 +2184,7 @@ fn check_layered(
     cx.diags.sort_by_position();
     cx.table.elements.freeze();
     cx.table.kept.freeze();
-    CheckResult { table: cx.table, hir: cx.hir, diagnostics: cx.diags }
+    CheckResult { table: cx.table.into_inner(), hir: cx.hir, diagnostics: cx.diags }
 }
 
 /// How many symbols are in the modules below `end`, which resolution numbers first.
@@ -2197,7 +2199,7 @@ impl<'a> Ctx<'a> {
             res,
             map,
             diags: Diagnostics::new(),
-            table: TypeTable {
+            table: shared::Shared::new(TypeTable {
                 tests: Vec::new(),
                 benches: Vec::new(),
                 exports: Vec::new(),
@@ -2235,7 +2237,7 @@ impl<'a> Ctx<'a> {
                 prelude_names: HashMap::new(),
                 std_structs: std::collections::HashSet::new(),
                 view_structs: std::collections::HashSet::new(),
-            },
+            }),
             hir: Hir::default(),
             module: ModuleId(0),
             file: FileId(0),
@@ -2254,6 +2256,7 @@ impl<'a> Ctx<'a> {
             impl_at: HashMap::new(),
             written_optionals: Vec::new(),
             reuse: None,
+            waiting: Vec::new(),
         };
         cx.table.copy_trait = cx.prelude_trait("Clone");
         cx.table.drop_trait = cx.prelude_trait("Drop");
@@ -2336,11 +2339,11 @@ impl<'a> Ctx<'a> {
     /// The state the modules below `end` left, to stand for checking them again.
     fn snapshot(&self, end: u32) -> Layer {
         Layer {
-            table: self.table.clone(),
+            table: TypeTable::clone(&self.table),
             hir: self.hir.clone(),
             diags: self.diags.clone(),
             next_param: self.next_param,
-            const_decls: self.const_decls.clone(),
+            const_decls: constants::ConstDecls::clone(&self.const_decls),
             impl_params: self.impl_params.clone(),
             impl_at: self.impl_at.clone(),
             written_optionals: self.written_optionals.clone(),
@@ -2351,11 +2354,11 @@ impl<'a> Ctx<'a> {
 
     /// Start from `layer`, as if its modules had just been checked here.
     fn restore(&mut self, layer: Layer) {
-        self.table = layer.table;
+        self.table = shared::Shared::new(layer.table);
         self.hir = layer.hir;
         self.diags = layer.diags;
         self.next_param = layer.next_param;
-        self.const_decls = layer.const_decls;
+        self.const_decls = shared::Shared::new(layer.const_decls);
         self.impl_params = layer.impl_params;
         self.impl_at = layer.impl_at;
         self.written_optionals = layer.written_optionals;
@@ -2364,7 +2367,7 @@ impl<'a> Ctx<'a> {
     /// Check the modules numbered in `layer`, every pass over all of them before the next.
     fn check_layer(
         &mut self,
-        files: &HashMap<ModuleId, Vec<ParsedFile>>,
+        files: &'a HashMap<ModuleId, Vec<ParsedFile>>,
         layer: std::ops::Range<u32>,
     ) {
         let ws = self.ws;
@@ -2383,7 +2386,7 @@ impl<'a> Ctx<'a> {
         //      argument count, and the trait may be declared after the struct using it.
         //   2. Signatures: a field of type `Buffer<f32>` needs both of the above.
         //   3. Bodies.
-        let run = |cx: &mut Ctx, f: &dyn Fn(&mut Ctx, &Item)| {
+        let run = |cx: &mut Ctx<'a>, f: &dyn Fn(&mut Ctx<'a>, &'a Item)| {
             for module in ws.modules().filter(|m| in_layer(m.id)) {
                 cx.module = module.id;
                 if let Some(module_files) = files.get(&module.id) {
@@ -2432,6 +2435,7 @@ impl<'a> Ctx<'a> {
         run(self, &|cx, it| cx.check_export(it));
         let made = self.hir.len();
         run(self, &check::item);
+        self.check_waiting();
         self.check_value_cycles(made);
     }
 }
@@ -3181,7 +3185,7 @@ pub(crate) struct Ctx<'a> {
     /// The source, for building fixes only — see [`check`].
     pub(crate) map: &'a SourceMap,
     pub(crate) diags: Diagnostics,
-    pub(crate) table: TypeTable,
+    pub(crate) table: shared::Shared<TypeTable>,
     pub(crate) hir: Hir,
     pub(crate) module: ModuleId,
     pub(crate) file: FileId,
@@ -3203,7 +3207,7 @@ pub(crate) struct Ctx<'a> {
     /// Every constant declared: kept so array lengths, enum values and un-annotated constants
     /// can be folded before any body is checked, across modules and in any declaration order
     /// (spec §5.3, §7.4, §8.3).
-    const_decls: constants::ConstDecls,
+    const_decls: shared::Shared<constants::ConstDecls>,
     /// The values of those already asked for, and the types their values gave them.
     folded: HashMap<constants::ConstKey, constants::Folded>,
     /// The constants being worked out, each needed by the one before.
@@ -3224,6 +3228,8 @@ pub(crate) struct Ctx<'a> {
     /// The bodies an earlier check of this program kept, while the program's own layer is
     /// checked for the editor ([`check_from_reusing`]).
     pub(crate) reuse: Option<reuse::Session>,
+    /// The function bodies the last pass has come to, checked once it is over ([`bodies`]).
+    waiting: Vec<bodies::Waiting<'a>>,
 }
 
 impl<'a> Ctx<'a> {
