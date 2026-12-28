@@ -17,13 +17,7 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
             if let (Some(sig), Some(sym)) = (sig, cx.symbol_of(it)) {
                 let native = f.is_extern;
                 if f.body.is_none() && !native {
-                    cx.error_help(
-                        codes::MISSING_BODY,
-                        f.name.span,
-                        format!("`{}` has no body", f.name.name),
-                        "a function needs a body",
-                        "only a trait's method or a `virtual` one may leave its body out (spec §7.2)",
-                    );
+                    refuse_no_body(cx, f, "a function needs a body");
                 } else if native && (f.body.is_some() || !sig.generics.is_empty() || sig.fallible) {
                     cx.error_help(
                         codes::MISSING_BODY,
@@ -253,6 +247,16 @@ pub(super) fn function_body(
     }
 }
 
+fn refuse_no_body(cx: &mut Ctx, f: &FnDecl, label: &str) {
+    cx.error_help(
+        codes::MISSING_BODY,
+        f.name.span,
+        format!("`{}` has no body", f.name.name),
+        label,
+        "only a trait's method or a `virtual` one may leave its body out (spec §7.2)",
+    );
+}
+
 /// A method with type parameters of its own where it cannot have them (DZ0557). Reported at
 /// its first parameter, once; the method is otherwise checked as written.
 fn refuse_generic_method(cx: &mut Ctx, f: &FnDecl, why: &str) {
@@ -402,6 +406,9 @@ fn check_member(
                     );
                 }
                 let sig = cx.table.methods_sig(sym).and_then(|s| s.methods.get(&key)).cloned();
+                if f.body.is_none() && f.dispatch != Dispatch::Virtual && !f.is_extern {
+                    refuse_no_body(cx, f, "a method needs a body");
+                }
                 if let Some(sig) = sig {
                     let owner = BodyOwner::Method { owner: sym, name: key };
                     // The method's own parameters on top of the struct's, which the caller
@@ -412,6 +419,9 @@ fn check_member(
                 }
             }
             MemberKind::Ctor(f) => {
+                if f.body.is_none() {
+                    refuse_no_body(cx, f, "a constructor needs a body");
+                }
                 // A constructor runs on the object, so `self` is mutable.
                 let (params, variadic) = cx.param_sigs(&f.params);
                 let marked = m.attrs.iter().find(|a| a.name.name == "main_thread");

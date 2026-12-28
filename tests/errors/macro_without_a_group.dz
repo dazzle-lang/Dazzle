@@ -1,0 +1,12 @@
+// `name!` in an expression is followed by its group: the parser says so, and the pattern is not asked
+// about what is not there (T-1459).
+// expect: DZ0201
+
+macro twice -> expr {
+    pattern { ( $a: expr ) }
+    expand { $a * 2 }
+}
+
+fn main() {
+    println!("{}", 1 + twice!)
+}

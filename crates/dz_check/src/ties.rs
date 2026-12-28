@@ -666,6 +666,12 @@ pub struct UntiedResult {
     pub certain: bool,
 }
 
+/// Whether only a function with a body may be written there: neither a trait's nor a `virtual` one.
+fn must_have_body(scope: &Scope<'_>) -> bool {
+    let of_trait = |sym| scope.res.symbol(sym).kind == dz_resolve::SymbolKind::Trait;
+    scope.sig.dispatch != dz_ast::Dispatch::Virtual && !scope.privileged.is_some_and(of_trait)
+}
+
 /// Every reference a function returns is tied to something its caller can see die: with no
 /// `in`, the result is in its one view input, so none or several is an error. A result that
 /// holds a view only through a plain type parameter needs no tie, since `T` is never a view
@@ -702,6 +708,8 @@ pub fn untied_result(scope: &Scope<'_>, f: &dz_ast::FnDecl) -> Option<UntiedResu
         // result is anywhere in its input, which is what `@*` says. An `extern fn`'s result
         // is C's memory.
         1 if f.body.is_some() || f.is_extern => None,
+        // A function that must have a body and has none is told that (`DZ0556`).
+        1 if must_have_body(scope) => None,
         1 => {
             let clause = format!("in {}@*", inputs[0]);
             Some(UntiedResult {

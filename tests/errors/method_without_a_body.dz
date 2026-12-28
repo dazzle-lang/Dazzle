@@ -1,0 +1,34 @@
+// Only a trait's method and a `virtual` one may leave the body out (spec §7.2, T-1459): these were
+// accepted, and a call stopped the program. Each is one mistake, with nothing said of its `in`.
+// expect: DZ0556, DZ0556, DZ0556, DZ0556, DZ0556, DZ0556
+
+pub struct Named {
+    m_name: String
+
+    pub Named(name: &str)
+
+    pub fn name(&self) -> &str
+}
+
+impl Named {
+    pub fn size(&self) -> usize
+}
+
+pub union Shape {
+    Round { r: f32 }
+    Flat {}
+
+    pub fn area(&self) -> f32
+}
+
+pub struct Widget {
+    pub virtual fn draw(&self) -> i32
+}
+
+pub struct Button : Widget {
+    pub override fn draw(&self) -> i32
+}
+
+pub fn first(of: &List<String>) -> &str
+
+fn main() {}

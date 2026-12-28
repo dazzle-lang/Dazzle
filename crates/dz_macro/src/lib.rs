@@ -330,6 +330,10 @@ impl<'a> Expander<'a> {
         let table = self.table;
         let (entry, def_alias) = self.lookup(table, call, pos)?;
         let kind = entry.kind?;
+        // `1 + log!.x`: the parser has said that the group is missing.
+        if call.bang && !call.ungrouped && call.tokens.is_empty() {
+            return None;
+        }
         // The kind decides the spelling: `max!(…)` and `log!(…)` read like the call they stand
         // for, `#machine …` like the declaration it writes (spec §12.5).
         let spelled = macro_spelling(kind != MacroKind::Decl, &call.path_text());
