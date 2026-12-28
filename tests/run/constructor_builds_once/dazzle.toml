@@ -1,0 +1,6 @@
+[module]
+name    = "constructor_builds_once"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

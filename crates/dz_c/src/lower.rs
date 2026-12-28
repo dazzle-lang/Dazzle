@@ -1183,12 +1183,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 _ => 0,
             };
-            let skip: Vec<usize> = (0..inherited).chain(opening.iter().map(|(i, _)| *i)).collect();
+            // So is one whose type has no default: nothing was there (T-1484).
+            let first = self.ctor_first(&value_ty, inherited, &opening);
+            let built = opening.iter().chain(&first);
+            let mut skip: Vec<usize> = (0..inherited).chain(built.clone().map(|b| b.0)).collect();
+            skip.sort_unstable();
             // A constructor that takes a placement builds its fields' defaults there too,
             // where its struct is placed (T-0398).
             let placed = self.g.takes_result(&body.owner)
                 && matches!(&value_ty, Ty::Named { sym, .. }
                     if self.g.defaults_take_placement(*sym, &skip));
+            let built_targets = built.map(|b| b.1).collect();
             let init = match (&value_ty, skip.is_empty()) {
                 (Ty::Named { sym, args }, _) if placed => Expr::call(
                     self.g.default_except_in(*sym, args, &skip, true),
@@ -1199,7 +1204,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 _ => self.g.default_value(&value_ty),
             };
-            self.ctor_init_targets = opening.iter().map(|(_, t)| *t).collect();
+            self.ctor_init_targets = built_targets;
             if by_ref {
                 self.bind_local(false, c.clone(), "self_value", init);
                 let ptr = self.g.c_ty(&local.ty);

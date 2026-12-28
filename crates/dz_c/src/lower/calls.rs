@@ -916,13 +916,6 @@ impl<'g, 'a> Lower<'g, 'a> {
         let Ty::Named { sym, args } = value_ty else { return Vec::new() };
         let Some(s) = self.g.table.struct_sig(*sym) else { return Vec::new() };
         let tys = self.g.table.field_types(*sym, args, &s.fields);
-        let is_self = |e: ExprId| match body.expr(e).kind {
-            ExprKind::Local(l) => body.local(l).name == "self",
-            ExprKind::Deref(inner) => {
-                matches!(body.expr(inner).kind, ExprKind::Local(l) if body.local(l).name == "self")
-            }
-            _ => false,
-        };
         let mut picked: Vec<(usize, ExprId, ExprId)> = Vec::new();
         for st in &body.block(body.root).stmts {
             let StmtKind::Assign { target, op: AssignOp::Assign, value, bind: false } =
@@ -931,7 +924,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 break;
             };
             let ExprKind::Field { base, index } = body.expr(target).kind else { break };
-            if !is_self(base)
+            if !is_self(body, base)
                 || index < s.inherited
                 || picked.last().is_some_and(|p| p.0 >= index)
                 || !self.liftable(value, true)
@@ -966,6 +959,53 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         picked.truncate(last + 1);
         picked.into_iter().map(|(i, t, _)| (i, t)).collect()
+    }
+
+    /// The first assignment of each field whose type has no default, past the `inherited` ones the
+    /// base's constructor builds and what `opening` has: each field's index and the assignment's
+    /// target. The constructor must assign those at its top level, and nothing reads one before
+    /// (`DZ0590`, spec §6.2), so no value was there for that assignment to drop (T-1484). One
+    /// that a branch may have assigned already is left out: a value may be there.
+    pub(super) fn ctor_first(
+        &self,
+        value_ty: &Ty,
+        inherited: usize,
+        opening: &[(usize, ExprId)],
+    ) -> Vec<(usize, ExprId)> {
+        let body = self.body;
+        let Ty::Named { sym, args } = value_ty else { return Vec::new() };
+        let Some(s) = self.g.table.struct_sig(*sym) else { return Vec::new() };
+        let tys = self.g.table.field_types(*sym, args, &s.fields);
+        let assigned = |stmt: &hir::Stmt| {
+            let StmtKind::Assign { target, op: AssignOp::Assign, .. } = stmt.kind else {
+                return None;
+            };
+            let ExprKind::Field { base, index } = body.expr(target).kind else { return None };
+            is_self(body, base).then_some((index, target))
+        };
+        let root = &body.block(body.root).stmts;
+        let mut out = Vec::new();
+        for (i, ty) in tys.iter().enumerate().skip(inherited) {
+            let by = s.fields[i].declared_in.unwrap_or(*sym);
+            let module = self.g.res.symbol(by).module;
+            let none = |t| self.g.table.missing_default(self.g.res, t, module, Some(by)).is_some();
+            if s.fields[i].has_default
+                || opening.iter().any(|o| o.0 == i)
+                || !self.g.table.needs_drop(ty)
+                || !none(ty)
+            {
+                continue;
+            }
+            let mut found = root.iter().filter_map(|st| Some((*st, assigned(body.stmt(*st))?)));
+            let Some((at, (_, target))) = found.find(|(_, (f, _))| *f == i) else { continue };
+            let from = body.stmt(at).span.start;
+            let before =
+                |st: &hir::Stmt| st.span.start < from && assigned(st).is_some_and(|(f, _)| f == i);
+            if !body.stmts.iter().any(before) {
+                out.push((i, target));
+            }
+        }
+        out
     }
 
     /// Whether a constructor's opening assignment may build its field from `e`: a literal,
@@ -1078,5 +1118,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         let _ =
             write!(self.g.helper_defs, "static {ret_c} {name}({params}) {{\n    {body}\n}}\n\n");
         Expr::raw(name)
+    }
+}
+
+/// Whether `e` is a method's or a constructor's `self`, or what it refers to.
+fn is_self(body: &Body, e: ExprId) -> bool {
+    match body.expr(e).kind {
+        ExprKind::Local(l) => body.local(l).name == "self",
+        ExprKind::Deref(inner) => {
+            matches!(body.expr(inner).kind, ExprKind::Local(l) if body.local(l).name == "self")
+        }
+        _ => false,
     }
 }

@@ -1,0 +1,25 @@
+pair
+  make 1
+  make 2
+  make 3
+  make 4
+  make 5
+  drop 4
+  drop 5
+  drop 2
+  drop 1
+  drop 3
+derived
+  make 6
+  drop 6
+generic
+  make 7
+  drop 7
+replace
+  make 11
+  make 12
+  drop 11
+  make 13
+  drop 13
+  true
+  drop 12

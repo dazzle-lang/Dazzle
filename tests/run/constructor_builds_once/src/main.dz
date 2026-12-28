@@ -1,0 +1,84 @@
+// The first assignment of a field whose type has no default builds it: there was no value to drop
+// (spec §6.2, T-1484). A later one drops what was there.
+
+struct Tracked {
+    pub id: i32
+
+    pub Tracked(id: i32) {
+        self.id = id
+        println!("  make {}", id)
+    }
+}
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        println!("  drop {}", id)
+    }
+}
+
+struct Pair {
+    pub two:   (Tracked, i32)
+    pub many:  [2]Tracked
+    pub inner: Holder
+    pub n:     i32
+
+    pub Pair() {
+        n = 5
+        self.many = [Tracked(1), Tracked(2)]
+        self.two = (Tracked(3), n)
+        self.inner = Holder{ held: Tracked(4) }
+        self.inner = Holder{ held: Tracked(5) }
+    }
+}
+
+struct Holder {
+    pub held: Tracked
+}
+
+struct Base {
+    pub mark: Tracked
+}
+
+struct Derived : Base {
+    pub Derived() {
+        mark = Tracked(6)
+    }
+}
+
+struct Box1<T> {
+    pub item:  T
+    pub count: i32
+
+    pub Box1(item: T, twice: bool) {
+        self.count = if twice {
+            2
+        } else {
+            1
+        }
+        self.item = item
+    }
+}
+
+fn main() {
+    println!("pair")
+    {
+        let _p = Pair()
+    }
+    println!("derived")
+    {
+        let _p = Derived()
+    }
+    println!("generic")
+    {
+        let _p = Box1<Tracked>(Tracked(7), true)
+    }
+    println!("replace")
+    {
+        let mut _t = Tracked(11)
+        _t = Tracked(12)
+        let mut o: Tracked? = none
+        o = Tracked(13)
+        o = none
+        println!("  {}", o == none)
+    }
+}
