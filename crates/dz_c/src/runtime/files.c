@@ -18,17 +18,25 @@ static struct opt_str dz_no_str(void) { struct opt_str o; memset(&o, 0, sizeof o
 static _Thread_local uint32_t g_last_error = IO_OK;
 // What the system called it: an `errno`, or under `g_last_windows` a `GetLastError`.
 static _Thread_local unsigned long g_last_number = 0;
+#if defined(_WIN32)
 static _Thread_local bool g_last_windows = false;
+#endif
 
 // A call on a file that is not open, which never got to the system.
 #define DZ_IO_NOT_OPEN 0xffffffffUL
 
 uint32_t dz_native_io_last_error(void) { return g_last_error; }
 
+static void dz_io_number(unsigned long n) {
+    g_last_number = n;
+#if defined(_WIN32)
+    g_last_windows = false;
+#endif
+}
+
 static bool dz_io_not_open(void) {
     g_last_error = IO_OTHER;
-    g_last_number = DZ_IO_NOT_OPEN;
-    g_last_windows = false;
+    dz_io_number(DZ_IO_NOT_OPEN);
     return false;
 }
 
@@ -38,8 +46,7 @@ static bool dz_io_ok(void) {
 }
 
 static bool dz_io_failed(void) {
-    g_last_number = (unsigned long)errno;
-    g_last_windows = false;
+    dz_io_number((unsigned long)errno);
     switch (errno) {
         case ENOENT:
         case ENOTDIR: g_last_error = IO_NOT_FOUND; break;
