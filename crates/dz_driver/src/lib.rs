@@ -512,6 +512,14 @@ pub fn analyse_selecting(
                 diags.extend(checked.diagnostics);
                 withdraw_used_dependencies(&r, &checked.hir, &map, &dropped, &mut diags);
             }
+            debug_assert!(
+                !checked_cleanly || checked.hir.first_error().is_none(),
+                "a program was told of no mistake, and one was found at {}",
+                checked.hir.first_error().map_or_else(String::new, |(file, span)| {
+                    let at = map.get(file);
+                    format!("{}: {:?}", at.name(), at.text().get(span.range()))
+                })
+            );
             // Ownership runs on the typed tree (spec §17.2). Skipped when anything before
             // it failed: a body whose types are unknown moves values of unknown kinds, and
             // every answer this pass gave would be a guess.

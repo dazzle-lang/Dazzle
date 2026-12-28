@@ -88,6 +88,20 @@ impl Hir {
         id
     }
 
+    /// Where a body holds something nobody could make sense of, which only a program told of a mistake
+    /// has (T-0877): one that checked clean and has one would be compiled as if it said nothing there.
+    pub fn first_error(&self) -> Option<(FileId, Span)> {
+        fn of(b: &Body) -> Option<Span> {
+            let expr = |e: &Expr| matches!(e.kind, ExprKind::Error) || e.ty.mentions_error();
+            let local = b.locals.iter().find(|l| l.ty.mentions_error()).map(|_| b.span);
+            let expr = || b.exprs.iter().find(|e| expr(e)).map(|e| e.span);
+            let stmt =
+                || b.stmts.iter().find(|s| matches!(s.kind, StmtKind::Error)).map(|s| s.span);
+            local.or_else(expr).or_else(stmt).or_else(|| b.closures.iter().find_map(of))
+        }
+        self.bodies.iter().find_map(|b| of(b).map(|span| (b.file, span)))
+    }
+
     /// The bodies after the first `len`, taken out.
     pub fn split_off(&mut self, len: usize) -> Vec<std::sync::Arc<Body>> {
         let out = self.bodies.split_off(len);
