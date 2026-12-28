@@ -231,11 +231,12 @@ fn arguments(req: &Request<'_>) -> Vec<String> {
         // No Visual Studio to read the C library's headers from, so the bundled TCC's are
         // read, the headers it compiles the program against: its C library's and the Windows
         // API's, which are mingw-w64's, as a mingw target reads them (T-0347). Clang's own
-        // `stddef.h` and the rest still come first, as they do for that target.
+        // `stddef.h` and the rest come first, as they do for that target, so these are searched
+        // after them: TCC's `stddef.h` makes `wchar_t` a typedef, which is no C++ (T-1451).
         args.push("--target=x86_64-w64-windows-gnu".to_owned());
         args.push("-nostdlibinc".to_owned());
         for dir in [tcc.to_path_buf(), tcc.join("winapi")] {
-            args.push("-isystem".to_owned());
+            args.push("-idirafter".to_owned());
             args.push(dir.display().to_string());
         }
         // TCC's `stdlib.h` declares `_Exit` and then defines it `static`, which TCC lets
@@ -243,6 +244,10 @@ fn arguments(req: &Request<'_>) -> Vec<String> {
         // that and the few other C99 additions mingw-w64 keeps in `libmingwex` (`strtold`,
         // `wcstof`), which the import then does not see; TCC still compiles with them.
         args.push("-D__NO_ISOCEXT".to_owned());
+        // `windows.h` (T-1451): `winnt.h` includes intrinsics with `__extension__` after `extern`,
+        // which GCC takes and Clang does not, and `dz_tcc_intrin.h` defines for TCC what Clang has.
+        args.push("-D__extension__=".to_owned());
+        args.push("-DDZ_TCC_INTRIN_H".to_owned());
     }
     args.extend(req.include_dirs.iter().map(|d| format!("-I{}", d.display())));
     args.extend(req.defines.iter().map(|d| format!("-D{d}")));

@@ -674,6 +674,8 @@ def cmd_smoke(args):
             run([str(dz), "new", str(fresh)], env)
             run([str(dz), "run", str(fresh)], env)
             projects.append(fresh)
+            if os.name == "nt":
+                windows_header(dz, tmp, env)
         if (top / "lib" / "tcc").is_dir():
             for p in projects:
                 stamps = (p / "build" / "c" / "obj" / "dz").glob("build-*.stamp")
@@ -683,6 +685,28 @@ def cmd_smoke(args):
         if args.web:
             web_smoke(dz, Path(args.web), tmp, env)
     print("smoke test passed")
+
+
+def windows_header(dz, tmp, env):
+    """Imports `windows.h` where there is no Visual Studio, so from TinyCC's own copy of
+    MinGW-w64's headers, which libclang reads as C++ and TinyCC as C (T-1451)."""
+    project = tmp / "winheader"
+    (project / "src").mkdir(parents=True)
+    (project / "dazzle.toml").write_text(
+        "[module]\nname = \"winheader\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n"
+        "w = { cpp = \"w\" }\n\n[build]\noutput = \"executable\"\n\n[cpp.libs.w]\nroot = \"vendor\"\ninclude_dirs = [\".\"]\n"
+        "import = [\"w.h\"]\n"
+    )
+    (project / "vendor").mkdir()
+    (project / "vendor" / "w.h").write_text(
+        "#include <windows.h>\nstatic inline int w_screen(void) { return GetSystemMetrics(SM_CXSCREEN) >= 0; }\n"
+        "#pragma comment(lib, \"user32\")\n"
+    )
+    (project / "src" / "main.dz").write_text(
+        "fn main() {\n    println!(\"windows.h {}\", unsafe { w::w_screen() })\n}\n"
+    )
+    if "windows.h 1" not in run([str(dz), "run", str(project)], env).stdout:
+        sys.exit("error: windows.h was not read")
 
 
 def web_smoke(dz, source, tmp, env):
