@@ -422,6 +422,9 @@ jobs:
       - name: Every view of std over a change
         run: python3 tools/fuzz_std_views.py target/debug/dz --jobs 4 --work target/views
 
+      - name: What runs with no call written, beside a view
+        run: python3 tools/fuzz_handles.py target/debug/dz --work target/handles
+
   # Spec §22 promises that safe code has no data race either. The evidence is every program
   # that starts a thread, and `examples/ecs`, built under ThreadSanitizer with regions on and
   # off and with the memory tracker (T-0248). A job of its own, since ThreadSanitizer cannot be

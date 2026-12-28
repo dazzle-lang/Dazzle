@@ -540,6 +540,14 @@ python3 tools/fuzz_parallel.py --cases 600 --seed 7
 
 ## Fuzzing where memory goes, and what is dropped
 
+**`tools/fuzz_handles.py`** (T-0875) runs the program's own code without a call: a comparison, a lookup in a map, a sort, a copy, a drop, each writing a value through a `Weak` while
+one of eleven kinds of view of it is in use. `dz check` must refuse every one, and take each without the operation; one it accepts is run under AddressSanitizer. CI runs all of them.
+
+```bash
+python3 tools/fuzz_handles.py target/release/dz              # all of them, some seconds
+python3 tools/fuzz_handles.py target/release/dz --only sort  # those with that in their name
+```
+
 **`tools/fuzz_mutate.py`** (T-0877, T-0878) changes a word or a line of the programs of `tests/run`, and holds each that `dz check`
 still accepts: its C builds with every warning an error, it runs with AddressSanitizer, and it never ends at code marked unreachable.
 
