@@ -26,6 +26,27 @@ static inline double dz_tcc_fabs(double x) {
 #define fabsf(x) ((float)dz_tcc_fabs((double)(x)))
 #endif
 
+// `memmove`. The one a program links from Visual Studio copies more than 8 KiB down by less than 64
+// bytes a byte at a time, 40 to 60 times slower than it should: taking the first element out of a
+// list of 3,000 numbers took 2 us. A piece at a time, it never gets there (T-1466).
+#if defined(_WIN32)
+static inline void dz_memmove(void* to, const void* from, size_t n) {
+    uint8_t* d = (uint8_t*)to;
+    const uint8_t* s = (const uint8_t*)from;
+    if ((uintptr_t)s - (uintptr_t)d < 64) {
+        while (n > 4096) {
+            memmove(d, s, 4096);
+            d += 4096;
+            s += 4096;
+            n -= 4096;
+        }
+    }
+    memmove(d, s, n);
+}
+#else
+#define dz_memmove memmove
+#endif
+
 typedef struct dz_str { const uint8_t* ptr; size_t len; } dz_str;
 typedef struct dz_SourceLocation { const char* file; const char* function; uint32_t line; uint32_t column; } dz_SourceLocation;
 // A `SourceLocation` value: every one is made by `#location`, a constant of the program, so

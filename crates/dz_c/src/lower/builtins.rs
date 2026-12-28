@@ -96,7 +96,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                         _ => v,
                     })
                     .collect();
-                Expr::call(name.to_owned(), vals)
+                // `memmove` through a function of the runtime's, for Windows' own (T-1466).
+                Expr::call(if name == "memmove" { "dz_memmove" } else { "memcpy" }, vals)
             }
             // A view of C memory kept for good, its pointer checked (spec §5.3, D-0176).
             "static_slice" => {
