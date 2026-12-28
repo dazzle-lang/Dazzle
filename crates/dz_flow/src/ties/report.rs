@@ -2655,10 +2655,13 @@ pub fn report_homes(
         matches!(super::local_ty(body, table, l), Ty::Param(p) if p.view)
             && sig.ret_ties.iter().any(|t| t.root.name == name_of(l))
     };
+    // A number that was in what an input owns is a number: with no memory it has no home, and an
+    // `@home` of it is `DZ0582` (T-1487).
+    let has_home = dz_check::ties::owns_memory(table, &sig.ret);
     let missing: Vec<&(dz_hir::LocalId, Span)> = found
         .returned
         .iter()
-        .filter(|(f, _)| !homes.iter().any(|(h, _)| h == f) && !said_by_in(*f))
+        .filter(|(f, _)| has_home && !homes.iter().any(|(h, _)| h == f) && !said_by_in(*f))
         .collect();
     if let Some((f, at)) = missing.first() {
         let n = name_of(*f);

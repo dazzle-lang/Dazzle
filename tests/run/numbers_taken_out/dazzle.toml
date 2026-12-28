@@ -1,0 +1,9 @@
+[module]
+name    = "numbers_taken_out"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

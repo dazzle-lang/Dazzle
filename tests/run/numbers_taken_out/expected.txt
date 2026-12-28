@@ -1,0 +1,6 @@
+3 0
+1 2
+true true
+2.5 -1
+a text long enough to live on the heap
+54

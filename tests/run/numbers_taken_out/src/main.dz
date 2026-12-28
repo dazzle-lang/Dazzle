@@ -1,0 +1,70 @@
+// T-1487: a function returns a number, a struct, an enum or an optional that it took out of a container. It owns no
+// memory, so it has no home, and nothing is said of it. What does own some still says `in xs@home`.
+
+struct Spot {
+    pub x: i32
+    pub y: i32
+}
+
+enum Op {
+    add
+    stop
+}
+
+fn last(xs: &mut List<i32>) -> i32 kills xs@items {
+    return xs.pop() or 0
+}
+
+fn held(xs: &mut List<Spot>) -> Spot kills xs@items {
+    let s = xs.remove_at(0)
+    return s
+}
+
+fn next(ops: &mut Deque<Op>) -> Op? kills ops@items {
+    return ops.pop_front()
+}
+
+fn forget(m: &mut HashMap<String, f64>, key: &str) -> f64 kills m@items {
+    return m.remove_str(key) or -1.0
+}
+
+fn word(xs: &mut List<String>) -> String in xs@home kills xs@items {
+    return xs.pop() or String()
+}
+
+struct Machine {
+    stack: List<i32>
+    tie @stack = stack
+
+    pub fn push(&mut self, n: i32) kills self@stack {
+        stack.push(n)
+    }
+
+    pub fn pop(&mut self) -> i32 kills self@stack {
+        return stack.pop() or 0
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(3)
+    println!("{} {}", last(&mut xs), last(&mut xs))
+    let mut spots = List<Spot>()
+    spots.push(Spot{ x: 1, y: 2 })
+    let s = held(&mut spots)
+    println!("{} {}", s.x, s.y)
+    let mut ops = Deque<Op>()
+    ops.push_back(Op::stop)
+    println!("{} {}", next(&mut ops) == Op::stop, next(&mut ops) == none)
+    let mut m = HashMap<String, f64>()
+    m.insert(String("a"), 2.5)
+    println!("{} {}", forget(&mut m, "a"), forget(&mut m, "a"))
+    let mut words = List<String>()
+    words.push(String("a text long enough to live on the heap"))
+    let w = word(&mut words)
+    println!("{}", w)
+    let mut v = Machine{}
+    v.push(4)
+    v.push(5)
+    println!("{}", v.pop() * 10 + v.pop())
+}
