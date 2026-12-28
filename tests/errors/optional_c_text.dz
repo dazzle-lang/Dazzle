@@ -1,0 +1,11 @@
+// C's own text may be null, so it has no optional, as no pointer has (spec §5.6, §15.2, T-1529).
+// expect: DZ0907, DZ0907
+
+fn go(text: (^cstr)?) {
+    let same: (^cstr)? = text
+    println!("{}", same == none)
+}
+
+fn main() {
+    go(none)
+}

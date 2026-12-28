@@ -115,6 +115,9 @@ impl Gen<'_> {
             // `&T` and `&mut T` apart: a trait may be implemented for each, differently.
             Ty::Ref { inner, mutable: true } => format!("rm_{}", self.mangled(inner, exact)),
             Ty::Ref { inner, .. } => format!("r_{}", self.mangled(inner, exact)),
+            // C's own text may be null, so an optional of one, which only a generic makes, has a
+            // word of its own for `none`, and one of a `&cstr` has not (T-1529).
+            Ty::Optional(inner) if **inner == Ty::RawCStr => "opt_rcstr".into(),
             Ty::Optional(inner) => format!("opt_{}", self.mangled(inner, exact)),
             Ty::Fallible(inner) => format!("res_{}", self.mangled(inner, exact)),
             Ty::Array { len, elem } => format!("arr{len}_{}", self.mangled(elem, exact)),

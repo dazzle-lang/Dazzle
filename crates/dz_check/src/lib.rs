@@ -2297,7 +2297,7 @@ impl<'a> Ctx<'a> {
             }
             // `(^T)?`: a pointer may already be null, so it is not a type (spec §5.6, D-0138
             // point 5), the same rule as a `Nullable` type's, for C's empty case (T-0574).
-            if matches!(inner, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+            if matches!(inner, Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr) {
                 let shown = self.name_of(&inner);
                 self.diags.push(
                     Diagnostic::error(

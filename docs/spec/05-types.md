@@ -813,4 +813,7 @@ generic's own `T?` given such a type stays an optional, as for every other insta
 `List<Box<Node>>`'s `pop` still tells an empty list from a popped `null`; `pop() or null` is
 the box. (D-0127)
 
+A pointer has `null`, so it has no optional either, `^cstr`, C's own text, included: `(^cstr)?` is `DZ0907`. A C string that is `none`
+where C says `NULL` is a `(&cstr)?` (§5.3). (T-1529)
+
 Fallibility is not in this table because it is not a property of a value. See §9.

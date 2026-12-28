@@ -437,7 +437,11 @@ impl<'a> Ctx<'a> {
                 // ([`Ctx::refuse_optional_nullables`]), which refuses a pointer's there too.
                 if matches!(
                     inner,
-                    Ty::Named { .. } | Ty::Param(_) | Ty::Ptr { .. } | Ty::OwnPtr { .. }
+                    Ty::Named { .. }
+                        | Ty::Param(_)
+                        | Ty::Ptr { .. }
+                        | Ty::OwnPtr { .. }
+                        | Ty::RawCStr
                 ) {
                     self.written_optionals.push((self.file, t.span, inner.clone()));
                 }
