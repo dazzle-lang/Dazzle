@@ -367,11 +367,10 @@ impl<'a> Types<'a> {
         }
     }
 
-    /// Whether `sym` is a class of C++'s: with a destructor, or with methods, which may give a
-    /// reference into what a pointer of its own leads to.
+    /// Whether `sym` is a class of C++'s that may keep memory of its own: with a destructor, or
+    /// with a pointer in it.
     pub fn is_a_class(&self, sym: dz_resolve::SymbolId) -> bool {
-        self.res.cpp_path(sym).is_some()
-            && self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned || !s.methods.is_empty())
+        self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned || s.points_out)
     }
 
     /// Whether C++ may have a `t` of its own: any type but one that a Dazzle module declares.
@@ -520,6 +519,7 @@ impl<'a> Types<'a> {
                     // C's is there no longer once another is written: its tag says which is, but
                     // for numbers, which any bits are, and with no tag `unsafe` does (D-0237).
                     let found = self.drops_itself(t)
+                        || self.is_a_class(*sym)
                         || self.table.tag_guards(*sym)
                         || (self.table.field_types(*sym, args, &s.fields).iter())
                             .any(|t| self.lets_go_in(t, counted, inside));

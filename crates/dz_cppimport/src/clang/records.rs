@@ -30,6 +30,7 @@ impl Walker {
             ctor_only,
             constructs: ctor_only || clang_isPODType(ty) == 0,
             packed: packed(ty, align as u64, 0),
+            points_out: points_out(ty, 0),
         })
     }
 
@@ -740,5 +741,31 @@ impl Walker {
         }
         self.pending_docs = doc_comment(f);
         self.push_cpp(name, cpp, self.ns.clone(), loc, kind);
+    }
+}
+
+/// Whether a `ty` has a pointer or a reference in it: a member, whoever may name it, a base's, or
+/// one of a member that is a class (see [`Layout::points_out`]).
+unsafe fn points_out(ty: CXType, depth: usize) -> bool {
+    let mut ty = clang_getCanonicalType(ty);
+    while ty.kind == CXType_ConstantArray {
+        ty = clang_getCanonicalType(clang_getArrayElementType(ty));
+    }
+    match ty.kind {
+        CXType_Pointer | CXType_LValueReference | CXType_RValueReference => {
+            // One to a function leads to no memory of the object's.
+            let to = clang_getCanonicalType(clang_getPointeeType(ty));
+            !matches!(to.kind, CXType_FunctionProto | CXType_FunctionNoProto)
+        }
+        CXType_Record if depth > 16 => true,
+        CXType_Record => {
+            let bases = children(members_cursor(clang_getTypeDeclaration(ty)));
+            fields_of(ty).into_iter().any(|f| points_out(clang_getCursorType(f), depth + 1))
+                || bases.into_iter().any(|m| {
+                    clang_getCursorKind(m) == CXCursor_CXXBaseSpecifier
+                        && points_out(clang_getCursorType(m), depth + 1)
+                })
+        }
+        _ => false,
     }
 }

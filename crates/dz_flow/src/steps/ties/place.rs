@@ -552,13 +552,11 @@ impl<'a> Places<'a> {
         !self.memory(p) && self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned)
     }
 
-    /// Whether it is an object of a class of C++'s: one with a destructor, or with methods, which may
-    /// give a reference into what a pointer of its own leads to.
+    /// Whether it is an object of a class of C++'s that may keep memory of its own: one with a
+    /// destructor, or with a pointer in it.
     pub(super) fn is_a_class(&self, p: Place) -> bool {
         let Ty::Named { sym, .. } = self.ty(p) else { return false };
-        !self.memory(p)
-            && self.res.cpp_path(sym).is_some()
-            && self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned || !s.methods.is_empty())
+        !self.memory(p) && self.table.struct_sig(sym).is_some_and(|s| s.cpp_owned || s.points_out)
     }
 
     fn is_a(&self, p: Place, ty: &Type) -> bool {

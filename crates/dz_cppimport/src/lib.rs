@@ -149,6 +149,10 @@ pub struct Layout {
     /// C struct is packed to any number of bytes, since C reads the header's own (T-1183).
     #[serde(default)]
     pub packed: bool,
+    /// Something in it is a pointer or a reference, a private member, a base's or a member's
+    /// too: it may keep memory of its own that no destructor says (T-1453).
+    #[serde(default)]
+    pub points_out: bool,
 }
 
 /// A field of a [`Layout`]: where it starts, in bits from the class's start, and the size

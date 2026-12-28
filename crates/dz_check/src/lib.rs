@@ -403,6 +403,10 @@ pub struct StructSig {
     /// destructor, through a wrapper, and the type is move-only, because copying its bytes
     /// would run the destructor twice (spec §15.2, §6.3).
     pub cpp_owned: bool,
+    /// An imported C++ class with a pointer in it, which may be to memory of its own: a method or a
+    /// function that is given one may free that memory, whether or not it has a destructor (spec
+    /// §15.1, T-1453).
+    pub points_out: bool,
     /// An imported C++ class that declares constructors, none of which can be called with no
     /// arguments: nothing can build one at its default, so an element of one is never made
     /// that way (`List::resize`, T-0230). Every Dazzle type has a default.
@@ -2633,6 +2637,8 @@ impl Ctx<'_> {
                             ctor_only: f.header.cpp
                                 && f.header.layouts.get(&d.cpp).is_some_and(|l| l.ctor_only),
                             packed: f.header.layouts.get(&d.cpp).is_some_and(|l| l.packed),
+                            points_out: f.header.cpp
+                                && f.header.layouts.get(&d.cpp).is_some_and(|l| l.points_out),
                             ..StructSig::default()
                         };
                         if sig.cpp_owned {

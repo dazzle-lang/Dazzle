@@ -1,6 +1,7 @@
 // Spec §15.1, T-1452: a C++ class may keep memory behind a raw pointer and have no destructor, so what a method of
 // one gives may be anywhere in the object, and ends where a method that is not `const`, or C++ that is given the object, runs.
-// expect: DZ0413, DZ0413, DZ0413
+// So a function that has it do so says `kills` (T-1453).
+// expect: DZ0413, DZ0413, DZ0413, DZ0415, DZ0413
 
 fn by_a_method() {
     let mut g = c::Plain{}
@@ -20,6 +21,21 @@ fn by_a_function() {
 fn in_a_global() {
     let r = c::g_plain.at()
     c::grow_global()
+    println!("{}", r)
+}
+
+fn says_nothing(g: &mut c::Plain) {
+    g.grow()
+}
+
+fn says_so(g: &mut c::Plain) kills g {
+    g.grow()
+}
+
+fn by_one_that_says_so() {
+    let mut g = c::Plain{}
+    let r = g.at()
+    says_so(&mut g)
     println!("{}", r)
 }
 

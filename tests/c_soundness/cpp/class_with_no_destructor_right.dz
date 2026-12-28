@@ -1,5 +1,5 @@
 // Spec §15.1, T-1452: an object's own field stays where it is through a method and through C++ that is given the object,
-// and a function that changes one of plain numbers says no `kills`.
+// and a function that changes one with no pointer in it says no `kills`.
 // prints: 7
 // prints: 9
 // prints: 10
