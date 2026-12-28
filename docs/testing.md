@@ -566,6 +566,14 @@ through the last. What `dz check` accepts is run, and a promised text that reads
 python3 tools/fuzz_static_text.py target/release/dz --seed 2 --count 3000
 ```
 
+**`tools/fuzz_convert.py`** (T-1531) puts a value of each type where each other is wanted: in a `let`, an argument, a result, a field, an assignment, a `push`, an element, a tuple's part, an
+optional, an arm, an `or`, a closure's argument and an `as`. What `dz check` accepts is built and run, and has to read as it was written. It then lists the pairs one place takes and another refuses.
+
+```bash
+python3 tools/fuzz_convert.py target/release/dz                     # all pairs of 353 types, about two minutes
+python3 tools/fuzz_convert.py target/release/dz --deep --seed 2     # types up to three deep, at random
+```
+
 **`tools/fuzz_mutate.py`** (T-0877, T-0878) changes a word or a line of the programs of `tests/run`, and holds each that `dz check`
 still accepts: its C builds with every warning an error, it runs with AddressSanitizer, and it never ends at code marked unreachable.
 

@@ -428,6 +428,9 @@ jobs:
       - name: Text that dies, where static text is promised
         run: python3 tools/fuzz_static_text.py target/debug/dz --count 400 --jobs 4 --work target/static_text
 
+      - name: Each type where another is wanted
+        run: python3 tools/fuzz_convert.py target/debug/dz --deep --seed 1 --count 120 --batch 700 --jobs 4 --work target/convert
+
   # Spec §22 promises that safe code has no data race either. The evidence is every program
   # that starts a thread, and `examples/ecs`, built under ThreadSanitizer with regions on and
   # off and with the memory tracker (T-0248). A job of its own, since ThreadSanitizer cannot be
