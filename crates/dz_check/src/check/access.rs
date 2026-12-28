@@ -318,6 +318,21 @@ impl Body<'_, '_> {
         self.read_to(at.span, c, |t| !matches!(t, Ty::Ref { .. }))
     }
 
+    /// What `as` converts where `c` is a reference to a pointer, a view or a function, as an element
+    /// of a `List<^T>` is: the one it refers to, copied out as by any other read (spec §5.2, T-1527).
+    pub(super) fn held_operand(&mut self, c: Checked, span: Span) -> Checked {
+        let Ty::Ref { inner, .. } = self.subst(&c.ty) else { return c };
+        let held = match inner.peeled_refs() {
+            Ty::Ptr { .. } | Ty::Fn { .. } | Ty::Str | Ty::ConstStr | Ty::Slice { .. } => true,
+            Ty::Optional(t) => matches!(**t, Ty::Fn { .. }),
+            t => matches!(t, Ty::ConstSlice(_) | Ty::CStr | Ty::ConstCStr | Ty::RawCStr),
+        };
+        if !held {
+            return c;
+        }
+        self.read_to(span, c, |t| !matches!(t, Ty::Ref { .. }))
+    }
+
     /// `c` as the thing a member is reached on: `x.hit()` where `x` is `&mut list[0]` of a list of
     /// `&mut A` is called on the `A` the list refers to, not on where the list keeps its reference
     /// (spec §5.2, T-1340). Written into the tree, so that the ties check follows it there too.

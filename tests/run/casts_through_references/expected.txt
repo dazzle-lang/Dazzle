@@ -1,0 +1,12 @@
+70001 70001 113
+1 90 1 2
+13 true
+true
+true
+13
+wolf
+wolf
+true true
+wolf wolf
+true 70001
+4

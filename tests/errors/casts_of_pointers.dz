@@ -1,0 +1,31 @@
+// A pointer casts to an address and to no other number, whatever it points at. A pointer to a trait's
+// object is made of one to a type that implements the trait, and of nothing else, since it holds that
+// type's functions too (spec §7.6, §10.6, T-1527).
+// expect: DZ0511, DZ0511, DZ0511, DZ0511, DZ0511, DZ0511
+
+trait Named {
+    fn number(&self) -> i32
+}
+
+struct Stone {
+    pub weight: i32 = 0
+}
+
+fn main() {
+    let n = 5
+    let p: ^i32 = &n
+    let kept = [p]
+    println!("{} {} {}", p as i32, p as f64, kept[0] as i64)
+    let stone = Stone{}
+    let s: ^Stone = &stone
+    let a = unsafe {
+        s as ^Named
+    }
+    let b = unsafe {
+        s as ^void as ^Named
+    }
+    let c = unsafe {
+        s as usize as ^Named
+    }
+    println!("{} {} {} {}", a == null, b == null, c == null, p as usize == 0)
+}

@@ -773,11 +773,11 @@ impl Body<'_, '_> {
         self.method_callee = outer;
         // `handlers[0](x)`, `for &f in handlers { f(x) }`: a function reached through a
         // reference is read out of it and called, as it is plain data (spec §5.4, D-0182).
-        let c = match self.subst(&c.ty) {
-            Ty::Ref { inner, .. } if matches!(*inner, Ty::Fn { .. }) => {
-                self.hir.expr(callee.span, (*inner).clone(), hir::ExprKind::Deref(c.id))
-            }
-            _ => c,
+        // Through each one there is: an element of a `List<&mut fn()>` is a reference to one.
+        let c = if matches!(self.subst(&c.ty).peeled_refs(), Ty::Fn { .. }) {
+            self.read_to(callee.span, c, |t| matches!(t, Ty::Fn { .. }))
+        } else {
+            c
         };
         let callee_ty = c.ty.clone();
         let (ty, arg_ids) = match &callee_ty {

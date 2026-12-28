@@ -640,7 +640,12 @@ impl Body<'_, '_> {
         if from.is_wildcard() || to.is_wildcard() {
             return true;
         }
-        let ok = match (from.peeled(), to) {
+        if let Ty::Ptr { inner, .. } = to {
+            if self.names_trait(inner) && !self.is_object_of(from, inner) {
+                return false;
+            }
+        }
+        let ok = match (from.peeled_refs(), to) {
             // Numbers convert to numbers, explicitly and possibly lossily.
             (a, b) if a.is_numeric() && b.is_numeric() => true,
             (Ty::Char, b) if b.is_integral() => true,
@@ -684,9 +689,8 @@ impl Body<'_, '_> {
                     true
                 }
                 // C's text is a pointer to `char`s, which its library may ask back as a
-                // `void *`, to free (D-0238). Not one to a trait's object, which is made of a
-                // type that implements the trait, and a `char` has no name here.
-                (Ty::RawCStr, Ty::Ptr { inner, .. }) if !self.names_trait(inner) => {
+                // `void *`, to free (D-0238).
+                (Ty::RawCStr, Ty::Ptr { .. }) => {
                     self.require_unsafe(span, "a pointer cast");
                     true
                 }
@@ -735,6 +739,16 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Whether a pointer to a `trait_ty`'s object can be made of a `from`: a pointer to one, or to a
+    /// type that implements the trait. An object is its address and its type's functions, and
+    /// nothing says which those are for any other pointer, or for an address (spec §7.6).
+    fn is_object_of(&self, from: &Ty, trait_ty: &Ty) -> bool {
+        let (Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. }) = from else { return false };
+        let to = Ty::Ptr { mutable: false, inner: Arc::new(trait_ty.clone()) };
+        let from = Ty::Ptr { mutable: false, inner: inner.clone() };
+        **inner == *trait_ty || self.base_convertible(&to, &from)
+    }
+
     fn names_trait(&self, t: &Ty) -> bool {
         matches!(t, Ty::Named { sym, .. } if self.cx.res.symbol(*sym).kind == SymbolKind::Trait)
     }
@@ -768,7 +782,16 @@ impl Body<'_, '_> {
         // Only a type someone declares can be given a conversion (spec §7.6), and a parameter
         // has the ones its bounds say. No number implements `As`, whose casts are built in, so
         // a bound on a number would be met by nothing meant.
-        let help = if matches!((&source, to), (Ty::Fn { .. }, Ty::Fn { .. })) {
+        let object = match to {
+            Ty::Ptr { inner, .. } if self.names_trait(inner) => Some(self.cx.name_of(inner)),
+            _ => None,
+        };
+        let help = if let Some(of) = object {
+            format!(
+                "a `{b}` is an object and the functions its type has for `{of}`, so it is made of a \
+                 pointer to a type that implements `{of}`: cast to that type first (spec §7.6)"
+            )
+        } else if matches!((&source, to), (Ty::Fn { .. }, Ty::Fn { .. })) {
             format!(
                 "one function type becomes another through its address: `f as ^void as {b}`, \
                  inside `unsafe` (spec §10.6)"

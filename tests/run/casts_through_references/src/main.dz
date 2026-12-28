@@ -1,0 +1,97 @@
+// `as` on an element of a container of references reads what the reference refers to, not where it
+// is kept (spec §10.6, T-1527). A pointer to a trait's object casts to another pointer, or to its
+// address, as the object it refers to, and C's own text in an optional a generic made is apart from
+// a `&cstr`'s (T-1529).
+
+enum Kind : i32 {
+    Zero = 0
+    One = 1
+}
+
+trait Named {
+    fn number(&self) -> i32
+}
+
+struct Unit {
+    pub hp: i32 = 0
+}
+
+impl Named for Unit {
+    fn number(&self) -> i32 {
+        return hp
+    }
+}
+
+fn half(n: i32) -> i32 {
+    return n / 2
+}
+
+fn main() {
+    let (n, k, c, b, f) = (70001, Kind::One, 'Z', true, 2.75)
+    let mut ns = List<&i32>()
+    ns.push(&n)
+    let mut ks = List<&Kind>()
+    ks.push(&k)
+    let mut cs = List<&char>()
+    cs.push(&c)
+    let mut bs = List<&bool>()
+    bs.push(&b)
+    let mut fs = List<&f64>()
+    fs.push(&f)
+    println!("{} {} {}", ns[0] as i64, ns[0] as f32, ns[0] as u8)
+    println!("{} {} {} {}", ks[0] as i32, cs[0] as i32, bs[0] as i32, fs[0] as i32)
+
+    let mut unit = Unit{ hp: 12 }
+    let named: ^mut Named = &mut unit
+    let back = unsafe {
+        named as ^mut Unit
+    }
+    unsafe {
+        back.hp += 1
+    }
+    println!("{} {}", unsafe {
+        named.number()
+    }, named as usize == back as usize)
+    println!("{}", unsafe {
+        named as ^void
+    } == unsafe {
+        back as ^void
+    })
+    let nothing: ^Named = null
+    println!("{}", unsafe {
+        nothing as ^Unit
+    } == null)
+    let again = unsafe {
+        back as ^Named
+    }
+    println!("{}", unsafe {
+        again.number()
+    })
+
+    let text = String("wolf")
+    let mut raw = List<^cstr>()
+    raw.push(text.as_cstr())
+    let mut lent = List<&cstr>()
+    lent.push(text.as_cstr())
+    if let a = lent.pop() {
+        println!("{}", a as &str)
+    }
+    if let a = raw.pop() {
+        println!("{}", unsafe {
+            a as &str
+        })
+    }
+    println!("{} {}", raw.pop() == none, lent.pop() == none)
+
+    lent.push(text.as_cstr())
+    println!("{} {}", lent[0] as &str, lent[0])
+    let mut at = List<^i32>()
+    at.push(&n)
+    println!("{} {}", at[0] as usize == at[0] as usize, unsafe {
+        (at[0] as ^u32)^
+    })
+    let mut call: fn(i32) -> i32 = half
+    let mut calls = List<&mut fn(i32) -> i32>()
+    calls.push(&mut call)
+    println!("{}", calls[0](8))
+}

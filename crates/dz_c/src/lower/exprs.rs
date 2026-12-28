@@ -488,7 +488,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 let v = self.expr(operand);
                 // `xs[i] as i32` on a container whose `Index` gives a reference: the value.
-                let (v, from) = self.referred(v, from);
+                let (mut v, mut from) = self.referred(v, from);
+                // Of a container of references, what the one it holds refers to (T-1527).
+                while matches!(from, Ty::Ref { .. }) && !matches!(ty, Ty::Ref { .. }) {
+                    if self.g.trait_object(&from).is_some() || lends_view(&from) {
+                        break;
+                    }
+                    (v, from) = self.referred(v, from);
+                }
                 self.cast(v, &from, &ty)
             }
             ExprKind::Range { start, end, inclusive } => {

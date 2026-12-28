@@ -1,0 +1,9 @@
+[module]
+name    = "casts_through_references"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

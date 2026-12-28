@@ -309,6 +309,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 vec![Expr::cast("void*", data), Expr::raw(format!("&{vt}"))],
             );
         }
+        // A trait object as another pointer or an address is the object it refers to (spec §10.6).
+        let v = if self.g.trait_object(from).is_some() { v.field("data") } else { v };
         let views =
             |t: &Ty| matches!(t, Ty::Str | Ty::ConstStr | Ty::Slice { .. } | Ty::ConstSlice(_));
         if views(from) && views(to) && self.g.mangle(from) != self.g.mangle(to) {

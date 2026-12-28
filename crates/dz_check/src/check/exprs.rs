@@ -637,6 +637,7 @@ impl Body<'_, '_> {
                 if matches!(target, Ty::Char) && !self.integer_as_char(&from.ty, expr, e.span) {
                     return self.mk(e, Ty::Error, hir::ExprKind::Error);
                 }
+                let from = self.held_operand(from, expr.span);
                 if !self.builtin_cast(&from.ty, &target, e.span) {
                     return self.written_as(expr, from, mark, &target, e);
                 }

@@ -363,6 +363,9 @@ b as char           // a `u8` to the character it is; a wider integer is `char::
 name as &cstr       // a type's own conversion: `String` implements `As<&cstr>`
 ```
 
+**A reference is cast as what it refers to**, through as many references as there are: `ids[0] as i64`, of a
+`List<&i32>`, is the number's, not that of where it is kept. (T-1527)
+
 ### Integers and characters
 
 **An integer becomes a `char` only where it always is one.** A `char` is a Unicode scalar
@@ -390,6 +393,11 @@ compilers on IEEE hardware define it so.
 **A pointer reinterpreted with `as` reads the memory there as the type it now names**,
 whatever was stored there (§16.5's `-fno-strict-aliasing`). That it is aligned for that type,
 and holds a valid value of it, is for the `unsafe` block to vouch for.
+
+**A pointer is no number but its address**, a `usize`: `p as i32` is `DZ0511`, for a `^i32` too. The number there is `p^`,
+in `unsafe`. **A `^Trait` is made of a pointer to a type that implements the trait** (§7.6), or to an object of the
+same trait, and of no other, an address or a `^void` included, since it holds that type's functions as well. The other way it is a
+pointer to the object: `named as ^mut Unit`, in `unsafe`. (T-1527)
 
 **C's own text is a pointer among them**: `text as ^void` takes a `^cstr` to any other pointer type,
 in `unsafe`, as `^u8` goes to `^cstr`. A library that gives text for the caller to free, through a
