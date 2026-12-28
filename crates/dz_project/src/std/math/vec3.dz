@@ -21,6 +21,7 @@ pub struct Vec3 {
     /// The z axis, the other way.
     pub const NEG_Z: Vec3 = Vec3{ x: 0, y: 0, z: -1 }
 
+    /// The sum of the products of the components.
     pub fn dot(&self, rhs: Vec3) -> f32 {
         return x * rhs.x + y * rhs.y + z * rhs.z
     }
@@ -30,10 +31,12 @@ pub struct Vec3 {
         return Vec3{ x: y * rhs.z - z * rhs.y, y: z * rhs.x - x * rhs.z, z: x * rhs.y - y * rhs.x }
     }
 
+    /// The square of the length, with no square root to take.
     pub fn length_squared(&self) -> f32 {
         return x * x + y * y + z * z
     }
 
+    /// The length: `length_squared` is faster, and enough to compare two.
     pub fn length(&self) -> f32 {
         return self.length_squared().sqrt()
     }
@@ -47,22 +50,27 @@ pub struct Vec3 {
         return Vec3{ x: x / len, y: y / len, z: z / len }
     }
 
+    /// How far it is from this point to another.
     pub fn distance(&self, to: Vec3) -> f32 {
         return (to - self).length()
     }
 
+    /// From this, at a `t` of 0, to the other, at 1, in a straight line, and past either outside that.
     pub fn lerp(&self, to: Vec3, t: f32) -> Vec3 {
         return Vec3{ x: x.lerp(to.x, t), y: y.lerp(to.y, t), z: z.lerp(to.z, t) }
     }
 
+    /// The smaller of the two in each component.
     pub fn min(&self, rhs: Vec3) -> Vec3 {
         return Vec3{ x: x.min(rhs.x), y: y.min(rhs.y), z: z.min(rhs.z) }
     }
 
+    /// The larger of the two in each component.
     pub fn max(&self, rhs: Vec3) -> Vec3 {
         return Vec3{ x: x.max(rhs.x), y: y.max(rhs.y), z: z.max(rhs.z) }
     }
 
+    /// Each component without its sign.
     pub fn abs(&self) -> Vec3 {
         return Vec3{ x: x.abs(), y: y.abs(), z: z.abs() }
     }
@@ -135,14 +143,17 @@ pub struct Vec3 {
         return (a * theta.cos() + across * theta.sin()) * from_len.lerp(to_len, t)
     }
 
+    /// Without the `z`.
     pub fn xy(&self) -> Vec2 {
         return Vec2{ x: x, y: y }
     }
 
+    /// With a `w`.
     pub fn extend(&self, w: f32) -> Vec4 {
         return Vec4{ x: x, y: y, z: z, w: w }
     }
 
+    /// The square of the distance, with no square root to take.
     pub fn distance_squared(&self, to: Vec3) -> f32 {
         return (to - self).length_squared()
     }
@@ -190,10 +201,12 @@ pub struct Vec3 {
         return self - self.project_onto(from)
     }
 
+    /// Each component down to a whole number.
     pub fn floor(&self) -> Vec3 {
         return Vec3{ x: x.floor(), y: y.floor(), z: z.floor() }
     }
 
+    /// Each component up to a whole number.
     pub fn ceil(&self) -> Vec3 {
         return Vec3{ x: x.ceil(), y: y.ceil(), z: z.ceil() }
     }

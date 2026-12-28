@@ -9,6 +9,7 @@ pub view struct Map<view I: Iterate, U> {
     tie @inner = m_inner
     tie @f = m_f
 
+    /// What `f` makes of each that `inner` gives.
     pub Map(inner: I into @inner, f: view fn(I::Item) -> U into @f) {
         m_inner = inner
         m_f = f

@@ -4,18 +4,22 @@
 pub struct Duration {
     m_nanos: u64 = 0
 
+    /// A whole number of nanoseconds.
     pub fn from_nanos(nanos: u64) -> Duration {
         return Duration{ m_nanos: nanos }
     }
 
+    /// A whole number of microseconds.
     pub fn from_micros(micros: u64) -> Duration {
         return Duration{ m_nanos: nanos_in(micros, 1_000) }
     }
 
+    /// A whole number of milliseconds.
     pub fn from_millis(millis: u64) -> Duration {
         return Duration{ m_nanos: nanos_in(millis, 1_000_000) }
     }
 
+    /// A whole number of seconds.
     pub fn from_secs(secs: u64) -> Duration {
         return Duration{ m_nanos: nanos_in(secs, 1_000_000_000) }
     }
@@ -25,6 +29,7 @@ pub struct Duration {
         return Duration::from_secs_f64(secs as f64)
     }
 
+    /// As `from_secs_f32`, to the nearest nanosecond.
     pub fn from_secs_f64(secs: f64) -> Duration {
         if secs <= 0.0 {
             return Duration{}
@@ -33,14 +38,17 @@ pub struct Duration {
         return Duration{ m_nanos: (secs * 1_000_000_000.0).round() as u64 }
     }
 
+    /// All of it, in nanoseconds.
     pub fn as_nanos(&self) -> u64 {
         return m_nanos
     }
 
+    /// Whole microseconds; the fraction is dropped.
     pub fn as_micros(&self) -> u64 {
         return m_nanos / 1_000
     }
 
+    /// Whole milliseconds; the fraction is dropped.
     pub fn as_millis(&self) -> u64 {
         return m_nanos / 1_000_000
     }
@@ -55,10 +63,12 @@ pub struct Duration {
         return self.as_secs_f64() as f32
     }
 
+    /// In seconds, the fraction with it.
     pub fn as_secs_f64(&self) -> f64 {
         return m_nanos as f64 / 1_000_000_000.0
     }
 
+    /// Whether it is no time at all.
     pub fn is_zero(&self) -> bool {
         return m_nanos == 0
     }

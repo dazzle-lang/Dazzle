@@ -80,6 +80,7 @@
             return w >> STRING_LEN_SHIFT
         }
 
+        /// Whether there is no text.
         #[inline]
         pub fn is_empty(&self) -> bool {
             return self.byte_len() == 0

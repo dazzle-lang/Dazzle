@@ -99,6 +99,7 @@ fn atomic_result<T: AtomicValue>(out: &u64) -> T {
 pub struct Atomic<T: AtomicValue> {
     m_value: T
 
+    /// One that starts at `value`.
     pub Atomic(value: T) {
         m_value = value
     }

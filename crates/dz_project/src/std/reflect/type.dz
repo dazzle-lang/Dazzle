@@ -20,16 +20,19 @@ pub struct Type {
         return dz_type_row(m_index).module_name
     }
 
+    /// Which kind of type it is: a struct, an enum, an integer.
     #[inline]
     pub fn kind(&self) -> TypeKind {
         return dz_type_row(m_index).kind
     }
 
+    /// The bytes a value takes, `sizeof`.
     #[inline]
     pub fn size(&self) -> usize {
         return dz_type_row(m_index).size
     }
 
+    /// What a value's address is a multiple of, `alignof`.
     #[inline]
     pub fn align(&self) -> usize {
         return dz_type_row(m_index).align

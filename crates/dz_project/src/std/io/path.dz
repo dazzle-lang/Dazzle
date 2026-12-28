@@ -16,6 +16,7 @@
 pub struct Path {
     m_text: String
 
+    /// A path from its text, as said above.
     pub Path(text: &str = "", loc: SourceLocation = #location) {
         let bytes = text as &[]u8
         let mut end = bytes.len
@@ -42,6 +43,7 @@ pub struct Path {
         return m_text.as_str()
     }
 
+    /// Whether there is no text.
     pub fn is_empty(&self) -> bool {
         return m_text.is_empty()
     }
@@ -190,10 +192,12 @@ pub struct Path {
         return path_exists(self.as_str())
     }
 
+    /// Whether a file is there: not a folder, nor nothing.
     pub fn is_file(&self) -> bool {
         return path_is_file(self.as_str())
     }
 
+    /// Whether a folder is there.
     pub fn is_dir(&self) -> bool {
         return path_is_dir(self.as_str())
     }

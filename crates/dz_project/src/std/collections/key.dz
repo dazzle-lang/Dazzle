@@ -12,15 +12,18 @@ pub struct Key<view T> {
     m_index: u32 = 0
     m_version: u32 = 0
 
+    /// The null key, or one from the parts of another.
     pub Key(index: u32 = 0, version: u32 = 0) {
         m_index = index
         m_version = version
     }
 
+    /// The place in the map, which another value may have had before.
     pub fn index(&self) -> u32 {
         return m_index
     }
 
+    /// Which of the values that had the place it is for.
     pub fn version(&self) -> u32 {
         return m_version
     }

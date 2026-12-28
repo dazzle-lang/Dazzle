@@ -22,6 +22,7 @@ pub struct Mutex<T> {
     m_state: usize = 0
     m_value: T
 
+    /// Unlocked, with `value` in it.
     pub Mutex(value: T) {
         m_value = value
     }

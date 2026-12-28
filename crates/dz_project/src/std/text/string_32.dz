@@ -50,6 +50,7 @@
             return m_len & (STRING_ON_HEAP - 1)
         }
 
+        /// Whether there is no text.
         #[inline]
         pub fn is_empty(&self) -> bool {
             return self.byte_len() == 0

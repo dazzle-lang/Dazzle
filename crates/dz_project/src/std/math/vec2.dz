@@ -16,14 +16,17 @@ pub struct Vec2 {
     /// The y axis, the other way.
     pub const NEG_Y: Vec2 = Vec2{ x: 0, y: -1 }
 
+    /// The sum of the products of the components.
     pub fn dot(&self, rhs: Vec2) -> f32 {
         return x * rhs.x + y * rhs.y
     }
 
+    /// The square of the length, with no square root to take.
     pub fn length_squared(&self) -> f32 {
         return x * x + y * y
     }
 
+    /// The length: `length_squared` is faster, and enough to compare two.
     pub fn length(&self) -> f32 {
         return self.length_squared().sqrt()
     }
@@ -37,22 +40,27 @@ pub struct Vec2 {
         return Vec2{ x: x / len, y: y / len }
     }
 
+    /// How far it is from this point to another.
     pub fn distance(&self, to: Vec2) -> f32 {
         return (to - self).length()
     }
 
+    /// From this, at a `t` of 0, to the other, at 1, in a straight line, and past either outside that.
     pub fn lerp(&self, to: Vec2, t: f32) -> Vec2 {
         return Vec2{ x: x.lerp(to.x, t), y: y.lerp(to.y, t) }
     }
 
+    /// The smaller of the two in each component.
     pub fn min(&self, rhs: Vec2) -> Vec2 {
         return Vec2{ x: x.min(rhs.x), y: y.min(rhs.y) }
     }
 
+    /// The larger of the two in each component.
     pub fn max(&self, rhs: Vec2) -> Vec2 {
         return Vec2{ x: x.max(rhs.x), y: y.max(rhs.y) }
     }
 
+    /// Each component without its sign.
     pub fn abs(&self) -> Vec2 {
         return Vec2{ x: x.abs(), y: y.abs() }
     }
@@ -95,10 +103,12 @@ pub struct Vec2 {
         return x * rhs.y - y * rhs.x
     }
 
+    /// With a `z`.
     pub fn extend(&self, z: f32) -> Vec3 {
         return Vec3{ x: x, y: y, z: z }
     }
 
+    /// The square of the distance, with no square root to take.
     pub fn distance_squared(&self, to: Vec2) -> f32 {
         return (to - self).length_squared()
     }
@@ -146,10 +156,12 @@ pub struct Vec2 {
         return self - self.project_onto(from)
     }
 
+    /// Each component down to a whole number.
     pub fn floor(&self) -> Vec2 {
         return Vec2{ x: x.floor(), y: y.floor() }
     }
 
+    /// Each component up to a whole number.
     pub fn ceil(&self) -> Vec2 {
         return Vec2{ x: x.ceil(), y: y.ceil() }
     }

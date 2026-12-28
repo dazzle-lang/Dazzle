@@ -10,6 +10,7 @@ pub view struct Indexed<view I: Iterate> {
     m_count: usize = 0
     tie @inner = m_inner
 
+    /// What `inner` gives, counted from 0.
     pub Indexed(inner: I into @inner) {
         m_inner = inner
     }

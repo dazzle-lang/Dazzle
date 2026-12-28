@@ -45,3 +45,28 @@ fn each_listed_file_holds_its_own_text() {
         );
     }
 }
+
+/// The editor shows it where the function is used, and `std` is where a name is met first (T-0892).
+#[test]
+fn every_public_function_says_what_it_does() {
+    let mut bare = Vec::new();
+    for (pseudo, text) in dz_project::STD_SOURCES {
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        for (i, line) in lines.iter().enumerate() {
+            let Some(rest) = line.strip_prefix("pub ") else { continue };
+            let rest = rest.strip_prefix("unsafe ").unwrap_or(rest);
+            // `pub List(…)`: a constructor.
+            let word = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').count();
+            let constructor =
+                rest.starts_with(|c: char| c.is_ascii_uppercase()) && rest[word..].starts_with('(');
+            if !rest.starts_with("fn ") && !constructor {
+                continue;
+            }
+            let above = lines[..i].iter().rev().find(|l| !l.starts_with("#["));
+            if !above.is_some_and(|l| l.starts_with("///")) {
+                bare.push(format!("{pseudo}:{}: {line}", i + 1));
+            }
+        }
+    }
+    assert!(bare.is_empty(), "with no doc comment:\n{}", bare.join("\n"));
+}

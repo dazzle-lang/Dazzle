@@ -111,14 +111,17 @@ pub struct Quat {
         return (v / len, 2 * len.atan2(w))
     }
 
+    /// The sum of the products of the components.
     pub fn dot(&self, rhs: Quat) -> f32 {
         return x * rhs.x + y * rhs.y + z * rhs.z + w * rhs.w
     }
 
+    /// The length: `length_squared` is faster, and enough to compare two.
     pub fn length(&self) -> f32 {
         return self.dot(self).sqrt()
     }
 
+    /// The square of the length, with no square root to take.
     pub fn length_squared(&self) -> f32 {
         return self.dot(self)
     }

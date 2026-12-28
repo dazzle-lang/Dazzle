@@ -30,14 +30,17 @@ pub struct Deque<view T> {
         }
     }
 
+    /// How many elements there are.
     pub fn len(&self) -> usize {
         return m_len
     }
 
+    /// How many elements fit before it grows again.
     pub fn capacity(&self) -> usize {
         return m_cap
     }
 
+    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         return m_len == 0
     }
@@ -54,6 +57,7 @@ pub struct Deque<view T> {
         }
     }
 
+    /// As `front`, to change what it gives.
     pub fn front_mut(&mut self) -> (&mut T)? in self@items {
         if m_len == 0 {
             return none
@@ -74,6 +78,7 @@ pub struct Deque<view T> {
         }
     }
 
+    /// As `back`, to change what it gives.
     pub fn back_mut(&mut self) -> (&mut T)? in self@items {
         if m_len == 0 {
             return none
@@ -96,6 +101,7 @@ pub struct Deque<view T> {
         }
     }
 
+    /// As `get`, to change what it gives.
     pub fn get_mut(&mut self, i: usize) -> (&mut T)? in self@items {
         if i >= m_len {
             return none

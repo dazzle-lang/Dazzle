@@ -30,10 +30,12 @@ pub struct BinaryHeap<T: Ord> {
         }
     }
 
+    /// How many elements there are.
     pub fn len(&self) -> usize {
         return m_items.len()
     }
 
+    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         return m_items.is_empty()
     }

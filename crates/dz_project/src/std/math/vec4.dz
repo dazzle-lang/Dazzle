@@ -10,14 +10,17 @@ pub struct Vec4 {
     /// Every component 1.
     pub const ONE: Vec4 = Vec4{ x: 1, y: 1, z: 1, w: 1 }
 
+    /// The sum of the products of the components.
     pub fn dot(&self, rhs: Vec4) -> f32 {
         return x * rhs.x + y * rhs.y + z * rhs.z + w * rhs.w
     }
 
+    /// The square of the length, with no square root to take.
     pub fn length_squared(&self) -> f32 {
         return self.dot(self)
     }
 
+    /// The length: `length_squared` is faster, and enough to compare two.
     pub fn length(&self) -> f32 {
         return self.length_squared().sqrt()
     }
@@ -31,14 +34,17 @@ pub struct Vec4 {
         return Vec4{ x: x / len, y: y / len, z: z / len, w: w / len }
     }
 
+    /// From this, at a `t` of 0, to the other, at 1, in a straight line, and past either outside that.
     pub fn lerp(&self, to: Vec4, t: f32) -> Vec4 {
         return Vec4{ x: x.lerp(to.x, t), y: y.lerp(to.y, t), z: z.lerp(to.z, t), w: w.lerp(to.w, t) }
     }
 
+    /// Without the `w`.
     pub fn xyz(&self) -> Vec3 {
         return Vec3{ x: x, y: y, z: z }
     }
 
+    /// The square of the distance, with no square root to take.
     pub fn distance_squared(&self, to: Vec4) -> f32 {
         return (to - self).length_squared()
     }
@@ -91,10 +97,12 @@ pub struct Vec4 {
         return self - self.project_onto(from)
     }
 
+    /// Each component down to a whole number.
     pub fn floor(&self) -> Vec4 {
         return Vec4{ x: x.floor(), y: y.floor(), z: z.floor(), w: w.floor() }
     }
 
+    /// Each component up to a whole number.
     pub fn ceil(&self) -> Vec4 {
         return Vec4{ x: x.ceil(), y: y.ceil(), z: z.ceil(), w: w.ceil() }
     }
@@ -136,18 +144,22 @@ pub struct Vec4 {
         return x.approx_eq(rhs.x, epsilon) && y.approx_eq(rhs.y, epsilon) && z.approx_eq(rhs.z, epsilon) && w.approx_eq(rhs.w, epsilon)
     }
 
+    /// How far it is from this point to another.
     pub fn distance(&self, to: Vec4) -> f32 {
         return (to - self).length()
     }
 
+    /// The smaller of the two in each component.
     pub fn min(&self, rhs: Vec4) -> Vec4 {
         return Vec4{ x: x.min(rhs.x), y: y.min(rhs.y), z: z.min(rhs.z), w: w.min(rhs.w) }
     }
 
+    /// The larger of the two in each component.
     pub fn max(&self, rhs: Vec4) -> Vec4 {
         return Vec4{ x: x.max(rhs.x), y: y.max(rhs.y), z: z.max(rhs.z), w: w.max(rhs.w) }
     }
 
+    /// Each component without its sign.
     pub fn abs(&self) -> Vec4 {
         return Vec4{ x: x.abs(), y: y.abs(), z: z.abs(), w: w.abs() }
     }

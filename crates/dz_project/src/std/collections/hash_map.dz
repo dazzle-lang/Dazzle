@@ -38,10 +38,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         }
     }
 
+    /// How many entries there are.
     pub fn len(&self) -> usize {
         return m_len
     }
 
+    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         return m_len == 0
     }
@@ -139,6 +141,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         }
     }
 
+    /// Whether the map has an entry for `key`.
     pub fn contains(&self, key: &K) -> bool {
         return self.find(key, key_hash(key)) != none
     }

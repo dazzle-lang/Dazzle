@@ -21,6 +21,7 @@ pub struct Vec3i {
     /// The z axis, the other way.
     pub const NEG_Z: Vec3i = Vec3i{ x: 0, y: 0, z: -1 }
 
+    /// The same in floats.
     pub fn to_vec3(&self) -> Vec3 {
         return Vec3{ x: x as f32, y: y as f32, z: z as f32 }
     }
@@ -30,10 +31,12 @@ pub struct Vec3i {
         return (to.x - x).abs() + (to.y - y).abs() + (to.z - z).abs()
     }
 
+    /// The smaller of the two in each component.
     pub fn min(&self, rhs: Vec3i) -> Vec3i {
         return Vec3i{ x: x.min(rhs.x), y: y.min(rhs.y), z: z.min(rhs.z) }
     }
 
+    /// The larger of the two in each component.
     pub fn max(&self, rhs: Vec3i) -> Vec3i {
         return Vec3i{ x: x.max(rhs.x), y: y.max(rhs.y), z: z.max(rhs.z) }
     }
@@ -43,10 +46,12 @@ pub struct Vec3i {
         return Vec3i{ x: x.clamp(lo.x, hi.x), y: y.clamp(lo.y, hi.y), z: z.clamp(lo.z, hi.z) }
     }
 
+    /// Each component without its sign.
     pub fn abs(&self) -> Vec3i {
         return Vec3i{ x: x.abs(), y: y.abs(), z: z.abs() }
     }
 
+    /// The square of the length, with no square root to take.
     pub fn length_squared(&self) -> i32 {
         return x * x + y * y + z * z
     }

@@ -575,6 +575,7 @@ pub view struct Split {
     tie @text = m_text
     tie @separator = m_separator
 
+    /// At the start of `text`, whose pieces `separator` is between.
     pub Split(text: &str into @text, separator: &str into @separator) {
         m_text = text
         m_separator = separator
@@ -627,6 +628,7 @@ pub view struct Lines {
     /// The text, so a line outlives the iterator it came from (spec §6.7).
     tie @text = m_text
 
+    /// At the start of `text`.
     pub Lines(text: &str into @text) {
         m_text = text
         self.find_end()
@@ -676,6 +678,7 @@ pub view struct SplitWhitespace {
     /// The text, so a word outlives the iterator it came from (spec §6.7).
     tie @text = m_text
 
+    /// At the start of `text`.
     pub SplitWhitespace(text: &str into @text) {
         m_text = text
         self.find_word(0)

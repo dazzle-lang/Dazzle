@@ -4,6 +4,7 @@
 pub struct Instant {
     m_nanos: u64 = 0
 
+    /// This moment.
     pub fn now() -> Instant {
         return Instant{ m_nanos: monotonic_nanos() }
     }

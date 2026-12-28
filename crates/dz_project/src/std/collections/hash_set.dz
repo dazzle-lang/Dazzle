@@ -17,10 +17,12 @@ pub struct HashSet<view T: Hash + Eq> {
         m_map = HashMap<T, bool>(capacity, loc)
     }
 
+    /// How many elements there are.
     pub fn len(&self) -> usize {
         return m_map.len()
     }
 
+    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         return m_map.is_empty()
     }
@@ -38,6 +40,7 @@ pub struct HashSet<view T: Hash + Eq> {
         return m_map.replace(v, true, loc) == none
     }
 
+    /// Whether `v` is in the set.
     pub fn contains(&self, v: &T) -> bool {
         return m_map.contains(v)
     }

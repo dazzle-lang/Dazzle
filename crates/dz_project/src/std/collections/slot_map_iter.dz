@@ -6,6 +6,7 @@ pub view struct SlotMapIter<view T> {
     /// What the map holds, so a value outlives the iterator it came from (spec §6.7).
     tie @items = m_map@items
 
+    /// At the start of `map`.
     pub SlotMapIter(map: &SlotMap<T> into @items) {
         m_map = map
     }

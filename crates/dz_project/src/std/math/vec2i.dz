@@ -16,6 +16,7 @@ pub struct Vec2i {
     /// The y axis, the other way.
     pub const NEG_Y: Vec2i = Vec2i{ x: 0, y: -1 }
 
+    /// The same in floats.
     pub fn to_vec2(&self) -> Vec2 {
         return Vec2{ x: x as f32, y: y as f32 }
     }
@@ -25,10 +26,12 @@ pub struct Vec2i {
         return (to.x - x).abs() + (to.y - y).abs()
     }
 
+    /// The smaller of the two in each component.
     pub fn min(&self, rhs: Vec2i) -> Vec2i {
         return Vec2i{ x: x.min(rhs.x), y: y.min(rhs.y) }
     }
 
+    /// The larger of the two in each component.
     pub fn max(&self, rhs: Vec2i) -> Vec2i {
         return Vec2i{ x: x.max(rhs.x), y: y.max(rhs.y) }
     }
@@ -38,10 +41,12 @@ pub struct Vec2i {
         return Vec2i{ x: x.clamp(lo.x, hi.x), y: y.clamp(lo.y, hi.y) }
     }
 
+    /// Each component without its sign.
     pub fn abs(&self) -> Vec2i {
         return Vec2i{ x: x.abs(), y: y.abs() }
     }
 
+    /// The square of the length, with no square root to take.
     pub fn length_squared(&self) -> i32 {
         return x * x + y * y
     }

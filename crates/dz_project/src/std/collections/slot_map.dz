@@ -30,10 +30,12 @@ pub struct SlotMap<view T> {
         m_slots = List<SlotMapSlot>(capacity, loc)
     }
 
+    /// How many elements there are.
     pub fn len(&self) -> usize {
         return m_values.len()
     }
 
+    /// Whether there are none.
     pub fn is_empty(&self) -> bool {
         return m_values.is_empty()
     }
@@ -88,6 +90,7 @@ pub struct SlotMap<view T> {
         return &mut m_values[place]
     }
 
+    /// Whether the value `k` was given for is still in the map.
     pub fn contains(&self, k: Key<T>) -> bool {
         return self.place_of(k) != none
     }
@@ -146,6 +149,7 @@ pub struct SlotMap<view T> {
         return m_values.as_slice()
     }
 
+    /// As `values`, to change what it gives.
     pub fn values_mut(&mut self) -> &mut []T in self@items {
         return m_values.as_mut_slice()
     }

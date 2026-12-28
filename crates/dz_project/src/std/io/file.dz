@@ -16,6 +16,9 @@ pub struct File {
     m_read:  bool = false
     m_wrote: bool = false
 
+    /// Open a file.
+    /// @param path the file
+    /// @param mode what for: only `Write` and `Append` make one that is not there
     pub fn open(path: &Path, mode: FileMode) !-> File {
         let handle = file_open(path.as_str(), mode as u32)
         if handle == 0 {
@@ -136,6 +139,7 @@ pub struct File {
         f.flush() or return
     }
 
+    /// As `write_bytes`, of a text.
     pub fn write_text(path: &Path, text: &str) !-> void {
         File::write_bytes(path, text as &[]u8) or return
     }

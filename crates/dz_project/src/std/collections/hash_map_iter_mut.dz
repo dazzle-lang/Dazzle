@@ -8,6 +8,7 @@ pub view struct HashMapIterMut<view K: Hash + Eq, view V> {
     /// What the map holds, so an entry outlives the iterator it came from (spec §6.7).
     tie @items = m_map@items
 
+    /// At the start of `map`.
     pub HashMapIterMut(map: &mut HashMap<K, V> into @items) {
         m_map = map
         m_walk.step(map)

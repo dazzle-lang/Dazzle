@@ -24,15 +24,18 @@ pub struct List<view T> {
         }
     }
 
+    /// How many elements there are.
     #[inline]
     pub fn len(&self) -> usize {
         return m_len
     }
 
+    /// How many elements fit before it grows again.
     pub fn capacity(&self) -> usize {
         return m_cap
     }
 
+    /// Whether there are none.
     #[inline]
     pub fn is_empty(&self) -> bool {
         return m_len == 0
@@ -44,6 +47,7 @@ pub struct List<view T> {
         return unsafe { m_data[0..m_len] }
     }
 
+    /// As `as_slice`, to change what it gives.
     #[inline]
     pub fn as_mut_slice(&mut self) -> &mut []T in self@items {
         return unsafe { m_data[0..m_len] }
@@ -60,6 +64,7 @@ pub struct List<view T> {
         return unsafe { &m_data[i] }
     }
 
+    /// As `get`, to change what it gives.
     pub fn get_mut(&mut self, i: usize) -> (&mut T)? in self@items {
         if i >= m_len {
             return none
@@ -79,6 +84,7 @@ pub struct List<view T> {
         return unsafe { m_data[from..to] }
     }
 
+    /// As `slice`, to change what it gives.
     pub fn slice_mut(&mut self, from: usize, to: usize) -> (&mut []T)? in self@items {
         if from > to || to > m_len {
             return none
@@ -96,6 +102,7 @@ pub struct List<view T> {
         return unsafe { &m_data[0] }
     }
 
+    /// As `first`, to change what it gives.
     pub fn first_mut(&mut self) -> (&mut T)? in self@items {
         if m_len == 0 {
             return none
@@ -112,6 +119,7 @@ pub struct List<view T> {
         return unsafe { &m_data[m_len - 1] }
     }
 
+    /// As `last`, to change what it gives.
     pub fn last_mut(&mut self) -> (&mut T)? in self@items {
         if m_len == 0 {
             return none

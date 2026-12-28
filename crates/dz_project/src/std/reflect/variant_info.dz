@@ -4,6 +4,7 @@ pub struct VariantInfo {
     m_value: i64
     m_fields: const &[]FieldInfo
 
+    /// Its name, as it is written.
     #[inline]
     pub fn name(&self) -> const &str {
         return m_name

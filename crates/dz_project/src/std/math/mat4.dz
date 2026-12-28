@@ -4,6 +4,7 @@
 pub struct Mat4 {
     pub cols: [4]Vec4 = [Vec4{}, Vec4{}, Vec4{}, Vec4{}]
 
+    /// The matrix that changes nothing.
     pub fn identity() -> Mat4 {
         return Mat4{ cols: [
             Vec4{ x: 1, y: 0, z: 0, w: 0 },
@@ -13,12 +14,14 @@ pub struct Mat4 {
         ] }
     }
 
+    /// Moves a point by `v`.
     pub fn translation(v: Vec3) -> Mat4 {
         let mut m = Mat4::identity()
         m.cols[3] = Vec4{ x: v.x, y: v.y, z: v.z, w: 1 }
         return m
     }
 
+    /// Scales each axis by its component of `v`.
     pub fn scaling(v: Vec3) -> Mat4 {
         let mut m = Mat4::identity()
         m.cols[0].x = v.x
@@ -192,6 +195,7 @@ pub struct Mat4 {
         return cols[col]
     }
 
+    /// Its rows as columns.
     pub fn transpose(&self) -> Mat4 {
         return Mat4{ cols: [self.row(0), self.row(1), self.row(2), self.row(3)] }
     }
@@ -218,6 +222,7 @@ pub struct Mat4 {
         return Vec3{ x: r.x, y: r.y, z: r.z }
     }
 
+    /// 0 for a matrix that has no inverse.
     pub fn determinant(&self) -> f32 {
         let s0 = cols[0].x * cols[1].y - cols[0].y * cols[1].x
         let s1 = cols[0].x * cols[2].y - cols[0].y * cols[2].x

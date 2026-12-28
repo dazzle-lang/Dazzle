@@ -14,6 +14,7 @@
         m_seq: u64 = 0
         m_closed: bool = false
 
+        /// `p` was allocated at `loc`.
         pub fn record(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation) {
             if m_closed {
                 return
@@ -114,6 +115,7 @@
             }
         }
 
+        /// `p` was freed at `loc`: a panic where that is not right.
         pub fn release(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation) {
             if m_closed {
                 return
@@ -269,6 +271,7 @@
             }
         }
 
+        /// The program is ending: print what it still holds, and record no more.
         pub fn finish(&mut self) {
             m_closed = true
             // Every block still live is a leak now: those on an `Rc` cycle first, by cycle.
@@ -355,6 +358,7 @@
         pub len: usize = 0
         pub cap: usize = 0
 
+        /// Add one at the end.
         pub fn push(&mut self, h: Held) {
             unsafe {
                 if len == cap {
@@ -376,6 +380,7 @@
             len += 1
         }
 
+        /// Whether one of them is at `addr`.
         pub fn has(&self, addr: usize) -> bool {
             let mut i: usize = 0
             while i < len {

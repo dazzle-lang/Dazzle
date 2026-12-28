@@ -8,11 +8,13 @@ pub struct FieldInfo {
     m_owning: bool
     m_tag: const &str
 
+    /// Its name, as it is written.
     #[inline]
     pub fn name(&self) -> const &str {
         return m_name
     }
 
+    /// The type it has.
     #[inline]
     pub fn field_type(&self) -> Type {
         return m_type
@@ -24,11 +26,13 @@ pub struct FieldInfo {
         return m_offset
     }
 
+    /// Who may name it.
     #[inline]
     pub fn visibility(&self) -> Visibility {
         return m_visibility
     }
 
+    /// Whether every module may name it.
     #[inline]
     pub fn is_public(&self) -> bool {
         return m_visibility == Visibility::Public

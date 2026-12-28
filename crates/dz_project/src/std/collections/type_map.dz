@@ -12,6 +12,7 @@
         // (spec §22.8).
         tie @[T] = m_entries[T]@value
 
+        /// An empty map.
         pub TypeMap() {}
 
         /// How many types have a value.

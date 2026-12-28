@@ -23,6 +23,7 @@ pub struct Profile {
     /// The most held at once since the program started, in a difference too.
     pub most_held: i64 = 0
 
+    /// The numbers up to now, all 0 in a build without them.
     pub fn now() -> Profile {
         #if PROFILE {
             let mut n: [7]i64
