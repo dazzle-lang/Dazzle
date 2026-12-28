@@ -134,6 +134,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/parse_numbers` | " | text to a float: the nearest `f32` and `f64`, `none` past what each holds, in C's locale and in one whose point is a comma (T-0866); a zero's sign (T-1264), and a decimal between the two least doubles (T-1265) |
 | `tests/run/default_arrays` | " | an array at its default for every kind of element, with no C warning (T-0864) |
 | `tests/run/text_search` | " | one text looked for in another against the slowest way, at every place; ASCII's two cases over every character; characters of each length (T-1460) |
+| `tests/run/list_shifts` | " | numbers, bytes and structs put in and taken out at the front of lists of 12 to 50,000, whose tail moves over itself (T-1466); a copy of plain values, of ones with a `clone` of their own and of texts (T-1461) |
 | `tests/run/self_compared` | " | a value compared with itself (T-0622): the answers, a NaN's included, and no C compiler warning; the warning, DZ0923, is `tests/errors/self_compared.dz` |
 | `tests/run/clauses_place` | " | a value given by value to a free function lives where its clauses say (§6.7, T-0579): `sends name to names` into a local list, a result `in (a@home, b@home)`, returned, and pushed from a loop |
 | `tests/run/optional_refs` | " | an optional reference is one pointer (§9.3, T-0573): its size, found and not, `or`, `== none`, `if let` through `&mut`, a list of them, reflection |

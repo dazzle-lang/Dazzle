@@ -792,8 +792,13 @@ impl<view T: Clone> Clone for List<T> {
         let a = unsafe { m_allocator or panic!("a List with no allocator cannot be copied") }
         m_data = unsafe { a.alloc(other.m_len * sizeof(T), alignof(T)) as ^mut T }
         m_cap = other.m_len
-        for i in 0..other.m_len {
-            unsafe { construct(m_data[i], other.m_data[i].clone()) }
+        if T::is_trivially_copyable {
+            // Plain values are their bytes, copied in one go as `extend` does (T-1461).
+            unsafe { memcpy(m_data as ^mut u8, other.m_data as ^u8, other.m_len * sizeof(T)) }
+        } else {
+            for i in 0..other.m_len {
+                unsafe { construct(m_data[i], other.m_data[i].clone()) }
+            }
         }
         m_len = other.m_len
     }

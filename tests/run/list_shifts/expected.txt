@@ -1,0 +1,14 @@
+12 true true true
+100 true true true
+1023 true true true
+1024 true true true
+1025 true true true
+2048 true true true
+2049 true true true
+3000 true true true
+10000 true true true
+50000 true true true
+true
+1001
+0
+a name longer than what is held inside a name longer than what is held inside!

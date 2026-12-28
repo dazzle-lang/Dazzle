@@ -1,0 +1,111 @@
+// Putting in and taking out at the front of long lists, whose tail moves by less than 64 bytes over itself
+// (T-1466), and copies of lists of plain values and of others (T-1461).
+
+struct Wide {
+    pub a: u64
+    pub b: u32
+    pub c: [3]u32
+}
+
+struct Counted {
+    pub n: i32
+}
+
+/// Not its bytes: a copy says which it is.
+impl Clone for Counted {
+    fn clone(&mut self, other: &Self) {
+        n = other.n + 1000
+    }
+}
+
+fn numbers(len: i32) -> bool {
+    let mut xs = List<i32>()
+    for i in 0..len {
+        xs.push(i)
+    }
+    for _ in 0..5 {
+        let _ = xs.remove_at(0)
+    }
+    for i in 0..xs.len() {
+        if xs[i] != i as i32 + 5 {
+            return false
+        }
+    }
+    let _ = xs.remove_at(3)
+    xs.insert_at(3, 8)
+    for i in 0..5 {
+        xs.insert_at(0, 4 - i)
+    }
+    for i in 0..xs.len() {
+        if xs[i] != i as i32 {
+            return false
+        }
+    }
+    return xs.len() == len as usize
+}
+
+fn bytes(len: usize) -> bool {
+    let mut xs = List<u8>()
+    for i in 0..len {
+        xs.push((i % 251) as u8)
+    }
+    let _ = xs.remove_at(0)
+    let _ = xs.remove_at(0)
+    let _ = xs.remove_at(0)
+    for i in 0..xs.len() {
+        if xs[i] as usize != (i + 3) % 251 {
+            return false
+        }
+    }
+    return true
+}
+
+fn wides(len: u32) -> bool {
+    let mut xs = List<Wide>()
+    for i in 0..len {
+        xs.push(Wide{ a: i as u64 * 3, b: i, c: [i, i + 1, i + 2] })
+    }
+    let _ = xs.remove_at(0)
+    let _ = xs.remove_at(0)
+    for i in 0..xs.len() {
+        let w = xs[i]
+        let n = i as u32 + 2
+        if w.b != n || w.a != n as u64 * 3 || w.c[2] != n + 2 {
+            return false
+        }
+    }
+    let copy = xs.clone()
+    xs[0].b = 77
+    return copy.len() == xs.len() && copy[0].b == 2 && copy[copy.len() - 1].c[0] == len - 1
+}
+
+fn texts() -> bool {
+    let mut t = String()
+    for i in 0..5000 {
+        t += format!("{},", i)
+    }
+    let before = t.clone()
+    t.insert_str_at(0, "abc")
+    for _ in 0..3 {
+        let _ = t.remove_at(0)
+    }
+    return t == before
+}
+
+fn main() {
+    for len in [12, 100, 1023, 1024, 1025, 2048, 2049, 3000, 10000, 50000] {
+        println!("{} {} {} {}", len, numbers(len), bytes(len as usize), wides(len as u32))
+    }
+    println!("{}", texts())
+
+    let mut counted = List<Counted>()
+    counted.push(Counted{ n: 1 })
+    println!("{}", counted.clone()[0].n)
+    let none_yet = List<i32>()
+    println!("{}", none_yet.clone().len())
+    let mut names = List<String>()
+    names.push(String::from("a name longer than what is held inside"))
+    let other = names.clone()
+    names[0].push('!')
+    println!("{} {}", other[0], names[0])
+}

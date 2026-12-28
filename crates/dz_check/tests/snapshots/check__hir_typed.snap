@@ -6822,23 +6822,42 @@ body copy List -> void
         local _0 self: List<T>
       field #1: usize
         local _1 other: &List<T>
-    for _3 i
-      range: usize..usize
-        int 0: i32
-        field #1: usize
-          local _1 other: &List<T>
+    if: void
+      type-query T::is_trivially_copyable: bool
       block
         block-value: void
           block
-            builtin construct: void
-              index: T
+            builtin memcpy: void
+              cast: ^mut u8
                 field #0: own ^mut T
                   local _0 self: List<T>
-                local _3 i: usize
-              index: T
+              cast: ^u8
                 field #0: own ^mut T
                   local _1 other: &List<T>
-                local _3 i: usize
+              binary *: usize
+                field #1: usize
+                  local _1 other: &List<T>
+                type-query T::size: usize
+      block
+        block-value: void
+          block
+            for _3 i
+              range: usize..usize
+                int 0: i32
+                field #1: usize
+                  local _1 other: &List<T>
+              block
+                block-value: void
+                  block
+                    builtin construct: void
+                      index: T
+                        field #0: own ^mut T
+                          local _0 self: List<T>
+                        local _3 i: usize
+                      index: T
+                        field #0: own ^mut T
+                          local _1 other: &List<T>
+                        local _3 i: usize
     assign =
       field #1: usize
         local _0 self: List<T>
