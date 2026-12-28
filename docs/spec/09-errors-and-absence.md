@@ -55,6 +55,8 @@ fn checked_hp(hp: i32) !-> i32 {
   a `T?` parameter, an assignment, and the arms of an `if` or `switch` whose other arms are
   `T?` or `none`. So `if alive { 100 } else { none }` is an `i32?`. A `T?` never becomes a
   `T` without `or`. (D-0053)
+- **A literal is read as what the optional holds**: `(5, 7)` where a `(i64, f32)?` is wanted, `[1, 2]` for a
+  `([2]i64)?`, `&[1, 2]` for a `(&[]i64)?`, `"x"` for a `(const &cstr)?`, and a closure for a `(view fn(i32) -> i64)?`. (T-1528)
 - `none` is a keyword literal, valid only where a `T?` is expected (`DZ0521` elsewhere).
 - `error(...)` builds an `Error`, and is valid only in a `!->` function (`DZ0516` elsewhere).
   It takes an optional code, a format string, and arguments (§12.9), which it formats into

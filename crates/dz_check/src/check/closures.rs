@@ -17,7 +17,7 @@ impl Body<'_, '_> {
         // A generic call inferring its type arguments asks what this closure returns: with no
         // result written, it is what the body's `return`s give, not the expected type's.
         let from_body = std::mem::take(&mut self.closure_ret_from_body) && c.ret.is_none();
-        let wanted = match expected.map(|t| self.subst(t)) {
+        let wanted = match self.wanted_inside(expected) {
             Some(Ty::Fn { params, ret, kills, main_thread, .. }) => {
                 Some((params, ret, kills, main_thread))
             }

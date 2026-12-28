@@ -1,0 +1,113 @@
+// A tuple, an array, a closure or a `&` of one, written out where an optional is wanted, has the
+// type inside it, as `5` where an `i64?` is wanted is an `i64` (spec §9.1, T-1528). And a tuple's
+// parts convert to a base or a trait's object as an array's elements do.
+
+trait Named {
+    fn number(&self) -> i32
+}
+
+struct Unit {
+    pub hp: i32 = 0
+}
+
+struct Orc : Unit {
+    pub rage: u64 = 9
+}
+
+impl Named for Unit {
+    fn number(&self) -> i32 {
+        return hp
+    }
+}
+
+struct Panel {
+    pub at:   (i64, u8)?
+    pub size: ([2]f32)?
+}
+
+fn pair(found: bool) -> (i64, f32)? {
+    return if found {
+        (5, 7)
+    } else {
+        none
+    }
+}
+
+fn grid() -> ([2]i64)? {
+    return [50, 70]
+}
+
+fn show(a: (i64, u8)?) {
+    if let c = a {
+        println!("{} {}", c.0, c.1)
+    } else {
+        println!("none")
+    }
+}
+
+fn main() {
+    let far: i64 = 5000000000
+    if let c = pair(true) {
+        println!("{} {}", c.0 + far, c.1 / 2)
+    }
+    println!("{}", pair(false) == none)
+    if let c = grid() {
+        println!("{}", c[1] + far)
+    }
+    show((far, 7))
+    show(none)
+    let p = Panel{ at: (5, 7), size: [1, 2.5] }
+    show(p.at)
+    if let c = p.size {
+        println!("{}", c[1])
+    }
+
+    let mut many = List<(i64, u8)?>()
+    many.push((3, 4))
+    many.push(none)
+    for &one in many {
+        show(one)
+    }
+    let two: [2](i64, u8)? = [(1, 2), none]
+    show(two[0])
+
+    let slice: (&[]i64)? = &[1, 2]
+    if let c = slice {
+        println!("{}", c[1] + far)
+    }
+    let one: (&(i64, u8))? = &(8, 9)
+    if let c = one {
+        println!("{}", c.0 + far)
+    }
+    let widen: (view fn(i32) -> i64)? = fn(a) { return a as i64 }
+    let w = widen or return
+    println!("{}", w(4) + far)
+
+    let plain: const &cstr = "imp"
+    let texts: [2](const &cstr)? = [plain, "orc"]
+    for &one in texts {
+        println!("{}", (one or "none") as &str)
+    }
+    let ends: (&[]i64)? = [3, 4]
+    if let e = ends {
+        println!("{}", e.len())
+    }
+
+    let orc = Orc{ hp: 40 }
+    let r = &orc.hp
+    let near: (&Unit, i32) = (&orc, 7)
+    let both: (^Unit, ^Named) = (&orc, &orc)
+    let read: (i32, u8)? = (r, 1)
+    println!("{} {} {}", near.0.hp, unsafe {
+        both.0.hp
+    }, unsafe {
+        both.1.number()
+    })
+    if let c = read {
+        println!("{}", c.0)
+    }
+    let kept: (Rc<Unit>, i32) = (Rc<Orc>(Orc{ hp: 60 }), 7)
+    if let &u = kept.0 {
+        println!("{}", u.hp)
+    }
+}

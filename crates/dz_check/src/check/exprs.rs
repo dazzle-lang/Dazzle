@@ -118,14 +118,14 @@ impl Body<'_, '_> {
         // And static C text a borrowed C string (T-0112).
         if checked.ty == Ty::ConstCStr
             && !lends_place
-            && !matches!(expected.map(|t| self.subst(t)), Some(Ty::ConstCStr | Ty::RawCStr))
+            && !matches!(self.wanted_inside(expected), Some(Ty::ConstCStr | Ty::RawCStr))
         {
             self.hir.set_expr_type(checked.id, Ty::CStr);
             checked.ty = Ty::CStr;
         }
         // So is a static table a read-only slice (§5.3, T-0110).
         if let Ty::ConstSlice(elem) = checked.ty.clone() {
-            let wanted = matches!(expected.map(|t| self.subst(t)), Some(Ty::ConstSlice(_)));
+            let wanted = matches!(self.wanted_inside(expected), Some(Ty::ConstSlice(_)));
             if !wanted && !lends_place {
                 let read = Ty::Slice { mutable: false, elem };
                 self.hir.set_expr_type(checked.id, read.clone());
@@ -256,12 +256,10 @@ impl Body<'_, '_> {
             }
             // A string literal is a `cstr` wherever a `cstr` is wanted: it already sits in
             // static storage with a zero after its last byte, so nothing is copied and C++
-            // sees the literal itself (spec §5.3, §18.39).
+            // sees the literal itself (spec §5.3, §18.39). So it is where a `(&cstr)?` is (T-0712).
             ExprKind::Str(text) => {
-                let ty = match expected.map(|t| self.subst(t)) {
+                let ty = match self.wanted_inside(expected) {
                     Some(t @ (Ty::CStr | Ty::ConstCStr | Ty::RawCStr)) => t,
-                    // And the C string of a `(&cstr)?`, which becomes its optional (T-0712).
-                    Some(Ty::Optional(t)) if *t == Ty::CStr => Ty::CStr,
                     // And a `const &str` wherever one is wanted, or a `(const &str)?`: it
                     // never dies (spec §5.3, T-0611).
                     _ if self.wants_const_str(expected) => Ty::ConstStr,
@@ -271,9 +269,8 @@ impl Body<'_, '_> {
                 self.mk(e, ty, kind)
             }
             ExprKind::RawStr(text) => {
-                let ty = match expected.map(|t| self.subst(t)) {
+                let ty = match self.wanted_inside(expected) {
                     Some(t @ (Ty::CStr | Ty::ConstCStr | Ty::RawCStr)) => t,
-                    Some(Ty::Optional(t)) if *t == Ty::CStr => Ty::CStr,
                     _ if self.wants_const_str(expected) => Ty::ConstStr,
                     _ => Ty::Str,
                 };
@@ -363,9 +360,10 @@ impl Body<'_, '_> {
                 self.tuple_with_spread(e, elems, expected)
             }
             ExprKind::Tuple(elems) => {
-                let checked: Vec<Checked> = match expected.map(|t| self.subst(t)) {
+                let want = self.wanted_inside(expected);
+                let checked: Vec<Checked> = match &want {
                     Some(Ty::Tuple(want)) if want.len() == elems.len() => {
-                        elems.iter().zip(&want).map(|(x, w)| self.expr(x, Some(w))).collect()
+                        elems.iter().zip(want).map(|(x, w)| self.expr(x, Some(w))).collect()
                     }
                     _ => elems
                         .iter()
@@ -378,11 +376,14 @@ impl Body<'_, '_> {
                 let mut tys: Vec<Ty> = checked.iter().map(|c| c.ty.defaulted()).collect();
                 // An array where the tuple is wanted to hold a slice is one there, as an
                 // array's element is: `(1, &[2, 3])` as an `(i32, &[]i32)` (T-0771). So is a
-                // `T` a `T?`: `(6, 7)` as an `(i32?, u8)` (T-0811).
-                if let Some(Ty::Tuple(want)) = expected.map(|t| self.subst(t)) {
+                // `T` a `T?`: `(6, 7)` as an `(i32?, u8)` (T-0811), and a `&Derived` a `&Base`.
+                if let Some(Ty::Tuple(want)) = want {
                     if want.len() == tys.len() {
-                        for (ty, want) in tys.iter_mut().zip(want) {
-                            if crate::lift::converts(&want, ty) && assignable(&want, ty) {
+                        for ((ty, want), x) in tys.iter_mut().zip(want).zip(elems) {
+                            if self.base_convertible(&want, ty) || self.handle_upcast(&want, ty) {
+                                self.expect(&want, ty, x.span);
+                                *ty = want;
+                            } else if crate::lift::converts(&want, ty) && assignable(&want, ty) {
                                 *ty = want;
                             }
                         }
@@ -392,6 +393,8 @@ impl Body<'_, '_> {
                 self.mk(e, Ty::Tuple(tys), hir::ExprKind::Tuple(parts))
             }
             ExprKind::Ref { mutable, expr } => {
+                let wanted = self.wanted_inside(expected);
+                let expected = wanted.as_ref();
                 // `&[]` where a slice is wanted is the empty slice `[]` is there, and views nothing.
                 if let ExprKind::ArrayLit(elems) = &expr.kind {
                     if elems.is_empty() && self.wants_slice(expected, *mutable) {
@@ -634,10 +637,10 @@ impl Body<'_, '_> {
                 let hint = matches!(target, Ty::CStr).then_some(&target).or(wide.as_ref());
                 let mark = self.hir.mark();
                 let from = self.expr(expr, hint);
+                let from = self.held_operand(from, expr.span);
                 if matches!(target, Ty::Char) && !self.integer_as_char(&from.ty, expr, e.span) {
                     return self.mk(e, Ty::Error, hir::ExprKind::Error);
                 }
-                let from = self.held_operand(from, expr.span);
                 if !self.builtin_cast(&from.ty, &target, e.span) {
                     return self.written_as(expr, from, mark, &target, e);
                 }

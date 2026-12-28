@@ -507,6 +507,15 @@ impl Body<'_, '_> {
         }
     }
 
+    /// The type a tuple or an array written out, or a closure, has where `expected` is wanted: `(5, 7)` where an
+    /// `(i64, f32)?` is wanted is an `(i64, f32)`, which is then there (spec §9.1, T-1528).
+    pub(super) fn wanted_inside(&self, expected: Option<&Ty>) -> Option<Ty> {
+        match expected.map(|t| self.subst(t))? {
+            Ty::Optional(inner) => Some((*inner).clone()),
+            t => Some(t),
+        }
+    }
+
     /// `[1, 2, 3]` (spec §5.3).
     ///
     /// The element type comes from the annotation when there is one — including from a
@@ -520,7 +529,7 @@ impl Body<'_, '_> {
         e: &Expr,
         expected: Option<&Ty>,
     ) -> Checked {
-        let want = expected.map(|t| self.subst(t));
+        let want = self.wanted_inside(expected);
         // `[]` where a slice is wanted is a slice of nothing, not of an array that is about to
         // go: it views no memory, so it may be kept and returned (spec §5.3, D-0228).
         if let (true, Some(ty)) = (elems.is_empty(), want.as_ref().and_then(slice_wanted)) {

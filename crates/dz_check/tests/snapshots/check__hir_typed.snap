@@ -9081,10 +9081,11 @@ body method SlotMap::get -> (&T)?
           none: (&T)?
     return: !
       ref: &T
-        call-method Index::index: &T
-          field #0: List<T>
-            local _0 self: SlotMap<T>
-          local _2 place: usize
+        deref: T
+          call-method Index::index: &T
+            field #0: List<T>
+              local _0 self: SlotMap<T>
+            local _2 place: usize
 body method SlotMap::get_mut -> (&mut T)?
   param _0 self: SlotMap<T>
   param _1 k: Key<T>
@@ -9098,10 +9099,11 @@ body method SlotMap::get_mut -> (&mut T)?
           none: (&mut T)?
     return: !
       ref mut: &mut T
-        call-method IndexMut::index_mut: &mut T
-          field #0: List<T>
-            local _0 self: SlotMap<T>
-          local _2 place: usize
+        deref: T
+          call-method IndexMut::index_mut: &mut T
+            field #0: List<T>
+              local _0 self: SlotMap<T>
+            local _2 place: usize
 body method SlotMap::contains -> bool
   param _0 self: SlotMap<T>
   param _1 k: Key<T>

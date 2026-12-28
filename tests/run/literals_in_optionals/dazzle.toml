@@ -1,0 +1,9 @@
+[module]
+name    = "literals_in_optionals"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
