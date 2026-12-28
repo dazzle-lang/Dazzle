@@ -2165,7 +2165,12 @@ fn msvc_link(
 /// accepted, and what is missing is a definition, most often a library's that nothing
 /// compiles, so that is told apart from the rest, as the C++ build did.
 fn link_failed(cc: &str, o: &std::process::Output, ws: &dz_project::Workspace) {
-    let text = crate::toolchain::complaints(cc, o);
+    let mut text = crate::toolchain::complaints(cc, o);
+    // Clang on Windows links with `link.exe` where it has no `lld-link` to use, and that says all
+    // it has to say on standard output: the driver only adds that it failed (T-1512).
+    if !crate::toolchain::is_msvc(cc) {
+        text.insert_str(0, &String::from_utf8_lossy(&o.stdout));
+    }
     // Not a library the program asked for but the C library itself (T-0347): on Linux, a
     // package of its own, which says what to install rather than to check a recipe.
     if cfg!(target_os = "linux") && crate::build::libc_missing(&text) {

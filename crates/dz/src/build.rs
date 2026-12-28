@@ -327,7 +327,8 @@ pub(crate) fn linker_failure(stderr: &str) -> bool {
 /// - GNU ld: `cannot find -lSDL2` (newer ones add `: No such file or directory`);
 /// - lld: `unable to find library -lSDL2`, and mold `library not found: SDL2`;
 /// - Apple's ld: `library not found for -lSDL2`, and since Xcode 15 `library 'SDL2' not found`;
-/// - `link.exe`: `LNK1181: cannot open input file 'SDL2.lib'`, and lld-link
+/// - `link.exe`: `LNK1181: cannot open input file 'SDL2.lib'`, `LNK1104: cannot open file` where a
+///   folder to look in was given, and lld-link
 ///   `could not open 'SDL2.lib': no such file or directory`.
 pub(crate) fn missing_library(text: &str) -> Option<String> {
     // After `-l`: up to the end of the word, less a colon ld puts after it. `-l:file.a`,
@@ -364,7 +365,7 @@ pub(crate) fn missing_library(text: &str) -> Option<String> {
                 return Some(rest[..end].to_owned());
             }
         }
-        for mark in ["cannot open input file", "could not open"] {
+        for mark in ["cannot open input file", "cannot open file", "could not open"] {
             if let Some(name) = line.find(mark).and_then(|i| quoted_lib(&line[i + mark.len()..])) {
                 return Some(name);
             }
@@ -466,6 +467,7 @@ mod tests {
             ("ld: library not found for -lSDL2\nclang: error: linker command failed", "SDL2"),
             ("ld: library 'SDL2' not found\nclang: error: linker command failed", "SDL2"),
             ("LINK : fatal error LNK1181: cannot open input file 'SDL2-static.lib'", "SDL2-static"),
+            ("LINK : fatal error LNK1104: cannot open file 'SDL2.lib'", "SDL2"),
             ("lld-link: error: could not open 'C:/x/lib/SDL2.lib': no such file or directory", "SDL2"),
         ];
         for (text, name) in cases {

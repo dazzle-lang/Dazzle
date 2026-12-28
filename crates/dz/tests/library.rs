@@ -351,7 +351,8 @@ fn a_library_is_not_run_profiled_or_built_for_the_web() {
 }
 
 /// A library that is there built already is linked by its name, from the folder it is in: `link_libs`
-/// and `lib_dirs` (spec §15.1, T-0882). One that is not there is named.
+/// and `lib_dirs` (spec §15.1, T-0882). One that is not there is named, and so is what a program that
+/// asks for none is missing (T-1512).
 #[test]
 fn a_library_built_already_is_linked_by_name() {
     let Some(cc) = c_compiler() else { return };
@@ -374,7 +375,7 @@ fn a_library_built_already_is_linked_by_name() {
         format!(
             "[module]\nname = \"game\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n\
              engine = {{ cpp = \"engine\" }}\n\n[cpp.libs.engine]\nroot = \"{built}\"\ninclude_dirs = [\".\"]\nimport = [\"engine.h\"]\n\
-             lib_dirs = [\".\"]\nlink_libs = [\"{lib}\"]\n\n\
+             lib_dirs = [\".\"]\nlink_libs = [{lib}]\n\n\
              [build]\noutput = \"executable\"\n"
         )
     };
@@ -392,12 +393,15 @@ fn a_library_built_already_is_linked_by_name() {
             .output()
             .unwrap()
     };
-    let o = run("engine");
+    let o = run("\"engine\"");
     assert!(o.status.success(), "{}", said(&o));
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim_end(), "42", "{}", said(&o));
-    let o = run("no_such_engine");
+    let o = run("\"no_such_engine\"");
     assert!(!o.status.success(), "{}", said(&o));
-    assert!(said(&o).contains("no_such_engine"), "{}", said(&o));
+    assert!(said(&o).contains("could not find the library `no_such_engine`"), "{}", said(&o));
+    let o = run("");
+    assert!(!o.status.success(), "{}", said(&o));
+    assert!(said(&o).contains("engine_twice"), "{}", said(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
