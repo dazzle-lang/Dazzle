@@ -5230,3 +5230,9 @@ it compared the comments without their order. Comments put in at random over 5,3
 
 The check that nothing a fetched package names leads out of its checkout followed every path of every recipe to its end, and the checkout's own again each time. A load keeps where each folder is, and asks of a
 file only whether it is a link. A folder that is not there yet is not kept: a later package of the same load may be fetched into it, with a link in it.
+
+## A link that failed once (T-1502; 2026-12-28)
+
+A build whose link fails with link-time optimisation is made without it, and that was remembered for good, for a compiler that cannot. On the machine that found it every
+one of the 32 failures remembered was something else: a linker killed, one out of memory, a folder not there. The program built after it is slower and says so in a note nobody
+reads, and one of them was a side of a benchmark, which made a change look a quarter faster than it was. The link is tried twice, the failure kept a day, and the benchmarks stop at that note.

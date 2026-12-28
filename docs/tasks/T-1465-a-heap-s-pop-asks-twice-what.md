@@ -12,7 +12,7 @@ filed: 2026-12-27
 down now, the larger child coming up at each level, and the element goes up from there: one comparison a level and no branch on it. `push` and `pop` hold the element out and move the others
 once, where a swap moved both. This is what a pathfinder's queue does.
 
-Pushing and popping 100,000 numbers: 8.97 ms before, 4.40 after, 4.86 in Rust. The bench suite's `astar` takes 0.64 to 0.76 of its time before (`bench_ab`, two runs of it), with the same peak. Which of two equal elements comes out first was never said, and may differ. Windows, i5-13500, clang, release, the least of 7 runs with the sides taken in turn.
+Pushing and popping 100,000 numbers: 8.97 ms before, 4.40 after, 4.86 in Rust. The bench suite's `astar` takes 298 ms, against 386 with 0.6.0, with the same peak (first written here as 0.64 to 0.76 of its time, one side of which was built without link-time optimisation, T-1502). Which of two equal elements comes out first was never said, and may differ. Windows, i5-13500, clang, release, the least of 7 runs with the sides taken in turn.
 
 ## Where the code is
 

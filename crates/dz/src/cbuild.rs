@@ -545,8 +545,10 @@ pub fn build(
         .then(|| crate::toolchain::lto(&cc, optimize, !msvc && crate::build::is_gcc(&cc)));
     // Not every toolchain links with it: clang whose system linker has no LLVM plugin, for
     // one. A link that fails with it is tried once without it, and says so; where that works
-    // it is remembered, for this compiler and these flags, so later builds do not compile
-    // everything twice for a link known to fail (T-0183). Only then: a missing definition
+    // it is remembered for a day, for this compiler and these flags, so later builds do not
+    // compile everything twice for a link known to fail (T-0183). Not for longer: a link that
+    // ran out of memory, or was killed, left every later build of the project without it, a
+    // quarter slower (T-1502). Only where it works without: a missing definition
     // fails the link without it too, and that says nothing about the toolchain. Keyed by the
     // project's folder too, which the link names in its cache's path: a link that failed for
     // one project's path turned LTO off for every project built with that compiler (T-0498).
@@ -567,13 +569,17 @@ pub fn build(
         }
         user_obj_dir(c_dir).join(format!("no-lto-{:016x}", fnv1a(&key)))
     });
+    // The marker, where this build is without it for one: an input of the build, so that the
+    // program is built again once it is deleted, as the note says to.
+    let mut left_out = None;
     if let (Some(no_lto), Some(kind)) = (&no_lto, &lto) {
-        if no_lto.exists() {
+        if in_force(no_lto) {
             eprintln!(
                 "note: building without link-time optimisation: {cc} could not link with \
                  `{kind}` before; delete {} to try again",
                 no_lto.display()
             );
+            left_out = Some(no_lto.clone());
             lto = None;
         }
     }
@@ -1071,7 +1077,17 @@ pub fn build(
     }
     link.args(&extra);
     if let (Some(_), Some(no_lto)) = (&lto, &no_lto) {
-        let o = match link.output() {
+        let failed = |o: &std::process::Output| {
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            crate::build::linker_failure(&stderr)
+                && crate::build::missing_library(&stderr).is_none()
+        };
+        // Tried again as it is first: what stopped it may be over (T-1502).
+        let made = match link.output() {
+            Ok(o) if !o.status.success() && failed(&o) => link.output(),
+            made => made,
+        };
+        let o = match made {
             Ok(o) => o,
             Err(e) => {
                 eprintln!("error: cannot run `{driver}`: {e}");
@@ -1080,9 +1096,7 @@ pub fn build(
         };
         if !o.status.success() {
             let stderr = String::from_utf8_lossy(&o.stderr);
-            if !crate::build::linker_failure(&stderr)
-                || crate::build::missing_library(&stderr).is_some()
-            {
+            if !failed(&o) {
                 link_failed(&driver, &o, ws);
                 return Err(ExitCode::FAILURE);
             }
@@ -1141,6 +1155,7 @@ pub fn build(
             lib_objects.push(to);
         }
         timings.lap("link", started);
+        lib_objects.extend(left_out);
         return Ok(Built {
             exe,
             cc,
@@ -1164,6 +1179,7 @@ pub fn build(
         }
         exe = web_page(&exe, &name)?;
     }
+    lib_objects.extend(left_out);
     Ok(Built {
         exe,
         cc,
@@ -1631,6 +1647,14 @@ const MSVC_QUIET: [&str; 10] = [
     "/wd4100", "/wd4189", "/wd4310", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4717",
     "/wd4723", "/wd4756",
 ];
+
+/// Whether the marker of a link that failed with link-time optimisation is to be heeded: for a
+/// day, after which the next build that has something to do tries again.
+fn in_force(marker: &Path) -> bool {
+    let Ok(written) = std::fs::metadata(marker).and_then(|m| m.modified()) else { return false };
+    // One whose time is still to come was written by a clock since put right.
+    written.elapsed().is_ok_and(|age| age < std::time::Duration::from_secs(24 * 60 * 60))
+}
 
 /// The C compiler: `--cc`, else `DZ_CC`, else the manifest's `cc` (its
 /// `[build.target.<os>]` first), else for a debug build the TCC shipped with `dz` (T-0347),

@@ -369,6 +369,9 @@ def dz_build(dz, project, cxx, mode, tcc=False, watch=False):
     if out.returncode != 0:
         which = "the bundled TCC" if tcc else cxx
         sys.exit(f"dz build --{mode} failed for {project.name} with {which}:\n{out.stdout}{out.stderr}")
+    # Not the program that is to be measured (T-1502).
+    if "without link-time optimisation" in out.stderr:
+        sys.exit(f"{project.name}: built without link-time optimisation:\n{out.stderr}")
     if tcc:
         stamps = list((project / "build" / "c" / "obj" / "dz").glob("*.stamp"))
         if not any(str(bundled_tcc(dz)) in s.read_text(encoding="utf-8", errors="replace")

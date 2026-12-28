@@ -583,6 +583,71 @@ fn a_release_build_in_a_folder_with_a_comma_and_a_space_keeps_link_time_optimisa
     assert!(markers.is_empty(), "a no-LTO marker was written: {markers:?}");
 }
 
+/// A link with link-time optimisation that fails is tried again as it is, since what stopped it
+/// may be over; one that fails twice is made without, and the program is built again, with
+/// nothing edited, once the marker the note names is deleted (T-1502). A linker killed once
+/// left every later build of the project without it. The compiler here is a script that
+/// refuses as many links as its file says.
+#[cfg(unix)]
+#[test]
+fn a_link_that_failed_once_keeps_link_time_optimisation() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(cc) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
+        return;
+    };
+    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|d| d.join(&cc))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from(&cc));
+    let dir = copy_fixture("hello", &format!("dz_lto_once_{}", std::process::id()));
+    let bin = dir.join("compiler");
+    std::fs::create_dir_all(&bin).unwrap();
+    let left = dir.join("refusals");
+    let wrapper = bin.join(real.file_name().unwrap());
+    let script = format!(
+        "#!/bin/sh\nn=$(cat '{left}')\ncase \" $* \" in\n  *\" -c \"*) ;;\n  *-flto*)\n    \
+         if [ \"$n\" -gt 0 ]; then echo $((n - 1)) > '{left}'; \
+         echo 'linker command failed with exit code 143' >&2; exit 1; fi ;;\nesac\n\
+         exec '{}' \"$@\"\n",
+        real.display(),
+        left = left.display(),
+    );
+    std::fs::write(&wrapper, script).unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cache = dir.join("cache");
+    let build = |refusals: u32| {
+        std::fs::write(&left, format!("{refusals}\n")).unwrap();
+        let out = Command::new(dz())
+            .args(["build", "--release", "--cc", wrapper.to_str().unwrap(), dir.to_str().unwrap()])
+            .env("DZ_CACHE_DIR", &cache)
+            .env_remove("DZ_CFLAGS")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{stderr}");
+        let left = std::fs::read_to_string(&left).unwrap().trim().parse::<u32>().unwrap();
+        (stderr.contains("without link-time optimisation"), refusals - left)
+    };
+    let markers = || {
+        let found = std::fs::read_dir(cache.join("obj")).into_iter().flatten().flatten();
+        found
+            .map(|e| e.path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("no-lto-"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(build(1), (false, 1), "the second try links");
+    assert!(markers().is_empty());
+    std::fs::remove_dir_all(dir.join("build")).unwrap();
+    assert_eq!(build(2), (true, 2), "two refusals and it is linked without");
+    let [marker] = &markers()[..] else { panic!("one marker") };
+    // Heeded for as long as it is there.
+    assert_eq!(build(1).1, 0);
+    std::fs::remove_file(marker).unwrap();
+    assert_eq!(build(1), (false, 1), "built again, with it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// T-0196 — a debug build links with `mold` or `lld` when one is installed and the compiler
 /// links with it, and with the default linker otherwise. Neither is assumed to be on the
 /// machine: the test puts its own on the `PATH`, a `ld.mold` that always fails, which must be
