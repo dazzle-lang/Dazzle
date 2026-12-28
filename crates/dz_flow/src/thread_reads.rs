@@ -227,19 +227,28 @@ impl ThreadReads {
             })
             .collect();
         let mut given: Vec<(usize, usize, Target, At, InFile)> = Vec::new();
-        for n in walked(program, &bodies, table, res) {
+        // A walk reads its body alone, so any thread may do it.
+        let walks = walked(program, &bodies, table, res);
+        let found = dz_span::share::on_each(
+            &walks,
+            |n| program[*n].exprs.len(),
+            |n| {
+                let found = crate::ties::body::given_to_threads(program[*n], table, res);
+                (found.read_on_threads, found.params_given)
+            },
+        );
+        for (n, (read_on_threads, params_given)) in walks.into_iter().zip(found) {
             let body = program[n];
-            let found = crate::ties::body::given_to_threads(body, table, res);
             let param = |l| body.params.iter().position(|p| *p == l);
             let params = &mut bodies[n].params;
-            for (l, at) in found.read_on_threads {
+            for (l, at) in read_on_threads {
                 if let Some(i) = param(l) {
                     if !params.iter().any(|(p, _)| *p == i) {
                         params.push((i, (body.file, at)));
                     }
                 }
             }
-            for (l, target, at, span) in found.params_given {
+            for (l, target, at, span) in params_given {
                 if let Some(i) = param(l) {
                     given.push((n, i, target, at, (body.file, span)));
                 }
