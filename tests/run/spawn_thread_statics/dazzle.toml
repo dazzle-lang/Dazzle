@@ -1,0 +1,9 @@
+[module]
+name = "spawn_thread_statics"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

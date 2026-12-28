@@ -1,0 +1,30 @@
+// A spawned function may change what its own thread's statics own (spec §6.7, §22.11, D-0275,
+// T-1486): nothing outside the thread refers to them.
+
+#[thread_local]
+static NOTES: String = String()
+
+#[thread_local]
+static SEEN: List<String> = List<String>()
+
+fn work(n: i32) kills NOTES {
+    NOTES = format!("notes of thread {}", n)
+    println!("{}", NOTES)
+}
+
+fn grows(n: i32) kills SEEN@items {
+    for i in 0..n {
+        SEEN.push(format!("text number {}", i))
+    }
+    println!("{}", SEEN.len())
+}
+
+fn main() {
+    NOTES = String("the notes of main, on the heap")
+    let mine = NOTES.as_str()
+    let mut t = spawn(work, 100)
+    t.join()
+    let mut u = spawn(grows, 50)
+    u.join()
+    println!("{} {}", mine, SEEN.len())
+}

@@ -577,6 +577,7 @@ impl Body<'_, '_> {
                     if sig.is_unsafe {
                         self.require_unsafe_call(span, &sig, &name);
                     }
+                    self.entry_of_a_thread(sym, &mut sig, args);
                     let args = self.check_args(&sig, args, span, &name);
                     let ty = fallible_result(&sig, self.subst(&sig.ret));
                     let callee = hir::Callee::Fn { sym, type_args };
@@ -906,6 +907,22 @@ impl Body<'_, '_> {
         self.refuse_abstract(sym, span);
         let callee = hir::Callee::Ctor { owner: sym, index };
         Some(self.mk(e, ty, hir::ExprKind::Call { callee, args }))
+    }
+
+    /// The function given to `spawn` may kill what is under a `#[thread_local]` static: it is the
+    /// new thread's first, so nothing called it that could hold a view of the thread's own (spec
+    /// §6.7, §22.11, D-0275). So the parameter's type allows what the function kills of those.
+    fn entry_of_a_thread(&mut self, sym: SymbolId, sig: &mut FnSig, args: &[Expr]) {
+        let spawns = self.cx.prelude_decl("spawn", SymbolKind::Fn) == Some(sym);
+        let (true, Some(entry), Some(first)) = (spawns, args.first(), sig.params.first_mut())
+        else {
+            return;
+        };
+        let Ty::Fn { kills: given, .. } = self.expr_quiet_as(entry, &first.ty) else { return };
+        let own = given.of_statics(|s| self.cx.table.is_thread_local(s));
+        if let (Ty::Fn { kills, .. }, false) = (&mut first.ty, own.kills_no_static()) {
+            *kills = own;
+        }
     }
 
     /// `Event::Sound(5)`: a variant carrying a struct is built as its struct is, so the

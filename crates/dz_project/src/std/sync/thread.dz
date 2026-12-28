@@ -68,6 +68,9 @@ struct Start<F, P> {
 /// holds no `Rc`, no view and no raw pointer (§22.2), and `entry` is a plain `fn(..A)`, which a
 /// `#[main_thread]` function is not, so it touches no plain static and calls no C that needs
 /// the main thread (§22.5).
+///
+/// `entry` may change what its own thread's `#[thread_local]` statics own, and says so in its
+/// `kills` clause. Nothing outside the thread refers to those, so who calls `spawn` does not.
 /// @param entry the function the thread runs
 /// @param args what `entry` is called with, moved to the thread
 pub fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread {

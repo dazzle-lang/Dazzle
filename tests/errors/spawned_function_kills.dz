@@ -1,0 +1,29 @@
+// expect: DZ0568, DZ0568
+//
+// What a spawned function may kill is its own thread's statics alone, and `spawn` is `std`'s: another
+// function that takes one runs it on the thread that calls (spec §6.7, §22.11, D-0275, T-1486).
+
+#[thread_local]
+static NOTES: String = String()
+
+static SHARED: String = String()
+
+fn work(n: i32) kills NOTES {
+    NOTES = format!("{}", n)
+}
+
+fn shared(n: i32) kills SHARED {
+    unsafe {
+        SHARED = format!("{}", n)
+    }
+}
+
+fn run(f: fn(i32), n: i32) {
+    f(n)
+}
+
+fn main() {
+    run(work, 1)
+    let mut t = spawn(shared, 2)
+    t.join()
+}

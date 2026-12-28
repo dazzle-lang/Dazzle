@@ -1,0 +1,3 @@
+notes of thread 100
+50
+the notes of main, on the heap 0

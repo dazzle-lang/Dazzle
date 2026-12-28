@@ -821,7 +821,9 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   it. A function's clause names only a static every caller can see, so a `pub` function's
   names a `pub` static (`DZ0563`). A result tied to one says so with `in`:
   `fn first() -> &i32 in SCORES.list@items`. A kill of a static inside `unsafe` is vouched for
-  there, and is no kill a clause must name. (D-0094)
+  there, and is no kill a clause must name. (D-0094) The function given to `spawn` (§22.11) is an
+  entry point too, for the kills of `#[thread_local]` statics alone: they are the new thread's own,
+  and nothing outside it refers to them. (D-0275)
 - **A trait method's clause is the most an implementation may kill**, and a function type's is
   the most a function stored in it may. A function type names its parameters when its clause
   does: `fn(world: &mut World) kills world`. There, more than one path is parenthesised,

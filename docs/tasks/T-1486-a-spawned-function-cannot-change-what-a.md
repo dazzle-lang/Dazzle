@@ -2,7 +2,7 @@
 id: T-1486
 title: A function that changes what a `#[thread_local]` static owns cannot be spawned
 milestone: M22
-status: open
+status: done
 kind: bug
 area: language
 filed: 2026-12-27
@@ -33,9 +33,14 @@ spawned function can use a thread's own `String` or `List` only by reading it, o
 **Recommended:** a spawned function is one more entry point, for the kills of `#[thread_local]` statics alone. A plain static is
 refused already, `DZ0592`, and one that synchronises has nothing to kill from outside.
 
+**Done 2026-12-28**, as recommended (D-0275, r523). The call of `spawn` is checked with a parameter whose type allows what the given
+function kills of `#[thread_local]` statics, and no more. `tests/run/spawn_thread_statics` runs it, and
+`tests/errors/spawned_function_kills.dz` has what stays refused.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | a function held to a function type's clause | `DZ0568`, `FN_KILLS_TOO_MUCH`, in `crates/dz_flow/src/ties*` |
+| what `spawn`'s argument may kill | `entry_of_a_thread` in `crates/dz_check/src/check/calls.rs` |
 | `spawn` | `crates/dz_project/src/std/sync/thread.dz` |

@@ -431,6 +431,20 @@ impl FnKills {
         }
     }
 
+    /// Its `kills` paths under the statics that `keep` names, and no other clause.
+    pub fn of_statics(&self, keep: impl Fn(SymbolId) -> bool) -> FnKills {
+        let FnKills::Known { names, paths, statics, keys, .. } = self else {
+            return FnKills::none();
+        };
+        let kept = |p: &&dz_ast::TiePath| matches!(root_of(names, statics, p), Some(At::Static(s)) if keep(s));
+        let mut out = FnKills::none();
+        if let FnKills::Known { names: n, paths: p, statics: s, keys: k, .. } = &mut out {
+            *p = paths.iter().filter(kept).cloned().collect();
+            (*n, *s, *k) = (names.clone(), statics.clone(), keys.clone());
+        }
+        out
+    }
+
     /// Whether no path of its `kills` is under a static.
     pub fn kills_no_static(&self) -> bool {
         let FnKills::Known { names, paths, statics, .. } = self else { return true };
