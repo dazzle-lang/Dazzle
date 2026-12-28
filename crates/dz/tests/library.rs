@@ -350,6 +350,57 @@ fn a_library_is_not_run_profiled_or_built_for_the_web() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A library that is there built already is linked by its name, from the folder it is in: `link_libs`
+/// and `lib_dirs` (spec §15.1, T-0882). One that is not there is named.
+#[test]
+fn a_library_built_already_is_linked_by_name() {
+    let Some(cc) = c_compiler() else { return };
+    let dir = library("dz_library_by_name", "shared-lib", "");
+    std::fs::write(
+        dir.join("src/lib.dz"),
+        "#[export]\nfn engine_twice(n: i32) -> i32 {\n    return n * 2\n}\n",
+    )
+    .unwrap();
+    build(&dir, &cc, &["--debug"]);
+    let built = dir.join("build").display().to_string().replace('\\', "/");
+    let game = dir.join("game");
+    std::fs::create_dir_all(game.join("src")).unwrap();
+    std::fs::write(
+        game.join("src/main.dz"),
+        "fn main() {\n    engine::engine_init()\n    println!(\"{}\", engine::engine_twice(21))\n}\n",
+    )
+    .unwrap();
+    let manifest = |lib: &str| {
+        format!(
+            "[module]\nname = \"game\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n\
+             engine = {{ cpp = \"engine\" }}\n\n[cpp.libs.engine]\nroot = \"{built}\"\ninclude_dirs = [\".\"]\nimport = [\"engine.h\"]\n\
+             lib_dirs = [\".\"]\nlink_libs = [\"{lib}\"]\n\n\
+             [build]\noutput = \"executable\"\n"
+        )
+    };
+    let run = |lib: &str| {
+        std::fs::write(game.join("dazzle.toml"), manifest(lib)).unwrap();
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let paths = std::iter::once(dir.join("build")).chain(std::env::split_paths(&path));
+        Command::new(dz())
+            .arg("run")
+            .arg(&game)
+            .args(["--cc", &cc])
+            .env("PATH", std::env::join_paths(paths).unwrap())
+            .env("LD_LIBRARY_PATH", dir.join("build"))
+            .env("DYLD_LIBRARY_PATH", dir.join("build"))
+            .output()
+            .unwrap()
+    };
+    let o = run("engine");
+    assert!(o.status.success(), "{}", said(&o));
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim_end(), "42", "{}", said(&o));
+    let o = run("no_such_engine");
+    assert!(!o.status.success(), "{}", said(&o));
+    assert!(said(&o).contains("no_such_engine"), "{}", said(&o));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `--cxx` names the C++ compiler, before `[build] cxx`: only a program with C++ in it asks for one.
 #[test]
 fn the_cxx_flag_names_the_cpp_compiler() {

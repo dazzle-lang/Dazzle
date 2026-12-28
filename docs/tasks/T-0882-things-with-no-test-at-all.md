@@ -2,7 +2,7 @@
 id: T-0882
 title: Things with no test at all
 milestone: none
-status: open
+status: done
 kind: feature
 area: testing
 ---
@@ -16,3 +16,6 @@ declares was told twice. DZ0587 is for `std` alone, whose allocators a program c
 DZ0210 and DZ0803 are no longer given.
 
 **Left:** `--cxx`, which no test names, `link_libs`, which only the test of a bad manifest does, and the installers and the hooks, which nothing runs but a release and a session.
+
+**Closed** (2026-12-28). `the_cxx_flag_names_the_cpp_compiler` and `a_library_built_already_is_linked_by_name` in `crates/dz/tests/library.rs` hold `--cxx`, over `[build] cxx`, and `link_libs` with `lib_dirs`.
+The installers have had `crates/dz/tests/install.rs` since T-0822. The hooks are left with no test: they are run by every session, and change no program.
