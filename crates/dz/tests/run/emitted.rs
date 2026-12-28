@@ -559,16 +559,20 @@ fn inline_forces_every_call_in_an_optimised_build() {
         assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "42 120 true");
         let listing = dir.join("listing");
         std::fs::create_dir_all(&listing).unwrap();
+        // As above: a module of small functions has no file of its own.
+        let has_own = dir.join("build/c/inlined.c").exists();
+        let file = if has_own { "inlined" } else { "dz_glue" };
         let out = msvc_command(&cl)
             .args(["/nologo", "/c", "/std:c11", "/experimental:c11atomics", "/utf-8", "/O2"])
             .args(["/DDZ_OPTIMIZE", "/FAs"])
             .arg(format!("/Fa{}\\", listing.display()))
             .arg(format!("/Fo{}\\", listing.display()))
-            .arg(dir.join("build/c/inlined.c"))
+            .arg(dir.join(format!("build/c/{file}.c")))
             .output()
             .unwrap();
         assert!(out.status.success(), "cl /FAs: {}", String::from_utf8_lossy(&out.stdout));
-        let asm = std::fs::read_to_string(listing.join("inlined.asm")).unwrap();
+        let asm = std::fs::read_to_string(listing.join(format!("{file}.asm"))).unwrap();
+        assert!(asm.contains("inlined__fact"), "the listing is of the file with the program");
         let calls: Vec<&str> =
             asm.lines().filter(|l| l.contains("call") && l.contains("inlined__twice")).collect();
         assert!(calls.is_empty(), "`twice` is forced, yet called:\n{}", calls.join("\n"));
