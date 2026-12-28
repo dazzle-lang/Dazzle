@@ -4,3 +4,5 @@ orc elf elf orc orc none elf
 orc
 orc
 orc elf
+12345 none 12345
+elf 12345 none elf

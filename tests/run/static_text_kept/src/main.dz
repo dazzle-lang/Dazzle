@@ -93,4 +93,17 @@ fn main() {
     let nested = ((named(0), 1), [named(1)])
     let r9 = Kind{ name: nested.0.0 }
     println!("{} {}", r9.name, nested.1[0])
+    let found = if s.byte_len() == 2 {
+        named(0)
+    } else {
+        none
+    }
+    let one: (const &str, i32)? = none
+    let other = one or (s.as_str(), 4)
+    println!("{} {} {}", found or s.as_str(), found or "none", other.0)
+    let mut by = HashMap<i32, const &str>()
+    by.insert(1, named(1))
+    let r10 = Kind{ name: by.get(&2) or "none" }
+    let r11 = Kind{ name: by.get(&1) or named(0) }
+    println!("{} {} {} {}", by.get(&1) or s.as_str(), by.get(&2) or s.as_str(), r10.name, r11.name)
 }

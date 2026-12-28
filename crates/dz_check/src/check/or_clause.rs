@@ -302,6 +302,7 @@ impl Body<'_, '_> {
         // does (spec §9.4, D-0215).
         let whole = Ty::Optional(Arc::new(success.clone()));
         let mut first = None;
+        let mut first_is_gone = false;
         let how = match known {
             Some(how) => how,
             None => {
@@ -347,7 +348,33 @@ impl Body<'_, '_> {
                         }
                     }
                 }
-                if matches!(how, OrGives::Success) && !failed {
+                // Static text beside other text is text (spec §5.3, D-0277), as the arms of an `if`
+                // are, and in a copy of it too, whose clause is checked again for a literal.
+                let held = match &how {
+                    OrGives::Success if failed || !assignable(&success, &got) => Some(&success),
+                    OrGives::Copy(t) => Some(t),
+                    _ => None,
+                };
+                let held = held.map(|t| self.subst(t));
+                let text = held.as_ref().map(|t| ty::replace(t, &Ty::ConstStr, &Ty::Str));
+                if let (Some(held), Some(text)) = (held, text) {
+                    if text != held && ty::is_a(&text, &held) {
+                        first_is_gone = true;
+                        let mut fits = |wanted: &Ty| {
+                            again(self);
+                            let (_, got) = check(self, wanted);
+                            let got = self.subst(&got);
+                            assignable(wanted, &got) && self.cx.diags.len() == from.1
+                        };
+                        if !fits(&held) && fits(&text) {
+                            how = match how {
+                                OrGives::Copy(_) => OrGives::Copy(text),
+                                _ => OrGives::Text(text),
+                            };
+                        }
+                    }
+                }
+                if matches!(how, OrGives::Success) && !failed && !first_is_gone {
                     first = Some((made, got));
                 } else {
                     again(self);
@@ -356,8 +383,10 @@ impl Body<'_, '_> {
                 how
             }
         };
+        let mut success = success;
         match how {
             OrGives::Success => {}
+            OrGives::Text(text) => success = text,
             OrGives::Optional => {
                 let (made, given) = check(self, &whole);
                 self.expect_or_clause(&whole, &given, at);
@@ -620,6 +649,8 @@ enum OrGives {
     Optional,
     /// A copy of what the left side refers to, of this type.
     Copy(Ty),
+    /// What its left side holds, read as text that may die, as what the clause gives is.
+    Text(Ty),
 }
 
 /// What each `or` in the clauses being checked was found to give, by its clause, with the type of

@@ -614,7 +614,7 @@ may view a `String`. Nor is a `&mut` of a `const &str` a `&mut &str`, or a `&mut
 Elsewhere it is a `&str`, so `let mut label = "none"` can later take any text. A `const &str`
 value keeps its type where nothing says another: in a `let` with no type, a tuple or an array, the
 arms of an `if` or a `switch`, and a type parameter worked out from it (§8.1). Beside a `&str`, all
-are `&str`. (D-0277) Because nothing kills it, a `const &str` carries no
+are `&str`, and so is what an `or` gives whose fallback is one (§9.4). (D-0277) Because nothing kills it, a `const &str` carries no
 tie (§6.7) and is no view: it can be returned from anything, held in a field and put in a
 container, `List<const &str>`, where a `&str` may not.
 

@@ -1,0 +1,24 @@
+// expect: DZ0413, DZ0413
+//
+// What an `or` gives is text that may die where its fallback is, tied to both, though the left side is
+// static (spec §5.3, §9.4, T-1525).
+
+fn find(n: i32) -> (const &str)? {
+    return if n == 0 {
+        none
+    } else {
+        "orc"
+    }
+}
+
+fn main() {
+    let mut t = String("a text that is long enough for the heap")
+    let v = find(0) or t.as_str()
+    t = String("x")
+    println!("{}", v)
+    let mut u = String("another that is long enough for the heap")
+    let by = HashMap<i32, const &str>()
+    let w = by.get(&1) or u.as_str()
+    u = String("y")
+    println!("{}", w)
+}
