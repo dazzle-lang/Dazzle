@@ -718,7 +718,7 @@ fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
         }
         cx.diags.push(d);
     };
-    let names = |s: &FnSig| -> Rc<[String]> {
+    let names = |s: &FnSig| -> Arc<[String]> {
         s.takes_self
             .map(|_| "self".to_owned())
             .into_iter()
@@ -737,7 +737,7 @@ fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
     };
     let params: Vec<Ty> = got
         .takes_self
-        .map(|mutable| Ty::Ref { mutable, inner: Rc::new(Ty::SelfTy) })
+        .map(|mutable| Ty::Ref { mutable, inner: Arc::new(Ty::SelfTy) })
         .into_iter()
         .chain(got.params.iter().map(|p| p.ty.clone()))
         .collect();
@@ -805,12 +805,12 @@ fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
     // One pair or one home of the implementation's at a time, so the report names it.
     let only = |sends: &[dz_ast::Send], homes: &[dz_ast::TiePath]| FnKills::Known {
         names: names(got),
-        results: Rc::from([]),
-        paths: Rc::from([]),
+        results: Arc::from([]),
+        paths: Arc::from([]),
         statics: got.statics.clone().into(),
         sends: sends.into(),
         homes: homes.into(),
-        lends: Rc::from([]),
+        lends: Arc::from([]),
         keys: got.tie_keys.iter().cloned().collect(),
     };
     let shown = |p: &dz_ast::TiePath| dz_ast::dump::tie_path_str(p);

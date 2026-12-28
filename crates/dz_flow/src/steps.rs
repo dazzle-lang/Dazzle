@@ -42,7 +42,7 @@ pub mod ties;
 mod types;
 mod values;
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
@@ -134,10 +134,10 @@ pub struct Path {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Step {
     /// A struct's field, a base's among them, or a field of a union's payload.
-    Field(Rc<str>),
+    Field(Arc<str>),
     /// A member of a C union, or of an anonymous union in a C struct: it shares its memory with
     /// the others.
-    Overlaid(Rc<str>),
+    Overlaid(Arc<str>),
     /// The field a `#for` is at, of the type it is there: any of them.
     AnyField(FieldTy),
     /// Part `n` of a tuple.
@@ -168,7 +168,7 @@ pub enum Step {
 
 /// The type of a `#for`'s field, `f::Type`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FieldTy(pub Rc<Ty>);
+pub struct FieldTy(pub Arc<Ty>);
 
 impl std::hash::Hash for FieldTy {
     fn hash<H: std::hash::Hasher>(&self, to: &mut H) {
@@ -340,7 +340,7 @@ pub enum Callee {
     /// empty container's.
     DefaultOf(Ty),
     /// A function the compiler writes itself, by its name, `memcpy`.
-    Builtin(Rc<str>),
+    Builtin(Arc<str>),
 }
 
 impl Callee {

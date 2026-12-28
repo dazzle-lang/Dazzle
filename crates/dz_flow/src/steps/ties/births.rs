@@ -8,7 +8,7 @@
 //! Anywhere else is the case that nothing here has a line for.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_check::ItemSig;
 use dz_hir::ty::Ty;
@@ -16,12 +16,13 @@ use dz_hir::{Body, BodyOwner, Callee as Hir, ExprId, ExprKind};
 use dz_resolve::SymbolId;
 
 use super::program::Program;
+use crate::share;
 use crate::steps::{
     types, Callee, Given, Instr, Made, NameId, NameKind, Op, Part, Path, Step, Steps, Terminator,
 };
 
 /// Some birthplaces, in order; none for any there may be.
-pub type Births = Option<Rc<Vec<u32>>>;
+pub type Births = Option<Arc<Vec<u32>>>;
 
 /// Whether one value may be of both.
 pub fn may_meet(a: &Births, b: &Births) -> bool {
@@ -39,7 +40,7 @@ enum Cell {
     Pool,
     Name(BodyOwner, u32),
     Result(BodyOwner),
-    Field(SymbolId, Rc<str>),
+    Field(SymbolId, Arc<str>),
 }
 
 /// What was found: the birthplaces of each cell.
@@ -70,7 +71,7 @@ impl Birthplaces {
 
 struct Finder<'p, 'a> {
     program: &'p Program<'a>,
-    lowered: Vec<(&'a Body, Rc<Steps>)>,
+    lowered: Vec<(&'a Body, Arc<Steps>)>,
     /// The body's own part of each owner's.
     of: HashMap<BodyOwner, usize>,
     cells: HashMap<Cell, usize>,
@@ -85,15 +86,13 @@ struct Finder<'p, 'a> {
 }
 
 pub fn find(program: &Program<'_>) -> Birthplaces {
-    let mut lowered = Vec::new();
-    for (_, body) in program.hir.bodies() {
-        for b in body.with_closures() {
-            if program.is_of_std(&b.owner) {
-                continue;
-            }
-            lowered.extend(program.keep_lowered(b).iter().map(|s| (b, s.clone())));
-        }
-    }
+    let bodies: Vec<&Body> = (program.hir.bodies().flat_map(|(_, body)| body.with_closures()))
+        .filter(|b| !program.is_of_std(&b.owner))
+        .collect();
+    let parts = share::on_each(&bodies, |b| b.exprs.len(), |b| program.keep_lowered(b));
+    let lowered: Vec<_> = (bodies.iter().zip(&parts))
+        .flat_map(|(b, parts)| parts.iter().map(|s| (*b, s.clone())))
+        .collect();
     let of = (lowered.iter().enumerate())
         .filter(|(_, (_, s))| s.part == Part::Body)
         .map(|(i, (b, _))| (b.owner.clone(), i))
@@ -165,7 +164,7 @@ impl Finder<'_, '_> {
         for (i, name) in steps.names.iter().enumerate() {
             if matches!(name.kind, NameKind::Static(_)) && self.is_one(&name.ty) {
                 let i = NameId(i as u32);
-                self.lost(own(i), &Ty::Ref { mutable: true, inner: Rc::new(Ty::Void) });
+                self.lost(own(i), &Ty::Ref { mutable: true, inner: Arc::new(Ty::Void) });
             }
         }
         if steps.part == Part::Body {
@@ -254,7 +253,7 @@ impl Finder<'_, '_> {
     }
 
     /// The field `name` of `sym`, in the struct that declares it.
-    fn field(&self, sym: SymbolId, name: &Rc<str>) -> Cell {
+    fn field(&self, sym: SymbolId, name: &Arc<str>) -> Cell {
         let program = self.program;
         let mut found = Cell::Pool;
         for s in program.table.with_bases(sym) {
@@ -266,10 +265,10 @@ impl Finder<'_, '_> {
         found
     }
 
-    fn instr(&mut self, body: &Body, steps: &Steps, i: &Instr, all: &[(&Body, Rc<Steps>)]) {
+    fn instr(&mut self, body: &Body, steps: &Steps, i: &Instr, all: &[(&Body, Arc<Steps>)]) {
         let own = |n: NameId| Cell::Name(body.owner.clone(), n.0);
         let ty = |n: NameId| &steps.names[n.index()].ty;
-        let refers = Ty::Ref { mutable: true, inner: Rc::new(Ty::Void) };
+        let refers = Ty::Ref { mutable: true, inner: Arc::new(Ty::Void) };
         match &i.op {
             Op::Borrow { to, place, .. } => {
                 if self.is_one(&self.program.type_at(steps, place)) {
@@ -345,7 +344,7 @@ impl Finder<'_, '_> {
         to: Option<NameId>,
         callee: &Callee,
         args: &[NameId],
-        all: &[(&Body, Rc<Steps>)],
+        all: &[(&Body, Arc<Steps>)],
     ) {
         let own = |n: NameId| Cell::Name(body.owner.clone(), n.0);
         let ty = |n: NameId| &steps.names[n.index()].ty;
@@ -493,7 +492,7 @@ impl Finder<'_, '_> {
         let mut sets: Vec<Births> = (bits.iter())
             .map(|b| {
                 let has = |n: &u32| b[*n as usize / 64] & (1 << (n % 64)) != 0;
-                Some(Rc::new((0..self.next).filter(has).collect()))
+                Some(Arc::new((0..self.next).filter(has).collect()))
             })
             .collect();
         // Nothing is put in a field with none but `null`, where anything is. Of all else with none

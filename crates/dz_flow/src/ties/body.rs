@@ -1124,7 +1124,7 @@ pub fn analyse_body_writing(
     body: &Body,
     table: &TypeTable,
     res: &Resolution,
-    writes: std::rc::Rc<crate::rc_writes::RcWrites>,
+    writes: std::sync::Arc<crate::rc_writes::RcWrites>,
 ) -> BodyAnalysis {
     let assumed = Assumed { writes: Some(writes), ..Assumed::default() };
     analyse_assuming(body, table, res, None, None, None, assumed).0
@@ -1168,7 +1168,7 @@ struct Assumed {
     kills: Vec<(Called, Vec<TiePath>)>,
     /// Which `Rc` values each function writes, worked out over the whole program (T-0544).
     /// `None` where only signatures are read: a help's trial, or placement.
-    writes: Option<std::rc::Rc<crate::rc_writes::RcWrites>>,
+    writes: Option<std::sync::Arc<crate::rc_writes::RcWrites>>,
     /// Only what the body itself frees through its `Rc`s is asked ([`frees_through_rcs`]): what
     /// the functions it calls do is theirs.
     freeing: bool,

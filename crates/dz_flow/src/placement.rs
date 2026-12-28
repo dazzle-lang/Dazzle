@@ -69,6 +69,7 @@ use dz_project::ModuleId;
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::{FileId, Span};
 
+use crate::share;
 use crate::ties::{analyse_regions, Refusal, RegionRefusal};
 
 /// Every body's sites, by the body's owner. A body with no site has no entry.
@@ -1117,14 +1118,21 @@ struct Settling {
 impl Settling {
     /// Whether `owner` is to be read, now noted in `read` as done.
     fn due(&self, owner: &BodyOwner, read: &mut HashMap<BodyOwner, usize>) -> bool {
-        let due = read.get(owner).is_none_or(|at| {
-            let of = self.reads.get(owner).into_iter().flatten();
-            of.filter_map(|o| self.changed.get(o)).any(|c| c > at)
-        });
+        let due = self.is_due(owner, read);
         if due {
             read.insert(owner.clone(), self.clock);
         }
         due
+    }
+
+    fn is_due(&self, owner: &BodyOwner, read: &HashMap<BodyOwner, usize>) -> bool {
+        read.get(owner).is_none_or(|at| self.changed_since(owner, *at))
+    }
+
+    /// Whether a summary that `owner` reads changed after `at`.
+    fn changed_since(&self, owner: &BodyOwner, at: usize) -> bool {
+        let of = self.reads.get(owner).into_iter().flatten();
+        of.filter_map(|o| self.changed.get(o)).any(|c| *c > at)
     }
 
     fn change(&mut self, table: &TypeTable, owner: &BodyOwner) {
@@ -1304,11 +1312,30 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
                 // withdrawn lets more leave, and what leaves withdraws claims, so both only move
                 // one way and this ends (T-0997).
                 let mut more = false;
-                for body in keepers.get(&module).into_iter().flatten() {
+                let keepers = keepers.get(&module).map_or(&[][..], Vec::as_slice);
+                // Each at once as things are now, which is what most are read as: one whose
+                // callees change below, before its turn, is read again there.
+                let at_once: Vec<&Body> = keepers
+                    .iter()
+                    .filter(|b| settling.is_due(&b.owner, &left_read))
+                    .copied()
+                    .collect();
+                let started = settling.clock;
+                let of_each = share::on_each(
+                    &at_once,
+                    |b| b.exprs.len(),
+                    |b| inputs_left(b, table, res, &known),
+                );
+                let mut found: HashMap<&BodyOwner, Vec<Option<usize>>> =
+                    at_once.iter().map(|b| &b.owner).zip(of_each).collect();
+                for body in keepers {
                     if !settling.due(&body.owner, &mut left_read) {
                         continue;
                     }
-                    let left = inputs_left(body, table, res, &known);
+                    let left = match found.remove(&body.owner) {
+                        Some(left) if !settling.changed_since(&body.owner, started) => left,
+                        _ => inputs_left(body, table, res, &known),
+                    };
                     let had = known.left.get(&body.owner).map_or(0, |(_, l)| l.len());
                     if left.len() > had {
                         known.left.insert(body.owner.clone(), (module, left));
@@ -1780,12 +1807,13 @@ fn place_inner(
     staying.stored = crate::storing::storing_params(hir, table, res, &staying);
     let arenas = crate::arenas::owner_arenas(hir, table, res);
     let mut out = Placements::default();
-    for (_, body) in hir.bodies() {
-        if partly.is_some_and(|p| !(p.places)(body)) {
-            continue;
-        }
-        let cx = Inputs { hir, table, res, results: &results, staying: &staying, arenas: &arenas };
-        if let Some(placed) = place_body(&cx, body, proposer) {
+    let bodies: Vec<&Body> = (hir.bodies().map(|(_, body)| body))
+        .filter(|body| partly.is_none_or(|p| (p.places)(body)))
+        .collect();
+    let cx = Inputs { hir, table, res, results: &results, staying: &staying, arenas: &arenas };
+    let placed = share::on_each(&bodies, |b| b.exprs.len(), |b| place_body(&cx, b, proposer));
+    for (body, placed) in bodies.into_iter().zip(placed) {
+        if let Some(placed) = placed {
             out.bodies.insert(body.owner.clone(), placed);
         }
     }

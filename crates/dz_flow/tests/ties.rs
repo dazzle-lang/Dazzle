@@ -1621,7 +1621,7 @@ fn what_a_list_of_field_types_holds_is_asked_of_each() {
     let f = Fixture::new();
     let list = f.res.lookup(f.res.prelude, "List").unwrap();
     let of = |view| {
-        let field = dz_hir::ty::Param::field(0, "f", view, std::rc::Rc::from([]));
+        let field = dz_hir::ty::Param::field(0, "f", view, std::sync::Arc::from([]));
         dz_hir::ty::Ty::Named { sym: list, args: vec![dz_hir::ty::Ty::Param(field)] }
     };
     assert_eq!(of(false), of(true));

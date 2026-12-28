@@ -453,7 +453,7 @@ impl Body<'_, '_> {
                 return self.mk(e, Ty::Error, hir::ExprKind::Error);
             }
         };
-        let ty = Ty::Slice { mutable, elem: Rc::new(elem) };
+        let ty = Ty::Slice { mutable, elem: Arc::new(elem) };
         self.mk(e, ty, hir::ExprKind::SliceRange { base: b.id, start: start_id, end: end_id })
     }
 
@@ -526,7 +526,7 @@ impl Body<'_, '_> {
         let end = match end {
             Some(id) => id,
             None => {
-                self.hir.expr(e.span, Ty::Optional(Rc::new(usize_ty)), hir::ExprKind::NoneOpt).id
+                self.hir.expr(e.span, Ty::Optional(Arc::new(usize_ty)), hir::ExprKind::NoneOpt).id
             }
         };
         let callee = hir::Callee::Method {

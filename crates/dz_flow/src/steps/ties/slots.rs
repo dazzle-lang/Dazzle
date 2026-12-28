@@ -156,7 +156,7 @@ impl<'a> Types<'a> {
                     Some(ItemSig::Struct(s)) => {
                         let tys = table.field_types(*sym, args, &s.fields);
                         for (f, t) in s.fields.iter().zip(&tys) {
-                            let name: Rc<str> = f.name.as_str().into();
+                            let name: std::sync::Arc<str> = f.name.as_str().into();
                             let tied = self.is_tied(*sym, &f.name);
                             let hop = if s.is_union || f.in_union {
                                 Hop::Overlaid(name)

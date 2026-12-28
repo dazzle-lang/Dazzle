@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use dz_hir::ty::Ty;
 use dz_resolve::SymbolId;
@@ -151,13 +151,22 @@ impl ElementsCache {
     }
 }
 
-/// What a later phase works out from the finished table and keeps with it, one value of each
-/// type asked for ([`crate::TypeTable::kept`]). Empty again in a clone, which is cloned to
-/// have more added.
+/// What a later phase works out from the finished table and keeps for as long as there is the
+/// table, one value of each type asked for ([`crate::TypeTable::kept`]). Each thread has values of
+/// its own, so the threads that share a table wait for none of the others. Empty again in a clone,
+/// which is cloned to have more added.
 #[derive(Default)]
 pub(crate) struct Kept {
-    frozen: bool,
-    values: RefCell<HashMap<TypeId, Rc<dyn Any>>>,
+    /// What says which table a value is of, once it is finished, and that there still is one.
+    table: Option<Arc<()>>,
+}
+
+/// What this thread keeps of one table.
+type OfTable = (Weak<()>, HashMap<TypeId, Rc<dyn Any>>);
+
+thread_local! {
+    /// The table asked about last is the last.
+    static KEPT: RefCell<Vec<OfTable>> = const { RefCell::new(Vec::new()) };
 }
 
 impl Clone for Kept {
@@ -168,17 +177,28 @@ impl Clone for Kept {
 
 impl Kept {
     pub fn freeze(&mut self) {
-        self.frozen = true;
+        self.table = Some(Arc::new(()));
     }
 
     pub fn get<T: Any + Default>(&self) -> Option<Rc<T>> {
-        if !self.frozen {
-            return None;
-        }
-        let mut values = self.values.borrow_mut();
-        let value =
-            values.entry(TypeId::of::<T>()).or_insert_with(|| Rc::new(T::default())).clone();
-        value.downcast().ok()
+        let table = self.table.as_ref()?;
+        let is_it = |of: &OfTable| std::ptr::eq(of.0.as_ptr(), Arc::as_ptr(table));
+        KEPT.with_borrow_mut(|kept| {
+            if !kept.last().is_some_and(is_it) {
+                // Those of tables there are no more go.
+                kept.retain(|of| of.0.strong_count() > 0);
+                match kept.iter().position(is_it) {
+                    Some(at) => {
+                        let of = kept.remove(at);
+                        kept.push(of);
+                    }
+                    None => kept.push((Arc::downgrade(table), HashMap::new())),
+                }
+            }
+            let values = &mut kept.last_mut().expect("it was put there").1;
+            let value = values.entry(TypeId::of::<T>()).or_insert_with(|| Rc::new(T::default()));
+            value.clone().downcast().ok()
+        })
     }
 }
 

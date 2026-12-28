@@ -511,7 +511,7 @@ impl Body<'_, '_> {
         {
             let mut unlent = narrow.clone();
             if let FnKills::Known { lends, .. } = &mut unlent {
-                *lends = Rc::from([]);
+                *lends = Arc::from([]);
             }
             let rest = Ty::Fn {
                 params: params.clone(),

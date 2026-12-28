@@ -119,7 +119,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return self.heap_placement();
                 };
                 let arena = Ty::Named { sym, args: Vec::new() };
-                let r = Ty::Ref { mutable: true, inner: std::rc::Rc::new(arena) };
+                let r = Ty::Ref { mutable: true, inner: std::sync::Arc::new(arena) };
                 let v = Expr::raw(region_name(block)).addr();
                 let ty = self.g.allocator_ptr();
                 self.coerce(v, &r, &ty)
@@ -129,7 +129,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return self.heap_placement();
                 };
                 let arena = Ty::Named { sym, args: Vec::new() };
-                let r = Ty::Ref { mutable: true, inner: std::rc::Rc::new(arena) };
+                let r = Ty::Ref { mutable: true, inner: std::sync::Arc::new(arena) };
                 let v = Expr::raw(shared_name(block)).addr();
                 let ty = self.g.allocator_ptr();
                 self.coerce(v, &r, &ty)

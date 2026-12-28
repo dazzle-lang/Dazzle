@@ -237,7 +237,7 @@ struct Parts {
 }
 
 /// Every function's [`Writes`], for the calls a body makes.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct RcWrites {
     by_owner: HashMap<BodyOwner, Writes>,
     /// What each function made into a value, and each closure, writes, with the type it was

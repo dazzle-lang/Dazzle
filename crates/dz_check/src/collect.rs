@@ -163,7 +163,7 @@ impl<'a> Ctx<'a> {
                 assoc.push((
                     name.name.clone(),
                     ty::Param {
-                        name: Rc::from(name.name.as_str()),
+                        name: Arc::from(name.name.as_str()),
                         id,
                         view: *is_view,
                         pack: false,
@@ -1214,7 +1214,7 @@ impl<'a> Ctx<'a> {
                             Some(ParamDef {
                                 param: ty::Param {
                                     id,
-                                    name: Rc::from(k.name.as_str()),
+                                    name: Arc::from(k.name.as_str()),
                                     view: false,
                                     pack: false,
                                     reference: false,

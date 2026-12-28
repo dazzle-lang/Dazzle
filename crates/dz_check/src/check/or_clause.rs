@@ -300,7 +300,7 @@ impl Body<'_, '_> {
         };
         // `a or b` with both a `T?`: the first that holds a value, and `none` where neither
         // does (spec §9.4, D-0215).
-        let whole = Ty::Optional(Rc::new(success.clone()));
+        let whole = Ty::Optional(Arc::new(success.clone()));
         let mut first = None;
         let how = match known {
             Some(how) => how,
@@ -651,7 +651,7 @@ fn after_a_jump(clause: &Expr) -> Option<(Span, Span)> {
 
 pub(super) fn fallible_result(sig: &FnSig, ret: Ty) -> Ty {
     if sig.fallible {
-        Ty::Fallible(Rc::new(ret))
+        Ty::Fallible(Arc::new(ret))
     } else {
         ret
     }

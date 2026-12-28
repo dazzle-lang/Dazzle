@@ -232,7 +232,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             let ty = Ty::Fn {
                 params: params.to_vec(),
-                ret: std::rc::Rc::new(ret.clone()),
+                ret: std::sync::Arc::new(ret.clone()),
                 kills: dz_hir::ty::FnKills::Unknown,
                 main_thread: dz_hir::ty::MainThread(false),
                 is_unsafe: dz_hir::ty::Unsafe(false),

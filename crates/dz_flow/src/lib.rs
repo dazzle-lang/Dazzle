@@ -41,6 +41,7 @@ pub mod no_heap;
 pub mod placement;
 pub mod rc_writes;
 pub mod release;
+mod share;
 pub mod steps;
 pub(crate) mod storing;
 pub(crate) mod thread_reads;
@@ -104,40 +105,46 @@ fn check_files_with(
     writes: Option<rc_writes::RcWrites>,
 ) -> Diagnostics {
     let writes =
-        std::rc::Rc::new(writes.unwrap_or_else(|| rc_writes::RcWrites::of(hir, table, res)));
-    let second = steps::ties::Program::of(hir, table, res);
-    let first_too = std::env::var_os("DZ_FIRST_CHECK").is_some();
-    let cx = Program { hir, table, res, map, writes: &writes, second: &second, first_too };
+        std::sync::Arc::new(writes.unwrap_or_else(|| rc_writes::RcWrites::of(hir, table, res)));
     let prelude = prelude_files(res);
     let mut diags = Diagnostics::new();
     let mut unread = unread::Unread::default();
     let names = unread::Names::of(hir, table, res, map);
-    let mut next = HashMap::new();
+    // Each body, with what an earlier analysis found in it, or what it is to be kept as.
+    let mut bodies: Vec<(&hir::Body, Known)> = Vec::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) || only.is_some_and(|only| !only.contains(&body.file)) {
             continue;
         }
-        match (cache.as_deref_mut(), cache::key(map, body)) {
+        let known = match (cache.as_deref_mut(), cache::key(map, body)) {
             (Some(cache), Some((key, extent))) => {
-                if let Some(found) = cache.get(&key, body.file, extent.start) {
-                    cache.reused += 1;
-                    cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
-                    diags.extend(found);
-                } else {
-                    cache.checked += 1;
-                    let mut found = Diagnostics::new();
-                    let ((), read_others) =
-                        second.with_others(|| check_body(&cx, body, false, &mut found));
-                    let found: Vec<Diagnostic> = found.iter().cloned().collect();
-                    // What another body says may change with no change to the interface.
-                    if !read_others {
-                        cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
-                    }
-                    diags.extend(found);
-                }
+                let found = cache.get(&key, body.file, extent.start);
+                let count = if found.is_some() { &mut cache.reused } else { &mut cache.checked };
+                *count += 1;
+                Known { kept_as: Some((key, extent)), found }
             }
-            _ => check_body(&cx, body, false, &mut diags),
+            _ => Known { kept_as: None, found: None },
+        };
+        bodies.push((body, known));
+    }
+    let left = bodies.iter().filter(|(_, k)| k.found.is_none()).map(|(b, _)| Part::Body(b));
+    let wanted =
+        |file: FileId| !prelude.contains(&file) && only.is_none_or(|only| only.contains(&file));
+    let impls = (table.impls().iter().enumerate()).filter(|(_, of)| wanted(of.file));
+    let parts: Vec<Part> = left.chain(impls.map(|(i, _)| Part::Impl(i))).collect();
+    let second = steps::ties::Program::of(hir, table, res);
+    let mut checked = check_each(&second, map, &writes, &parts).into_iter();
+    let mut next = HashMap::new();
+    for (body, known) in bodies {
+        let (found, read_others) = match known.found {
+            Some(found) => (found, false),
+            None => checked.next().expect("each that is left was checked"),
+        };
+        // What another body says may change with no change to the interface.
+        if let (Some((key, extent)), false) = (known.kept_as, read_others) {
+            cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
         }
+        diags.extend(found);
         // A trait method's parameters are declarations, not bindings anything could read:
         // its body exists only to hold their defaults (spec §7.6). A function awaiting
         // review has a body that stands in for the one its review writes (D-0173). A
@@ -158,12 +165,52 @@ fn check_files_with(
     if let Some(cache) = cache {
         cache.replace(next);
     }
-    check_defaults(&second, &mut diags, |file| {
-        !prelude.contains(&file) && only.is_none_or(|only| only.contains(&file))
-    });
+    for (found, _) in checked {
+        diags.extend(found);
+    }
     unread.report(&mut diags);
     diags.sort_by_position();
     diags
+}
+
+/// What is known of a body before it is checked.
+struct Known {
+    /// Where the cache is to keep what is found, for a body that has a text of its own.
+    kept_as: Option<(cache::Key, Span)>,
+    /// What an earlier analysis found.
+    found: Option<Vec<Diagnostic>>,
+}
+
+/// Something to check on its own.
+enum Part<'a> {
+    Body(&'a hir::Body),
+    /// The defaults that a type takes of a trait, by its implementation's number.
+    Impl(usize),
+}
+
+/// What each of `parts` is told, in their order, and whether the bodies of other functions were read
+/// for it.
+fn check_each(
+    second: &steps::ties::Program<'_>,
+    map: &SourceMap,
+    writes: &std::sync::Arc<rc_writes::RcWrites>,
+    parts: &[Part<'_>],
+) -> Vec<(Vec<Diagnostic>, bool)> {
+    let (hir, table, res) = (second.hir, second.table, second.res);
+    let first_too = std::env::var_os("DZ_FIRST_CHECK").is_some();
+    let size = |part: &Part| match part {
+        Part::Body(body) => body.exprs.len(),
+        Part::Impl(_) => 1,
+    };
+    share::on_each(parts, size, |part| {
+        let cx = Program { hir, table, res, map, writes, second, first_too };
+        let mut found = Diagnostics::new();
+        let ((), read_others) = second.with_others(|| match part {
+            Part::Body(body) => check_body(&cx, body, false, &mut found),
+            Part::Impl(i) => check_defaults(*i, second, &mut found),
+        });
+        (found.iter().cloned().collect(), read_others)
+    })
 }
 
 /// What [`check_files`] leaves out: every check of `std`'s own bodies but the unread
@@ -171,7 +218,7 @@ fn check_files_with(
 /// runs it, so a mistake in `std` fails there rather than in every build.
 pub fn check_std(hir: &Hir, table: &TypeTable, res: &Resolution, map: &SourceMap) -> Diagnostics {
     let prelude = prelude_files(res);
-    let writes = std::rc::Rc::new(rc_writes::RcWrites::of(hir, table, res));
+    let writes = std::sync::Arc::new(rc_writes::RcWrites::of(hir, table, res));
     let second = steps::ties::Program::of(hir, table, res);
     let first_too = std::env::var_os("DZ_FIRST_CHECK").is_some();
     let cx = Program { hir, table, res, map, writes: &writes, second: &second, first_too };
@@ -181,24 +228,20 @@ pub fn check_std(hir: &Hir, table: &TypeTable, res: &Resolution, map: &SourceMap
             check_body(&cx, body, false, &mut diags);
         }
     }
-    check_defaults(&second, &mut diags, |file| prelude.contains(&file));
+    for (i, of) in table.impls().iter().enumerate() {
+        if prelude.contains(&of.file) {
+            check_defaults(i, &second, &mut diags);
+        }
+    }
     diags.sort_by_position();
     diags
 }
 
-/// The defaults that each `impl` of the files wanted takes, for its type: one whose references are right
-/// for some types and not for others is told at the `impl` (spec §7.6, T-1404).
-fn check_defaults(
-    program: &steps::ties::Program,
-    diags: &mut Diagnostics,
-    is_wanted: impl Fn(FileId) -> bool,
-) {
-    for (i, of) in program.table.impls().iter().enumerate() {
-        if is_wanted(of.file) {
-            let found = steps::ties::check_impl(i, program);
-            diags.extend(steps::ties::tell_impl(i, program, &found));
-        }
-    }
+/// The defaults that the `impl` numbered `i` takes, for its type: one whose references are right for some
+/// types and not for others is told at the `impl` (spec §7.6, T-1404).
+fn check_defaults(i: usize, program: &steps::ties::Program, diags: &mut Diagnostics) {
+    let found = steps::ties::check_impl(i, program);
+    diags.extend(steps::ties::tell_impl(i, program, &found));
 }
 
 /// The files of the prelude, `std`.
@@ -297,7 +340,7 @@ struct Program<'a> {
     table: &'a TypeTable,
     res: &'a Resolution,
     map: &'a SourceMap,
-    writes: &'a std::rc::Rc<rc_writes::RcWrites>,
+    writes: &'a std::sync::Arc<rc_writes::RcWrites>,
     second: &'a steps::ties::Program<'a>,
     /// The first refuses alone too: for `tools/steps_compare.py`, which asks what each says.
     first_too: bool,

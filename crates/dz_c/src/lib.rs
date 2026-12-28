@@ -217,7 +217,7 @@ pub struct Gen<'a> {
     shared_counts: dz_check::SharedCounts,
     /// Which functions may replace an `Rc` handle that is not their own, for the guards left out
     /// (spec §14.5, T-1365).
-    handle_writes: std::rc::Rc<dz_flow::rc_writes::RcWrites>,
+    handle_writes: std::sync::Arc<dz_flow::rc_writes::RcWrites>,
     /// Drop glue and other helpers made per type, by name.
     helpers: HashSet<String>,
     /// The drop glue of types whose drop runs only `std`'s code (`drop_is_std_only`): on a
@@ -475,7 +475,8 @@ pub fn lower(
         .map(|(_, b)| (b.file, b.span))
         .collect();
     g.shared_counts = dz_check::SharedCounts::of(table, hir);
-    g.handle_writes = std::rc::Rc::new(dz_flow::rc_writes::RcWrites::of_handles(hir, table, res));
+    g.handle_writes =
+        std::sync::Arc::new(dz_flow::rc_writes::RcWrites::of_handles(hir, table, res));
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
     reflect::read_facts(&mut g, files, all_types);
@@ -1652,7 +1653,7 @@ impl<'a> Gen<'a> {
         let Some(failed) = failed.filter(|_| fallible).and_then(|s| self.fn_name(s, &[])) else {
             return format!("    {entry}();\n    return 0;\n");
         };
-        let result = self.c_ty(&Ty::Fallible(std::rc::Rc::new(Ty::Void)));
+        let result = self.c_ty(&Ty::Fallible(std::sync::Arc::new(Ty::Void)));
         // The caller keeps the error, and nothing frees a region here: its message is on the heap.
         let place =
             if self.named_takes_result(entry) { self.heap_placement_text() } else { String::new() };
@@ -1861,7 +1862,7 @@ impl<'a> Gen<'a> {
     /// `^mut OwnerArena`, what an arena slot holds.
     fn owner_arena_ptr(&self) -> Option<Ty> {
         let a = self.res.lookup(self.res.prelude, "OwnerArena")?;
-        Some(Ty::Ptr { mutable: true, inner: std::rc::Rc::new(Ty::plain(a)) })
+        Some(Ty::Ptr { mutable: true, inner: std::sync::Arc::new(Ty::plain(a)) })
     }
 
     /// The runtime of owner arenas, written once: `dz_arena_get(slot, parent)`, which
@@ -1931,7 +1932,7 @@ impl<'a> Gen<'a> {
     /// `^mut Allocator`: what `#placement` is, and a result placement.
     fn allocator_ptr(&self) -> Ty {
         match self.res.lookup(self.res.prelude, "Allocator") {
-            Some(a) => Ty::Ptr { mutable: true, inner: std::rc::Rc::new(Ty::plain(a)) },
+            Some(a) => Ty::Ptr { mutable: true, inner: std::sync::Arc::new(Ty::plain(a)) },
             None => Ty::Error,
         }
     }

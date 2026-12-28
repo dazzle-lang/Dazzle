@@ -23,6 +23,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
@@ -99,7 +100,7 @@ enum Src {
 }
 
 /// Every handle's birthplaces, for the ties walk.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct Births {
     cells: HashMap<Cell, BirthSet>,
     /// Each `Rc<T>(…)` call's birthplace.
@@ -114,10 +115,7 @@ pub struct Births {
     weak: Option<SymbolId>,
     /// [`Self::reached_by_type`]'s answers for structs with no type arguments, asked again at
     /// every call given one.
-    by_struct: std::cell::RefCell<HashMap<SymbolId, BirthSet>>,
-    /// The structs whose [`Self::by_struct`] answer is being worked out, so a struct that
-    /// reaches itself again (`Node` holding an `Rc<Node>`) is not started afresh (T-0652).
-    walking: std::cell::RefCell<HashSet<SymbolId>>,
+    by_struct: Mutex<HashMap<SymbolId, BirthSet>>,
 }
 
 impl Births {
@@ -251,54 +249,57 @@ impl Births {
         if self.tracked(ty) {
             out.union(&self.expr(table, res, body, e));
         }
-        self.reached_by_type(table, ty, true, &mut HashSet::new(), &mut out);
+        self.reached_by_type(table, ty, true, &mut HashSet::new(), &mut Vec::new(), &mut out);
         out
     }
 
     /// The handles a value of `ty` holds, by type. `top`: `ty` is the argument's own, whose
-    /// handle the caller has counted already.
+    /// handle the caller has counted already. `within` is the structs whose [`Self::by_struct`]
+    /// answer is being worked out, so a struct that reaches itself again (`Node` holding an
+    /// `Rc<Node>`) is not started afresh (T-0652).
     fn reached_by_type(
         &self,
         table: &TypeTable,
         ty: &Ty,
         top: bool,
         seen: &mut HashSet<SymbolId>,
+        within: &mut Vec<SymbolId>,
         out: &mut BirthSet,
     ) {
         match ty {
             Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } => {
-                self.reached_by_type(table, inner, top, seen, out)
+                self.reached_by_type(table, inner, top, seen, within, out)
             }
             Ty::OwnPtr { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) => {
-                self.reached_by_type(table, inner, false, seen, out)
+                self.reached_by_type(table, inner, false, seen, within, out)
             }
-            Ty::Array { elem, .. } => self.reached_by_type(table, elem, false, seen, out),
+            Ty::Array { elem, .. } => self.reached_by_type(table, elem, false, seen, within, out),
             Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => {
-                self.reached_by_type(table, elem, false, seen, out)
+                self.reached_by_type(table, elem, false, seen, within, out)
             }
             Ty::Tuple(parts) => {
                 for p in parts {
-                    self.reached_by_type(table, p, false, seen, out);
+                    self.reached_by_type(table, p, false, seen, within, out);
                 }
             }
             Ty::Named { sym, args } if args.is_empty() && table.struct_sig(*sym).is_some() => {
-                let known = self.by_struct.borrow().get(sym).cloned();
+                let known = self.by_struct().get(sym).cloned();
                 if let Some(f) = known {
                     out.union(&f);
-                } else if self.walking.borrow().contains(sym) {
+                } else if within.contains(sym) {
                     // A cycle back to a struct whose answer is being worked out further up.
                     // Its fields are walked here, in this walk's own `seen`, rather than
                     // started afresh, which would never end: what this walk caches must be
                     // all the struct reaches, so it may not leave out the one it came from.
-                    self.reached_in_struct(table, *sym, &[], seen, out);
+                    self.reached_in_struct(table, *sym, &[], seen, within, out);
                 } else {
                     // A walk of its own, with its own `seen`, so the answer is complete
                     // whatever walk asked for it, and can be cached.
-                    self.walking.borrow_mut().insert(*sym);
+                    within.push(*sym);
                     let mut f = BirthSet::default();
-                    self.reached_in_struct(table, *sym, &[], &mut HashSet::new(), &mut f);
-                    self.walking.borrow_mut().remove(sym);
-                    self.by_struct.borrow_mut().insert(*sym, f.clone());
+                    self.reached_in_struct(table, *sym, &[], &mut HashSet::new(), within, &mut f);
+                    within.pop();
+                    self.by_struct().insert(*sym, f.clone());
                     out.union(&f);
                 }
             }
@@ -309,10 +310,10 @@ impl Births {
                         out.union(&self.pool());
                     }
                 } else if table.struct_sig(*sym).is_some() {
-                    self.reached_in_struct(table, *sym, args, seen, out);
+                    self.reached_in_struct(table, *sym, args, seen, within, out);
                 }
                 for a in args {
-                    self.reached_by_type(table, a, false, seen, out);
+                    self.reached_by_type(table, a, false, seen, within, out);
                 }
             }
             other => {
@@ -323,6 +324,11 @@ impl Births {
         }
     }
 
+    /// Held for one question of it at a time: two threads may work out the same, and find the same.
+    fn by_struct(&self) -> MutexGuard<'_, HashMap<SymbolId, BirthSet>> {
+        self.by_struct.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The handles in the fields of a struct `sym` with type arguments `args`.
     fn reached_in_struct(
         &self,
@@ -330,6 +336,7 @@ impl Births {
         sym: SymbolId,
         args: &[Ty],
         seen: &mut HashSet<SymbolId>,
+        within: &mut Vec<SymbolId>,
         out: &mut BirthSet,
     ) {
         let Some(sig) = table.struct_sig(sym) else { return };
@@ -342,7 +349,7 @@ impl Births {
                 if let Some(set) = self.cells.get(&Cell::Field(at, f.name.clone())) {
                     out.union(set);
                 }
-                self.reached_by_type(table, &f.ty, true, seen, out);
+                self.reached_by_type(table, &f.ty, true, seen, within, out);
             } else if f.ty.has_params() {
                 // `T` of `Holder<T>`: what the arguments hold is not followed.
                 if args.iter().any(|a| !table.handles_reached(a).is_empty()) {
@@ -351,7 +358,7 @@ impl Births {
                     }
                 }
             } else {
-                self.reached_by_type(table, &f.ty, false, seen, out);
+                self.reached_by_type(table, &f.ty, false, seen, within, out);
             }
         }
     }

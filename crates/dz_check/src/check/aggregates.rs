@@ -578,7 +578,7 @@ impl Body<'_, '_> {
             self.settle_literal_arm(id, &elem, "elements");
         }
 
-        let ty = Ty::Array { len, elem: Rc::new(elem) };
+        let ty = Ty::Array { len, elem: Arc::new(elem) };
         self.mk(e, ty, hir::ExprKind::ArrayLit(ids))
     }
 

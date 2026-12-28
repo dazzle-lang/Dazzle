@@ -1079,7 +1079,7 @@ impl<'a> Gen<'a> {
             );
             return Some(name);
         }
-        let opt = self.c_ty(&Ty::Optional(std::rc::Rc::new(t.clone())));
+        let opt = self.c_ty(&Ty::Optional(std::sync::Arc::new(t.clone())));
         // An enum with no variants tests nothing against it.
         let param = match which {
             "from_value" if unsigned => "DZ_UNUSED uint64_t v",

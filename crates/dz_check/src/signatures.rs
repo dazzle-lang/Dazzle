@@ -275,7 +275,7 @@ impl<'a> Ctx<'a> {
             let mut is_variadic = false;
             if p.variadic {
                 if pack.is_none() {
-                    ty = Ty::Slice { mutable: false, elem: Rc::new(ty) };
+                    ty = Ty::Slice { mutable: false, elem: Arc::new(ty) };
                 }
                 if variadic.is_some() {
                     self.error_help(

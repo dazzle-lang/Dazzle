@@ -470,7 +470,7 @@ impl Body<'_, '_> {
         let array_ty = if elems.is_empty() {
             slice_ty.clone()
         } else {
-            Ty::Array { len: elems.len() as u64, elem: Rc::new(elem.clone()) }
+            Ty::Array { len: elems.len() as u64, elem: Arc::new(elem.clone()) }
         };
         let at = rest.first().map_or(span, |f| Span { start: f.span.start, end: span.end });
         ids.push(self.hir.expr(at, array_ty, hir::ExprKind::ArrayLit(elems)).id);
@@ -609,7 +609,7 @@ impl Body<'_, '_> {
             let c = self.expr(a, None);
             let is_pointer = matches!(c.ty, Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. });
             if !is_pointer && !c.ty.is_wildcard() {
-                let borrowed = Ty::Ref { mutable: false, inner: Rc::new(c.ty.defaulted()) };
+                let borrowed = Ty::Ref { mutable: false, inner: Arc::new(c.ty.defaulted()) };
                 let want = self.subst(elem);
                 let have = self.subst(&borrowed);
                 if !assignable(&want, &have) && !self.base_convertible(&want, &have) {

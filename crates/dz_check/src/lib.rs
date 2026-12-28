@@ -16,7 +16,7 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_ast::*;
 use dz_diag::{codes, Diagnostic, Diagnostics, Edit};
@@ -922,11 +922,11 @@ impl TypeTable {
             for (name, param) in self.assoc_params(r.trait_sym) {
                 map.insert(
                     param.id,
-                    Ty::Assoc(Rc::new(ty::Proj {
+                    Ty::Assoc(Arc::new(ty::Proj {
                         on: self_ty.clone(),
                         trait_sym: r.trait_sym,
                         trait_args: r.args.clone(),
-                        name: Rc::from(name.as_str()),
+                        name: Arc::from(name.as_str()),
                     })),
                 );
             }
@@ -996,7 +996,7 @@ impl TypeTable {
                     trait_args: p.trait_args.iter().map(|a| self.normalize(a)).collect(),
                     name: p.name.clone(),
                 };
-                self.project(&p).unwrap_or_else(|| Ty::Assoc(Rc::new(p)))
+                self.project(&p).unwrap_or_else(|| Ty::Assoc(Arc::new(p)))
             }
             _ => ty::map_parts(t, &|x| self.normalize(x)),
         }
@@ -1020,7 +1020,7 @@ impl TypeTable {
         let decl =
             self.assoc_decls.get(&p.trait_sym).and_then(|d| d.iter().find(|a| *a.name == *p.name));
         let Some(decl) = decl else { return Vec::new() };
-        let me = Ty::Assoc(Rc::new(p.clone()));
+        let me = Ty::Assoc(Arc::new(p.clone()));
         let map: HashMap<u32, Ty> = self
             .type_params(p.trait_sym)
             .iter()
@@ -2579,7 +2579,7 @@ impl Ctx<'_> {
                                     self.next_param += 1;
                                     ParamDef {
                                         param: ty::Param {
-                                            name: Rc::from(format!("T{i}").as_str()),
+                                            name: Arc::from(format!("T{i}").as_str()),
                                             id,
                                             view: false,
                                             pack: false,
@@ -3027,20 +3027,20 @@ impl Ctx<'_> {
             // C's `const char*`, which C owns: untied, and it may be null (spec §15.2).
             CType::CStr => Ty::RawCStr,
             CType::Ptr { mutable, pointee } => {
-                Ty::Ptr { mutable: *mutable, inner: Rc::new(self.foreign_ty(module, pointee)) }
+                Ty::Ptr { mutable: *mutable, inner: Arc::new(self.foreign_ty(module, pointee)) }
             }
             CType::Ref { mutable, referent } => {
-                Ty::Ref { mutable: *mutable, inner: Rc::new(self.foreign_ty(module, referent)) }
+                Ty::Ref { mutable: *mutable, inner: Arc::new(self.foreign_ty(module, referent)) }
             }
             CType::Array { len, elem } => {
-                Ty::Array { len: *len, elem: Rc::new(self.foreign_ty(module, elem)) }
+                Ty::Array { len: *len, elem: Arc::new(self.foreign_ty(module, elem)) }
             }
             // A C function pointer may be null, as a literal or a `let` with no value leaves
             // it, and as C may hand one back: `fn(…)?`, called through `or` or `if let`
             // (spec §15.2, T-0381). It is the C pointer itself, null for `none`.
-            CType::Fn { params, ret } => Ty::Optional(Rc::new(Ty::Fn {
+            CType::Fn { params, ret } => Ty::Optional(Arc::new(Ty::Fn {
                 params: params.iter().map(|p| self.foreign_ty(module, p)).collect(),
-                ret: Rc::new(self.foreign_ty(module, ret)),
+                ret: Arc::new(self.foreign_ty(module, ret)),
                 // A C function pointer says nothing of what it kills (spec §6.7), nor where
                 // the library calls it: a plain `fn`, so a `#[main_thread]` function is not
                 // one, unless the recipe's `same_thread` names it ([`same_thread_fn`],
@@ -3066,7 +3066,7 @@ impl Ctx<'_> {
             // (D-0147).
             CType::StrView => Ty::Str,
             CType::Span { mutable, elem } => {
-                Ty::Slice { mutable: *mutable, elem: Rc::new(self.foreign_ty(module, elem)) }
+                Ty::Slice { mutable: *mutable, elem: Arc::new(self.foreign_ty(module, elem)) }
             }
             // The importer leaves out whatever uses one, so this is never reached.
             CType::Unsupported(_) | CType::Std(_) => Ty::Error,
@@ -3090,10 +3090,10 @@ fn same_thread_fn(ty: Ty) -> Ty {
         _ => None,
     };
     match &ty {
-        Ty::Optional(inner) => on_main(inner).map(|f| Ty::Optional(Rc::new(f))).unwrap_or(ty),
+        Ty::Optional(inner) => on_main(inner).map(|f| Ty::Optional(Arc::new(f))).unwrap_or(ty),
         // A global table of them, `extern Hook hooks[4];`.
         Ty::Array { len, elem } => {
-            Ty::Array { len: *len, elem: Rc::new(same_thread_fn((**elem).clone())) }
+            Ty::Array { len: *len, elem: Arc::new(same_thread_fn((**elem).clone())) }
         }
         other => on_main(other).unwrap_or(ty),
     }
@@ -3558,7 +3558,7 @@ impl<'a> Ctx<'a> {
             self.next_param += 1;
             defs.push(ParamDef {
                 param: ty::Param {
-                    name: Rc::from(name.as_str()),
+                    name: Arc::from(name.as_str()),
                     id,
                     view: p.is_view || p.is_ref,
                     pack: p.is_pack,

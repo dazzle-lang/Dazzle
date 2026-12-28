@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::ops::Deref;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_check::ties::Step as ClauseStep;
 use dz_check::{FnSig, ItemSig, TypeTable};
@@ -433,7 +434,7 @@ fn is_same(a: &Ty, b: &Ty) -> bool {
 fn is_same_param(a: &Param, b: &Param) -> bool {
     let bounds = match (&a.bounds, &b.bounds) {
         (None, None) => true,
-        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
         _ => false,
     };
     a.id == b.id
@@ -446,8 +447,8 @@ fn is_same_param(a: &Param, b: &Param) -> bool {
 
 /// Whether they are the same lists, or have nothing in them.
 fn are_same_clauses(a: &FnKills, b: &FnKills) -> bool {
-    fn one<T>(a: &Rc<[T]>, b: &Rc<[T]>) -> bool {
-        Rc::ptr_eq(a, b) || (a.is_empty() && b.is_empty())
+    fn one<T>(a: &Arc<[T]>, b: &Arc<[T]>) -> bool {
+        Arc::ptr_eq(a, b) || (a.is_empty() && b.is_empty())
     }
     use FnKills as F;
     match (a, b) {
@@ -550,7 +551,7 @@ mod tests {
     fn function(kills: FnKills) -> Ty {
         Ty::Fn {
             params: Vec::new(),
-            ret: Rc::new(Ty::Void),
+            ret: Arc::new(Ty::Void),
             kills,
             main_thread: Default::default(),
             is_unsafe: Default::default(),
@@ -574,7 +575,7 @@ mod tests {
     #[test]
     fn field_types_with_other_bounds_are_two() {
         let known = Known::default();
-        let field = |view| Ty::Param(Param::field(0, "f", view, Rc::from([])));
+        let field = |view| Ty::Param(Param::field(0, "f", view, Arc::from([])));
         assert_eq!(field(false), field(true));
         assert_ne!(known.get(&field(false)).id, known.get(&field(true)).id);
         let (one, other) = (field(false), field(false));

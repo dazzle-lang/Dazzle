@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_ast::*;
 use dz_diag::{codes, Diagnostic};
@@ -795,7 +795,7 @@ impl<'a, 'c> Body<'a, 'c> {
     /// the body that declares it, `T` is a type in its own right (spec §8.1), and replacing
     /// it is monomorphization's job.
     fn subst(&self, t: &Ty) -> Ty {
-        let rc = |x: &Rc<Ty>| Rc::new(self.subst(x));
+        let rc = |x: &Arc<Ty>| Arc::new(self.subst(x));
         match t {
             Ty::SelfTy => match (&self.self_full, self.self_ty) {
                 (Some(t), _) => t.clone(),
@@ -822,7 +822,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 is_unsafe: *is_unsafe,
                 view: *view,
             },
-            Ty::Assoc(p) => self.cx.table.normalize(&Ty::Assoc(Rc::new(ty::Proj {
+            Ty::Assoc(p) => self.cx.table.normalize(&Ty::Assoc(Arc::new(ty::Proj {
                 on: self.subst(&p.on),
                 trait_sym: p.trait_sym,
                 trait_args: p.trait_args.iter().map(|a| self.subst(a)).collect(),

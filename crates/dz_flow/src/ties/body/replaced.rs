@@ -35,7 +35,7 @@ pub(super) struct GuardWatch {
 pub(super) struct Guarding {
     /// Which handles each function may replace, or `None` where that may not be asked: `std`'s C is
     /// the same in every program.
-    pub writes: Option<Rc<RcWrites>>,
+    pub writes: Option<std::sync::Arc<RcWrites>>,
     /// The places something keeps a way to write to, from anywhere in the body.
     pub kept: Vec<Place>,
     /// Something is kept that may write to a place not known.
@@ -353,7 +353,7 @@ pub fn unguarded(
     body: &Body,
     table: &TypeTable,
     res: &Resolution,
-    writes: Option<Rc<RcWrites>>,
+    writes: Option<std::sync::Arc<RcWrites>>,
 ) -> HashSet<ExprId> {
     if !crate::rc_writes::guards_an_rc(body, res) {
         return HashSet::new();

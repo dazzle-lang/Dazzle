@@ -895,7 +895,7 @@ pub fn analyse_once() {
 struct KeptLayer {
     end: u32,
     key: u64,
-    layer: std::rc::Rc<dz_check::Layer>,
+    layer: std::sync::Arc<dz_check::Layer>,
     _headers: Vec<std::sync::Arc<dz_project::cppimport::Header>>,
 }
 
@@ -931,7 +931,7 @@ type LayerKey = (u32, u64, Vec<std::sync::Arc<dz_project::cppimport::Header>>);
 /// held as [`KeptLayer`] holds them.
 struct KeptWalk {
     key: u64,
-    walked: std::rc::Rc<dz_resolve::WalkedLayer>,
+    walked: std::sync::Arc<dz_resolve::WalkedLayer>,
     _headers: Vec<std::sync::Arc<dz_project::cppimport::Header>>,
 }
 
@@ -972,7 +972,7 @@ fn resolve(
             kept.retain(|k| !(k.walked.end() == walked.end() && k.key == *key));
             kept.push(KeptWalk {
                 key: *key,
-                walked: std::rc::Rc::new(walked),
+                walked: std::sync::Arc::new(walked),
                 _headers: headers.clone(),
             });
         }
@@ -1124,7 +1124,7 @@ fn check(
             kept.push(KeptLayer {
                 end: *end,
                 key: *key,
-                layer: std::rc::Rc::new(layer),
+                layer: std::sync::Arc::new(layer),
                 _headers: headers.clone(),
             });
         }

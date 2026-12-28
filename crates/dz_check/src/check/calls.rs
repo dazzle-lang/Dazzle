@@ -592,7 +592,7 @@ impl Body<'_, '_> {
                 && p.segments[0].name.name == "str"
                 && p.segments[1].name.name == "from_utf8"
             {
-                let want = Ty::Slice { mutable: false, elem: Rc::new(Ty::Int(IntTy::U8)) };
+                let want = Ty::Slice { mutable: false, elem: Arc::new(Ty::Int(IntTy::U8)) };
                 if args.len() != 1 {
                     self.cx.error(
                         codes::WRONG_ARG_COUNT,
@@ -609,7 +609,7 @@ impl Body<'_, '_> {
                 self.expect(&want, &c.ty, args[0].span);
                 let kind =
                     hir::ExprKind::Builtin { name: "str_from_utf8".to_owned(), args: vec![c.id] };
-                return self.mk(e, Ty::Optional(Rc::new(Ty::Str)), kind);
+                return self.mk(e, Ty::Optional(Arc::new(Ty::Str)), kind);
             }
             // `char::from_u32(n)`: the checked way from a number to a `char`, `none` when it
             // is no Unicode scalar value (spec §5.1, §10.6, T-0394). `n as char` takes a `u8`.
@@ -635,7 +635,7 @@ impl Body<'_, '_> {
                 self.expect(&want, &c.ty, args[0].span);
                 let kind =
                     hir::ExprKind::Builtin { name: "char_from_u32".to_owned(), args: vec![c.id] };
-                return self.mk(e, Ty::Optional(Rc::new(Ty::Char)), kind);
+                return self.mk(e, Ty::Optional(Arc::new(Ty::Char)), kind);
             }
             // `std`'s own, which resolution accepts nowhere else.
             if p.segments.len() == 1
@@ -1042,7 +1042,7 @@ impl Body<'_, '_> {
     /// with it. The message is placed as `format!`'s `String` is, where the caller keeps
     /// the error (§14.6, T-0617).
     fn error_call(&mut self, e: &Expr, args: &[Expr], span: Span) -> Checked {
-        let fails = Ty::Fallible(Rc::new(Ty::Never));
+        let fails = Ty::Fallible(Arc::new(Ty::Never));
         // The code is optional and comes first: a first argument that is not the format
         // string is the code (§9.1).
         let has_code = args.len() > 1 && format_literal(&args[0]).is_none();
@@ -1137,7 +1137,7 @@ fn builtin_call_type(name: &str) -> Ty {
         "sizeof" | "alignof" | "countof" | "dyn_sizeof" | "dyn_alignof" => Ty::Int(IntTy::Usize),
         // `error(...)` is the failure case of whatever `!->` signature encloses it, so its
         // payload is `Never` and unifies with any success type (spec §9.1).
-        "error" => Ty::Fallible(Rc::new(Ty::Never)),
+        "error" => Ty::Fallible(Arc::new(Ty::Never)),
         "counted_across_threads" => Ty::Bool,
         _ => Ty::Void,
     }

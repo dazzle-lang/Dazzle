@@ -166,10 +166,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let given = self.ty(first).clone();
                 let v = vals.into_iter().next().unwrap_or(Expr::raw("0"));
                 // An array, or a reference to one, is viewed as the slice, as any argument is.
-                let st = Ty::Slice { mutable: false, elem: std::rc::Rc::new(Ty::Int(IntTy::U8)) };
+                let st =
+                    Ty::Slice { mutable: false, elem: std::sync::Arc::new(Ty::Int(IntTy::U8)) };
                 let v = self.coerce_arg(Some(first), v, &given, &st);
                 let v = if v.is_simple() { v } else { self.temp_of(&st, v) };
-                let opt = self.g.c_ty(&Ty::Optional(std::rc::Rc::new(Ty::Str)));
+                let opt = self.g.c_ty(&Ty::Optional(std::sync::Arc::new(Ty::Str)));
                 let ptr = v.clone().field("ptr");
                 let len = v.field("len");
                 Expr::Compound(
@@ -186,7 +187,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let v = vals.into_iter().next().unwrap_or(Expr::raw("0"));
                 let v = if v.is_simple() { v } else { self.temp_of(&Ty::Int(IntTy::U32), v) };
                 let n = v.text();
-                let opt = self.g.c_ty(&Ty::Optional(std::rc::Rc::new(Ty::Char)));
+                let opt = self.g.c_ty(&Ty::Optional(std::sync::Arc::new(Ty::Char)));
                 let scalar = format!("({n} < 0xD800u || ({n} >= 0xE000u && {n} <= 0x10FFFFu))");
                 Expr::Compound(opt, vec![Expr::raw(scalar), Expr::cast(self.g.c_ty(&Ty::Char), v)])
             }

@@ -443,7 +443,7 @@ impl Body<'_, '_> {
                     Ty::Ref { inner: to, .. } => (*to).clone(),
                     t => t,
                 };
-                let ty = Ty::Ref { mutable: *mutable, inner: Rc::new(pointee) };
+                let ty = Ty::Ref { mutable: *mutable, inner: Arc::new(pointee) };
                 self.mk(
                     e,
                     ty,
@@ -681,7 +681,7 @@ impl Body<'_, '_> {
                     end: end.map(|c| c.id),
                     inclusive: *inclusive,
                 };
-                self.mk(e, Ty::Range(Rc::new(elem)), kind)
+                self.mk(e, Ty::Range(Arc::new(elem)), kind)
             }
             ExprKind::Index { base, index }
                 if matches!(index.kind, ExprKind::Range { inclusive: false, .. }) =>
@@ -1325,7 +1325,7 @@ impl Body<'_, '_> {
     /// (`SourceMap::loaded`); the C holds its bytes, so it costs nothing at run time.
     fn load(&mut self, e: &Expr, name: &dz_ast::Ident, args: &[Expr]) -> Checked {
         let text = name.name == "load";
-        let ty = if text { Ty::ConstStr } else { Ty::ConstSlice(Rc::new(Ty::Int(IntTy::U8))) };
+        let ty = if text { Ty::ConstStr } else { Ty::ConstSlice(Arc::new(Ty::Int(IntTy::U8))) };
         let literal = match args {
             [a] if matches!(a.kind, ExprKind::Str(_) | ExprKind::RawStr(_)) => Some(a),
             _ => None,

@@ -282,7 +282,7 @@ impl<'a> Ctx<'a> {
                     "text that may be absent is a reference or nothing, empty when it is \
                      `none`; `^` is C's pointer",
                 );
-                Ty::Optional(Rc::new(Ty::Str))
+                Ty::Optional(Arc::new(Ty::Str))
             }
             TypeKind::Ref { mutable, inner } if is_bare_str_type(inner) => {
                 if *mutable {
@@ -308,7 +308,7 @@ impl<'a> Ctx<'a> {
                         "text is borrowed, so text that may be absent is a reference or nothing",
                     );
                 }
-                Ty::Optional(Rc::new(Ty::Str))
+                Ty::Optional(Arc::new(Ty::Str))
             }
             // `(&T)?`, a reference or nothing: the safe optional a lookup hands back, tied as a
             // reference is, where `^T` is C's pointer, read only in `unsafe` (T-0305 row 1,
@@ -317,7 +317,7 @@ impl<'a> Ctx<'a> {
             TypeKind::Optional(i) if matches!(i.ungrouped().kind, TypeKind::Ref { .. }) => {
                 let inner = self.lower_type_inner(i.ungrouped());
                 match inner {
-                    Ty::Ref { .. } | Ty::Slice { .. } | Ty::CStr => Ty::Optional(Rc::new(inner)),
+                    Ty::Ref { .. } | Ty::Slice { .. } | Ty::CStr => Ty::Optional(Arc::new(inner)),
                     _ => Ty::Error,
                 }
             }
@@ -326,15 +326,15 @@ impl<'a> Ctx<'a> {
             TypeKind::Slice { mutable, elem } => {
                 let elem = self.lower_type_inner(elem);
                 let shown =
-                    self.name_of(&Ty::Slice { mutable: *mutable, elem: Rc::new(elem.clone()) });
+                    self.name_of(&Ty::Slice { mutable: *mutable, elem: Arc::new(elem.clone()) });
                 self.slice_spelling(t.span, *mutable, &shown);
-                Ty::Slice { mutable: *mutable, elem: Rc::new(elem) }
+                Ty::Slice { mutable: *mutable, elem: Arc::new(elem) }
             }
             TypeKind::Ref { mutable, inner } if matches!(inner.kind, TypeKind::Slice { .. }) => {
                 let TypeKind::Slice { mutable: inner_mut, elem } = &inner.kind else {
                     return Ty::Error;
                 };
-                let elem = Rc::new(self.lower_type_inner(elem));
+                let elem = Arc::new(self.lower_type_inner(elem));
                 if *inner_mut {
                     // `&[]mut T`: the writability is the reference's, `&mut []T`.
                     let shown = self.name_of(&Ty::Slice { mutable: true, elem: elem.clone() });
@@ -347,8 +347,8 @@ impl<'a> Ctx<'a> {
             // a reference or nothing; `^` is C's pointer (T-0323).
             TypeKind::Ptr { mutable, inner } if matches!(inner.kind, TypeKind::Slice { .. }) => {
                 let TypeKind::Slice { elem, .. } = &inner.kind else { return Ty::Error };
-                let elem = Rc::new(self.lower_type_inner(elem));
-                let ty = Ty::Optional(Rc::new(Ty::Slice { mutable: *mutable, elem }));
+                let elem = Arc::new(self.lower_type_inner(elem));
+                let ty = Ty::Optional(Arc::new(Ty::Slice { mutable: *mutable, elem }));
                 let wanted = self.name_of(&ty);
                 let d = Diagnostic::error(
                     codes::SLICE_NOT_BORROWED,
@@ -380,13 +380,13 @@ impl<'a> Ctx<'a> {
             {
                 let TypeKind::Ref { inner, .. } = &inner.kind else { return Ty::Error };
                 let TypeKind::Slice { elem, .. } = &inner.kind else { return Ty::Error };
-                Ty::ConstSlice(Rc::new(self.lower_type_inner(elem)))
+                Ty::ConstSlice(Arc::new(self.lower_type_inner(elem)))
             }
             TypeKind::Const(inner)
                 if matches!(inner.kind, TypeKind::Slice { mutable: false, .. }) =>
             {
                 let TypeKind::Slice { elem, .. } = &inner.kind else { return Ty::Error };
-                let elem = Rc::new(self.lower_type_inner(elem));
+                let elem = Arc::new(self.lower_type_inner(elem));
                 let shown = self.name_of(&Ty::ConstSlice(elem.clone()));
                 self.slice_spelling(t.span, false, &shown);
                 Ty::ConstSlice(elem)
@@ -421,13 +421,13 @@ impl<'a> Ctx<'a> {
             }
             TypeKind::Path(p) => self.lower_path_type(p, t.span),
             TypeKind::Ptr { mutable, inner } => {
-                Ty::Ptr { mutable: *mutable, inner: Rc::new(self.lower_type_inner(inner)) }
+                Ty::Ptr { mutable: *mutable, inner: Arc::new(self.lower_type_inner(inner)) }
             }
             TypeKind::OwnPtr { mutable, inner } => {
-                Ty::OwnPtr { mutable: *mutable, inner: Rc::new(self.lower_type_inner(inner)) }
+                Ty::OwnPtr { mutable: *mutable, inner: Arc::new(self.lower_type_inner(inner)) }
             }
             TypeKind::Ref { mutable, inner } => {
-                Ty::Ref { mutable: *mutable, inner: Rc::new(self.lower_type_inner(inner)) }
+                Ty::Ref { mutable: *mutable, inner: Arc::new(self.lower_type_inner(inner)) }
             }
             // `(fn(i32) -> bool)?`: the parentheses group what the `?` applies to, as they do
             // for `(&T)?` above, rather than making a tuple of one (spec §20, T-0094).
@@ -441,10 +441,10 @@ impl<'a> Ctx<'a> {
                 ) {
                     self.written_optionals.push((self.file, t.span, inner.clone()));
                 }
-                Ty::Optional(Rc::new(inner))
+                Ty::Optional(Arc::new(inner))
             }
             TypeKind::Array { size, elem } => {
-                let elem = Rc::new(self.lower_type_inner(elem));
+                let elem = Arc::new(self.lower_type_inner(elem));
                 match self.array_length(size) {
                     Some(len) => Ty::Array { len, elem },
                     // Not a slice: an unusable length makes the whole type unusable, and
@@ -498,7 +498,7 @@ impl<'a> Ctx<'a> {
                     params: self.lower_type_list(params),
                     // `!->`: a call through it is fallible, as a fallible function's is, so
                     // its result is the one such a call has (spec §8.1, §9).
-                    ret: Rc::new({
+                    ret: Arc::new({
                         let r = ret.as_ref().map(|r| self.lower_type_inner(r)).unwrap_or(Ty::Void);
                         if *fallible {
                             Ty::fallible(r)
@@ -825,11 +825,11 @@ impl<'a> Ctx<'a> {
         match found.len() {
             1 => {
                 let r = found.remove(0);
-                Ty::Assoc(Rc::new(ty::Proj {
+                Ty::Assoc(Arc::new(ty::Proj {
                     on,
                     trait_sym: r.trait_sym,
                     trait_args: r.args,
-                    name: Rc::from(n.as_str()),
+                    name: Arc::from(n.as_str()),
                 }))
             }
             0 => {

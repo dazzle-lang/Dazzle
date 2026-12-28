@@ -72,7 +72,7 @@ id!(BodyId, "One function, method or constructor body in the whole program.");
 pub struct Hir {
     /// Shared, so that copying a checked layer (`dz_check::Layer`) copies pointers rather
     /// than every body: a body is never changed once pushed (T-0023).
-    bodies: Vec<std::rc::Rc<Body>>,
+    bodies: Vec<std::sync::Arc<Body>>,
     index: HashMap<BodyOwner, BodyId>,
 }
 
@@ -84,7 +84,7 @@ impl Hir {
         }
         let id = BodyId(self.bodies.len() as u32);
         self.index.insert(body.owner.clone(), id);
-        self.bodies.push(std::rc::Rc::new(body));
+        self.bodies.push(std::sync::Arc::new(body));
         id
     }
 
@@ -115,7 +115,7 @@ impl Hir {
         let mut out = self.clone();
         for b in new {
             if let Some(id) = out.index.get(&b.owner) {
-                out.bodies[id.index()] = std::rc::Rc::new(b.clone());
+                out.bodies[id.index()] = std::sync::Arc::new(b.clone());
             }
         }
         out

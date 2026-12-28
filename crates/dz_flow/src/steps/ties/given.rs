@@ -4,14 +4,14 @@
 //! about one of its parameters follows it from body to body ([`Program::does_with`]).
 
 use std::collections::HashSet;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_diag::codes;
 use dz_hir::ty::Ty;
 use dz_hir::{Body, BodyOwner};
 
 use super::place::{Hop, Place, Root};
-use super::program::Program;
+use super::program::{asks_others, locked, Program};
 use super::state::State;
 use super::together::is_to_write;
 use super::words::Told;
@@ -42,8 +42,8 @@ pub enum Goes {
 pub type Given = Vec<(usize, Goes)>;
 
 impl Program<'_> {
-    fn given(&self, owner: &BodyOwner) -> Option<Rc<Given>> {
-        if let Some(known) = self.given.borrow().get(owner) {
+    fn given(&self, owner: &BodyOwner) -> Option<Arc<Given>> {
+        if let Some(known) = locked(&self.given).get(owner) {
             return known.clone();
         }
         let found = self.body(owner).map(|body| {
@@ -55,16 +55,16 @@ impl Program<'_> {
                     }
                 }
             }
-            Rc::new(out)
+            Arc::new(out)
         });
-        self.given.borrow_mut().insert(owner.clone(), found.clone());
+        locked(&self.given).insert(owner.clone(), found.clone());
         found
     }
 
     /// Whether what the parameter `i` of `owner` is given is written, read or given to another
     /// thread there, or in what `owner` gives it to.
     pub fn does_with(&self, owner: &BodyOwner, i: usize, what: Does) -> bool {
-        self.asked_others.set(true);
+        asks_others();
         let mut seen = HashSet::new();
         let mut todo = vec![(owner.clone(), i)];
         while let Some(at) = todo.pop() {

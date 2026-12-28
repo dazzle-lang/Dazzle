@@ -14,9 +14,9 @@
 //! Nothing here is asked for by a body that has no view into an `Rc`'s value, so a program with
 //! none pays nothing.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::{FnKills, Ty};
@@ -108,38 +108,52 @@ struct Node {
 /// What a run ends itself, and what it runs, each with the text it is known by.
 struct One {
     does: Does,
-    runs: Vec<(Rc<str>, Run)>,
+    runs: Vec<(Arc<str>, Run)>,
 }
 
 /// The parts of a body, lowered.
-pub type Lowered = Rc<[Rc<Steps>]>;
+pub type Lowered = Arc<[Arc<Steps>]>;
 
 pub struct Program<'a> {
     pub hir: &'a Hir,
     pub table: &'a TypeTable,
     pub res: &'a Resolution,
     pub counted: Counted,
-    nodes: RefCell<HashMap<BodyOwner, Rc<Node>>>,
-    ends: RefCell<HashMap<Rc<str>, Rc<Does>>>,
-    ones: RefCell<HashMap<Rc<str>, Rc<One>>>,
+    nodes: Mutex<HashMap<BodyOwner, Arc<Node>>>,
+    ends: Mutex<HashMap<Arc<str>, Arc<Does>>>,
+    ones: Mutex<HashMap<Arc<str>, Arc<One>>>,
     /// Every function value the program makes: its type, and what it is of.
-    values: OnceCell<Vec<(Ty, Run)>>,
+    values: OnceLock<Vec<(Ty, Run)>>,
     /// The types of those given to a function of C's.
-    given_to_c: OnceCell<Vec<Ty>>,
-    c_globals: OnceCell<Vec<SymbolId>>,
-    births: OnceCell<Birthplaces>,
+    given_to_c: OnceLock<Vec<Ty>>,
+    c_globals: OnceLock<Vec<SymbolId>>,
+    births: OnceLock<Birthplaces>,
     /// The bodies lowered to find the births and what a run does, for each to be lowered once with its
     /// own check. By the body itself: one that a type takes of a trait has the owner of the trait's.
-    lowered: RefCell<HashMap<*const Body, Lowered>>,
+    lowered: Mutex<HashMap<usize, Lowered>>,
     /// Whether nothing is wrong in a default, or a closure in one, of a type no one knows.
-    right_for_all: RefCell<HashMap<BodyOwner, bool>>,
-    /// Whether anything was asked that the bodies of other functions say.
-    pub(super) asked_others: Cell<bool>,
+    right_for_all: Mutex<HashMap<BodyOwner, bool>>,
     /// The handles in a value of a type, and in what those keep.
-    kept: RefCell<Vec<(Ty, Rc<Vec<Shared>>)>>,
-    has_threads: OnceCell<bool>,
+    kept: Mutex<Vec<(Ty, Arc<Vec<Shared>>)>>,
+    has_threads: OnceLock<bool>,
     /// What each body does with its parameters, and `None` for one there is no body of.
-    pub(super) given: RefCell<HashMap<BodyOwner, Option<Rc<Given>>>>,
+    pub(super) given: Mutex<HashMap<BodyOwner, Option<Arc<Given>>>>,
+}
+
+thread_local! {
+    /// Whether anything was asked that the bodies of other functions say.
+    static ASKED_OTHERS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What is asked next is said by the bodies of other functions.
+pub(super) fn asks_others() {
+    ASKED_OTHERS.set(true);
+}
+
+/// Nothing is asked of the program while one of these is held: two threads may work out the same, and
+/// each finds the same.
+pub(super) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The names of `std` that this is about.
@@ -190,44 +204,43 @@ impl<'a> Program<'a> {
             table,
             res,
             counted: Counted::of(res),
-            nodes: RefCell::default(),
-            ends: RefCell::default(),
-            ones: RefCell::default(),
-            values: OnceCell::new(),
-            given_to_c: OnceCell::new(),
-            c_globals: OnceCell::new(),
-            births: OnceCell::new(),
-            lowered: RefCell::default(),
-            right_for_all: RefCell::default(),
-            asked_others: Cell::new(false),
-            kept: RefCell::default(),
-            has_threads: OnceCell::new(),
-            given: RefCell::default(),
+            nodes: Mutex::default(),
+            ends: Mutex::default(),
+            ones: Mutex::default(),
+            values: OnceLock::new(),
+            given_to_c: OnceLock::new(),
+            c_globals: OnceLock::new(),
+            births: OnceLock::new(),
+            lowered: Mutex::default(),
+            right_for_all: Mutex::default(),
+            kept: Mutex::default(),
+            has_threads: OnceLock::new(),
+            given: Mutex::default(),
         }
     }
 
     /// What `check` gives, and whether it read the bodies of other functions for it: what a handle keeps
     /// ends by what they do, which no signature says. All else is of the body and of signatures alone.
     pub fn with_others<T>(&self, check: impl FnOnce() -> T) -> (T, bool) {
-        self.asked_others.set(false);
-        (check(), self.asked_others.get())
+        ASKED_OTHERS.set(false);
+        (check(), ASKED_OTHERS.get())
     }
 
     /// `body`, which is one of the program's, lowered, and kept for who asks next.
     pub fn keep_lowered(&self, body: &'a Body) -> Lowered {
         let steps = self.lowered(body);
-        self.lowered.borrow_mut().insert(body, steps.clone());
+        locked(&self.lowered).insert(place_of(body), steps.clone());
         steps
     }
 
     /// Any body lowered. It is not kept: in a program with no handle nothing asks for one again.
     pub fn lowered(&self, body: &Body) -> Lowered {
         // One that is kept lives as long as the program, so no other is where it is.
-        if let Some(known) = self.lowered.borrow().get(&std::ptr::from_ref(body)) {
+        if let Some(known) = locked(&self.lowered).get(&place_of(body)) {
             return known.clone();
         }
         let parts = crate::steps::lower_body(body, self.hir, self.table, self.res);
-        parts.into_iter().map(Rc::new).collect()
+        parts.into_iter().map(Arc::new).collect()
     }
 
     /// The birthplaces of the handle that the name `n` of the body `owner` is, or refers to.
@@ -245,7 +258,7 @@ impl<'a> Program<'a> {
         if !self.table.thread_locals().any(|s| !self.is_std(s)) {
             return false;
         }
-        self.asked_others.set(true);
+        asks_others();
         *self.has_threads.get_or_init(|| {
             let is_parallel = |s: &dz_hir::Stmt| {
                 matches!(s.kind, StmtKind::Parallel { .. } | StmtKind::For { parallel: true, .. })
@@ -287,14 +300,14 @@ impl<'a> Program<'a> {
 
     /// What the bodies of the program say of where each handle is made.
     fn birthplaces(&self) -> &Birthplaces {
-        self.asked_others.set(true);
+        asks_others();
         self.births.get_or_init(|| births::find(self))
     }
 
     /// Every handle that whoever has a `t` may get to: in it, and in the values of those. One that a
     /// `t` itself is comes first, with no birthplaces known.
-    pub fn handles_in(&self, t: &Ty) -> Rc<Vec<Shared>> {
-        if let Some((_, known)) = self.kept.borrow().iter().find(|(k, _)| k == t) {
+    pub fn handles_in(&self, t: &Ty) -> Arc<Vec<Shared>> {
+        if let Some((_, known)) = locked(&self.kept).iter().find(|(k, _)| k == t) {
             return known.clone();
         }
         let mut out: Vec<Shared> = Vec::new();
@@ -361,8 +374,8 @@ impl<'a> Program<'a> {
                 _ => {}
             }
         }
-        let out = Rc::new(out);
-        self.kept.borrow_mut().push((t.clone(), out.clone()));
+        let out = Arc::new(out);
+        locked(&self.kept).push((t.clone(), out.clone()));
         out
     }
 
@@ -398,10 +411,10 @@ impl<'a> Program<'a> {
     }
 
     /// What `run` does to the values handles keep, itself or through anything it runs.
-    pub fn does(&self, run: &Run) -> Rc<Does> {
-        self.asked_others.set(true);
+    pub fn does(&self, run: &Run) -> Arc<Does> {
+        asks_others();
         let key = key_of(run);
-        if let Some(known) = self.ends.borrow().get(&key) {
+        if let Some(known) = locked(&self.ends).get(&key) {
             return known.clone();
         }
         let mut out = Does::default();
@@ -422,26 +435,26 @@ impl<'a> Program<'a> {
                 if !seen.insert(key.clone()) {
                     continue;
                 }
-                match self.ends.borrow().get(key) {
+                match locked(&self.ends).get(key) {
                     Some(known) => out.add(known),
                     None => todo.push((key.clone(), next.clone())),
                 }
             }
         }
-        let out = Rc::new(out);
-        self.ends.borrow_mut().insert(key, out.clone());
+        let out = Arc::new(out);
+        locked(&self.ends).insert(key, out.clone());
         out
     }
 
     /// [`Program::one`] of `run`, known by `key`: what one question walks, the next walks too.
-    fn known_one(&self, key: Rc<str>, run: &Run) -> Rc<One> {
-        if let Some(known) = self.ones.borrow().get(&key) {
+    fn known_one(&self, key: Arc<str>, run: &Run) -> Arc<One> {
+        if let Some(known) = locked(&self.ones).get(&key) {
             return known.clone();
         }
         let (does, runs) = self.one(run);
         let runs = runs.into_iter().map(|r| (key_of(&r), r)).collect();
-        let one = Rc::new(One { does, runs });
-        self.ones.borrow_mut().insert(key, one.clone());
+        let one = Arc::new(One { does, runs });
+        locked(&self.ones).insert(key, one.clone());
         one
     }
 
@@ -557,11 +570,11 @@ impl<'a> Program<'a> {
     }
 
     pub(super) fn is_right_for_all(&self, default: &Body) -> bool {
-        if let Some(known) = self.right_for_all.borrow().get(&default.owner) {
+        if let Some(known) = locked(&self.right_for_all).get(&default.owner) {
             return *known;
         }
         let is_right = super::check_body(default, self).is_empty();
-        self.right_for_all.borrow_mut().insert(default.owner.clone(), is_right);
+        locked(&self.right_for_all).insert(default.owner.clone(), is_right);
         is_right
     }
 
@@ -573,8 +586,8 @@ impl<'a> Program<'a> {
         }
     }
 
-    fn node(&self, owner: &BodyOwner) -> Rc<Node> {
-        if let Some(known) = self.nodes.borrow().get(owner) {
+    fn node(&self, owner: &BodyOwner) -> Arc<Node> {
+        if let Some(known) = locked(&self.nodes).get(owner) {
             return known.clone();
         }
         let mut node = Node { does: Does::default(), runs: Vec::new() };
@@ -594,8 +607,8 @@ impl<'a> Program<'a> {
         }
         let mut seen = HashSet::new();
         node.runs.retain(|r| seen.insert(format!("{r:?}")));
-        let node = Rc::new(node);
-        self.nodes.borrow_mut().insert(owner.clone(), node.clone());
+        let node = Arc::new(node);
+        locked(&self.nodes).insert(owner.clone(), node.clone());
         node
     }
 
@@ -1179,7 +1192,12 @@ impl<'a> Program<'a> {
 }
 
 /// The text that a run is known by: two function types that differ only in their clauses are `==`.
-fn key_of(run: &Run) -> Rc<str> {
+/// Where `body` is, which no other of the program's is.
+fn place_of(body: &Body) -> usize {
+    std::ptr::from_ref(body).addr()
+}
+
+fn key_of(run: &Run) -> Arc<str> {
     format!("{run:?}").into()
 }
 

@@ -208,7 +208,7 @@ impl Body<'_, '_> {
                         (
                             Ty::Fn {
                                 params,
-                                ret: Rc::new(self.value_ret(
+                                ret: Arc::new(self.value_ret(
                                     self.cx.table.subst(&sig.ret, &map),
                                     sig.fallible,
                                     expected,
@@ -551,7 +551,7 @@ impl Body<'_, '_> {
         if let Some(mutable) = sig.takes_self {
             let receiver = Ty::Ref {
                 mutable,
-                inner: Rc::new(Ty::Named { sym: owner, args: owner_args.clone() }),
+                inner: Arc::new(Ty::Named { sym: owner, args: owner_args.clone() }),
             };
             value_sig.params.insert(
                 0,
@@ -584,7 +584,7 @@ impl Body<'_, '_> {
         };
         let ty = Ty::Fn {
             params,
-            ret: Rc::new(self.value_ret(
+            ret: Arc::new(self.value_ret(
                 self.cx.table.subst(&value_sig.ret, &map),
                 sig.fallible,
                 expected,

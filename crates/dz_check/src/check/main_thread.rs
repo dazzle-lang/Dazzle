@@ -11,7 +11,7 @@ impl Body<'_, '_> {
         let Ty::Fn { params, ret, kills, is_unsafe, view, .. } = ty else { return None };
         self.cx.table.foreign_hooks.contains(sym).then(|| {
             // An optional, as a C function pointer is anywhere else, and as `none` clears it.
-            Ty::Optional(Rc::new(Ty::Fn {
+            Ty::Optional(Arc::new(Ty::Fn {
                 params: params.clone(),
                 ret: ret.clone(),
                 kills: kills.clone(),

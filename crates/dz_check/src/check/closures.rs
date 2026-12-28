@@ -65,7 +65,11 @@ impl Body<'_, '_> {
         };
         let fn_ty = Ty::Fn {
             params: params.clone(),
-            ret: std::rc::Rc::new(if fallible { Ty::fallible(ret.clone()) } else { ret.clone() }),
+            ret: std::sync::Arc::new(if fallible {
+                Ty::fallible(ret.clone())
+            } else {
+                ret.clone()
+            }),
             kills,
             main_thread,
             // A closure's body is Dazzle's, checked as it stands, so calling it is safe.
@@ -159,7 +163,7 @@ impl Body<'_, '_> {
                 match fn_ty {
                     Ty::Fn { params, kills, main_thread, is_unsafe, view, .. } => Ty::Fn {
                         params,
-                        ret: std::rc::Rc::new(if fallible { Ty::fallible(ret) } else { ret }),
+                        ret: std::sync::Arc::new(if fallible { Ty::fallible(ret) } else { ret }),
                         kills,
                         main_thread,
                         is_unsafe,
@@ -248,7 +252,7 @@ impl Body<'_, '_> {
                     self.hir.expr(at, ty.clone(), hir::ExprKind::Deref(outer)).id
                 }
             };
-            let ref_ty = Ty::Ref { mutable: cap.written, inner: std::rc::Rc::new(ty) };
+            let ref_ty = Ty::Ref { mutable: cap.written, inner: std::sync::Arc::new(ty) };
             let kind = hir::ExprKind::Ref { mutable: cap.written, place, temporary: false };
             env.push(self.hir.expr(at, ref_ty, kind).id);
         }
@@ -275,7 +279,7 @@ impl Body<'_, '_> {
                 let frame = self.closure_frames.last().expect("a capture inside a closure");
                 let source = &frame.sources[k];
                 let name = source.name.clone();
-                let ty = Ty::Ref { mutable: false, inner: std::rc::Rc::new(source.ty.clone()) };
+                let ty = Ty::Ref { mutable: false, inner: std::sync::Arc::new(source.ty.clone()) };
                 let at = source.span.unwrap_or(span);
                 let local = self.hir.local(&name, ty, false, at, LocalKind::Param);
                 self.hir.captured.push(crate::build::Captured { source: k, local, written: false });

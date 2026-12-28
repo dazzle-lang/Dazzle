@@ -8,7 +8,7 @@
 //! and checks there what only an instance can answer.
 
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_ast::{Expr, ExprKind, FieldForStmt, Ident, Path, PathSegment};
 use dz_diag::codes;
@@ -51,7 +51,7 @@ impl Body<'_, '_> {
         }
         let id = self.field_vars.len() as u32;
         // A bound on `f::Type` is applied to it, as `T: Mul` means `T: Mul<T>`.
-        let bare = Ty::Param(ty::Param::field(id, &f.name.name, false, Rc::from([])));
+        let bare = Ty::Param(ty::Param::field(id, &f.name.name, false, Arc::from([])));
         let bounds: Vec<ty::TraitRef> =
             f.bounds.iter().filter_map(|b| self.cx.trait_bound(b, &bare)).collect();
         // A field may be a view only where the type holding it may be one. A trait's `Self`

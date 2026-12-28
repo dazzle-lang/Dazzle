@@ -1,6 +1,6 @@
 //! Type representation (spec §5).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_resolve::SymbolId;
 use dz_span::Span;
@@ -144,7 +144,7 @@ impl BuiltinTy {
 #[derive(Clone, Debug)]
 pub struct Param {
     pub id: u32,
-    pub name: Rc<str>,
+    pub name: Arc<str>,
     /// `view T`, or a trait's `view type Item`: it may be given a view, so a value of it is
     /// placed as a reference is (spec §6.7, D-0093). Not part of the identity.
     pub view: bool,
@@ -159,7 +159,7 @@ pub struct Param {
     /// For a `#for`'s field type, `f::Type` (spec §13.6), what the loop says every field's
     /// type implements. No declaration has it, so it is here rather than in the table, and a
     /// body kept from an earlier analysis brings it along. Not part of the identity.
-    pub bounds: Option<Rc<[TraitRef]>>,
+    pub bounds: Option<Arc<[TraitRef]>>,
 }
 
 /// One trait applied to arguments: `Ord`, `Mul<f32>`, `Iterate` (spec §7.6, §11.2).
@@ -196,10 +196,10 @@ const OWN_SELF: u32 = 1 << 28;
 impl Param {
     /// `f::Type` in the body of `#for f: … in T::fields` (spec §13.6), the `n`th such loop of
     /// its function: every field's type in turn, of which only `bounds` are known.
-    pub fn field(n: u32, name: &str, view: bool, bounds: Rc<[TraitRef]>) -> Param {
+    pub fn field(n: u32, name: &str, view: bool, bounds: Arc<[TraitRef]>) -> Param {
         Param {
             id: n | FIELD,
-            name: Rc::from(format!("{name}::Type")),
+            name: Arc::from(format!("{name}::Type")),
             view,
             pack: false,
             reference: false,
@@ -264,7 +264,7 @@ pub struct Proj {
     pub on: Ty,
     pub trait_sym: SymbolId,
     pub trait_args: Vec<Ty>,
-    pub name: Rc<str>,
+    pub name: Arc<str>,
 }
 
 /// A function type's `in` and `kills` clauses (spec §6.7), as written, with the names of the
@@ -276,24 +276,24 @@ pub enum FnKills {
     /// No `kills` path is a promise to kill nothing; no `in` path, that the result is in
     /// its one view input, as a declaration's is.
     Known {
-        names: Rc<[String]>,
-        results: Rc<[dz_ast::TiePath]>,
-        paths: Rc<[dz_ast::TiePath]>,
+        names: Arc<[String]>,
+        results: Arc<[dz_ast::TiePath]>,
+        paths: Arc<[dz_ast::TiePath]>,
         /// The statics its paths name, as written and as resolved where they were (§6.7).
-        statics: Rc<[(Vec<String>, SymbolId)]>,
+        statics: Arc<[(Vec<String>, SymbolId)]>,
         /// `sends s to xs`: what a function stored in it may hand from one input to another
         /// (D-0097, T-0202). None is a promise to send nothing.
-        sends: Rc<[dz_ast::Send]>,
+        sends: Arc<[dz_ast::Send]>,
         /// `-> String in xs@home`: whose home an owned result may be in. None is a promise
         /// that the result is built where its caller keeps it.
-        homes: Rc<[dz_ast::TiePath]>,
+        homes: Arc<[dz_ast::TiePath]>,
         /// `lends w`: the parameters a function stored in it may let another thread
         /// change (spec §22.12). None is a promise to lend nothing.
-        lends: Rc<[dz_ast::TiePath]>,
+        lends: Arc<[dz_ast::TiePath]>,
         /// The type each keyed step of its paths names, `m@[List<T>]`, by the step's span,
         /// as its signature's `tie_keys` are, for the type arguments the value was named
         /// with: a call through it resolves those steps by them (spec §22.8, T-0284).
-        keys: Rc<[(dz_span::Span, Ty)]>,
+        keys: Arc<[(dz_span::Span, Ty)]>,
     },
     /// A pointer to a C or C++ function, whose header says nothing: a call through it kills
     /// everything reachable through its `&mut` and `^mut` arguments.
@@ -304,14 +304,14 @@ impl FnKills {
     /// The clauses of a function type that names none: it kills nothing.
     pub fn none() -> Self {
         FnKills::Known {
-            names: Rc::from([]),
-            results: Rc::from([]),
-            paths: Rc::from([]),
-            statics: Rc::from([]),
-            sends: Rc::from([]),
-            homes: Rc::from([]),
-            lends: Rc::from([]),
-            keys: Rc::from([]),
+            names: Arc::from([]),
+            results: Arc::from([]),
+            paths: Arc::from([]),
+            statics: Arc::from([]),
+            sends: Arc::from([]),
+            homes: Arc::from([]),
+            lends: Arc::from([]),
+            keys: Arc::from([]),
         }
     }
 
@@ -659,7 +659,7 @@ pub enum Ty {
     /// `const &[]T`: a slice of elements in static storage, such as reflection's tables, so
     /// nothing ever kills it and it is no view (spec §5.3, §6.7). The same C++ type as a
     /// read-only slice, and read as one wherever a `const &[]T` is not wanted.
-    ConstSlice(Rc<Ty>),
+    ConstSlice(Arc<Ty>),
     /// `&cstr`: a C string borrowed from what owns it, a `String` say, and tied to it like
     /// any reference (spec §5.3, D-0093). The C++ is `const char*`.
     CStr,
@@ -677,37 +677,37 @@ pub enum Ty {
     /// `^T` is only read through, a `^mut T` written through too (spec §5.2, §18.37).
     Ptr {
         mutable: bool,
-        inner: Rc<Ty>,
+        inner: Arc<Ty>,
     },
     /// `own ^T` and `own ^mut T`: a pointer its holder must release (spec §6.5).
     OwnPtr {
         mutable: bool,
-        inner: Rc<Ty>,
+        inner: Arc<Ty>,
     },
     Ref {
         mutable: bool,
-        inner: Rc<Ty>,
+        inner: Arc<Ty>,
     },
-    Optional(Rc<Ty>),
-    Fallible(Rc<Ty>),
+    Optional(Arc<Ty>),
+    Fallible(Arc<Ty>),
     /// `[n]T` — a fixed-size value type (spec §5.3).
     Array {
         len: u64,
-        elem: Rc<Ty>,
+        elem: Arc<Ty>,
     },
     /// `[]T` and `[]mut T`. Writability is part of the type, exactly as it is for a
     /// reference: a `[]T`'s elements cannot be written however the slice is bound, and a
     /// `[]mut T` satisfies a `[]T` while the reverse does not (spec §5.3, §18.22).
     Slice {
         mutable: bool,
-        elem: Rc<Ty>,
+        elem: Arc<Ty>,
     },
     Tuple(Vec<Ty>),
     /// The value of `a..b`; iterating one yields the element type (spec §10.4).
-    Range(Rc<Ty>),
+    Range(Arc<Ty>),
     Fn {
         params: Vec<Ty>,
-        ret: Rc<Ty>,
+        ret: Arc<Ty>,
         /// The most a function stored in it may kill (spec §6.7). Not part of the type's
         /// identity, so it changes neither the C++ type nor an instance; [`assignable`] is
         /// where it counts.
@@ -747,26 +747,26 @@ pub enum Ty {
     Param(Param),
     /// `T::Item`: an associated type of a type nobody has chosen yet (spec §8.5). Like a
     /// parameter, never present in emitted code.
-    Assoc(Rc<Proj>),
+    Assoc(Arc<Proj>),
     /// `..R`, a pattern repeated over a pack (see [`Each`]).
-    Each(Rc<Each>),
+    Each(Arc<Each>),
 }
 
 impl Ty {
     pub fn ptr(mutable: bool, inner: Ty) -> Ty {
-        Ty::Ptr { mutable, inner: Rc::new(inner) }
+        Ty::Ptr { mutable, inner: Arc::new(inner) }
     }
 
     pub fn reference(mutable: bool, inner: Ty) -> Ty {
-        Ty::Ref { mutable, inner: Rc::new(inner) }
+        Ty::Ref { mutable, inner: Arc::new(inner) }
     }
 
     pub fn optional(inner: Ty) -> Ty {
-        Ty::Optional(Rc::new(inner))
+        Ty::Optional(Arc::new(inner))
     }
 
     pub fn fallible(inner: Ty) -> Ty {
-        Ty::Fallible(Rc::new(inner))
+        Ty::Fallible(Arc::new(inner))
     }
 
     pub fn is_error(&self) -> bool {
@@ -829,7 +829,7 @@ impl Ty {
     pub fn own_self(sym: SymbolId, mut args: Vec<Ty>) -> Ty {
         args.push(Ty::Param(Param {
             id: OWN_SELF,
-            name: Rc::from("Self"),
+            name: Arc::from("Self"),
             view: false,
             pack: false,
             reference: false,
@@ -990,13 +990,13 @@ pub fn substitute_with(
     if map.is_empty() && self_ty.is_none() {
         return t.clone();
     }
-    let rc = |x: &Rc<Ty>| Rc::new(substitute_with(x, map, self_ty));
+    let rc = |x: &Arc<Ty>| Arc::new(substitute_with(x, map, self_ty));
     let substitute = |x: &Ty| substitute_with(x, map, self_ty);
     let list = |xs: &[Ty]| substitute_list(xs, map, self_ty);
     match t {
         Ty::SelfTy => self_ty.cloned().unwrap_or(Ty::SelfTy),
         Ty::Param(p) => map.get(&p.id).cloned().unwrap_or_else(|| t.clone()),
-        Ty::Each(e) => Ty::Each(Rc::new(Each { pack: e.pack.clone(), ty: substitute(&e.ty) })),
+        Ty::Each(e) => Ty::Each(Arc::new(Each { pack: e.pack.clone(), ty: substitute(&e.ty) })),
         Ty::Ptr { mutable, inner } => Ty::Ptr { mutable: *mutable, inner: rc(inner) },
         Ty::OwnPtr { mutable, inner } => Ty::OwnPtr { mutable: *mutable, inner: rc(inner) },
         Ty::Ref { mutable, inner } => Ty::Ref { mutable: *mutable, inner: rc(inner) },
@@ -1030,7 +1030,7 @@ pub fn substitute_with(
         // The base may become concrete here, and then the projection has an answer — but
         // only the checker's type table knows the implementations, so finding it is
         // `TypeTable::normalize`'s job, run after this.
-        Ty::Assoc(p) => Ty::Assoc(Rc::new(Proj {
+        Ty::Assoc(p) => Ty::Assoc(Arc::new(Proj {
             on: substitute(&p.on),
             trait_sym: p.trait_sym,
             trait_args: list(&p.trait_args),
@@ -1104,7 +1104,7 @@ pub fn pack_in(xs: &[Ty]) -> Option<(usize, &Param)> {
 pub fn each(pack: Param, ty: Ty) -> Ty {
     match &ty {
         Ty::Param(p) if *p == pack.element() => Ty::Param(pack),
-        _ => Ty::Each(Rc::new(Each { pack, ty })),
+        _ => Ty::Each(Arc::new(Each { pack, ty })),
     }
 }
 
@@ -1128,7 +1128,7 @@ pub fn has_assoc(t: &Ty) -> bool {
 /// `t` with `f` applied to each type directly inside it, and its own shape kept. A
 /// projection's parts are left alone: what to do with one is the caller's question.
 pub fn map_parts(t: &Ty, f: &dyn Fn(&Ty) -> Ty) -> Ty {
-    let rc = |x: &Rc<Ty>| Rc::new(f(x));
+    let rc = |x: &Arc<Ty>| Arc::new(f(x));
     match t {
         Ty::Ptr { mutable, inner } => Ty::Ptr { mutable: *mutable, inner: rc(inner) },
         Ty::OwnPtr { mutable, inner } => Ty::OwnPtr { mutable: *mutable, inner: rc(inner) },
@@ -1172,7 +1172,7 @@ pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
     if t == from {
         return to.clone();
     }
-    let rc = |x: &Rc<Ty>| Rc::new(replace(x, from, to));
+    let rc = |x: &Arc<Ty>| Arc::new(replace(x, from, to));
     let r = |x: &Ty| replace(x, from, to);
     match t {
         Ty::Ptr { mutable, inner } => Ty::Ptr { mutable: *mutable, inner: rc(inner) },
@@ -1195,7 +1195,7 @@ pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
             is_unsafe: *is_unsafe,
             view: *view,
         },
-        Ty::Assoc(p) => Ty::Assoc(Rc::new(Proj {
+        Ty::Assoc(p) => Ty::Assoc(Arc::new(Proj {
             on: replace(&p.on, from, to),
             trait_sym: p.trait_sym,
             trait_args: p.trait_args.iter().map(r).collect(),
@@ -1378,7 +1378,7 @@ pub fn same_clauses(a: &Ty, b: &Ty) -> bool {
 /// `switch` joins the arms: an optional of nothing (spec §9.1, 18.53). The checker replaces
 /// it before the body is finished, or reports that the `none` has no type.
 pub fn pending_none() -> Ty {
-    Ty::Optional(Rc::new(Ty::Never))
+    Ty::Optional(Arc::new(Ty::Never))
 }
 
 pub fn is_pending_none(t: &Ty) -> bool {
@@ -1411,7 +1411,7 @@ pub fn join(a: &Ty, b: &Ty) -> Option<Ty> {
             return match other {
                 Ty::Void => None,
                 Ty::Optional(_) => Some(other.clone()),
-                _ => Some(Ty::Optional(Rc::new(other.defaulted()))),
+                _ => Some(Ty::Optional(Arc::new(other.defaulted()))),
             };
         }
     }

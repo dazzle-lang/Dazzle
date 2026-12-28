@@ -6,7 +6,7 @@
 //! the other's kind would be read after its storage was gone, so both ask here.
 
 use std::collections::HashSet;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_hir::ty::{IntTy, Ty};
 use dz_hir::{AssignOp, BlockId, Body, BodyOwner, ExprId, ExprKind, Hir, OrClause, StmtKind};
@@ -350,7 +350,7 @@ pub fn arrays_viewed(body: &Body, table: &TypeTable) -> HashSet<ExprId> {
             ExprKind::Return(Some(value)) => wanted(*value, &body.ret),
             // The one builtin that takes a slice and keeps it, in the text it gives back.
             ExprKind::Builtin { name, args } if name == "str_from_utf8" => {
-                let bytes = Ty::Slice { mutable: false, elem: Rc::new(Ty::Int(IntTy::U8)) };
+                let bytes = Ty::Slice { mutable: false, elem: Arc::new(Ty::Int(IntTy::U8)) };
                 args.iter().for_each(|a| wanted(*a, &bytes));
             }
             ExprKind::ArrayLit(parts) => {

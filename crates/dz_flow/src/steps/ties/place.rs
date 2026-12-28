@@ -8,6 +8,7 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use dz_check::TypeTable;
 use dz_hir::ty::Ty;
@@ -45,9 +46,9 @@ pub enum Root {
 /// One step of a path.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Hop {
-    Field(Rc<str>),
+    Field(Arc<str>),
     /// A member of a C union: it shares its memory with the others.
-    Overlaid(Rc<str>),
+    Overlaid(Arc<str>),
     AnyField,
     Part(usize),
     Parts(End, End),
