@@ -59,6 +59,32 @@ pub struct HashSet<view T: Hash + Eq> {
         }
     }
 
+    /// Keep only the elements another set holds too.
+    /// @param other the set whose elements to keep
+    pub fn intersect_with(&mut self, other: &HashSet<T>) kills self@items, self[*] {
+        self.retain(fn(v) { return other.contains(v) })
+    }
+
+    /// Take out every element another set holds.
+    /// @param other the set whose elements to take out
+    pub fn difference_with(&mut self, other: &HashSet<T>) kills self@items, self[*] {
+        self.retain(fn(v) { return !other.contains(v) })
+    }
+
+    /// Whether another set holds every element of this one.
+    /// @param other the set that may hold them all
+    pub fn is_subset_of(&self, other: &HashSet<T>) -> bool {
+        if self.len() > other.len() {
+            return false
+        }
+        for &v in self {
+            if !other.contains(v) {
+                return false
+            }
+        }
+        return true
+    }
+
     /// Drop every element and keep the allocation.
     pub fn clear(&mut self) kills self@items, self[*] {
         m_map.clear()
@@ -77,5 +103,12 @@ impl<view T: Hash + Eq> Iterable for HashSet<T> {
 
     fn iter(&self) -> HashMapKeys<T, bool> {
         return m_map.keys()
+    }
+}
+
+/// The same elements, in whatever order each set has them.
+impl<view T: Hash + Eq> Eq for HashSet<T> {
+    fn eq(&self, rhs: &HashSet<T>) -> bool {
+        return self.len() == rhs.len() && self.is_subset_of(rhs)
     }
 }

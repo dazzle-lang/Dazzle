@@ -1,0 +1,17 @@
+/// Copying into a `HashSet` what another holds: `seen.union_with(&more)` (spec §14.4). A trait, as
+/// `Extend` is, because an element that only moves cannot be copied out of the other set.
+pub trait Union {
+    /// Add a copy of every element another set holds.
+    /// @param other the set whose elements to add
+    fn union_with(&mut self, other: &Self, loc: SourceLocation = #location) kills self
+}
+
+impl<T: Hash + Eq + Clone> Union for HashSet<T> {
+    fn union_with(&mut self, other: &HashSet<T>, loc: SourceLocation = #location) kills self@items, self[*] {
+        for &v in other {
+            if !self.contains(v) {
+                self.insert(v.clone(), loc)
+            }
+        }
+    }
+}

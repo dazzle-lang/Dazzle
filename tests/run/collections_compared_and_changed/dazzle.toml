@@ -1,0 +1,9 @@
+[module]
+name    = "collections_compared_and_changed"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

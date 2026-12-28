@@ -275,8 +275,12 @@ let tex = textures.get_str(name) or return
 `HashMap`: `HashSet<T>(capacity)`, `insert(v)` (whether `v` was new — when it
 was not, the set is unchanged and `v` dropped), `contains(&v)`, `remove(&v)` (whether it was
 there), `retain(keep)` by a `view fn(&T) -> bool`, `clear`, `reserve`, `len`, `is_empty`, `capacity`, and `for &v in set`. A
-`HashSet<String>` also answers `contains_str` and `remove_str` (**`StrSet`**). It is
-cloneable when `T` is, and move-only otherwise. (D-0081)
+`HashSet<String>` also answers `contains_str` and `remove_str` (**`StrSet`**).
+`a.intersect_with(&b)` keeps what `b` has too, `a.difference_with(&b)` takes out what it has,
+and `a.union_with(&b)`, for a cloneable `T`, adds a copy of what it has (**`Union`**), as a
+`BitSet`'s methods of those names do. `a.is_subset_of(&b)` is whether `b` has all of `a`, and
+`a == b` whether each has all of the other. It is cloneable when `T` is, and move-only
+otherwise. (D-0081)
 
 **`BinaryHeap<T: Ord>`** is a priority queue, in `std`. `pop()` takes out the **largest**
 element as a `T?`, as C++'s `priority_queue` and Rust's `BinaryHeap` do, and `peek()` is a
@@ -304,8 +308,12 @@ the front costs what taking from the back does, where a `List` moves every eleme
   each a `T?`.
 - `front()` and `back()`, each a `(&T)?`, and `front_mut()` and `back_mut()`, a
   `(&mut T)?`, `none` when the queue is empty (§9.1).
-- `d[i]`, the `i`th element from the front, checked against the length.
-- `len`, `is_empty`, `capacity`, `clear`, `reserve`, and `for &v in d`, front to back.
+- `d[i]`, the `i`th element from the front, checked against the length, and `get(i)` and
+  `get_mut(i)`, a `(&T)?` and a `(&mut T)?`, `none` past the end.
+- `len`, `is_empty`, `capacity`, `clear`, `reserve`, `truncate(n)`, `retain(keep)` by a
+  `view fn(&T) -> bool`, and `for &v in d` and `for &mut v in d`, front to back.
+- `contains(&v)` and `index_of(&v)`, and `a == b`, the same elements in the same order, for a
+  `T` that is `Eq`.
 
 Its elements wrap round its buffer, which `tie [*] = m_data[*]` already covers, since `[*]`
 on a pointer field names the whole array (§6.7). It is cloneable when `T` is, and move-only
@@ -598,7 +606,7 @@ operations, literals included:
 
 Pieces are views of the text they came from, never copies. **`Join`** writes pieces with a
 separator between them into a new `String`: `names.join(", ")` on a `&[]&str`, a
-`List<const &str>` or a `List<String>`.
+`List<&str>`, a `List<const &str>` or a `List<String>`.
 
 ```dz
 let text = File::read_text(&config) or return
@@ -611,8 +619,8 @@ let volume = setting.trim().parse_f32() or 1.0
 
 See D-0071 and D-0081.
 
-**What `retain` takes.** `keep` is a function or a closure (§7.8), in `List`, `HashMap`,
-`HashSet` and `SlotMap`. A closure may read and write what it captures, and change the value a
+**What `retain` takes.** `keep` is a function or a closure (§7.8), in `List`, `Deque`,
+`HashMap`, `HashSet` and `SlotMap`. A closure may read and write what it captures, and change the value a
 map shows it as far as that kills nothing (`DZ0568`):
 
 ```dz

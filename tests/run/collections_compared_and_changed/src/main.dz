@@ -1,0 +1,155 @@
+// T-0890, T-1386: `Deque`'s `get`, `get_mut`, `truncate`, `retain`, `for &mut`, `contains`, `index_of` and
+// `==`; `HashSet`'s `union_with`, `intersect_with`, `difference_with`, `is_subset_of` and `==`; and `join`
+// of a `List<&str>`. Every queue here has its elements wrapped round the end of its buffer, where the two
+// halves are apart, and holds a type with a `drop` in one case, so that each is dropped once.
+
+struct Loud {
+    pub n:    i32
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", name)
+    }
+}
+
+/// `n` elements, 0 to n - 1, that start in the middle of the buffer.
+fn wrapped(n: i32) -> Deque<i32> {
+    let mut d = Deque<i32>()
+    for _i in 0..6 {
+        d.push_back(-1)
+    }
+    for i in 0..n {
+        d.push_back(i)
+        if i < 6 {
+            let _ = d.pop_front()
+        }
+    }
+    return d
+}
+
+fn show(what: &str, d: &Deque<i32>) {
+    print!("{}:", what)
+    for v in d {
+        print!(" {}", v)
+    }
+    println!("")
+}
+
+fn queues() {
+    let mut d = wrapped(8)
+    show("wrapped", &d)
+    if let v = d.get(7) {
+        println!("get 7: {}", v)
+    }
+    println!("get 8: {}", d.get(8) == none)
+    if let v = d.get_mut(0) {
+        v = 100
+    }
+    for &mut v in d {
+        v += 1
+    }
+    show("each and one", &d)
+    println!("{} {}", d.contains(&101), d.contains(&0))
+    println!("{} {}", d.index_of(&8) or 99, d.index_of(&0) or 99)
+
+    d.retain(fn(v) { return v % 2 == 0 })
+    show("even", &d)
+    d.truncate(9)
+    show("no more than 9", &d)
+    d.truncate(1)
+    show("no more than 1", &d)
+    d.retain(fn(_v) { return false })
+    println!("{} left", d.len())
+    d.push_front(5)
+    show("used again", &d)
+}
+
+fn queues_that_are_one() {
+    let a = wrapped(7)
+    let mut b = Deque<i32>()
+    for i in 0..7 {
+        b.push_back(i)
+    }
+    println!("{} {}", a == b, a != b)
+    b.push_back(7)
+    println!("{}", a == b)
+    let _ = b.pop_front()
+    println!("{}", a == b)
+}
+
+fn dropped_once() {
+    let mut d = Deque<Loud>()
+    for i in 0..5 {
+        d.push_back(Loud{ n: i, name: format!("{}", i) })
+    }
+    println!("keep 1, 3 and 4")
+    d.retain(fn(v) { return v.n != 0 && v.n != 2 })
+    println!("keep the first two")
+    d.truncate(2)
+    println!("the rest")
+}
+
+fn set_of(all: &[]i32) -> HashSet<i32> {
+    let mut s = HashSet<i32>()
+    for v in all {
+        s.insert(v)
+    }
+    return s
+}
+
+fn sorted(s: &HashSet<i32>) -> String {
+    let mut l = List<i32>()
+    for v in s {
+        l.push(v)
+    }
+    l.sort()
+    let mut out = String()
+    for v in l {
+        out.push_str(&format!(" {}", v))
+    }
+    return out
+}
+
+fn sets() {
+    let low = set_of(&[1, 2, 3, 4])
+    let high = set_of(&[3, 4, 5])
+    let mut u = low.clone()
+    u.union_with(&high)
+    let mut i = low.clone()
+    i.intersect_with(&high)
+    let mut d = low.clone()
+    d.difference_with(&high)
+    println!("{} |{} |{}", sorted(&u), sorted(&i), sorted(&d))
+    println!("{} {}", i.is_subset_of(&low), low.is_subset_of(&i))
+    println!("{} {}", HashSet<i32>().is_subset_of(&low), u.is_subset_of(&u))
+    println!("{} {}", i == set_of(&[4, 3]), i == set_of(&[4, 2]))
+
+    let mut names = HashSet<String>()
+    names.insert(String("ana"))
+    let mut more = HashSet<String>()
+    more.insert(String("ana"))
+    more.insert(String("rui"))
+    names.union_with(&more)
+    println!("{} {}", names.len(), names == more)
+}
+
+fn joined() {
+    let line = String("pear,fig,apple")
+    let mut l = List<&str>()
+    for part in line.split(",") {
+        l.push(part)
+    }
+    l.sort()
+    println!("{}", l.join(", "))
+    println!("[{}]", List<&str>().join(", "))
+}
+
+fn main() {
+    queues()
+    queues_that_are_one()
+    dropped_once()
+    sets()
+    joined()
+}

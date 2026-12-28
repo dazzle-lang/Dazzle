@@ -1,6 +1,6 @@
 /// Pieces of text written one after another with a separator between them, into a new
 /// `String`: `names.join(", ")` (spec §14.4). Implemented for a slice of `&str` and for a
-/// `List` of `const &str` or of `String`.
+/// `List` of `&str`, of `const &str` or of `String`.
 pub trait Join {
     fn join(&self, separator: &str) -> String
 }
@@ -15,6 +15,12 @@ impl Join for &[]&str {
             out.push_str(self[i])
         }
         return out
+    }
+}
+
+impl Join for List<&str> {
+    fn join(&self, separator: &str) -> String {
+        return self.as_slice().join(separator)
     }
 }
 

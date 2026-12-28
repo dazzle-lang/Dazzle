@@ -90,6 +90,10 @@ tests/run/closures_given_to_threads
 tests/run/collections
   src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
   src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
+tests/run/collections_compared_and_changed
+  src/main.dz:85:39 String  heap: stored in `d` on every pass of a loop
+  src/main.dz:127:28 set_of  heap: passed to `i.eq`
+  src/main.dz:127:50 set_of  heap: passed to `i.eq`
 tests/run/construct_through_a_reference
   src/main.dz:24:23 loud  heap: passed to `construct`
   src/main.dz:30:28 loud  heap: passed to `construct`
@@ -1139,4 +1143,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-399 programs, 48 importing C++ or fetching with git left out
+400 programs, 48 importing C++ or fetching with git left out

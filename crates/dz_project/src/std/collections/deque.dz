@@ -83,6 +83,28 @@ pub struct Deque<view T> {
         }
     }
 
+    /// The `i`th element from the front, where `d[i]` would panic when there is none: `let v =
+    /// queue.get(i) or return` (spec §5.3).
+    /// @param i the index, from the front
+    /// @return the element, or `none` past the end
+    pub fn get(&self, i: usize) -> (&T)? in self@items {
+        if i >= m_len {
+            return none
+        }
+        return unsafe {
+            &m_data[self.slot(i)]
+        }
+    }
+
+    pub fn get_mut(&mut self, i: usize) -> (&mut T)? in self@items {
+        if i >= m_len {
+            return none
+        }
+        return unsafe {
+            &mut m_data[self.slot(i)]
+        }
+    }
+
     /// Add an element after the back one, growing when there is no room.
     /// @param v the element
     pub fn push_back(
@@ -149,6 +171,50 @@ pub struct Deque<view T> {
         }
         self.hide(self.slot(m_len), 1)
         return v
+    }
+
+    /// Drop the elements past a length, from the back; nothing happens when there are fewer.
+    /// @param n the length to keep
+    pub fn truncate(&mut self, n: usize) kills self@items, self[*] {
+        while m_len > n {
+            m_len -= 1
+            let at = self.slot(m_len)
+            unsafe {
+                destroy(m_data[at])
+            }
+            self.hide(at, 1)
+        }
+    }
+
+    /// Keep only the elements a function says yes to, in their order, and drop the rest. Each
+    /// is asked once, the front one first.
+    /// @param keep whether to keep an element: a function or a closure, which may not use the queue
+    pub fn retain(&mut self, keep: view fn(&T) -> bool) kills self@items, self[*] {
+        // The queue holds what was kept so far while `keep` and an element's `drop` run, as a
+        // `List` does (T-0832).
+        let count = m_len
+        let mut kept: usize = 0
+        m_len = 0
+        for i in 0..count {
+            let from = self.slot(i)
+            if keep(unsafe { &m_data[from] }) {
+                if kept != i {
+                    let to = self.slot(kept)
+                    unsafe {
+                        construct(m_data[to], move_out(m_data[from]))
+                    }
+                }
+                kept += 1
+                m_len = kept
+            } else {
+                unsafe {
+                    destroy(m_data[from])
+                }
+            }
+        }
+        for i in kept..count {
+            self.hide(self.slot(i), 1)
+        }
     }
 
     /// Drop every element and keep the allocation.
@@ -348,6 +414,30 @@ impl<view T> Iterable for Deque<T> {
 
     fn iter(&self) -> DequeIter<T> {
         return DequeIter<T>(&self)
+    }
+}
+
+/// `for &mut v in d`, front to back.
+impl<view T> IterableMut for Deque<T> {
+    type IterMut = DequeIterMut<T>
+
+    fn iter_mut(&mut self) -> DequeIterMut<T> {
+        return DequeIterMut<T>(&mut self)
+    }
+}
+
+/// The same elements in the same order, wherever each starts in its buffer.
+impl<view T: Eq> Eq for Deque<T> {
+    fn eq(&self, rhs: &Deque<T>) -> bool {
+        if m_len != rhs.m_len {
+            return false
+        }
+        for i in 0..m_len {
+            if self[i] != rhs[i] {
+                return false
+            }
+        }
+        return true
     }
 }
 

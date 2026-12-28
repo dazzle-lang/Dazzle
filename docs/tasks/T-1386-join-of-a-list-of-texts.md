@@ -2,7 +2,7 @@
 id: T-1386
 title: `List<&str>` has no `join`
 milestone: M22
-status: open
+status: done
 kind: feature
 area: std
 filed: 2026-12-26
@@ -20,3 +20,5 @@ fn main() {
 ```
 
 The implementations are in `crates/dz_project/src/std/text/join.dz`.
+
+Done 2026-12-28 (r513), with T-0890's collections.

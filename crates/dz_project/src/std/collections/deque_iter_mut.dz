@@ -1,0 +1,29 @@
+/// Steps through a deque front to back, handing out a mutable reference to each element: `for
+/// &mut v in d` changes them in place.
+pub view struct DequeIterMut<view T> {
+    m_deque: &mut Deque<T>
+    m_index: usize = 0
+
+    /// What the deque holds, so an element outlives the iterator it came from (spec §6.7).
+    tie @items = m_deque@items
+
+    pub DequeIterMut(deque: &mut Deque<T> into @items) {
+        m_deque = deque
+    }
+}
+
+impl<view T> Iterate for DequeIterMut<T> {
+    type Item = &mut T
+
+    fn valid(&self) -> bool {
+        return m_index < m_deque.len()
+    }
+
+    fn get(&mut self) -> &mut T in self@items {
+        return &mut m_deque[m_index]
+    }
+
+    fn advance(&mut self) {
+        m_index += 1
+    }
+}
