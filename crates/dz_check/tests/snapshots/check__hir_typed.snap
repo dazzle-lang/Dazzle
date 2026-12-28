@@ -9895,40 +9895,40 @@ body field-default Formatter.0 -> void
 body field-default Formatter.1 -> void
   block
     int 2: i32
-body field-default Formatter.3 -> void
+body field-default Formatter.2 -> void
   block
     int 0: usize
+body field-default Formatter.4 -> void
+  block
+    bool false: bool
 body field-default Formatter.5 -> void
   block
     bool false: bool
 body field-default Formatter.6 -> void
   block
-    bool false: bool
+    none: u32?
 body field-default Formatter.7 -> void
   block
     none: u32?
 body field-default Formatter.8 -> void
   block
-    none: u32?
+    bool false: bool
 body field-default Formatter.9 -> void
   block
-    bool false: bool
+    int 0: u8
 body field-default Formatter.10 -> void
   block
-    int 0: u8
+    int 0: usize
 body field-default Formatter.11 -> void
   block
-    int 0: usize
+    bool false: bool
 body field-default Formatter.12 -> void
   block
-    bool false: bool
+    int 0: usize
 body field-default Formatter.13 -> void
   block
     int 0: usize
-body field-default Formatter.15 -> void
-  block
-    int 0: usize
-body field-default Formatter.16 -> void
+body field-default Formatter.14 -> void
   block
     int 0: usize
 body method Formatter::string -> Formatter
@@ -9946,7 +9946,7 @@ body method Formatter::string -> Formatter
         local _2 f: Formatter
       local _0 out: &mut String
     assign =
-      field #4: SourceLocation
+      field #3: SourceLocation
         local _2 f: Formatter
       local _1 loc: SourceLocation
     return: !
@@ -9983,7 +9983,7 @@ body method Formatter::write_str -> void
             local _0 self: Formatter
           int 0: i32
         unary !: bool
-          field #12: bool
+          field #11: bool
             local _0 self: Formatter
       block
         block-value: void
@@ -9992,7 +9992,7 @@ body method Formatter::write_str -> void
               field #0: ^mut String
                 local _0 self: Formatter
               local _1 s: &str
-              field #4: SourceLocation
+              field #3: SourceLocation
                 local _0 self: Formatter
         return: !
     call-method Formatter::write_str_slowly: void
@@ -10003,23 +10003,23 @@ body method Formatter::write_str_slowly -> void
   param _1 s: &str
   block
     if: void
-      field #12: bool
+      field #11: bool
         local _0 self: Formatter
       block
         if: void
           binary >: bool
-            field #15: usize
+            field #13: usize
               local _0 self: Formatter
             int 0: usize
           block
             let _2 held: [64]u8
-              field #14: [64]u8
+              field #15: [64]u8
                 local _0 self: Formatter
             let _3 n: usize
-              field #15: usize
+              field #13: usize
                 local _0 self: Formatter
             assign =
-              field #15: usize
+              field #13: usize
                 local _0 self: Formatter
               int 0: usize
             call-method Formatter::write_str: void
@@ -10032,11 +10032,11 @@ body method Formatter::write_str_slowly -> void
                       int 0: usize
                       local _3 n: usize
         assign =
-          field #16: usize
+          field #14: usize
             local _0 self: Formatter
           int 0: usize
         assign +=
-          field #13: usize
+          field #12: usize
             local _0 self: Formatter
           call count_chars: usize
             cast: &[]u8
@@ -10053,7 +10053,7 @@ body method Formatter::write_str_slowly -> void
               field #0: ^mut String
                 local _0 self: Formatter
               local _1 s: &str
-              field #4: SourceLocation
+              field #3: SourceLocation
                 local _0 self: Formatter
         return: !
     if: void
@@ -10069,7 +10069,7 @@ body method Formatter::write_str_slowly -> void
     if: void
       binary >: bool
         binary +: usize
-          field #3: usize
+          field #2: usize
             local _0 self: Formatter
           len: usize
             local _1 s: &str
@@ -10098,17 +10098,17 @@ body method Formatter::write_str_slowly -> void
       block
         assign =
           index: u8
-            field #2: [512]u8
+            field #16: [512]u8
               local _0 self: Formatter
             binary +: usize
-              field #3: usize
+              field #2: usize
                 local _0 self: Formatter
               local _5 i: usize
           index: u8
             local _4 bytes: &[]u8
             local _5 i: usize
     assign +=
-      field #3: usize
+      field #2: usize
         local _0 self: Formatter
       len: usize
         local _4 bytes: &[]u8
@@ -10124,7 +10124,7 @@ body method Formatter::write_char -> void
               local _0 self: Formatter
             int 0: i32
           unary !: bool
-            field #12: bool
+            field #11: bool
               local _0 self: Formatter
         binary <: bool
           cast: u32
@@ -10137,7 +10137,7 @@ body method Formatter::write_char -> void
               field #0: ^mut String
                 local _0 self: Formatter
               local _1 c: char
-              field #4: SourceLocation
+              field #3: SourceLocation
                 local _0 self: Formatter
         return: !
     call-method Formatter::write_char_slowly: void
@@ -10180,25 +10180,25 @@ body method Formatter::begin_arg -> void
       local _2 spec: &str
     if: void
       binary !=: bool
-        field #8: u32?
+        field #7: u32?
           local _0 self: Formatter
         none: u32?
       block
         assign =
-          field #12: bool
+          field #11: bool
             local _0 self: Formatter
           bool true: bool
         assign =
-          field #13: usize
+          field #12: usize
             local _0 self: Formatter
           int 0: usize
         assign =
-          field #11: usize
+          field #10: usize
             local _0 self: Formatter
           int 0: usize
         if: void
           binary >=: bool
-            field #10: u8
+            field #9: u8
               local _0 self: Formatter
             cast: u8
               char '>': char
@@ -10217,7 +10217,7 @@ body method Formatter::mark_start -> void
         call-method Formatter::flush: void
           local _0 self: Formatter
     assign =
-      field #11: usize
+      field #10: usize
         local _0 self: Formatter
       binary +: usize
         if: usize
@@ -10234,14 +10234,14 @@ body method Formatter::mark_start -> void
           block
             block-value: usize
               block
-                field #3: usize
+                field #2: usize
                   local _0 self: Formatter
         int 1: usize
 body method Formatter::end_arg -> void
   param _0 self: Formatter
   block
     if-let: void
-      field #8: u32?
+      field #7: u32?
         local _0 self: Formatter
       bind _1 width
       block
@@ -10367,15 +10367,15 @@ body method Formatter::write_number -> void
       binary ||: bool
         binary ||: bool
           unary !: bool
-            field #12: bool
+            field #11: bool
               local _0 self: Formatter
           binary ==: bool
-            field #10: u8
+            field #9: u8
               local _0 self: Formatter
             cast: u8
               char '<': char
         binary ==: bool
-          field #10: u8
+          field #9: u8
             local _0 self: Formatter
           cast: u8
             char '^': char
@@ -10388,11 +10388,11 @@ body method Formatter::write_number -> void
       binary &&: bool
         binary &&: bool
           binary ==: bool
-            field #13: usize
+            field #12: usize
               local _0 self: Formatter
             int 0: usize
           binary ==: bool
-            field #15: usize
+            field #13: usize
               local _0 self: Formatter
             int 0: usize
         binary <=: bool
@@ -10411,14 +10411,14 @@ body method Formatter::write_number -> void
           block
             assign =
               index: u8
-                field #14: [64]u8
+                field #15: [64]u8
                   local _0 self: Formatter
                 local _3 i: usize
               index: u8
                 local _2 bytes: &[]u8
                 local _3 i: usize
         assign =
-          field #15: usize
+          field #13: usize
             local _0 self: Formatter
           len: usize
             local _2 bytes: &[]u8
@@ -10426,11 +10426,11 @@ body method Formatter::write_number -> void
     if: void
       binary &&: bool
         binary ==: bool
-          field #13: usize
+          field #12: usize
             local _0 self: Formatter
           int 0: usize
         binary ==: bool
-          field #15: usize
+          field #13: usize
             local _0 self: Formatter
           int 0: usize
       block
@@ -10469,7 +10469,7 @@ body method Formatter::write_long -> void
               local _1 text: &str
               cast: usize
                 or: u32
-                  field #8: u32?
+                  field #7: u32?
                     local _0 self: Formatter
                   int 0: u32
             return: !
@@ -10488,13 +10488,13 @@ body method Formatter::write_long -> void
         block
           block-value: usize
             block
-              field #3: usize
+              field #2: usize
                 local _0 self: Formatter
     call-method Formatter::write_str: void
       local _0 self: Formatter
       local _1 text: &str
     assign =
-      field #16: usize
+      field #14: usize
         local _0 self: Formatter
       binary +: usize
         local _2 at: usize
@@ -10504,24 +10504,24 @@ body method Formatter::end_padded -> void
   param _1 width: usize
   block
     assign =
-      field #12: bool
+      field #11: bool
         local _0 self: Formatter
       bool false: bool
     if: void
       binary ==: bool
-        field #15: usize
+        field #13: usize
           local _0 self: Formatter
         int 0: usize
       block
         if: void
           binary <: bool
-            field #13: usize
+            field #12: usize
               local _0 self: Formatter
             local _1 width: usize
           block
             if: void
               binary >: bool
-                field #16: usize
+                field #14: usize
                   local _0 self: Formatter
                 int 0: usize
               block
@@ -10531,19 +10531,19 @@ body method Formatter::end_padded -> void
               block
                 if: void
                   binary >: bool
-                    field #11: usize
+                    field #10: usize
                       local _0 self: Formatter
                     int 0: usize
                   block
                     let _2 missing: usize
                       binary -: usize
                         local _1 width: usize
-                        field #13: usize
+                        field #12: usize
                           local _0 self: Formatter
                     let _3 before: usize
                       if: usize
                         binary ==: bool
-                          field #10: u8
+                          field #9: u8
                             local _0 self: Formatter
                           cast: u8
                             char '^': char
@@ -10558,7 +10558,7 @@ body method Formatter::end_padded -> void
                     call-method Formatter::pad_before: void
                       local _0 self: Formatter
                       binary -: usize
-                        field #11: usize
+                        field #10: usize
                           local _0 self: Formatter
                         int 1: usize
                       local _3 before: usize
@@ -10576,21 +10576,21 @@ body method Formatter::end_padded -> void
                           char ' ': char
                           binary -: usize
                             local _1 width: usize
-                            field #13: usize
+                            field #12: usize
                               local _0 self: Formatter
         assign =
-          field #16: usize
+          field #14: usize
             local _0 self: Formatter
           int 0: usize
         return: !
     let _4 held: [64]u8
-      field #14: [64]u8
+      field #15: [64]u8
         local _0 self: Formatter
     let _5 n: usize
-      field #15: usize
+      field #13: usize
         local _0 self: Formatter
     assign =
-      field #15: usize
+      field #13: usize
         local _0 self: Formatter
       int 0: usize
     call-method Formatter::write_padded: void
@@ -10642,17 +10642,17 @@ body method Formatter::pad_before -> void
                     str "                ": &str
                     int 0: usize
                     local _4 n: usize
-                  field #4: SourceLocation
+                  field #3: SourceLocation
                     local _0 self: Formatter
             assign -=
               local _3 left: usize
               local _4 n: usize
         return: !
     let _5 held: [512]u8
-      field #2: [512]u8
+      field #16: [512]u8
         local _0 self: Formatter
     let _6 end: usize
-      field #3: usize
+      field #2: usize
         local _0 self: Formatter
     if: void
       binary ||: bool
@@ -10672,7 +10672,7 @@ body method Formatter::pad_before -> void
       block
         return: !
     assign =
-      field #3: usize
+      field #2: usize
         local _0 self: Formatter
       local _1 at: usize
     call-method Formatter::write_fill: void
@@ -10694,7 +10694,7 @@ body method Formatter::pad_long -> void
   block
     let _2 at: usize
       binary -: usize
-        field #16: usize
+        field #14: usize
           local _0 self: Formatter
         int 1: usize
     if: void
@@ -10715,7 +10715,7 @@ body method Formatter::pad_long -> void
         let _4 sign: usize
           if: usize
             binary &&: bool
-              field #9: bool
+              field #8: bool
                 local _0 self: Formatter
               binary ==: bool
                 local _3 first: u8
@@ -10729,7 +10729,7 @@ body method Formatter::pad_long -> void
                   int 0: usize
         let _5 fill: &str
           if: &str
-            field #9: bool
+            field #8: bool
               local _0 self: Formatter
             block
               str "0000000000000000": &str
@@ -10740,7 +10740,7 @@ body method Formatter::pad_long -> void
         let _6 left: usize
           binary -: usize
             local _1 width: usize
-            field #13: usize
+            field #12: usize
               local _0 self: Formatter
         while
           binary >: bool
@@ -10770,7 +10770,7 @@ body method Formatter::pad_long -> void
                     local _5 fill: &str
                     int 0: usize
                     local _7 n: usize
-                  field #4: SourceLocation
+                  field #3: SourceLocation
                     local _0 self: Formatter
             assign -=
               local _6 left: usize
@@ -10779,21 +10779,21 @@ body method Formatter::pad_long -> void
     if: void
       binary <: bool
         binary -: usize
-          field #3: usize
+          field #2: usize
             local _0 self: Formatter
           local _2 at: usize
-        field #13: usize
+        field #12: usize
           local _0 self: Formatter
       block
         return: !
     let _8 held: [512]u8
-      field #2: [512]u8
+      field #16: [512]u8
         local _0 self: Formatter
     let _9 end: usize
-      field #3: usize
+      field #2: usize
         local _0 self: Formatter
     assign =
-      field #3: usize
+      field #2: usize
         local _0 self: Formatter
       local _2 at: usize
     call-method Formatter::write_padded: void
@@ -10857,7 +10857,7 @@ body method Formatter::write_padded -> void
     if: void
       binary &&: bool
         binary &&: bool
-          field #9: bool
+          field #8: bool
             local _0 self: Formatter
           binary !=: bool
             local _6 c: u32
@@ -10916,7 +10916,7 @@ body method Formatter::flush -> void
   block
     if: void
       binary >: bool
-        field #3: usize
+        field #2: usize
           local _0 self: Formatter
         int 0: usize
       block
@@ -10932,10 +10932,10 @@ body method Formatter::flush_held -> void
         int 2: i32
       block
         let _1 n: usize
-          field #3: usize
+          field #2: usize
             local _0 self: Formatter
         assign =
-          field #3: usize
+          field #2: usize
             local _0 self: Formatter
           int 0: usize
         call-method Formatter::send: void
@@ -10944,7 +10944,7 @@ body method Formatter::flush_held -> void
             block
               cast: &str
                 slice: &mut []u8
-                  field #2: [512]u8
+                  field #16: [512]u8
                     local _0 self: Formatter
                   int 0: usize
                   local _1 n: usize
@@ -10989,10 +10989,10 @@ body method Formatter::message_text -> &str
         block
           cast: &str
             slice: &[]u8
-              field #2: [512]u8
+              field #16: [512]u8
                 local _0 self: Formatter
               int 0: usize
-              field #3: usize
+              field #2: usize
                 local _0 self: Formatter
 body method Formatter::line -> Formatter
   block
@@ -11016,14 +11016,14 @@ body method Formatter::end_line -> void
             block
               cast: &str
                 slice: &mut []u8
-                  field #2: [512]u8
+                  field #16: [512]u8
                     local _0 self: Formatter
                   int 0: usize
-                  field #3: usize
+                  field #2: usize
                     local _0 self: Formatter
           local _2 at: SourceLocation
         assign =
-          field #3: usize
+          field #2: usize
             local _0 self: Formatter
           int 0: usize
         return: !
@@ -11054,7 +11054,7 @@ body method Formatter::keep -> void
     if: void
       binary >: bool
         binary +: usize
-          field #3: usize
+          field #2: usize
             local _0 self: Formatter
           local _3 n: usize
         int 512: usize
@@ -11063,7 +11063,7 @@ body method Formatter::keep -> void
           local _3 n: usize
           binary -: usize
             int 512: usize
-            field #3: usize
+            field #2: usize
               local _0 self: Formatter
         while
           binary &&: bool
@@ -11089,49 +11089,49 @@ body method Formatter::keep -> void
       block
         assign =
           index: u8
-            field #2: [512]u8
+            field #16: [512]u8
               local _0 self: Formatter
             binary +: usize
-              field #3: usize
+              field #2: usize
                 local _0 self: Formatter
               local _4 i: usize
           index: u8
             local _2 bytes: &[]u8
             local _4 i: usize
     assign +=
-      field #3: usize
+      field #2: usize
         local _0 self: Formatter
       local _3 n: usize
 body method Formatter::hex -> bool
   param _0 self: Formatter
   block
     return: !
-      field #5: bool
+      field #4: bool
         local _0 self: Formatter
 body method Formatter::upper -> bool
   param _0 self: Formatter
   block
     return: !
-      field #6: bool
+      field #5: bool
         local _0 self: Formatter
 body method Formatter::precision -> u32?
   param _0 self: Formatter
   block
     return: !
-      field #7: u32?
+      field #6: u32?
         local _0 self: Formatter
 body method Formatter::width -> u32?
   param _0 self: Formatter
   block
     return: !
-      field #8: u32?
+      field #7: u32?
         local _0 self: Formatter
 body method Formatter::fill -> char
   param _0 self: Formatter
   block
     return: !
       if: char
-        field #9: bool
+        field #8: bool
           local _0 self: Formatter
         block
           char '0': char
@@ -11144,27 +11144,27 @@ body method Formatter::set_spec -> void
   param _1 spec: &str
   block
     assign =
+      field #6: u32?
+        local _0 self: Formatter
+      none: u32?
+    assign =
       field #7: u32?
         local _0 self: Formatter
       none: u32?
     assign =
-      field #8: u32?
+      field #4: bool
         local _0 self: Formatter
-      none: u32?
+      bool false: bool
     assign =
       field #5: bool
         local _0 self: Formatter
       bool false: bool
     assign =
-      field #6: bool
+      field #8: bool
         local _0 self: Formatter
       bool false: bool
     assign =
-      field #9: bool
-        local _0 self: Formatter
-      bool false: bool
-    assign =
-      field #10: u8
+      field #9: u8
         local _0 self: Formatter
       int 0: u8
     if: void
@@ -11208,7 +11208,7 @@ body method Formatter::read_spec -> void
             char '^': char
       block
         assign =
-          field #10: u8
+          field #9: u8
             local _0 self: Formatter
           index: u8
             local _2 bytes: &[]u8
@@ -11232,7 +11232,7 @@ body method Formatter::read_spec -> void
             char '0': char
       block
         assign =
-          field #9: bool
+          field #8: bool
             local _0 self: Formatter
           bool true: bool
         assign +=
@@ -11277,7 +11277,7 @@ body method Formatter::read_spec -> void
           bind _5 n
           block
             assign =
-              field #8: u32?
+              field #7: u32?
                 local _0 self: Formatter
               cast: u32
                 local _5 n: u64
@@ -11288,7 +11288,7 @@ body method Formatter::read_spec -> void
         len: usize
           local _1 spec: &str
     assign =
-      field #5: bool
+      field #4: bool
         local _0 self: Formatter
       binary ||: bool
         binary ==: bool
@@ -11298,7 +11298,7 @@ body method Formatter::read_spec -> void
           local _6 rest: &str
           str "X": &str
     assign =
-      field #6: bool
+      field #5: bool
         local _0 self: Formatter
       binary ==: bool
         local _6 rest: &str
@@ -11323,7 +11323,7 @@ body method Formatter::read_spec -> void
           bind _7 n
           block
             assign =
-              field #7: u32?
+              field #6: u32?
                 local _0 self: Formatter
               cast: u32
                 local _7 n: u64

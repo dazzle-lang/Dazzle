@@ -905,7 +905,12 @@ impl<'a> Gen<'a> {
         let n = s.fields.len();
         let names: Vec<String> = s.fields.iter().map(field_name).collect();
         let tys = self.table.field_types(sym, args, &s.fields);
-        let mut body = if in_place {
+        // `std`'s `Formatter`, made for every `format!`, ends in two buffers that nothing reads
+        // before they are written: only what is before them is zeroed (T-1448).
+        let formatter = self.res.lookup(self.res.prelude, "Formatter") == Some(sym);
+        let mut body = if in_place && formatter {
+            "    memset(p, 0, (size_t)((char*)&p->m_held - (char*)p));\n".to_owned()
+        } else if in_place {
             "    memset(p, 0, sizeof *p);\n".to_owned()
         } else {
             format!("    {c} v;\n    memset(&v, 0, sizeof v);\n")

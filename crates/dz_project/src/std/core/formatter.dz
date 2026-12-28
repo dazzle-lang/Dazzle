@@ -27,9 +27,6 @@ pub struct Formatter {
     /// line of the log. A formatter at its default is 2: it has no string, and writing through
     /// `m_out` was a write through a null pointer from safe code (T-0950).
     m_stream: i32 = 2
-    /// Text for the stream not written yet, so an invocation is one write rather than one
-    /// per piece. It never ends inside a character.
-    m_buf: [512]u8
     m_used: usize = 0
     m_loc: SourceLocation
     m_hex: bool = false
@@ -47,13 +44,20 @@ pub struct Formatter {
     /// far, so what falls short of the width can be made up after it.
     m_counting: bool = false
     m_written: usize = 0
-    /// A number that is so far the whole of its argument, held back until the argument
-    /// ends: if nothing follows it, it is right-aligned, and otherwise written as it is.
-    m_held: [64]u8
+    /// How much of `m_held` is a number.
     m_held_len: usize = 0
     /// One that does not fit there is written where it goes, and what pads it put before it at
     /// the end: one more than where it starts, in `m_out` or `m_buf`, and 0 for none.
     m_long: usize = 0
+    // The two buffers are last, and the C backend leaves them as they are where a formatter is
+    // made: a `format!` with no width reads neither, and zeroing them was a quarter of its time
+    // (T-1448). So nothing here reads one past `m_held_len` or `m_used`, but to copy it.
+    /// A number that is so far the whole of its argument, held back until the argument
+    /// ends: if nothing follows it, it is right-aligned, and otherwise written as it is.
+    m_held: [64]u8
+    /// Text for the stream not written yet, so an invocation is one write rather than one
+    /// per piece. It never ends inside a character.
+    m_buf: [512]u8
 
     /// The current argument's precision and width, set and cleared together.
     tie @spec = m_precision, m_width
