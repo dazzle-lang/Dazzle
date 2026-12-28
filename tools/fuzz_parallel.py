@@ -19,6 +19,15 @@ One case in four is a **query** (§22.8) instead: a `parallel` block of two call
 keyed by type, each a `Query` over one or both of two components, each `&` or `&mut`, or a
 part read or written directly, or the part grown.
 
+Three kinds more (T-0876), a case in ten each:
+
+- a **thread-local** one: a list of a `#[thread_local]` static, or something made of it, given to
+  another thread by a `parallel` block, a loop or a function that does so, beside a call that
+  changes the static by its name, on the thread whose it is;
+- one `&mut` **twice** in a list, an array or a view struct, whose passes write through each;
+- a pass that **ends early**, by an `or return`, `or continue` or `or break` in it or in a loop of
+  it: the passes left are to run all the same, so the sum is compared with a plain loop's.
+
 Every case goes through `dz check`, and
 
 - **an accepted case** is built under ThreadSanitizer and run. A report is a hole in §22's
@@ -57,7 +66,7 @@ SANITIZE = "-fsanitize=thread -fno-omit-frame-pointer -g -O1"
 
 # What the checks of §6.7 and §22 refuse that a run can show to be right or wrong. A refusal
 # for any other reason means the generator wrote something it should not have.
-CHECKS = {"DZ0413", "DZ0420", "DZ0424", "DZ0433", "DZ0434"}
+CHECKS = {"DZ0413", "DZ0420", "DZ0424", "DZ0430", "DZ0431", "DZ0433", "DZ0434", "DZ0441", "DZ0599"}
 
 MANIFEST = """[module]
 name    = "fuzz"
@@ -314,6 +323,45 @@ fn grow(xs: &mut List<i32>) kills xs@items {
         k += 1
     }
 }
+
+#[thread_local]
+static MINE: List<i32> = List<i32>()
+
+#[thread_local]
+static PAIR: World = World{ items: List<i32>(), others: List<i32>() }
+
+fn grow_mine() kills MINE@items, PAIR.items@items {
+    for k in 0..256 {
+        MINE.push(k)
+        PAIR.items.push(k)
+    }
+}
+
+fn part_of(w: &World) -> &List<i32> in w {
+    return &w.items
+}
+
+fn read_there(b: &List<i32>, out: &mut i32) kills MINE@items, PAIR.items@items lends out {
+    parallel {
+        grow_mine()
+        read_list(b, out)
+    }
+}
+
+fn read_through(b: &List<i32>, out: &mut i32) kills MINE@items, PAIR.items@items lends out {
+    read_there(b, out)
+}
+
+view struct Aim {
+    pub at: &mut List<i32>
+}
+
+fn some_of(i: i32) -> i32? {
+    if i % 3 == 0 {
+        return none
+    }
+    return i
+}
 """
 
 # Every case starts with these places, each a list of N, or made of them.
@@ -428,9 +476,90 @@ def gen_query_case(rng, k):
     return lines, f"query: {first} beside {second}"
 
 
+# What is given of a thread-local static: (statements before, the argument).
+LENT = [
+    (None, "&MINE"),
+    ("let q = &MINE", "q"),
+    (None, "&PAIR.items"),
+    (None, "part_of(&PAIR)"),
+    ("let q = part_of(&PAIR)", "q"),
+    ("let look = Look(&MINE)", "look.of()"),
+    ("let refs = [&MINE, &PAIR.items]", "refs[1]"),
+    ("let copy = MINE.clone()", "&copy"),
+]
+
+# How it is given: `ARG` is it.
+GIVEN = [
+    "parallel {\n    grow_mine()\n    read_list(ARG, &mut n)\n}",
+    "parallel {\n    read_list(ARG, &mut n)\n    grow_mine()\n}",
+    "read_there(ARG, &mut n)",
+    "read_through(ARG, &mut n)",
+    "let f = fn() {\n    let mut s = 0\n    read_list(ARG, &mut s)\n}\nparallel {\n    f()\n    grow_mine()\n}",
+    "parallel for i in 0..64 {\n    if i == 0 {\n        grow_mine()\n    }\n    let mut s = 0\n    read_list(ARG, &mut s)\n}",
+]
+
+
+def gen_thread_local_case(rng, k):
+    """What a thread-local static holds, given to another thread."""
+    make, arg = rng.choice(LENT)
+    given = rng.choice(GIVEN).replace("ARG", arg)
+    body = ["grow_mine()", "let mut n = 0"] + ([make] if make else []) + given.splitlines()
+    lines = [f"fn case_{k}() kills MINE@items, PAIR.items@items {{"] + indent("\n".join(body)).splitlines() + ["}"]
+    return lines, f"thread-local: {make + '; ' if make else ''}{' '.join(given.split())}"
+
+
+def gen_twice_case(rng, k):
+    """Two elements that may be one `&mut`, a pass writing through each."""
+    second = rng.choice(["r", "r", "s"])
+    kind = rng.choice(["list", "array", "aims", "tuple"])
+    made = {
+        "list": ["let mut refs = List<&mut List<i32>>()", "refs.push(r)", f"refs.push({second})"],
+        "array": [f"let mut refs = [r, {second}]"],
+        "aims": ["let mut refs = List<Aim>()", "refs.push(Aim{ at: r })",
+                 f"refs.push(Aim{{ at: {second} }})"],
+        "tuple": [f"let mut refs = [(r, 1), ({second}, 2)]"],
+    }[kind]
+    each = {"aims": "x.at", "tuple": "x.0"}.get(kind, "x")
+    at = {"aims": "refs[i].at", "tuple": "refs[i].0"}.get(kind, "refs[i]")
+    use = rng.choice([
+        f"parallel for &mut x in refs {{\n    bump_all({each})\n}}",
+        f"parallel for &mut x in refs[..] {{\n    bump_all({each})\n}}",
+        f"parallel for i in 0..2 {{\n    bump_all({at})\n}}",
+        f"parallel {{\n    bump_all({at.replace('[i]', '[0]')})\n    bump_all({at.replace('[i]', '[1]')})\n}}",
+    ])
+    body = ["let mut a = filled()", "let mut b = filled()", "let r = &mut a", "let s = &mut b",
+            "s[0] = 1"] + made + use.splitlines()
+    lines = [f"fn case_{k}() {{"] + indent("\n".join(body)).splitlines() + ["}"]
+    return lines, f"twice: {kind} of r and {second}, {' '.join(use.split())}"
+
+
+def gen_early_case(rng, k):
+    """A pass that ends early, whose others are to run all the same."""
+    end = rng.choice(["return", "continue", "continue", "break"])
+    inner = rng.random() < 0.6 or end == "break"
+    if inner:
+        work = f"for j in 0..4 {{\n    let x = some_of(i + j) or {end}\n    ADD\n}}"
+    else:
+        work = f"let x = some_of(i) or {end}\nADD"
+    par = work.replace("ADD", "n.add(x)")
+    seq = work.replace("ADD", "m += x")
+    body = ["let n = Atomic<i32>(0)", "parallel for i in 0..1000 {"] + indent(par).splitlines() + \
+        ["}", "let mut m = 0", "for i in 0..1000 {"] + indent(seq).splitlines() + \
+        ["}", "if n.load() != m {", "    println!(\"{} is not {}\", n.load(), m)", "    Process::exit(3)", "}"]
+    lines = [f"fn case_{k}() {{"] + indent("\n".join(body)).splitlines() + ["}"]
+    return lines, f"early: or {end}{' in a loop' if inner else ''}"
+
+
 def gen_case(rng, k):
     """One case: the helper it declares, if any, then `fn case_k()`; and what it is."""
-    if rng.random() < 0.25:
+    kind = rng.random()
+    if kind < 0.1:
+        return gen_thread_local_case(rng, k)
+    if kind < 0.2:
+        return gen_twice_case(rng, k)
+    if kind < 0.3:
+        return gen_early_case(rng, k)
+    if kind < 0.5:
         return gen_query_case(rng, k)
     place, opener = rng.choice(WRITTEN)
     make, arg, reader, rt = rng.choice(READ)
@@ -488,7 +617,7 @@ def write_project(path, cases):
     (path / "src").mkdir(parents=True)
     (path / "dazzle.toml").write_text(MANIFEST)
     text = program(cases)
-    (path / "src" / "main.dz").write_text(text)
+    (path / "src" / "main.dz").write_text(text, encoding="utf-8")
     starts = {}
     for n, line in enumerate(text.splitlines(), 1):
         m = re.match(r"fn (?:case|writer)_(\d+)\(", line)
@@ -609,7 +738,7 @@ def main():
 
     def save(kind, k, case, note):
         f = findings / f"{kind}-{args.seed}-{k}.dz"
-        f.write_text(f"// {kind}: {note}\n// {case[1]}\n" + standalone(k, case))
+        f.write_text(f"// {kind}: {note}\n// {case[1]}\n" + standalone(k, case), encoding="utf-8")
         return f
 
     for first in range(0, args.cases, args.batch):

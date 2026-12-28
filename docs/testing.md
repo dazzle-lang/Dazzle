@@ -526,7 +526,9 @@ local, a field, an element, a tuple's part or the value in an `Rc` or a `Box`, r
 through a `&mut` held in a local, or as a slice. Every case the checker accepts is built with
 `-fsanitize=thread` and run, and a report is a hole. `--refused` builds the refused ones too,
 to count which race when run (a batch the type checker refused cannot be built, since its
-DZ0433 stops the build even as a warning). CI's `tsan` job runs seed 1
+DZ0433 stops the build even as a warning). One case in ten each is a `#[thread_local]`
+static given to another thread beside a change to it, one `&mut` twice in a list whose passes write through each,
+and a pass that ends early, whose sum is compared with a plain loop's (T-0876). CI's `tsan` job runs seed 1
 (`parallel_fuzzer_finds_no_race_under_thread_sanitizer` in `crates/dz/tests/run.rs`).
 
 ```bash

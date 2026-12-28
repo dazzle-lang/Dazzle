@@ -530,7 +530,7 @@ fn parallel_fuzzer_finds_no_race_under_thread_sanitizer() {
     let work = repo_root().join("target").join(format!("fuzz_parallel_ci_{cc}"));
     let out = Command::new("python3")
         .arg(repo_root().join("tools").join("fuzz_parallel.py"))
-        .args(["--cases", "120", "--batch", "120", "--seed", "1", "--cc", &cc, "--dz", dz()])
+        .args(["--cases", "200", "--batch", "200", "--seed", "1", "--cc", &cc, "--dz", dz()])
         .arg("--work")
         .arg(&work)
         .output()
