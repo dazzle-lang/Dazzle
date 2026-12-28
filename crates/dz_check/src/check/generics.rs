@@ -81,7 +81,7 @@ impl Body<'_, '_> {
                 if !p.ty.has_params() || is_closure(a) || elem.is_some_and(|(at, _)| at == k) {
                     continue;
                 }
-                let actual = self.arg_quiet(a);
+                let actual = self.expr_quiet(a);
                 told.push((p.ty.clone(), self.read_for_param(a, &p.ty, actual)));
             }
             // `xs: ..T`: each argument given to it is a `T`, and `..ys` a slice of them.
@@ -90,11 +90,11 @@ impl Body<'_, '_> {
                 for a in given.skip(at).filter(|a| !is_closure(a)) {
                     match spread(a) {
                         Some(inner) => {
-                            let actual = self.arg_quiet(inner).peeled_refs().clone();
+                            let actual = self.expr_quiet(inner).peeled_refs().clone();
                             told.push((sig.params[at].ty.clone(), actual));
                         }
                         None => {
-                            let actual = self.arg_quiet(a);
+                            let actual = self.expr_quiet(a);
                             told.push((elem.clone(), self.read_for_param(a, elem, actual)));
                         }
                     }
@@ -151,7 +151,7 @@ impl Body<'_, '_> {
                     .filter(
                         |&(_, k)| matches!(&sig.params[k].ty, Ty::Param(p) if p.id == def.param.id),
                     )
-                    .map(|(a, _)| (a.span, self.arg_quiet(a).defaulted()))
+                    .map(|(a, _)| (a.span, self.expr_quiet(a).defaulted()))
                     .collect();
                 let table = &self.cx.table;
                 let view = given.iter().find(|(_, t)| table.stored_as_view(t)).cloned();

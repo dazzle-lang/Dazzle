@@ -4,22 +4,40 @@ use super::*;
 
 impl Body<'_, '_> {
     /// Type of an expression without emitting diagnostics or keeping nodes, for place
-    /// analysis. The expression has already been checked once; this is a second look.
+    /// analysis and for what a call's type arguments are. Found once for each expression with
+    /// others in it: those are looked at in turn, so one inside another inside another would be
+    /// checked twice, or more, at each level (T-0844, T-1494).
     pub(super) fn expr_quiet(&mut self, e: &Expr) -> Ty {
-        self.probe(e, None)
-    }
-
-    /// [`Self::expr_quiet`] of a call's argument, found once where the argument is a call.
-    pub(super) fn arg_quiet(&mut self, e: &Expr) -> Ty {
-        if !matches!(e.kind, ExprKind::Call { .. }) {
-            return self.expr_quiet(e);
+        let holds = match &e.kind {
+            ExprKind::Field { base, .. } | ExprKind::Index { base, .. } => {
+                !matches!(base.kind, ExprKind::Path(_))
+            }
+            ExprKind::Call { .. }
+            | ExprKind::Ref { .. }
+            | ExprKind::Unary { .. }
+            | ExprKind::Binary { .. }
+            | ExprKind::Cast { .. }
+            | ExprKind::Deref(_)
+            | ExprKind::Move(_)
+            | ExprKind::Or { .. }
+            | ExprKind::Tuple(_)
+            | ExprKind::ArrayLit(_)
+            | ExprKind::StructLit { .. }
+            | ExprKind::Block(_)
+            | ExprKind::Unsafe(_)
+            | ExprKind::If(_)
+            | ExprKind::Switch(_) => true,
+            _ => false,
+        };
+        if !holds {
+            return self.probe(e, None);
         }
         let key = (self.env, e as *const Expr, e.span.start, e.span.end);
-        if let Some(t) = self.call_types.get(&key) {
+        if let Some(t) = self.quiet_types.get(&key) {
             return t.clone();
         }
-        let t = self.expr_quiet(e);
-        self.call_types.insert(key, t.clone());
+        let t = self.probe(e, None);
+        self.quiet_types.insert(key, t.clone());
         t
     }
 

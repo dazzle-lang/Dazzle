@@ -13,6 +13,14 @@ fn pair<T>(a: T, b: T) -> T in (a@home, b@home) {
     }
 }
 
+fn copy<T: Clone>(v: &T) -> T {
+    return v.clone()
+}
+
+struct Named {
+    pub name: String
+}
+
 fn main() {
     println!("{}", id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(7)))))))))))))))))))))))))
     println!("{}", pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(1, 2), 2), 2), 2), 2), 2), 2), 2), 2), 2), 2), 2))
@@ -24,4 +32,11 @@ fn main() {
     let f = fn(x: i64) -> i64 { return id(id(id(x))) }
     let x = id(id(a + 1))
     println!("{} {} {}", a, f(9), id(id(x)))
+    // And with something between one call and the next: a `&`, a method, an operator (T-1494).
+    let named = Named{ name: String("deep") }
+    println!("{}", copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&copy(&named)))))))))))))))))))))))).name)
+    println!("{}", named.clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().clone().name)
+    let v = Vec3{ x: 1.0, y: 0.0, z: 2.0 }
+    println!("{}", (v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v * (v + v))))))))))))))))))))))))).x)
+    println!("{}", id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + id(1 + 1)))))))))))))))))))))))))
 }

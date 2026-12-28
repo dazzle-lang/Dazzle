@@ -444,7 +444,7 @@ impl Body<'_, '_> {
     /// The type a slot gives the list it stands in.
     fn slot_ty(&mut self, s: &Slot) -> Ty {
         match s {
-            Slot::Arg(a) => self.arg_quiet(a),
+            Slot::Arg(a) => self.expr_quiet(a),
             Slot::Elem { ty, .. } | Slot::Run { ty, .. } => ty.clone(),
             Slot::Expand { pattern, names, pack, .. } => {
                 let (pattern, names, pack) = (*pattern, names.clone(), pack.clone());
@@ -540,7 +540,7 @@ impl Body<'_, '_> {
             let ExprKind::Named { name, value } = &a.kind else { continue };
             let Some(p) = sig.params.iter().find(|p| p.name == name.name) else { continue };
             if p.ty.has_params() && !matches!(value.kind, ExprKind::Closure(_)) {
-                told.push((p.ty.clone(), self.arg_quiet(value)));
+                told.push((p.ty.clone(), self.expr_quiet(value)));
             }
         }
         // `xs: ..T` given a tuple's elements: each is a `T`, as any argument there is.

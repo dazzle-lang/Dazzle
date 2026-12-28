@@ -168,10 +168,9 @@ struct Body<'a, 'c> {
     /// The numbers of the scopes around, and the last one given out.
     envs: Vec<u32>,
     last_env: u32,
-    /// The type each argument that is itself a call was found to have, checked quietly, by the
-    /// names it was checked among, where it is in memory and its span: a call in a call in a
-    /// call was checked twice at each level, and twenty of them took seconds (T-0844).
-    call_types: HashMap<(u32, *const Expr, u32, u32), Ty>,
+    /// The type each expression with others in it was found to have, checked quietly
+    /// (`expr_quiet`), by the names it was checked among, where it is in memory and its span.
+    quiet_types: HashMap<(u32, *const Expr, u32, u32), Ty>,
     /// The enclosing function's return type, for `return` and `try`.
     ret: Ty,
     self_ty: Option<SymbolId>,
@@ -381,7 +380,7 @@ impl<'a, 'c> Body<'a, 'c> {
             env: 0,
             envs: Vec::new(),
             last_env: 0,
-            call_types: HashMap::new(),
+            quiet_types: HashMap::new(),
             ret,
             self_ty,
             fallible: false,

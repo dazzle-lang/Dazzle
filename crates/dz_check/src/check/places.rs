@@ -144,6 +144,7 @@ impl Body<'_, '_> {
         self.cx.diags.push(d);
         if let Some(l) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) {
             l.ty = Ty::Error;
+            self.new_env();
         }
         true
     }
