@@ -120,46 +120,46 @@ pub struct ThreadReads {
 }
 
 /// Which functions have a `lends` clause, for what a call of one gives to a thread.
-struct Lending<'a> {
-    table: &'a TypeTable,
+pub(crate) struct Lending {
     /// The methods of implementations that have one, by their names: which implementation a call
     /// runs is not asked.
-    in_impls: HashSet<&'a str>,
+    in_impls: HashSet<String>,
 }
 
-impl<'a> Lending<'a> {
-    fn of(table: &'a TypeTable) -> Lending<'a> {
+impl Lending {
+    pub(crate) fn of(table: &TypeTable) -> Lending {
         let methods = table.impls().iter().flat_map(|i| &i.methods);
-        let in_impls = methods.filter(|(_, m)| !m.lends.is_empty()).map(|(name, _)| &**name);
-        Lending { table, in_impls: in_impls.collect() }
+        let in_impls =
+            methods.filter(|(_, m)| !m.lends.is_empty()).map(|(name, _)| name.to_string());
+        Lending { in_impls: in_impls.collect() }
     }
 
     /// Whether `body` may itself give something to another thread: everything the walk records as
     /// read on one is in a `parallel`, in a `parallel for`, or lent to a call.
-    fn may_give(&self, body: &Body) -> bool {
+    pub(crate) fn may_give(&self, table: &TypeTable, body: &Body) -> bool {
         runs_parallel(body)
             || body.exprs.iter().any(|e| match &e.kind {
-                ExprKind::Call { callee, .. } => self.lends(body, callee),
+                ExprKind::Call { callee, .. } => self.lends(table, body, callee),
                 _ => false,
             })
     }
 
-    fn lends(&self, body: &Body, callee: &Callee) -> bool {
-        let of_fn = |sym: &SymbolId| match self.table.get(*sym) {
+    fn lends(&self, table: &TypeTable, body: &Body, callee: &Callee) -> bool {
+        let of_fn = |sym: &SymbolId| match table.get(*sym) {
             Some(ItemSig::Fn(sig)) => !sig.lends.is_empty(),
             _ => false,
         };
         match callee {
             Callee::Fn { sym, .. } => of_fn(sym),
             Callee::Ctor { owner, index } => {
-                let sig = self.table.struct_sig(*owner).and_then(|s| s.ctors.get(*index));
+                let sig = table.struct_sig(*owner).and_then(|s| s.ctors.get(*index));
                 sig.is_some_and(|s| !s.lends.is_empty())
             }
             Callee::Method { owner, name, .. }
             | Callee::BaseMethod { owner, name, .. }
             | Callee::Assoc { owner, name, .. }
             | Callee::TraitFn { trait_sym: owner, name, .. } => {
-                let sig = self.table.methods_sig(*owner).and_then(|s| s.methods.get(name));
+                let sig = table.methods_sig(*owner).and_then(|s| s.methods.get(name));
                 sig.is_some_and(|s| !s.lends.is_empty()) || self.in_impls.contains(&**name)
             }
             Callee::Value(f) => match (&body.expr(*f).kind, body.ty(*f)) {
@@ -312,7 +312,7 @@ fn walked(program: &[&Body], bodies: &[Reads], table: &TypeTable, res: &Resoluti
         if body.params.is_empty() {
             continue;
         }
-        match lending.may_give(body) {
+        match lending.may_give(table, body) {
             true => found.push(n),
             false => left.push((n, targets(body))),
         }

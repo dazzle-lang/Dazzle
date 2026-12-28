@@ -17,6 +17,7 @@ use super::together::is_to_write;
 use super::words::Told;
 use super::{At, Walk};
 use crate::steps::{Callee, NameId, NameKind, Op, Steps};
+use crate::thread_reads::Lending;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Does {
@@ -48,8 +49,8 @@ impl Program<'_> {
         }
         let found = self.body(owner).map(|body| {
             let mut out = Given::new();
-            for steps in crate::steps::lower_body(body, self.hir, self.table, self.res) {
-                for one in Walk::given_by(&steps, body, self) {
+            for steps in self.keep_lowered(body).iter() {
+                for one in Walk::given_by(steps, body, self) {
                     if !out.contains(&one) {
                         out.push(one);
                     }
@@ -65,6 +66,68 @@ impl Program<'_> {
     /// thread there, or in what `owner` gives it to.
     pub fn does_with(&self, owner: &BodyOwner, i: usize, what: Does) -> bool {
         asks_others();
+        // Asked of every call in a program with threads, and nearly none gives one anything.
+        if what == Does::Crosses && !self.may_cross(owner) {
+            debug_assert!(!self.found_with(owner, i, what), "{owner:?} gives {i} to a thread");
+            return false;
+        }
+        self.found_with(owner, i, what)
+    }
+
+    /// Whether anything may be given to another thread where `owner` runs, by what it runs and with no
+    /// walk of it: in a `parallel`, a `parallel for`, or by a call whose signature has a `lends`.
+    fn may_cross(&self, owner: &BodyOwner) -> bool {
+        if let Some(known) = locked(&self.may_cross).get(owner) {
+            return *known;
+        }
+        let lending = self.lending.get_or_init(|| Lending::of(self.table));
+        let mut seen = HashSet::from([owner.clone()]);
+        let mut todo = vec![owner.clone()];
+        let mut may = false;
+        while let Some(at) = todo.pop() {
+            match locked(&self.may_cross).get(&at) {
+                Some(false) => continue,
+                Some(true) => may = true,
+                None => {}
+            }
+            may = may || self.body(&at).is_some_and(|b| lending.may_give(self.table, b));
+            if may {
+                break;
+            }
+            todo.extend(self.runs(&at).iter().filter(|o| seen.insert((*o).clone())).cloned());
+        }
+        let mut known = locked(&self.may_cross);
+        match may {
+            true => _ = known.insert(owner.clone(), true),
+            false => known.extend(seen.into_iter().map(|o| (o, false))),
+        }
+        may
+    }
+
+    /// The bodies that the calls of `owner` run, and the closures it makes.
+    fn runs(&self, owner: &BodyOwner) -> Arc<Vec<BodyOwner>> {
+        if let Some(known) = locked(&self.runs).get(owner) {
+            return known.clone();
+        }
+        let mut out = Vec::new();
+        if let Some(body) = self.body(owner) {
+            let closure = |index| BodyOwner::Closure { parent: Box::new(owner.clone()), index };
+            out.extend((0..body.closures.len()).map(closure));
+            for steps in self.keep_lowered(body).iter() {
+                for i in steps.blocks.iter().flat_map(|b| &b.instrs) {
+                    let Op::Call { callee, args, .. } = &i.op else { continue };
+                    for run in self.run_by(body, steps, callee, args) {
+                        out.extend(self.bodies_of(&run).into_iter().map(|(o, _)| o));
+                    }
+                }
+            }
+        }
+        let out = Arc::new(out);
+        locked(&self.runs).insert(owner.clone(), out.clone());
+        out
+    }
+
+    fn found_with(&self, owner: &BodyOwner, i: usize, what: Does) -> bool {
         let mut seen = HashSet::new();
         let mut todo = vec![(owner.clone(), i)];
         while let Some(at) = todo.pop() {

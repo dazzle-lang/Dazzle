@@ -30,6 +30,7 @@ use super::place::Hop;
 use super::Walk;
 use crate::steps::loops::WALKS;
 use crate::steps::{types, Callee, Ending, NameId, Old, Op, Path, Steps};
+use crate::thread_reads::Lending;
 
 /// The values of one type that handles keep: an event at one is at any of them.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -138,6 +139,11 @@ pub struct Program<'a> {
     has_threads: OnceLock<bool>,
     /// What each body does with its parameters, and `None` for one there is no body of.
     pub(super) given: Mutex<HashMap<BodyOwner, Option<Arc<Given>>>>,
+    /// Whether running each may give something to another thread, itself or in what it runs.
+    pub(super) may_cross: Mutex<HashMap<BodyOwner, bool>>,
+    /// What each body runs, for that.
+    pub(super) runs: Mutex<HashMap<BodyOwner, Arc<Vec<BodyOwner>>>>,
+    pub(super) lending: OnceLock<Lending>,
 }
 
 thread_local! {
@@ -216,6 +222,9 @@ impl<'a> Program<'a> {
             kept: Mutex::default(),
             has_threads: OnceLock::new(),
             given: Mutex::default(),
+            may_cross: Mutex::default(),
+            runs: Mutex::default(),
+            lending: OnceLock::new(),
         }
     }
 
