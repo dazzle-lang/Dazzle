@@ -552,7 +552,7 @@ milestones' open tasks come after.
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
-## M22 — Placement finished (20 open)
+## M22 — Placement finished (21 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
@@ -574,6 +574,7 @@ milestones' open tasks come after.
 - **[T-1485](tasks/T-1485-a-clone-of-a-type-with-no-default-drops.md)** What an `impl Clone` starts from where a field's type has no default · bug, language
 - **[T-1486](tasks/T-1486-a-spawned-function-cannot-change-what-a.md)** A function that changes what a `#[thread_local]` static owns cannot be spawned · bug, language
 - **[T-1488](tasks/T-1488-a-value-left-in-a-channel-whose-receiver.md)** A value left in a channel whose receiver is gone waits for the last sender, and may hang the program · bug, std
+- **[T-1492](tasks/T-1492-static-text-loses-its-const-where-its.md)** Static text loses its const where its type is worked out, but for a let · bug, checker
 
 ## none — not scheduled (35 open)
 
