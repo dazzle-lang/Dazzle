@@ -32167,13 +32167,62 @@ body method Text::parse_i64 -> i64?
       int 0: i64
     let _6 i: usize
       local _4 digits: usize
+    if: void
+      binary <=: bool
+        binary -: usize
+          len: usize
+            local _1 bytes: &[]u8
+          local _4 digits: usize
+        int 18: usize
+      block
+        while
+          binary <: bool
+            local _6 i: usize
+            len: usize
+              local _1 bytes: &[]u8
+          block
+            let _7 d: u8
+              binary -: u8
+                index: u8
+                  local _1 bytes: &[]u8
+                  local _6 i: usize
+                cast: u8
+                  char '0': char
+            if: void
+              binary >: bool
+                local _7 d: u8
+                int 9: u8
+              block
+                return: !
+                  none: i64?
+            assign =
+              local _5 value: i64
+              binary +: i64
+                binary *: i64
+                  local _5 value: i64
+                  int 10: i64
+                cast: i64
+                  local _7 d: u8
+            assign +=
+              local _6 i: usize
+              int 1: usize
+        return: !
+          if: i64
+            local _2 negative: bool
+            block
+              unary -: i64
+                local _5 value: i64
+            block
+              block-value: i64
+                block
+                  local _5 value: i64
     while
       binary <: bool
         local _6 i: usize
         len: usize
           local _1 bytes: &[]u8
       block
-        let _7 d: i64
+        let _8 d: i64
           binary -: i64
             cast: i64
               index: u8
@@ -32184,15 +32233,15 @@ body method Text::parse_i64 -> i64?
         if: void
           binary ||: bool
             binary <: bool
-              local _7 d: i64
+              local _8 d: i64
               int 0: i64
             binary >: bool
-              local _7 d: i64
+              local _8 d: i64
               int 9: i64
           block
             return: !
               none: i64?
-        let _8 times: i64
+        let _9 times: i64
           or: i64
             call-method Integer::checked_mul: i64?
               local _5 value: i64
@@ -32203,8 +32252,8 @@ body method Text::parse_i64 -> i64?
           local _5 value: i64
           or: i64
             call-method Integer::checked_sub: i64?
-              local _8 times: i64
-              local _7 d: i64
+              local _9 times: i64
+              local _8 d: i64
             return: !
               none: i64?
         assign +=
@@ -32236,23 +32285,54 @@ body method Text::parse_u64 -> u64?
           none: u64?
     let _2 value: u64
       int 0: u64
-    for _3 b
+    if: void
+      binary <=: bool
+        len: usize
+          local _1 bytes: &[]u8
+        int 19: usize
+      block
+        for _3 b
+          local _1 bytes: &[]u8
+          block
+            let _4 d: u8
+              binary -: u8
+                local _3 b: u8
+                cast: u8
+                  char '0': char
+            if: void
+              binary >: bool
+                local _4 d: u8
+                int 9: u8
+              block
+                return: !
+                  none: u64?
+            assign =
+              local _2 value: u64
+              binary +: u64
+                binary *: u64
+                  local _2 value: u64
+                  int 10: u64
+                cast: u64
+                  local _4 d: u8
+        return: !
+          local _2 value: u64
+    for _5 b
       local _1 bytes: &[]u8
       block
         if: void
           binary ||: bool
             binary <: bool
-              local _3 b: u8
+              local _5 b: u8
               cast: u8
                 char '0': char
             binary >: bool
-              local _3 b: u8
+              local _5 b: u8
               cast: u8
                 char '9': char
           block
             return: !
               none: u64?
-        let _4 times: u64
+        let _6 times: u64
           or: u64
             call-method Integer::checked_mul: u64?
               local _2 value: u64
@@ -32263,10 +32343,10 @@ body method Text::parse_u64 -> u64?
           local _2 value: u64
           or: u64
             call-method Integer::checked_add: u64?
-              local _4 times: u64
+              local _6 times: u64
               cast: u64
                 binary -: u8
-                  local _3 b: u8
+                  local _5 b: u8
                   cast: u8
                     char '0': char
             return: !

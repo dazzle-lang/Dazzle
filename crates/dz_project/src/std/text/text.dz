@@ -307,9 +307,21 @@ pub trait Text {
         if digits == bytes.len {
             return none
         }
-        // Built downwards, so the most negative value, which has no positive twin, fits.
         let mut value: i64 = 0
         let mut i: usize = digits
+        if bytes.len - digits <= 18 {
+            // Eighteen digits always fit, so nothing is asked of each step (T-1463).
+            while i < bytes.len {
+                let d = bytes[i] - '0' as u8
+                if d > 9 {
+                    return none
+                }
+                value = value * 10 + d as i64
+                i += 1
+            }
+            return if negative { -value } else { value }
+        }
+        // Built downwards, so the most negative value, which has no positive twin, fits.
         while i < bytes.len {
             let d = bytes[i] as i64 - '0' as i64
             if d < 0 || d > 9 {
@@ -333,6 +345,17 @@ pub trait Text {
             return none
         }
         let mut value: u64 = 0
+        if bytes.len <= 19 {
+            // Nineteen digits always fit (T-1463).
+            for b in bytes {
+                let d = b - '0' as u8
+                if d > 9 {
+                    return none
+                }
+                value = value * 10 + d as u64
+            }
+            return value
+        }
         for b in bytes {
             if b < '0' as u8 || b > '9' as u8 {
                 return none
