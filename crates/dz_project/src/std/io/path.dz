@@ -73,6 +73,19 @@ pub struct Path {
         return out
     }
 
+    /// The path of a part of this one's text: a `\` in it is a letter of a name, as in `entry`,
+    /// where `Path(…)` would make it a `/`. A trailing `/` is dropped, as there.
+    fn part(text: &str) -> Path {
+        let bytes = text as &[]u8
+        let mut end = bytes.len
+        while end > 1 && bytes[end - 1] == '/' as u8 && !(end == 3 && bytes[1] == ':' as u8) {
+            end -= 1
+        }
+        let mut out = Path()
+        out.m_text = String(sub(text, 0, end))
+        return out
+    }
+
     /// A path under this one. Also written `path / part`.
     /// @param part what goes under it; an absolute one replaces the path, as a shell would
     pub fn join(&self, part: &str) -> Path {
@@ -82,7 +95,7 @@ pub struct Path {
             return other
         }
         if other.is_empty() {
-            return Path(here)
+            return self.clone()
         }
         return self.entry(other.as_str())
     }
@@ -127,9 +140,9 @@ pub struct Path {
                 return Path("/")
             }
             if at == 2 && (text as &[]u8)[1] == ':' as u8 {
-                return Path(sub(text, 0, 3))
+                return Path::part(sub(text, 0, 3))
             }
-            return Path(sub(text, 0, at))
+            return Path::part(sub(text, 0, at))
         }
         return Path()
     }
@@ -141,7 +154,7 @@ pub struct Path {
         let text = self.as_str()
         let name = self.file_name()
         if name.byte_len == 0 || name == "." || name == ".." {
-            return Path(text)
+            return self.clone()
         }
         let mut base = text
         if let at = last_dot(name) {
@@ -150,9 +163,9 @@ pub struct Path {
         let mut out = String(base)
         if ext.byte_len > 0 {
             out.push('.')
-            out.push_str(ext)
+            out.push_str(Path(ext).as_str())
         }
-        return Path(out.as_str())
+        return Path::part(out.as_str())
     }
 
     /// The text as a C string, borrowed, for a C or C++ function that takes a file name.

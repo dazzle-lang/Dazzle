@@ -41,6 +41,43 @@ fn process_arguments_environment_and_exit_code() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Where a file's name may hold a `\`, the paths worked out from a listed one keep it (T-1493),
+/// where they named another file. No name on Windows holds one, so no fixture can.
+#[cfg(unix)]
+#[test]
+fn the_parent_of_a_listed_path_keeps_a_backslash() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = scratch(
+        "dz_path_backslash",
+        "[module]\nname = \"slashes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        r#"fn main() {
+    let folders = Directory::list(&Path("in")) or { return }
+    for &d in folders {
+        let files = Directory::list(&d) or { return }
+        for &f in files {
+            println!("{} {}", f.as_str(), f.parent() == d)
+            println!("{} {}", f.with_extension("md").as_str(), f.join("") == f)
+        }
+    }
+}
+"#,
+    );
+    std::fs::create_dir_all(dir.join(r"in/a\b")).expect("a folder with a backslash in its name");
+    std::fs::write(dir.join(r"in/a\b/c\d.txt"), "").expect("a file with one");
+    let out = Command::new(dz())
+        .args(["run", dir.to_str().unwrap()])
+        .current_dir(&dir)
+        .output()
+        .expect("run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+    assert_eq!(stdout, "in/a\\b/c\\d.txt true\nin/a\\b/c\\d.md true");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `eprint`/`eprintln` write to stderr and `print`/`println` to stdout, each formatting as
 /// the other does (spec §12.9). A fixture's `expected.txt` sees only stdout, so this is
 /// asserted on the two streams directly.

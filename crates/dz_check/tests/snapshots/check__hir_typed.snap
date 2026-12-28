@@ -12752,6 +12752,56 @@ body method Path::entry -> Path
         local _3 text: String
     return: !
       local _4 out: Path
+body method Path::part -> Path
+  param _0 text: &str
+  block
+    let _1 bytes: &[]u8
+      cast: &[]u8
+        local _0 text: &str
+    let _2 end: usize
+      len: usize
+        local _1 bytes: &[]u8
+    while
+      binary &&: bool
+        binary &&: bool
+          binary >: bool
+            local _2 end: usize
+            int 1: usize
+          binary ==: bool
+            index: u8
+              local _1 bytes: &[]u8
+              binary -: usize
+                local _2 end: usize
+                int 1: usize
+            cast: u8
+              char '/': char
+        unary !: bool
+          binary &&: bool
+            binary ==: bool
+              local _2 end: usize
+              int 3: usize
+            binary ==: bool
+              index: u8
+                local _1 bytes: &[]u8
+                int 1: usize
+              cast: u8
+                char ':': char
+      block
+        assign -=
+          local _2 end: usize
+          int 1: usize
+    let _3 out: Path
+      call-ctor Path#0: Path
+    assign =
+      field #0: String
+        local _3 out: Path
+      call-ctor String#0: String
+        call sub: &str
+          local _0 text: &str
+          int 0: usize
+          local _2 end: usize
+    return: !
+      local _3 out: Path
 body method Path::join -> Path
   param _0 self: Path
   param _1 part: &str
@@ -12778,8 +12828,7 @@ body method Path::join -> Path
         local _3 other: Path
       block
         return: !
-          call-ctor Path#0: Path
-            local _2 here: &str
+          local _0 self: Path
     return: !
       call-method Path::entry: Path
         local _0 self: Path
@@ -12894,13 +12943,13 @@ body method Path::parent -> Path
                 char ':': char
           block
             return: !
-              call-ctor Path#0: Path
+              call-assoc Path::part: Path
                 call sub: &str
                   local _1 text: &str
                   int 0: usize
                   int 3: usize
         return: !
-          call-ctor Path#0: Path
+          call-assoc Path::part: Path
             call sub: &str
               local _1 text: &str
               int 0: usize
@@ -12932,8 +12981,7 @@ body method Path::with_extension -> Path
           str "..": &str
       block
         return: !
-          call-ctor Path#0: Path
-            local _2 text: &str
+          local _0 self: Path
     let _4 base: &str
       local _2 text: &str
     if-let: void
@@ -12967,9 +13015,11 @@ body method Path::with_extension -> Path
           char '.': char
         call-method String::push_str: void
           local _6 out: String
-          local _1 ext: &str
+          call-method Path::as_str: &str
+            call-ctor Path#0: Path
+              local _1 ext: &str
     return: !
-      call-ctor Path#0: Path
+      call-assoc Path::part: Path
         call-method String::as_str: &str
           local _6 out: String
 body method Path::as_cstr -> &cstr
