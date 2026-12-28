@@ -224,6 +224,23 @@ the right to write (`DZ0501`). Behind a `^mut`, the pointee must match exactly, 
 ^mut T` is not a `^mut ^T`. Through it, a read-only pointer could be stored where a writable
 one is expected, which is why C forbids `T**` → `const T**` too.
 
+**What is referred to is not converted.** A value may be made into another where it is wanted, as an
+`i32` is into an `i32?` (§9.1), a function into a `view fn` (§7.8) or an array into a slice (§5.3). That is a new value, and
+a reference, a pointer or a slice is to the one there is: a `&i32` is no `&i32?`, a `&[]i32` no `&[]i32?`, and a
+`fn() -> i32` no `fn() -> i32?`, for whoever calls it reads what it gives. The value is made first, and referred to
+(`DZ0501`, T-1509):
+
+```dz error=DZ0501
+fn show(n: &i32?) { println!("{}", n or 0) }
+
+fn main() {
+    let n = 7
+    let made: i32? = n
+    show(&made)
+    show(&n)        // error[DZ0501]: expected &i32?, found &i32
+}
+```
+
 **A pointer becomes a reference through an `or` clause**, like anything else that may fail
 (§9.4), because a pointer may be null and a reference may not. Passing the pointer where the
 reference is wanted is an error (`DZ0522`):

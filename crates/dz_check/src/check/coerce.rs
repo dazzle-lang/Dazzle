@@ -768,8 +768,9 @@ impl Body<'_, '_> {
         }
         // The value itself where a reference to it is wanted: `look(self)` in a `&mut self`
         // method, for a `world: &mut World` (T-0308). A reference is never taken silently.
-        if let Ty::Ref { inner, mutable } = &expected {
-            if !matches!(actual, Ty::Ref { .. }) && assignable(inner, &actual) {
+        if let Ty::Ref { mutable, .. } = &expected {
+            let lent = Ty::Ref { mutable: *mutable, inner: Arc::new(actual.clone()) };
+            if !matches!(actual, Ty::Ref { .. }) && assignable(&expected, &lent) {
                 let amp = if *mutable { "&mut " } else { "&" };
                 // Named in the help, and offered as an edit, only where it is a place: `&`
                 // before `a + b` would bind to `a`.
@@ -812,6 +813,26 @@ impl Body<'_, '_> {
                     d = d.with_suggestion(format!("write `{amp}{shown}`"), vec![edit]);
                 }
                 self.cx.diags.push(d);
+                return;
+            }
+        }
+        // `&x`, an `&i32`, where an `&i32?` is wanted: the value would be made into one, and what a
+        // reference refers to is not (T-1509).
+        if let (Some(want), Some(have)) =
+            (referred(&expected, false), referred(&actual, matches!(expected, Ty::Slice { .. })))
+        {
+            if want != have && assignable(want, have) {
+                let (w, h) = (self.cx.name_of(want), self.cx.name_of(have));
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    span,
+                    format!("expected `{e}`, found `{a}`"),
+                    format!("this is `{a}`"),
+                    format!(
+                        "what is referred to is a `{h}`, and is not made into a `{w}`: make one \
+                         first, `let made: {w} = …`, and refer to that (spec §5.2)"
+                    ),
+                );
                 return;
             }
         }
@@ -1049,4 +1070,19 @@ impl Body<'_, '_> {
 /// held as an optional (spec §5.3, §5.6).
 pub(super) fn view_pointer(t: &Ty) -> bool {
     matches!(t, Ty::Optional(i) if matches!(**i, Ty::Str | Ty::Slice { .. }))
+}
+
+/// What a reference, a pointer or a slice of this type is to: an element for a slice, and for a
+/// reference to an array wanted as one.
+fn referred(t: &Ty, as_slice: bool) -> Option<&Ty> {
+    match t {
+        Ty::Slice { elem, .. } => Some(elem),
+        Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => {
+            match &**inner {
+                Ty::Array { elem, .. } if as_slice => Some(elem),
+                t => Some(t),
+            }
+        }
+        _ => None,
+    }
 }

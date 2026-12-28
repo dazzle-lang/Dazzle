@@ -1,0 +1,61 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+//
+// An `i32` given where an `i32?` is wanted is made into one, another value, of another size (spec §9.1). What a
+// reference, a pointer or a slice refers to is not made again, so a `&i32` is no `&i32?` (§5.2, T-1509): the
+// flag was read from whatever memory followed the number.
+
+fn one() -> i32 {
+    return 1
+}
+
+fn show(a: &i32?) {
+    println!("{}", a or 0)
+}
+
+fn count(xs: &[]i32?) -> usize {
+    return xs.len
+}
+
+fn main() {
+    let x = 7
+    let xs = [1, 2]
+    let pair = (1, 2)
+    let a: &i32? = &x
+    show(&x)
+    let p: ^i32? = &x
+    let arr: &[2]i32? = &xs
+    let tup: &(i32?, i32) = &pair
+    println!("{}", count(xs[..]))
+    println!("{}", count(&xs))
+    let some: &[]i32? = if x == 7 {
+        xs[..]
+    } else {
+        []
+    }
+    let f: fn() -> i32? = one
+    let k = 3
+    let g: view fn() -> i32? = fn() -> i32 { return k }
+    let plain: fn() -> i32 = one
+    let h: &view fn() -> i32 = &plain
+    let of: &[]^i32 = [&x][..]
+    println!("{} {}", p == null, of.len)
+}
+
+// Allowed: a value is made into another, and a reference may promise less than it has.
+fn allowed() {
+    let mut x = 7
+    let mut xs = [1, 2]
+    let arr: [2]i32? = xs
+    let tup: (i32?, i32) = (1, 2)
+    let maybe: i32? = x
+    show(&maybe)
+    println!("{}", count(&arr))
+    let read: &i32 = &mut x
+    let two = [xs[..], xs[..]]
+    let rows: &[]&[]i32 = two[..]
+    let lent: &&[]i32 = &xs
+    let p: ^i32 = &x
+    let plain: fn() -> i32 = one
+    let any: view fn() -> i32 = plain
+    println!("{} {} {} {} {} {}", lent[1], read, rows[0][1], p == null, any(), tup.0 or 0)
+}

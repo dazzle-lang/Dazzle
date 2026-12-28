@@ -1212,9 +1212,61 @@ pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
 /// the same reason, and the output has to compile.
 fn pointee_assignable(want_mut: bool, have_mut: bool, want: &Ty, have: &Ty) -> bool {
     if want_mut {
-        have_mut && assignable(want, have) && assignable(have, want)
+        have_mut && reads_as(want, have) && reads_as(have, want)
     } else {
-        assignable(want, have)
+        reads_as(want, have)
+    }
+}
+
+/// Whether what is there as a `have` can be read as a `want` through a reference or a pointer to it.
+///
+/// [`assignable`] says what a value may be turned into, and turning an `i32` into an `i32?` makes
+/// another value, of another size: what a reference refers to is not made again, so it is a `want`
+/// already or it cannot be read as one (T-1509).
+fn reads_as(want: &Ty, have: &Ty) -> bool {
+    match (want, have) {
+        (Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }, Ty::Ref { .. })
+        | (Ty::Ptr { .. } | Ty::OwnPtr { .. }, Ty::Ptr { .. } | Ty::OwnPtr { .. }) => {
+            assignable(want, have)
+        }
+        // A slice is made of the array, and it is that slice which is referred to.
+        (Ty::Slice { mutable: false, .. }, Ty::Array { .. }) => assignable(want, have),
+        _ => is_a(want, have),
+    }
+}
+
+/// Whether a `have` is a `want` as it is, in C too, where a part of a value has one type: two
+/// references that differ in what may be written are two types there.
+fn is_a(want: &Ty, have: &Ty) -> bool {
+    if want.is_wildcard() || have.is_wildcard() {
+        return true;
+    }
+    match (want, have) {
+        (Ty::Optional(a), Ty::Optional(b))
+        | (Ty::Fallible(a), Ty::Fallible(b))
+        | (Ty::Range(a), Ty::Range(b))
+        | (Ty::Slice { mutable: false, elem: a }, Ty::Slice { elem: b, .. })
+        | (Ty::Slice { mutable: false, elem: a }, Ty::ConstSlice(b))
+        | (Ty::ConstSlice(a), Ty::ConstSlice(b)) => is_a(a, b),
+        (Ty::Slice { mutable: true, elem: a }, Ty::Slice { mutable: true, elem: b }) => {
+            is_a(a, b) && same_clauses(a, b)
+        }
+        (Ty::Slice { .. } | Ty::Optional(_), _) => false,
+        (Ty::Array { len: m, elem: a }, Ty::Array { len: n, elem: b }) => m == n && is_a(a, b),
+        (Ty::Tuple(a), Ty::Tuple(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| is_a(x, y))
+        }
+        (Ty::Ref { mutable: want, inner: a }, Ty::Ref { mutable: have, inner: b })
+        | (
+            Ty::Ptr { mutable: want, inner: a } | Ty::OwnPtr { mutable: want, inner: a },
+            Ty::Ptr { mutable: have, inner: b } | Ty::OwnPtr { mutable: have, inner: b },
+        ) => want == have && is_a(a, b) && (!*want || same_clauses(a, b)),
+        (Ty::Ptr { .. } | Ty::OwnPtr { .. }, Ty::Ref { .. }) => false,
+        // A `view fn` has what its closure captures beside the function.
+        (Ty::Fn { ret: a, view: v, .. }, Ty::Fn { ret: b, view: w, .. }) => {
+            v == w && is_a(a, b) && assignable(want, have)
+        }
+        _ => assignable(want, have),
     }
 }
 
@@ -1245,11 +1297,9 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             true
         }
         // A `&mut T` may be passed where `&T` is wanted, but never the reverse.
-        (Ty::Ref { mutable: false, inner: a }, Ty::Ref { mutable: _, inner: b }) => {
-            assignable(a, b)
-        }
+        (Ty::Ref { mutable: false, inner: a }, Ty::Ref { mutable: _, inner: b }) => reads_as(a, b),
         (Ty::Ref { mutable: true, inner: a }, Ty::Ref { mutable: true, inner: b }) => {
-            assignable(a, b) && same_clauses(a, b)
+            reads_as(a, b) && same_clauses(a, b)
         }
 
         // Pointers follow references (spec §5.2, §18.37): a writable one satisfies a
@@ -1280,16 +1330,16 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
         }
         // A `[]mut T` satisfies a `[]T`, exactly as `&mut T` satisfies `&T`; the reverse
         // would silently gain the right to write (spec §5.3, §18.22).
-        (Ty::Slice { mutable: false, elem: a }, Ty::Slice { elem: b, .. }) => assignable(a, b),
+        (Ty::Slice { mutable: false, elem: a }, Ty::Slice { elem: b, .. }) => is_a(a, b),
         // What is written through it is read back by the other side, so it covers no less
         // and no more: the same function types, clauses and all (T-0300).
         (Ty::Slice { mutable: true, elem: a }, Ty::Slice { mutable: true, elem: b }) => {
-            assignable(a, b) && same_clauses(a, b)
+            is_a(a, b) && same_clauses(a, b)
         }
         // A fixed array converts to a view of its elements. Producing a `[]mut T` this way
         // additionally needs the array's *place* to be writable, which is not a question a
         // type can answer — the caller checks it (see `coerce_to_slice` in `dz_check`).
-        (Ty::Slice { elem: a, .. }, Ty::Array { elem: b, .. }) => assignable(a, b),
+        (Ty::Slice { elem: a, .. }, Ty::Array { elem: b, .. }) => is_a(a, b),
         // And a reference to one is a view of its elements already, `&[N]T` a `&[]T` (spec
         // §5.3): it lends the array, which a read of the array behind it would move when its
         // elements are not plain data (T-0581). `&mut` for a `[]mut T`, as `&mut T` for `&T`.
@@ -1297,7 +1347,7 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             if matches!(&**inner, Ty::Array { .. }) && (*have || !*mutable) =>
         {
             let Ty::Array { elem: b, .. } = &**inner else { unreachable!() };
-            assignable(a, b) && (!*mutable || same_clauses(a, b))
+            is_a(a, b) && (!*mutable || same_clauses(a, b))
         }
 
         (Ty::Range(a), Ty::Range(b)) => assignable(a, b),
@@ -1307,7 +1357,7 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
         (Ty::CStr, Ty::ConstCStr) => true,
         (Ty::RawCStr, Ty::CStr | Ty::ConstCStr) => true,
         // So is a static table a read-only slice (§5.3).
-        (Ty::Slice { mutable: false, elem: a }, Ty::ConstSlice(b)) => assignable(a, b),
+        (Ty::Slice { mutable: false, elem: a }, Ty::ConstSlice(b)) => is_a(a, b),
         (Ty::Tuple(a), Ty::Tuple(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| assignable(x, y))
         }
@@ -1326,7 +1376,7 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             // (T-0261).
             p1.len() == p2.len()
                 && p1.iter().zip(p2).all(|(x, y)| assignable(x, y) && assignable(y, x))
-                && assignable(r1, r2)
+                && is_a(r1, r2)
                 && k2.within(k1, p1)
                 && (m1.0 || !m2.0)
                 && (u1.0 || !u2.0)

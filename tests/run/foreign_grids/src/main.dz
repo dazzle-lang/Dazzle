@@ -26,7 +26,7 @@ fn main() {
         println!("{} {}", m[1][3], c::row(&m[1], 3))
     }
 
-    let mut fs: [2]fn(i32) -> i32 = [twice, thrice]
+    let mut fs: [2](unsafe fn(i32) -> i32)? = [twice, thrice]
     println!("{} {}", c::call_one(&mut fs, 7), c::call_raw(&mut fs, 7))
 
     let mut g: c::Grid
