@@ -342,7 +342,7 @@ impl Gen<'_> {
             Ty::Optional(inner) if self.niche(inner) => self.declared(h, inner, name),
             Ty::Optional(inner) => {
                 let value = self.declared(h, inner, "value");
-                format!("struct {{ bool has; {value}; }} {name}")
+                format!("struct {{ {} has; {value}; }} {name}", self.flag_type(inner))
             }
             Ty::Array { len, elem } => {
                 self.declared(h, elem, &format!("{name}[{}]", (*len).max(1)))

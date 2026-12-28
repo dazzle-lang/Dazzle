@@ -2,7 +2,7 @@
 id: T-0437
 title: An optional of a small struct is laid out so clang stalls reading it back
 milestone: M15
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -43,3 +43,27 @@ named fields) changed nothing measurable with clang: ecs 125.0 to 124.6 ms, rayt
 466.5, short_threads 369.9 to 371.2, 15 runs each. T-0436 took the `Entity?` out of the
 ECS query's hot loop, so nothing in the suite returns a small optional per element any more;
 the micro-benchmark this task asks for is still the way to judge it.
+
+## Done 2026-12-28 (r518)
+
+Neither the order nor how it is written was the cost. The flag is a byte with three of padding after it: clang writes the byte, then the padding
+in one or two stores (a compound literal zeroes it), and the caller reads all four at once, so the processor has to wait for the stores to finish.
+Rust keeps such a flag as wide as what follows. The flag before a struct, a tuple or a union that has something aligned to four bytes is now a
+`uint32_t`, in room that was padding. A number keeps a `bool`: its optional comes back in a register, and the wider flag did nothing for it.
+
+| Tried (clang -O2, a function called through a value, ms) | flag a byte | value first | flag four bytes |
+|---|---|---|---|
+| two `f32` returned and added up, no LTO | 24.4 | 26.1 | 6.0 |
+| the same, Dazzle's release build (thin LTO) | 6.2 | | 6.2 |
+
+So it is for the C that is not optimised across files: a static library (`output = "static-lib"`), a web build, and a compiler that cannot. With
+thin LTO clang did not read the two together here, and nothing says it never will.
+
+The whole programs, `bench_ab` on Windows with clang, gcc and cl, are the same: 0.96x to 1.02x in time, no difference in peak memory or page
+faults. (`astar` first showed 0.754x with clang. It was `dz` building the side before without link-time optimisation, T-1502: the same compiler on both sides
+showed 0.785x, and built alike the two take 293 ms.)
+
+| Piece | Location |
+|---|---|
+| Which optionals have the wide flag | `flag_type` in `crates/dz_c/src/glue.rs`, used by `types.rs` and `header.rs` |
+| A C program that reads one | `goal` in `tests/library` |

@@ -1154,7 +1154,7 @@ now too, since the header would have to include that library's.
 
 **A struct that crosses is written out in the header**, every field, private ones too, so that C
 gives it the size Dazzle does and can hold one by value. It may hold what could not cross alone:
-an optional field is a `struct { bool has; T value; }`, a `List<Unit>` its pointer, length and
+an optional field is a `struct { bool has; T value; }` (its flag a `uint32_t` before most structs, §9.3), a `List<Unit>` its pointer, length and
 capacity. What C does with those is its own business; the fields are Dazzle's to change. Its
 layout is §7.3's, and it holds no pointer to an owner arena. A struct that owns memory is dropped
 by Dazzle alone: C passes one it was given by value to an exported function that takes it, once,

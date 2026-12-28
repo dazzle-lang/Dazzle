@@ -44,6 +44,7 @@ int main(int argc, char** argv) {
            (int)w.grid[1][0]);
     printf("limit %d %.1f, near %d %d\n", (int)w.limit.has, w.limit.value, (int)w.near_.v0,
            (int)w.near_.v1);
+    printf("goal %d %.1f\n", (int)w.goal.has, w.goal.value.y);
     printf("shape %d %.2f\n", (int)w.shape.tag, w.shape.u.v0.radius);
     printf("layers %d, title %.5s, last %d\n",
            (int)(w.layers == (engine_Layer_Ground | engine_Layer_Air)), (const char*)w.title.ptr,

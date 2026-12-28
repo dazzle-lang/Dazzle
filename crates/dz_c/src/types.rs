@@ -393,7 +393,8 @@ impl Gen<'_> {
             }
             Ty::Optional(inner) => {
                 let v = self.c_ty(inner);
-                let _ = writeln!(def, "struct {name} {{ bool has; {v} value; }};");
+                let has = self.flag_type(inner);
+                let _ = writeln!(def, "struct {name} {{ {has} has; {v} value; }};");
                 // `none`: only the flag is written. A compound literal would zero the payload
                 // too, which nothing reads: drop, copy and every test look at `has` first.
                 // `return none` from a ray tracer's `intersect` wrote 48 bytes of zeros for

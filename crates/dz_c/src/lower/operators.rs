@@ -128,6 +128,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                             _ => o,
                         };
                         let (has, _) = opt_parts(o, self.g.niche(inner));
+                        // The answer is a `bool`, which may be passed by its address.
+                        let has = match self.g.niche(inner) || self.g.flag_type(inner) == "bool" {
+                            true => has,
+                            false => Expr::binary("!=", has, Expr::raw("0")),
+                        };
                         if op == BinaryOp::Eq {
                             Expr::Unary("!", Box::new(has))
                         } else {

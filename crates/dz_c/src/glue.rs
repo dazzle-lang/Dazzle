@@ -295,6 +295,39 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// The C type of the flag of a `T?` (spec §9.3). Before a struct, a tuple or a union with
+    /// something in it to align to four bytes it is as wide as what follows it, in room that
+    /// was padding: as a byte, clang wrote it and its padding apart, read all of it back at
+    /// once, and the processor had to wait for the three stores (T-0437). A number's stays a
+    /// `bool`: it comes back in a register.
+    pub fn flag_type(&self, value: &Ty) -> &'static str {
+        fn wide(g: &Gen<'_>, t: &Ty, depth: usize) -> bool {
+            match t {
+                Ty::Char | Ty::Float(_) => true,
+                Ty::Int(i) => !matches!(i, IntTy::I8 | IntTy::U8 | IntTy::I16 | IntTy::U16),
+                Ty::Str | Ty::ConstStr | Ty::Slice { .. } | Ty::ConstSlice(_) => true,
+                Ty::Array { elem, .. } => wide(g, elem, depth),
+                Ty::Tuple(ts) => ts.iter().any(|t| wide(g, t, depth)),
+                Ty::Named { sym, args } if depth < 8 => match g.table.get(*sym) {
+                    Some(ItemSig::Struct(s)) => {
+                        let fields = g.table.field_types(*sym, args, &s.fields);
+                        fields.iter().any(|t| wide(g, t, depth + 1))
+                    }
+                    // Its tag is an `uint32_t`.
+                    Some(ItemSig::Union { .. }) => true,
+                    _ => false,
+                },
+                _ => false,
+            }
+        }
+        let holds = matches!(value, Ty::Named { .. } | Ty::Tuple(_));
+        if holds && wide(self, value, 0) {
+            "uint32_t"
+        } else {
+            "bool"
+        }
+    }
+
     /// About how many bytes a `t` takes, padding left out: enough to tell a value a function
     /// is better off returning through its caller's pointer (`lower::out_kind`) from one
     /// that comes back in registers. A type reached again through a pointer counts as one.

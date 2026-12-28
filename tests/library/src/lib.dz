@@ -57,6 +57,7 @@ struct World {
     pub path:   [3]Point = [Point{}, Point{ x: 1.0 }, Point{ x: 2.0 }]
     pub grid:   [2][2]u8 = [[1, 2], [3, 4]]
     pub limit:  f64? = none
+    pub goal:   Point? = none
     pub near:   (i32, u8) = (1, 2)
     pub shape:  Shape = Shape::Nothing
     pub layers: Layer = .{ .Ground, .Air }
@@ -122,6 +123,7 @@ fn engine_world(x: f32, y: f32) -> World {
     w.at = Point{ x: x, y: y }
     w.kind = .Moving
     w.limit = 2.5
+    w.goal = Point{ x: 3, y: 4 }
     w.shape = Shape::Circle{ radius: 1.25 }
     return w
 }

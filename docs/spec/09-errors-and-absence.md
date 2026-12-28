@@ -123,7 +123,7 @@ What each shape costs at run time:
 
 | Shape | Size | Note |
 |---|---|---|
-| `T?` | `sizeof(T)` + 1, padded | `{ bool has; T value; }` |
+| `T?` | `sizeof(T)` + 1, padded | `{ bool has; T value; }`; of a struct, a tuple or a union with a field of four bytes or more, `{ uint32_t has; T value; }`, the same size |
 | `!-> T` | a `bool` returned | the function returns whether it succeeded, and writes the `T`, or the 40-byte `Error`, into storage the caller passes |
 | `(&T)?` | one pointer | absence is the null bit pattern; nothing added |
 | `^T` | one pointer | C's pointer: absence is the null bit pattern |

@@ -135,6 +135,7 @@ same size: 1
 kind 1, at 1.5 2.0, class 7
 path 1.0 2.0, grid 2 3
 limit 1 2.5, near 1 2
+goal 1 4.0
 shape 0 1.25
 layers 1, title world, last 4321
 step 101
