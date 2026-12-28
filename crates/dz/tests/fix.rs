@@ -1679,3 +1679,68 @@ fn a_type_with_a_dot_is_given_its_colons() {
     let s = said("type_dot_method", &program("Bag.more()"));
     assert!(s.contains("DZ0503") && !s.contains("Bag::more"), "{s}");
 }
+
+/// A `&` written where a value is wanted goes, and `.clone()` takes its place: after the `&` it was a
+/// reference again, and `dz fix` wrote it on every pass (T-1495).
+#[test]
+fn a_clone_is_written_in_place_of_a_reference() {
+    let dir = project(
+        "clone_of_ref",
+        r#"struct Bag {
+    pub items: List<i32>
+}
+
+fn total(xs: List<i32>) -> usize {
+    return xs.len()
+}
+
+fn main() {
+    let xs = List<i32>()
+    let bag = Bag{}
+    let c = xs.len() == 0
+    println!("{}", total(&xs))
+    println!("{}", total(&(xs)))
+    println!("{}", total(& bag.items))
+    println!("{}", total(if c { &xs } else { &bag.items }))
+    let r = &xs
+    println!("{}", total(r))
+    let q: (&List<i32>)? = r
+    println!("{}", total(q or r))
+    let mut ys = List<i32>()
+    println!("{}", total(&mut ys))
+    println!("{}", total((&xs)))
+}
+"#,
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        source(&dir),
+        r#"struct Bag {
+    pub items: List<i32>
+}
+
+fn total(xs: List<i32>) -> usize {
+    return xs.len()
+}
+
+fn main() {
+    let xs = List<i32>()
+    let bag = Bag{}
+    let c = xs.len() == 0
+    println!("{}", total(xs.clone()))
+    println!("{}", total((xs).clone()))
+    println!("{}", total(bag.items.clone()))
+    println!("{}", total(if c { xs.clone() } else { bag.items.clone() }))
+    let r = &xs
+    println!("{}", total(r.clone()))
+    let q: (&List<i32>)? = r
+    println!("{}", total((q or r).clone()))
+    let mut ys = List<i32>()
+    println!("{}", total(ys.clone()))
+    println!("{}", total(xs.clone()))
+}
+"#
+    );
+    assert_eq!(json(&dir)["errors"], 0);
+}

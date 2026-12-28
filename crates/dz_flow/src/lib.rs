@@ -992,7 +992,7 @@ impl<'a> Flow<'a> {
                         format!("`{name}` would be copied here, and is not plain data"),
                     )
                     .at(self.file, span, "this would copy it");
-                    let d = self.clone_fix(d, &ty, span, why);
+                    let d = self.clone_fix(d, e, &ty, why);
                     self.error(d);
                 }
                 Denotes::Borrowed => {
@@ -1023,7 +1023,7 @@ impl<'a> Flow<'a> {
                          source is reset to its defaults (spec §6.4)"
                     }
                     .to_owned();
-                    let d = self.clone_fix(d, &ty, span, why);
+                    let d = self.clone_fix(d, e, &ty, why);
                     self.error(d);
                 }
                 Denotes::Temporary => {}
@@ -1036,17 +1036,56 @@ impl<'a> Flow<'a> {
     /// value read where it may not be moved is a copy, and `.clone()` is how a copy is
     /// written (D-0106). Certain, since it is what the read meant before values moved by
     /// default, and `dz fix` migrates a program by it.
-    fn clone_fix(&self, d: Diagnostic, ty: &Ty, span: Span, why: String) -> Diagnostic {
+    fn clone_fix(&self, d: Diagnostic, e: ExprId, ty: &Ty, why: String) -> Diagnostic {
         if !self.table.copyable(ty) {
             return d.with_help(why);
         }
-        let edit = dz_diag::Edit {
-            file: self.file,
-            span: Span { start: span.end, end: span.end },
-            text: ".clone()".to_owned(),
-        };
         d.with_help(format!("{why}; write `.clone()` for a copy"))
-            .with_fix("write `.clone()`", vec![edit])
+            .with_fix("write `.clone()`", self.cloned(e))
+    }
+
+    /// The edits that make `e` a clone of what it reads. `total(&xs)` reads through a `&` that it
+    /// writes itself, so that goes, and its parentheses: `total(xs.clone())`, for `&xs.clone()`
+    /// is a `&` again (T-1495). What a `.` would take only the end of is put in parentheses.
+    fn cloned(&self, e: ExprId) -> Vec<dz_diag::Edit> {
+        use hir::ExprKind as K;
+        let at = |start, end, text: &str| dz_diag::Edit {
+            file: self.file,
+            span: Span { start, end },
+            text: text.to_owned(),
+        };
+        let whole = self.body.expr(e).span;
+        // A read through a reference has the span of what gives the reference.
+        let through = |e: ExprId| match self.body.expr(e).kind {
+            K::Deref(inner) if self.body.expr(inner).span == self.body.expr(e).span => Some(inner),
+            _ => None,
+        };
+        let mut of = e;
+        while let Some(inner) = through(of) {
+            of = inner;
+        }
+        let mut lent = false;
+        while let K::Ref { place, .. } = self.body.expr(of).kind {
+            (of, lent) = (place, true);
+        }
+        let own = self.body.expr(of).span;
+        let loose = matches!(
+            self.body.expr(of).kind,
+            K::Unary { .. }
+                | K::Binary { .. }
+                | K::Cast { .. }
+                | K::Or { .. }
+                | K::If { .. }
+                | K::Switch { .. }
+        );
+        let (open, close) = if loose { ("(", ").clone()") } else { ("", ".clone()") };
+        match lent && whole.start < own.start && own.end <= whole.end {
+            true => vec![at(whole.start, own.start, open), at(own.end, whole.end, close)],
+            false if loose => {
+                vec![at(whole.start, whole.start, open), at(whole.end, whole.end, close)]
+            }
+            false => vec![at(whole.end, whole.end, close)],
+        }
     }
 
     /// An expression evaluated for its effects and its sub-reads, but not copied: the base
