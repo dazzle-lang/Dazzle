@@ -155,7 +155,8 @@ impl<'g, 'a> Lower<'g, 'a> {
     fn lift(&mut self, body: &Body) -> String {
         let name = format!("{}__closure{}", self.fn_c_name, self.lifted_count);
         self.lifted_count += 1;
-        let lowered = lower(self.g, body, &name);
+        let kept = super::unguarded(self.g, &[body]).pop().unwrap_or_default();
+        let lowered = lower(self.g, body, &name, kept);
         self.lifted.push_str(&lowered.def);
         self.lifted.push('\n');
         if let Some((_, def)) = lowered.wrapper {

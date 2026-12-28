@@ -2,7 +2,7 @@
 //!
 //! A body is checked and placed by what it says and by what is known of the others before, so any
 //! thread may do any of them, and what they find is put in the order of the bodies: nothing that is
-//! said depends on which thread was first.
+//! said depends on which thread was first. The C's texts are shared out by it too (`dz_c`).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -15,7 +15,7 @@ const WORTH_A_THREAD: usize = if cfg!(debug_assertions) { 1 } else { 2_000 };
 const STACK: usize = 256 << 20;
 
 /// `work` of each of `items`, in their order. `size` is how large one is, in expressions.
-pub(crate) fn on_each<T: Sync, R: Send>(
+pub fn on_each<T: Sync, R: Send>(
     items: &[T],
     size: impl Fn(&T) -> usize,
     work: impl Fn(&T) -> R + Sync,

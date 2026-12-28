@@ -481,7 +481,18 @@ impl<'a> Gen<'a> {
                 _ => true,
             }
         }
-        go(self, t, 0, &mut Vec::new())
+        let name = match t {
+            Ty::Named { sym, .. } => Some(*sym),
+            _ => None,
+        };
+        let known = self.std_drops.borrow();
+        if let Some((_, ok)) = known.get(&name).into_iter().flatten().find(|(of, _)| of == t) {
+            return *ok;
+        }
+        drop(known);
+        let ok = go(self, t, 0, &mut Vec::new());
+        self.std_drops.borrow_mut().entry(name).or_default().push((t.clone(), ok));
+        ok
     }
 
     /// The type's own `drop`, written in it or in an `impl Drop` (spec §6.5).

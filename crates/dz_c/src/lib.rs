@@ -172,6 +172,9 @@ enum FnKind {
     Plain,
 }
 
+/// What was answered of each type, by its name.
+type Answers = HashMap<Option<SymbolId>, Vec<(Ty, bool)>>;
+
 pub struct Gen<'a> {
     ws: &'a Workspace,
     res: &'a Resolution,
@@ -223,6 +226,11 @@ pub struct Gen<'a> {
     /// The drop glue of types whose drop runs only `std`'s code (`drop_is_std_only`): on a
     /// reset value it does nothing a program can see, so `moved` may leave it out.
     silent_drops: HashSet<String>,
+    /// The root project's folder as the disk names it, asked once; `None` within for none there.
+    root_on_disk: Option<Option<std::path::PathBuf>>,
+    /// What `drop_is_std_only` answered of each type it was asked of: it goes through all a type
+    /// holds, and is asked at every write (T-1505). By the type's name, `None` for one with none.
+    std_drops: std::cell::RefCell<Answers>,
     /// The default functions of large structs, `dz_default__T()`, which also have a form
     /// that builds the default in place, `dz_default__T__o(T*)` (`glue::default_except`).
     pub in_place_defaults: HashSet<String>,
@@ -382,6 +390,8 @@ impl<'a> Gen<'a> {
             reflect: Default::default(),
             resets_zero: HashSet::new(),
             const_stores: HashMap::new(),
+            root_on_disk: None,
+            std_drops: std::cell::RefCell::default(),
             thin,
             thin_impls,
             wrapped: wrap::wrapped_symbols(ws, res),
@@ -525,9 +535,16 @@ pub fn lower(
     }
     g.build_constants();
     g.forced_spans = forced_inline(hir, &g.inline_spans);
-    while let Some(req) = g.queue.pop_front() {
-        g.function(req);
-        g.define_pending();
+    // As they were asked for, and those they ask for after them; all there are at a time, so that
+    // what is found of a body alone is found on several threads (T-1505).
+    while !g.queue.is_empty() {
+        let asked: Vec<Request<'_>> = std::mem::take(&mut g.queue).into();
+        let bodies: Vec<&Body> = asked.iter().map(|r| &*r.body).collect();
+        let unguarded = lower::unguarded(&g, &bodies);
+        for (req, unguarded) in asked.into_iter().zip(unguarded) {
+            g.function(req, unguarded);
+            g.define_pending();
+        }
     }
     // The type table, once every `typeof` is known; the types it holds are defined with the
     // rest.
@@ -536,7 +553,15 @@ pub fn lower(
 
     // What lowering made, by name (`pieces.rs`): the files are put together from it alone.
     let mut fresh = Pieces::default();
-    for (file, name, def, proto) in std::mem::take(&mut g.defs) {
+    let defs = std::mem::take(&mut g.defs);
+    // Finding a text's words is most of making its piece, so the threads share it (T-1505): a
+    // few bytes of C are about what an expression is.
+    let words = dz_flow::share::on_each(
+        &defs,
+        |(_, _, def, _)| def.len() / 16,
+        |(_, _, def, proto)| pieces::words_of(proto, def),
+    );
+    for ((file, name, def, proto), words) in defs.into_iter().zip(words) {
         let inline = if !g.inline_names.contains(&name) {
             0
         } else if g.forced_names.contains(&name) {
@@ -546,7 +571,7 @@ pub fn lower(
         };
         let instance = file.ends_with(".inst.c");
         let module = file.trim_end_matches(".c").trim_end_matches(".inst").to_owned();
-        fresh.fns.insert(name, FnPiece::new(module, instance, proto, def, inline));
+        fresh.fns.insert(name, FnPiece { module, instance, proto, def, inline, words });
     }
     let mut helper_protos: BTreeMap<String, String> = BTreeMap::new();
     for line in g.helper_protos.lines() {
@@ -1949,9 +1974,9 @@ impl<'a> Gen<'a> {
     /// Emits one function: its prototype, and its definition lowered from its body. A body
     /// in its out form is two: itself, and the function under its own name that returns its
     /// result struct, each copied where the body would be.
-    fn function(&mut self, req: Request<'a>) {
+    fn function(&mut self, req: Request<'a>, unguarded: HashSet<dz_hir::ExprId>) {
         let _ = req.kind;
-        let lowered = lower::lower(self, &req.body, &req.name);
+        let lowered = lower::lower(self, &req.body, &req.name, unguarded);
         let mut fns = Vec::new();
         match lowered.wrapper {
             Some((proto, def)) => {
@@ -1996,8 +2021,16 @@ impl<'a> Gen<'a> {
         let Some(path) = self.map.try_get(file).map(|f| f.path().to_path_buf()) else {
             return String::new();
         };
-        let root = &self.ws.module(self.ws.root).root_dir;
-        let shown = relative_to(&path, root).unwrap_or(path);
+        // One of `std`'s is in no folder.
+        let shown = match path.starts_with("<std>") {
+            true => path,
+            false => {
+                let root = &self.ws.module(self.ws.root).root_dir;
+                let root = self.root_on_disk.get_or_insert_with(|| root.canonicalize().ok());
+                let shown = root.as_ref().and_then(|root| relative_to(&path, root));
+                shown.unwrap_or(path)
+            }
+        };
         let shown = shown.display().to_string().replace('\\', "/");
         self.location_paths.insert(file, shown.clone());
         shown
@@ -2133,11 +2166,10 @@ impl<'a> Gen<'a> {
     }
 }
 
-/// `path` relative to `dir`, both made absolute first, with `..` for each step `dir` goes
-/// below their common part; `None` where either cannot be found on disk.
+/// `path`, made absolute first, relative to `dir`, which is, with `..` for each step `dir` goes
+/// below their common part; `None` where it cannot be found on disk.
 fn relative_to(path: &std::path::Path, dir: &std::path::Path) -> Option<std::path::PathBuf> {
     let path = std::fs::canonicalize(path).ok()?;
-    let dir = std::fs::canonicalize(dir).ok()?;
     let common = path.components().zip(dir.components()).take_while(|(a, b)| a == b).count();
     if common == 0 {
         return None;

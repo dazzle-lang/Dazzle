@@ -484,7 +484,22 @@ struct CallDefaults<'a> {
     from_trait: Option<(crate::BodyRef<'a>, String)>,
 }
 
-pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
+/// The guards of each of `bodies` that its C leaves out ([`dz_flow::ties::unguarded`]), found on
+/// several threads: it is a walk of the body for itself (T-1505).
+pub fn unguarded(g: &Gen<'_>, bodies: &[&Body]) -> Vec<HashSet<ExprId>> {
+    let (table, res, writes) = (g.table, g.res, &g.handle_writes);
+    let size = |b: &&Body| match dz_flow::rc_writes::guards_an_rc(b, res) {
+        true => b.exprs.len(),
+        false => 0,
+    };
+    dz_flow::share::on_each(bodies, size, |body| {
+        // The C of `std`'s is one for every program, so what a program's functions do is not asked.
+        let of_std = res.module_of_file(body.file) == Some(res.prelude);
+        dz_flow::ties::unguarded(body, table, res, (!of_std).then(|| writes.clone()))
+    })
+}
+
+pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str, unguarded: HashSet<ExprId>) -> Lowered {
     let names = local_names(body, &library_names(g, body));
     let local_set = names.iter().cloned().collect();
     let file_name = g
@@ -501,10 +516,6 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
     });
     let (regions, shared) =
         placement.as_ref().map(|p| (p.region_blocks(), p.shared_blocks())).unwrap_or_default();
-    // The C of `std`'s is one for every program, so what a program's functions do is not asked.
-    let of_std = g.res.module_of_file(body.file) == Some(g.res.prelude);
-    let writes = (!of_std).then(|| g.handle_writes.clone());
-    let unguarded = dz_flow::ties::unguarded(body, g.table, g.res, writes);
     let mut l = Lower {
         g,
         body,

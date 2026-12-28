@@ -35,6 +35,7 @@ use dz_resolve::{Resolution, SymbolId, SymbolKind};
 use crate::births::{BirthSet, Births};
 use crate::drop_points::DropPoints;
 use crate::implicit::{self, Built, Defaults};
+use crate::share::on_each;
 use crate::thread_reads::ThreadReads;
 use crate::ties::Step;
 
@@ -330,13 +331,14 @@ impl RcWrites {
         if !out.handles {
             out.threads = ThreadReads::of(&program, table, res);
         }
+        let size = |b: &&Body| b.exprs.len();
         // Nothing opens an `Rc` to write, so nothing writes one: most programs.
         let guards: Vec<_> = match out.handles {
             true => vec![Vec::new(); program.len()],
-            false => program.iter().map(|b| guard_writes(b, table, rc_sym)).collect(),
+            false => on_each(&program, size, |b| guard_writes(b, table, rc_sym)),
         };
         let replaced: Vec<Held> = match out.handles {
-            true => program.iter().map(|b| replaced_in(b, table, res)).collect(),
+            true => on_each(&program, size, |b| replaced_in(b, table, res)),
             false => vec![Held::default(); program.len()],
         };
         let globals = table.foreign_statics.iter().copied();
@@ -353,104 +355,113 @@ impl RcWrites {
         out.destructors = table.foreign_objects.iter().copied().collect();
         out.std_impls = std_impls(&std_bodies, table);
         out.std_ops = std_ops(&std_bodies, table, res, &out.std_impls);
-        let mut nodes: Vec<(BodyOwner, Node)> = Vec::new();
-        let mut made_values: Vec<(BodyOwner, Ty)> = Vec::new();
-        for ((body, guards), held) in program.iter().zip(guards).zip(&replaced) {
-            let mut node = Node::default();
-            node.direct.add_replaced(&held.rcs, held.any);
-            for e in &body.exprs {
-                let ExprKind::Guarded { guard, .. } = &e.kind else { continue };
-                match &body.local(*guard).ty {
-                    t if t.named() != rc_sym => {}
-                    t if t.has_params() => node.direct.opens_any = true,
-                    t => {
-                        node.direct.add_opened(t);
-                    }
-                }
-            }
-            let frees = match guards.is_empty() {
-                true => Vec::new(),
-                false => crate::ties::body::frees_through_rcs(body, table, res),
-            };
-            for (guarded, rc) in guards {
-                let ExprKind::Guarded { guard, .. } = body.expr(guarded).kind else { continue };
-                match rc {
-                    Some(rc) if !rc.has_params() => {
-                        node.direct.add_rc(&rc, &out.births.local(body, guard));
-                    }
-                    _ => node.direct.every = true,
-                }
-            }
-            for (rc, path) in frees {
-                let path: Vec<Step> =
-                    path.into_iter().map(Step::anywhere).take(FREED_STEPS).collect();
-                let births = node.direct.rcs.iter().find(|(t, _)| *t == rc);
-                match births.cloned() {
-                    Some((_, births)) => {
-                        node.direct.add_freed(&rc, &births, &path);
-                    }
-                    None => node.direct.every = true,
-                }
-            }
-            let in_closure = matches!(body.owner, BodyOwner::Closure { .. });
-            if let BodyOwner::Ctor { owner, .. } = &body.owner {
-                node.calls.extend(out.defaulted(table, res, |d, b| d.at_ctor(*owner, b)));
-            }
-            for s in (0..body.stmts.len() as u32).map(StmtId) {
-                node.calls.extend(out.of_stmt(table, res, body, s));
-                node.values.extend(kept_by_loop(table, res, body, s));
-            }
-            for (i, e) in body.exprs.iter().enumerate() {
-                node.calls.extend(out.of_expr(table, res, body, ExprId(i as u32)));
-                match &e.kind {
-                    ExprKind::Call { callee, args } => {
-                        let at = ExprId(i as u32);
-                        node.direct.into_c |= calls_c(table, res, body, callee, args, at);
-                        match callee {
-                            Callee::Value(f) => match value_called(body, *f, in_closure) {
-                                Called::Body(o) => node.calls.push(o),
-                                Called::Accounted => {}
-                                Called::Any(ty) => node.values.push(ty),
-                            },
-                            c => node.calls.extend(out.callee(table, res, body, c, args)),
+        // Each body's part is found from the body and what is known already, so on any thread.
+        let bodies: Vec<_> = program.iter().copied().zip(guards).zip(&replaced).collect();
+        let found = on_each(
+            &bodies,
+            |((b, _), _)| b.exprs.len(),
+            |((body, guards), held)| {
+                let mut made_values: Vec<(BodyOwner, Ty)> = Vec::new();
+                let mut node = Node::default();
+                node.direct.add_replaced(&held.rcs, held.any);
+                for e in &body.exprs {
+                    let ExprKind::Guarded { guard, .. } = &e.kind else { continue };
+                    match &body.local(*guard).ty {
+                        t if t.named() != rc_sym => {}
+                        t if t.has_params() => node.direct.opens_any = true,
+                        t => {
+                            node.direct.add_opened(t);
                         }
-                        // A function value given to a call may be called there: the callee
-                        // counts a call through its parameter as its caller's (T-0544).
-                        for a in args {
-                            match value_given(body, *a, in_closure) {
-                                Some(Called::Body(o)) => node.calls.push(o),
-                                Some(Called::Any(ty)) => node.values.push(ty),
-                                _ => {}
+                    }
+                }
+                let frees = match guards.is_empty() {
+                    true => Vec::new(),
+                    false => crate::ties::body::frees_through_rcs(body, table, res),
+                };
+                for (guarded, rc) in guards {
+                    let ExprKind::Guarded { guard, .. } = body.expr(*guarded).kind else {
+                        continue;
+                    };
+                    match rc {
+                        Some(rc) if !rc.has_params() => {
+                            node.direct.add_rc(rc, &out.births.local(body, guard));
+                        }
+                        _ => node.direct.every = true,
+                    }
+                }
+                for (rc, path) in frees {
+                    let path: Vec<Step> =
+                        path.into_iter().map(Step::anywhere).take(FREED_STEPS).collect();
+                    let births = node.direct.rcs.iter().find(|(t, _)| *t == rc);
+                    match births.cloned() {
+                        Some((_, births)) => {
+                            node.direct.add_freed(&rc, &births, &path);
+                        }
+                        None => node.direct.every = true,
+                    }
+                }
+                let in_closure = matches!(body.owner, BodyOwner::Closure { .. });
+                if let BodyOwner::Ctor { owner, .. } = &body.owner {
+                    node.calls.extend(out.defaulted(table, res, |d, b| d.at_ctor(*owner, b)));
+                }
+                for s in (0..body.stmts.len() as u32).map(StmtId) {
+                    node.calls.extend(out.of_stmt(table, res, body, s));
+                    node.values.extend(kept_by_loop(table, res, body, s));
+                }
+                for (i, e) in body.exprs.iter().enumerate() {
+                    node.calls.extend(out.of_expr(table, res, body, ExprId(i as u32)));
+                    match &e.kind {
+                        ExprKind::Call { callee, args } => {
+                            let at = ExprId(i as u32);
+                            node.direct.into_c |= calls_c(table, res, body, callee, args, at);
+                            match callee {
+                                Callee::Value(f) => match value_called(body, *f, in_closure) {
+                                    Called::Body(o) => node.calls.push(o),
+                                    Called::Accounted => {}
+                                    Called::Any(ty) => node.values.push(ty),
+                                },
+                                c => node.calls.extend(out.callee(table, res, body, c, args)),
+                            }
+                            // A function value given to a call may be called there: the callee
+                            // counts a call through its parameter as its caller's (T-0544).
+                            for a in args {
+                                match value_given(body, *a, in_closure) {
+                                    Some(Called::Body(o)) => node.calls.push(o),
+                                    Some(Called::Any(ty)) => node.values.push(ty),
+                                    _ => {}
+                                }
+                            }
+                            node.values.extend(kept_by_call(table, res, body, callee, args));
+                        }
+                        ExprKind::FnItem { sym, .. } => {
+                            made_values.push((BodyOwner::Fn(*sym), e.ty.clone()));
+                        }
+                        ExprKind::MethodItem { owner, name, .. } => {
+                            for o in out.method(table, *owner, name) {
+                                made_values.push((o, e.ty.clone()));
                             }
                         }
-                        node.values.extend(kept_by_call(table, res, body, callee, args));
-                    }
-                    ExprKind::FnItem { sym, .. } => {
-                        made_values.push((BodyOwner::Fn(*sym), e.ty.clone()));
-                    }
-                    ExprKind::MethodItem { owner, name, .. } => {
-                        for o in out.method(table, *owner, name) {
-                            made_values.push((o, e.ty.clone()));
+                        ExprKind::Closure { index, .. } => {
+                            let parent = Box::new(body.owner.clone());
+                            made_values
+                                .push((BodyOwner::Closure { parent, index: *index }, e.ty.clone()));
                         }
+                        _ => {}
                     }
-                    ExprKind::Closure { index, .. } => {
-                        let parent = Box::new(body.owner.clone());
-                        made_values
-                            .push((BodyOwner::Closure { parent, index: *index }, e.ty.clone()));
+                }
+                if !out.droppers.is_empty() || !out.destructors.is_empty() {
+                    for ty in DropPoints::of(body, table).types(body) {
+                        node.calls.extend(out.dropped(table, ty));
+                        node.direct.into_c |= out.destroyed_by_c(table, ty);
                     }
-                    _ => {}
                 }
-            }
-            if !out.droppers.is_empty() || !out.destructors.is_empty() {
-                for ty in DropPoints::of(body, table).types(body) {
-                    node.calls.extend(out.dropped(table, ty));
-                    node.direct.into_c |= out.destroyed_by_c(table, ty);
-                }
-            }
-            node.calls.sort_by_cached_key(|o| format!("{o:?}"));
-            node.calls.dedup();
-            nodes.push((body.owner.clone(), node));
-        }
+                node.calls.sort_by_cached_key(|o| format!("{o:?}"));
+                node.calls.dedup();
+                ((body.owner.clone(), node), made_values)
+            },
+        );
+        let (nodes, made_values): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+        let made_values: Vec<(BodyOwner, Ty)> = made_values.into_iter().flatten().collect();
         // The fixpoint: each function writes what it writes itself and what everything it
         // may run writes. Every set only grows, and is bounded by the program's `Rc` types.
         let mut by_owner: HashMap<BodyOwner, Writes> =
@@ -1487,7 +1498,7 @@ pub(crate) fn handles_held(table: &TypeTable, ty: &Ty) -> Held {
 }
 
 /// Whether `body` holds an `Rc` for a block: an `if let` or an `or` on one.
-pub(crate) fn guards_an_rc(body: &Body, res: &Resolution) -> bool {
+pub fn guards_an_rc(body: &Body, res: &Resolution) -> bool {
     let rc = res.lookup(res.prelude, "Rc");
     body.exprs.iter().any(|e| match &e.kind {
         ExprKind::Guarded { init, .. } => match &body.expr(*init).kind {

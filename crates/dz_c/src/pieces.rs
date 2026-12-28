@@ -39,6 +39,8 @@ pub struct FnPiece {
 }
 
 impl FnPiece {
+    /// Lowering makes its own, with the words found on several threads (`crate::lower`).
+    #[cfg(test)]
     pub fn new(module: String, instance: bool, proto: String, def: String, inline: u8) -> Self {
         let words = words_of(&proto, &def);
         FnPiece { module, instance, proto, def, inline, words }
@@ -72,7 +74,7 @@ impl Helper {
 /// The words of a prototype and a definition that can name a piece, each once, sorted,
 /// separated by spaces. Not a number: a constant edited leaves what a body names as it was,
 /// and so its files' structure (T-0424, `layout`).
-fn words_of(proto: &str, def: &str) -> String {
+pub(crate) fn words_of(proto: &str, def: &str) -> String {
     // Each once, then sorted: a body repeats its words many times over.
     let mut found: Vec<&str> = crate::layout::names(proto)
         .chain(crate::layout::names(def))
