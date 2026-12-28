@@ -599,20 +599,6 @@ pub fn analyse_selecting(
                         .flat_map(|m| files.get(m).into_iter().flatten().map(|f| f.file))
                         .collect()
                 });
-                let flow = match only {
-                    // The editor checks the same program again on every pause in typing, so
-                    // it keeps each body's findings for the next time (T-0023).
-                    None if mode == Mode::Editor => {
-                        let (hir, table) = (&checked.hir, &checked.table);
-                        ownership_kept(entry, &ws, hir, table, &r, &map, flags.as_ref())
-                    }
-                    _ => {
-                        dz_flow::check_files(&checked.hir, &checked.table, &r, &map, only.as_ref())
-                    }
-                };
-                flow_diags.extend(flow.iter().cloned());
-                diags.extend(flow);
-                lap = timings.lap("ownership", lap);
                 // Instantiation runs here rather than at codegen so that `dz check`
                 // reports a runaway instantiation (DZ0536) too; it is a property of the
                 // program, not of the C++ (spec §8.4).
@@ -650,26 +636,66 @@ pub fn analyse_selecting(
                 let asks_instances = dz_mono::instances_concerned(&r, table)
                     && !diags.iter().any(told)
                     && (!diagnostics_only || dz_mono::instances_suspected(&r, table, hir));
-                let only = instantiate.as_ref();
-                // Its instances are kept only where code is made from them.
-                let mut made = (diagnostics_only && asks_instances)
-                    .then(|| dz_mono::monomorphize_only(&r, table, hir, only));
-                let m = if mode == Mode::Editor {
-                    instantiation_kept(entry, &r, table, hir, only, &map)
-                } else if no_code {
-                    // Making the instances asks for all that looking for what is wrong does, so
-                    // where it had nothing to say, neither has that (T-1442).
-                    made.take_if(|m| m.diagnostics.is_empty()).unwrap_or_else(|| {
-                        let mut memo = dz_mono::Memo::default();
-                        dz_mono::diagnose_only(&r, table, hir, only, &mut memo, None)
-                    })
-                } else {
-                    dz_mono::monomorphize_only(&r, table, hir, only)
+                let only_made = instantiate.as_ref();
+                let making = || {
+                    // Its instances are kept only where code is made from them.
+                    let mut made = (diagnostics_only && asks_instances)
+                        .then(|| dz_mono::monomorphize_only(&r, table, hir, only_made));
+                    let m = if mode == Mode::Editor {
+                        instantiation_kept(entry, &r, table, hir, only_made, &map)
+                    } else if no_code {
+                        // Making the instances asks for all that looking for what is wrong does,
+                        // so where it had nothing to say, neither has that (T-1442).
+                        made.take_if(|m| m.diagnostics.is_empty()).unwrap_or_else(|| {
+                            let mut memo = dz_mono::Memo::default();
+                            dz_mono::diagnose_only(&r, table, hir, only_made, &mut memo, None)
+                        })
+                    } else {
+                        dz_mono::monomorphize_only(&r, table, hir, only_made)
+                    };
+                    let of_instances = asks_instances.then(|| {
+                        let made = made.as_ref().unwrap_or(&m);
+                        dz_mono::check_instances(&r, table, hir, made, only_made)
+                    });
+                    (m, of_instances)
                 };
+                let (flow, (m, of_instances)) = std::thread::scope(|scope| {
+                    // At once with the check of the bodies: neither reads what the other finds
+                    // (T-1501). What the editor keeps is this thread's.
+                    let at_once = (mode != Mode::Editor).then(|| {
+                        let thread = std::thread::Builder::new().stack_size(WORKER_STACK);
+                        thread.spawn_scoped(scope, making).ok()
+                    });
+                    let flow = match only {
+                        // The editor checks the same program again on every pause in typing, so
+                        // it keeps each body's findings for the next time (T-0023).
+                        None if mode == Mode::Editor => {
+                            let (hir, table) = (&checked.hir, &checked.table);
+                            ownership_kept(entry, &ws, hir, table, &r, &map, flags.as_ref())
+                        }
+                        _ => dz_flow::check_files(
+                            &checked.hir,
+                            &checked.table,
+                            &r,
+                            &map,
+                            only.as_ref(),
+                        ),
+                    };
+                    lap = timings.lap("ownership", lap);
+                    let made = match at_once.flatten() {
+                        Some(thread) => {
+                            thread.join().unwrap_or_else(|p| std::panic::resume_unwind(p))
+                        }
+                        None => making(),
+                    };
+                    (flow, made)
+                });
+                let told_by_flow = flow.iter().any(told);
+                flow_diags.extend(flow.iter().cloned());
+                diags.extend(flow);
                 let mut said = m.diagnostics.clone();
-                if asks_instances {
-                    let made = made.as_ref().unwrap_or(&m);
-                    said.extend(dz_mono::check_instances(&r, table, hir, made, only));
+                if !told_by_flow {
+                    said.extend(of_instances.into_iter().flatten());
                 }
                 timings.lap("instantiate generics", lap);
                 flow_diags.extend(said.iter().cloned());

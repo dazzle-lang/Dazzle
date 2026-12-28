@@ -33,8 +33,8 @@ reading them in turn), and the placement of each body in a build. What they say 
 
 | | Before | After |
 |---|---|---|
-| `dz check examples/roguelike`, all of it | 1,134 ms | 557 |
-| its ownership | 866 | 288 |
+| `dz check examples/roguelike`, all of it | 1,165 ms | 513 |
+| its ownership | 885 | 250 |
 | the placement of its `dz build` | 250 | 68 |
 | its peak memory | 288 MiB | 305 |
 | `dz check tests/run/collections`, all of it | 75 ms | 74 |
