@@ -5225,3 +5225,8 @@ and the editor asks that. It was found by renaming at random over `tests/run` an
 
 `dz fmt` printed the comments before a declaration's first doc comment and none after it, so a note between the docs and the `fn` came out inside the body. The test that puts a comment after every token of the corpus had passed over it:
 it compared the comments without their order. Comments put in at random over 5,300 files, held to their order too, found this one mistake and no other.
+
+## Where a fetched file really is, asked once a folder (T-1467; 2026-12-28)
+
+The check that nothing a fetched package names leads out of its checkout followed every path of every recipe to its end, and the checkout's own again each time. A load keeps where each folder is, and asks of a
+file only whether it is a link. A folder that is not there yet is not kept: a later package of the same load may be fetched into it, with a link in it.

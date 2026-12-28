@@ -41,7 +41,7 @@ impl<'a> Loader<'a> {
     ) -> bool {
         // A project's own recipe may build a fetched library with a file of the project's.
         let fetched = fetch::checkout_of(&normalize(self.map.get(file).path())).is_some();
-        if !fetched || !fetch::leads_out(base, path) {
+        if !fetched || !self.real_folders.leads_out(base, path) {
             return true;
         }
         self.diags.push(

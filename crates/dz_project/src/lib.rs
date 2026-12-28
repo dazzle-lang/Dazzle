@@ -1368,6 +1368,7 @@ pub fn load_for(
         fetcher: None,
         target,
         not_for_this_dazzle: HashSet::new(),
+        real_folders: fetch::RealFolders::default(),
     };
     let prelude = loader.add_prelude();
     // The prelude's headers are read before any project module exists, so their modules
@@ -2892,6 +2893,8 @@ struct Loader<'a> {
     target: Target,
     /// The manifests of modules for another version of Dazzle, each said once.
     not_for_this_dazzle: HashSet<PathBuf>,
+    /// Where the folders of the checkouts read are, for the paths that may not lead out of them.
+    real_folders: fetch::RealFolders,
 }
 
 impl<'a> Loader<'a> {

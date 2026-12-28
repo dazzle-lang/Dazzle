@@ -16,7 +16,7 @@
 //! offline (`online: false`): it reads a checkout already there and otherwise says
 //! the source is not fetched yet, as it does for a CMake library not yet built.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -327,14 +327,47 @@ pub(crate) fn checkout_of(path: &Path) -> Option<PathBuf> {
 /// is written, or through a symbolic link on the way, which git makes as the repository says.
 /// Never where `from` is in no checkout: a project's own paths are its to choose (spec §3.2).
 pub fn leads_out(from: &Path, path: &Path) -> bool {
-    let Some(checkout) = checkout_of(&crate::normalize(from)) else { return false };
-    if !crate::normalize(path).starts_with(&checkout) {
-        return true;
+    RealFolders::default().leads_out(from, path)
+}
+
+/// Where the folders of a load's checkouts really are, each asked of the system once: a recipe
+/// names hundreds of files in a few folders, and asking where each file was, and its checkout
+/// again for each, was most of what reading a project's manifests took (T-1467).
+#[derive(Default)]
+pub(crate) struct RealFolders {
+    known: HashMap<PathBuf, PathBuf>,
+}
+
+impl RealFolders {
+    /// [`leads_out`], for the many paths of one load.
+    pub(crate) fn leads_out(&mut self, from: &Path, path: &Path) -> bool {
+        let Some(checkout) = checkout_of(&crate::normalize(from)) else { return false };
+        let written = crate::normalize(path);
+        if !written.starts_with(&checkout) {
+            return true;
+        }
+        // A file that is no link itself is where its folder is; `..` last names no file.
+        let folder = path.parent().filter(|_| path.file_name().is_some() && written != checkout);
+        let real = match (std::fs::symlink_metadata(path), folder) {
+            (Ok(m), Some(folder)) if !m.is_symlink() => self.folder(folder),
+            _ => std::fs::canonicalize(path).ok(),
+        };
+        match (real, self.folder(&checkout)) {
+            (Some(real), Some(checkout)) => !real.starts_with(checkout),
+            // Nothing there, which is said where it is looked for.
+            _ => false,
+        }
     }
-    match (std::fs::canonicalize(path), std::fs::canonicalize(&checkout)) {
-        (Ok(real), Ok(checkout)) => !real.starts_with(checkout),
-        // Nothing there, which is said where it is looked for.
-        _ => false,
+
+    fn folder(&mut self, dir: &Path) -> Option<PathBuf> {
+        if let Some(real) = self.known.get(dir) {
+            return Some(real.clone());
+        }
+        // One that is not there is asked for again: a later dependency of the load may be
+        // fetched into it.
+        let real = std::fs::canonicalize(dir).ok()?;
+        self.known.insert(dir.to_path_buf(), real.clone());
+        Some(real)
     }
 }
 
