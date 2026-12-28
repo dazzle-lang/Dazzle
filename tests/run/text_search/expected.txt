@@ -1,0 +1,13 @@
+searched, some found: true
+0 wrong
+8000 8002
+true true
+0 true
+8 7
+a; b; ; c; 
+[one][ two][][ three]
+true
+grüße, world! [`{@~
+GRüßE, WORLD! [`{@~
+true
+127847284

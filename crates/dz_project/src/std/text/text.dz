@@ -625,27 +625,16 @@ fn ascii_lower(b: u8) -> u8 {
 /// Where `needle` first occurs in `hay` at or after `from`. Matching whole UTF-8 sequences
 /// byte for byte, a match always starts on a character boundary.
 fn find_bytes(hay: &str, needle: &str, from: usize) -> usize? {
-    let h = hay as &[]u8
-    let n = needle as &[]u8
-    if n.len == 0 {
-        return if from <= h.len { from } else { none }
-    }
-    if n.len > h.len {
+    let at = text_find(hay, needle, from)
+    if at > hay.byte_len {
         return none
     }
-    let mut i = from
-    while i + n.len <= h.len {
-        let mut k: usize = 0
-        while k < n.len && h[i + k] == n[k] {
-            k += 1
-        }
-        if k == n.len {
-            return i
-        }
-        i += 1
-    }
-    return none
+    return at
 }
+
+/// Where `needle` first is in `hay` at or after `from`, or more than `hay.byte_len` where it is
+/// not. The runtime's, which looks at many bytes at once (T-1460).
+extern fn text_find(hay: &str, needle: &str, from: usize) -> usize
 
 fn is_space(b: u8) -> bool {
     return b == ' ' as u8 || b == '\t' as u8 || b == '\n' as u8 || b == '\r' as u8 || b == 11 || b == 12
@@ -669,18 +658,18 @@ fn trim_end_at(t: &str) -> usize {
     return end
 }
 
+/// A copy with its ASCII letters in one case. By bytes, since no byte of a longer character is
+/// an ASCII letter, and with no branch, so the C compiler does many bytes at once (T-1460).
 fn ascii_case(t: &str, lower: bool) -> String {
-    let mut out = String()
-    out.reserve(t.byte_len)
-    for c in Chars(t) {
-        let code = c as u32
-        if lower && code >= 'A' as u32 && code <= 'Z' as u32 {
-            out.push((code + 32) as u8 as char)
-        } else if !lower && code >= 'a' as u32 && code <= 'z' as u32 {
-            out.push((code - 32) as u8 as char)
-        } else {
-            out.push(c)
-        }
+    let out = String(t)
+    let p = out.start()
+    let first: u8 = if lower { 'A' as u8 } else { 'a' as u8 }
+    for i in 0..t.byte_len {
+        let b = unsafe { p[i] }
+        // Below `first` wraps past 26 too.
+        let letter = b - first < 26
+        // Bit 5 is what the two cases differ by.
+        unsafe { p[i] = b ^^ ((letter as u8) << 5) }
     }
     return out
 }

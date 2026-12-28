@@ -1,0 +1,140 @@
+// Looking for one text in another, and ASCII's cases, against the slowest way to do each (T-1460).
+
+struct Rng {
+    pub state: u64
+
+    pub fn next(&mut self) -> u64 {
+        state = state + 0x9E3779B97F4A7C15
+        let mut z = state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
+        return self.next() % n
+    }
+}
+
+fn mix(h: u64, text: &str) -> u64 {
+    let mut out = h
+    for b in text as &[]u8 {
+        out = (out ^^ b as u64) * 1099511628211
+    }
+    return out
+}
+
+fn slowly(hay: &str, needle: &str) -> usize? {
+    let (h, n) = (hay as &[]u8, needle as &[]u8)
+    let mut i: usize = 0
+    while i + n.len <= h.len {
+        let mut k: usize = 0
+        while k < n.len && h[i + k] == n[k] {
+            k += 1
+        }
+        if k == n.len {
+            return i
+        }
+        i += 1
+    }
+    return none
+}
+
+fn made(rng: &mut Rng, len: u64, letters: u64) -> String {
+    let mut out = String()
+    for _ in 0..len {
+        out.push((97 + rng.below(letters)) as u8 as char)
+    }
+    return out
+}
+
+fn upper_slowly(t: &str) -> String {
+    let mut out = String()
+    for c in t.chars() {
+        let code = c as u32
+        out.push(if code >= 97 && code <= 122 {
+            (code - 32) as u8 as char
+        } else {
+            c
+        })
+    }
+    return out
+}
+
+fn main() {
+    let mut rng = Rng{ state: 1460 }
+    let mut found = 0
+    for _ in 0..20000 {
+        let letters = 1 + rng.below(3)
+        let hay_len = rng.below(120)
+        let needle_len = rng.below(9)
+        let hay = made(&mut rng, hay_len, letters)
+        let needle = made(&mut rng, needle_len, letters)
+        let at = hay.find(needle.as_str())
+        if (at or 999) != (slowly(hay.as_str(), needle.as_str()) or 999) {
+            println!("wrong: {} in {}", needle, hay)
+        }
+        if at != none {
+            found += 1
+        }
+    }
+    println!("searched, some found: {}", found > 5000)
+
+    // One byte at every place, those beside it in value all round it.
+    let mut wrong = 0
+    for len in 1..90 as usize {
+        for at in 0..len {
+            let mut hay = String()
+            for i in 0..len {
+                hay.push(if i == at || i == at + 5 {
+                    '!'
+                } else if i % 3 == 0 {
+                    '"'
+                } else {
+                    ' '
+                })
+            }
+            if (hay.find("!") or 999) != at || at > 0 && hay.find("#") != none {
+                wrong += 1
+            }
+        }
+    }
+    println!("{} wrong", wrong)
+
+    // Far away, at the very end, and just not there.
+    let mut long = String()
+    for _ in 0..1000 {
+        long += "abcdefgh"
+    }
+    long += "xyz"
+    println!("{} {}", long.find("xyz") or 0, long.find("z") or 0)
+    println!("{} {}", long.find("xyzz") == none, long.find("q") == none)
+    println!("{} {}", long.find("") or 9, "".find("a") == none)
+    println!("{} {}", "héllo wörld".find("ö") or 0, "héllo wörld".find("wö") or 0)
+    println!("{}", "a,b,,c,".replace(",", "; "))
+    for part in "one, two,, three".split(",") {
+        print!("[{}]", part)
+    }
+    println!("")
+
+    // Every ASCII character, and longer ones between them whose bytes are left alone.
+    let mut all = String()
+    for i in 1..128 {
+        all.push(i as u8 as char)
+        if i % 10 == 0 {
+            all += "éß漢😀"
+        }
+    }
+    let up = all.to_ascii_uppercase()
+    println!("{}", up == upper_slowly(all.as_str()))
+    println!("{}", "Grüße, WORLD! [`{@~".to_ascii_lowercase())
+    println!("{}", "Grüße, world! [`{@~".to_ascii_uppercase())
+    println!("{}", up.to_ascii_lowercase() == all.to_ascii_lowercase())
+
+    // Characters of every length, one after another.
+    let mut n: u32 = 0
+    for c in "aé漢😀z".chars() {
+        n = n * 31 + c as u32
+    }
+    println!("{}", n)
+}

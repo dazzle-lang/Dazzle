@@ -303,7 +303,7 @@
 
         /// Where the text starts: inside the string when it is short, else on the heap.
         #[inline]
-        fn start(&self) -> ^mut u8 in self@text {
+        pub(module) fn start(&self) -> ^mut u8 in self@text {
             if self.is_long() {
                 return unsafe { m_store[0] as ^mut u8 }
             }

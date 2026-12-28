@@ -539,6 +539,58 @@ size_t dz_native_format_float(double value, int32_t precision, bool single, stru
 
 // --- text and errors (spec §5.3, §9.1) --------------------------------------------
 
+// Where `needle` first is in `hay` at or after `from`, or SIZE_MAX (T-1460). One byte is
+// `memchr`'s. A longer one is looked for by its first and last bytes, 32 places at a time in a
+// loop of a fixed length with no way out of it, which a C compiler does with vectors; only where
+// some place has both is each compared.
+size_t dz_native_text_find(dz_str hay, dz_str needle, size_t from) {
+    if (needle.len == 0) { return from <= hay.len ? from : SIZE_MAX; }
+    if (from > hay.len || needle.len > hay.len - from) { return SIZE_MAX; }
+    if (needle.len == 1) {
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+        // The next comma or space is most often near, sooner found eight bytes at a time than
+        // `memchr` gets going: the top bit of each byte that is it, and maybe of some after the
+        // first, whose place is how many low bits there are below that one.
+        const uint64_t ones = 0x0101010101010101ull, all = ones * needle.ptr[0];
+        for (int i = 0; i < 4 && hay.len - from >= 8; ++i, from += 8) {
+            uint64_t w;
+            memcpy(&w, hay.ptr + from, 8);
+            w ^= all;
+            const uint64_t found = (w - ones) & ~w & (ones << 7);
+            if (found != 0) { return from + (size_t)((((found - 1) & ones) * ones) >> 56) - 1; }
+        }
+#endif
+        if (hay.len - from < 8) {
+            for (; from < hay.len; ++from) {
+                if (hay.ptr[from] == needle.ptr[0]) { return from; }
+            }
+            return SIZE_MAX;
+        }
+        const uint8_t* at = (const uint8_t*)memchr(hay.ptr + from, needle.ptr[0], hay.len - from);
+        return at == NULL ? SIZE_MAX : (size_t)(at - hay.ptr);
+    }
+    const uint8_t* p = hay.ptr + from;
+    const size_t last = needle.len - 1;
+    const uint8_t a = needle.ptr[0], z = needle.ptr[last];
+    // How many places it could start at.
+    size_t left = hay.len - from - last;
+    while (left != 0) {
+        size_t n = left < 32 ? left : 32;
+        uint8_t any = n < 32;
+        if (n == 32) {
+            for (size_t i = 0; i < 32; ++i) { any |= (uint8_t)((p[i] == a) & (p[i + last] == z)); }
+        }
+        for (size_t i = 0; any && i < n; ++i) {
+            if (p[i] == a && p[i + last] == z && memcmp(p + i + 1, needle.ptr + 1, last) == 0) {
+                return (size_t)(p - hay.ptr) + i;
+            }
+        }
+        p += n;
+        left -= n;
+    }
+    return SIZE_MAX;
+}
+
 const dz_SourceLocation dz_loc_none = { "", "", 0, 0 };
 
 bool dz_utf8_valid(const uint8_t* p, size_t len) {

@@ -90,10 +90,6 @@ tests/run/closures_given_to_threads
 tests/run/collections
   src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
   src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
-tests/run/collections_compared_and_changed
-  src/main.dz:85:39 String  heap: stored in `d` on every pass of a loop
-  src/main.dz:127:28 set_of  heap: passed to `i.eq`
-  src/main.dz:127:50 set_of  heap: passed to `i.eq`
 tests/run/construct_through_a_reference
   src/main.dz:24:23 loud  heap: passed to `construct`
   src/main.dz:30:28 loud  heap: passed to `construct`
@@ -587,16 +583,12 @@ tests/run/map_values_that_grow
 tests/run/method_values
   src/main.dz:71:21 String::from  heap: passed to a function value
   src/main.dz:80:21 String::from  heap: passed to a function value
-tests/run/nested_calls
-  src/main.dz:36:30 String  heap: the value of a block (line 38)
 tests/run/nested_generics
   src/main.dz:43:18 String  heap: passed to `rows[…].push`
   src/main.dz:48:55 List<Tree<Wrap<Wrap<i32>>>>  heap: passed to `spawn` (line 50)
   src/main.dz:49:55 List<Tree<Wrap<Wrap<i32>>>>  heap: stored in `tree`: passed to `spawn` (line 50)
 tests/run/null_defaults
   src/main.dz:30:40 Rc<i32>  heap: a `Weak` can outlive the scope
-tests/run/numbers_taken_out
-  src/main.dz:63:16 String  heap: handed on by `word` from `words` (line 64)
 tests/run/optional_asked
   src/main.dz:40:25 String  heap: kept as `String?`
   src/main.dz:69:25 slot  heap: used by an operator
@@ -853,8 +845,6 @@ tests/run/retain_closures
   src/main.dz:251:17 Rc<Bag>  heap: a `Weak` can outlive the scope
   src/main.dz:251:37 List<String>  heap: passed to `Rc<Bag>`
   src/main.dz:255:28 String  heap: passed to `bag.items.push`
-tests/run/right_references
-  src/main.dz:20:25 List<i32>  heap: assigned to `c.world.bus.items`, which is not a local of this body nor a field of one
 tests/run/roguelike_sim
   src/main.dz:221:21 World  shared region: `play`, lent to another thread
   src/main.dz:233:19 world.autopilot  heap: stored in `world` on every pass of a loop
@@ -1040,6 +1030,9 @@ tests/run/temporary_parts
   src/main.dz:171:17 two  heap: stored in `xs` on every pass of a loop
 tests/run/temporary_views
   src/main.dz:130:12 all  heap: made by a `while` condition, on every pass
+tests/run/text_search
+  src/main.dz:129:26 upper_slowly  heap: passed to `up.eq`
+  src/main.dz:132:47 all.to_ascii_lowercase  heap: passed to `up.to_ascii_lowercase().eq`
 tests/run/threads
   src/main.dz:107:46 String  heap: passed to `spawn`
   src/main.dz:111:42 String  heap: passed to `spawn`
@@ -1147,4 +1140,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-401 programs, 48 importing C++ or fetching with git left out
+399 programs, 48 importing C++ or fetching with git left out

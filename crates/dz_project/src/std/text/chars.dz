@@ -29,12 +29,21 @@ impl Iterate for Chars {
 
     #[inline]
     fn get(&mut self) -> char {
+        let first = (m_text as &[]u8)[m_at]
+        if first < 0x80 {
+            return first as char
+        }
         let (c, _) = decode_utf8(m_text as &[]u8, m_at)
         return c
     }
 
     #[inline]
     fn advance(&mut self) {
+        // ASCII here, where a loop is: nothing to decode, and no call (T-1460).
+        if (m_text as &[]u8)[m_at] < 0x80 {
+            m_at += 1
+            return
+        }
         let (_, width) = decode_utf8(m_text as &[]u8, m_at)
         m_at += width
     }

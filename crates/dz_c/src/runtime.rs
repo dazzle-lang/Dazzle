@@ -56,6 +56,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "dir_open" => "size_t dz_native_dir_open(dz_str path);",
         "dir_next" => "struct opt_str dz_native_dir_next(size_t handle);",
         "dir_close" => "void dz_native_dir_close(size_t handle);",
+        "text_find" => "size_t dz_native_text_find(dz_str hay, dz_str needle, size_t from);",
         "text_parse_f64" => "struct opt_f64 dz_native_text_parse_f64(dz_str text);",
         "text_parse_f32" => "struct opt_f32 dz_native_text_parse_f32(dz_str text);",
         "process_env" => "struct opt_str dz_native_process_env(dz_str name);",
