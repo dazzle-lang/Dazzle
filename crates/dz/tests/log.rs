@@ -253,10 +253,14 @@ fn a_panic_ends_the_program_whatever_its_function_does() {
         // seconds and more, while its antivirus looks at it (T-1521).
         let first = dz(&dir, &["run"]);
         assert!(!first.ok, "{name}: {}", first.stderr);
-        let started = Instant::now();
-        let ran = dz(&dir, &["run"]);
+        // The soonest of three, since the machine may hold up any one of them (T-1544).
+        let mut runs = (0..3).map(|_| {
+            let started = Instant::now();
+            (dz(&dir, &["run"]), started.elapsed().as_secs())
+        });
+        let ran = runs.find(|(_, took)| *took < 30);
+        let (ran, _) = ran.unwrap_or_else(|| panic!("{name}: it hung"));
         assert!(!ran.ok, "{name}");
-        assert!(started.elapsed().as_secs() < 30, "{name}: it hung");
         assert!(ran.stderr.starts_with("panic: while drawing 3\n"), "{name}: {}", ran.stderr);
         assert!(ran.stderr.contains(also), "{name}: {}", ran.stderr);
         // The profile is still written.

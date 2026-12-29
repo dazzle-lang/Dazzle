@@ -136,8 +136,24 @@ pub(crate) fn version_of(cxx: &str) -> Option<String> {
     known
 }
 
+/// Run a program. One just linked may still be held by what watches the disk, an antivirus, and
+/// Windows starts none that is open so: it is asked again for a while (T-1544).
 pub fn run(exe: &Path, args: &[String]) -> std::io::Result<std::process::ExitStatus> {
-    Command::new(exe).args(args).status()
+    let started = std::time::Instant::now();
+    loop {
+        match Command::new(exe).args(args).status() {
+            Err(e) if held(&e) && started.elapsed().as_secs() < 5 => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Whether `e` is Windows saying another process has the file open: `ERROR_SHARING_VIOLATION` or
+/// `ERROR_LOCK_VIOLATION`. Not `ERROR_ACCESS_DENIED`, which does not pass by itself.
+fn held(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33))
 }
 
 /// What ended a program that did not end itself, in words: `segmentation fault (signal 11)`.
@@ -443,6 +459,25 @@ pub(crate) fn with_embedded_lines(
 #[cfg(test)]
 mod tests {
     use super::{linker_failure, missing_library, targets_mingw};
+
+    /// A program that something has open is started once it is closed (T-1544).
+    #[test]
+    #[cfg(windows)]
+    fn a_program_held_for_a_moment_is_run() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let exe = std::env::temp_dir().join(format!("dz-held-{}.exe", std::process::id()));
+        std::fs::copy("C:/Windows/System32/whoami.exe", &exe).unwrap();
+        let hold = std::fs::OpenOptions::new().read(true).share_mode(0).open(&exe).unwrap();
+        let first = std::process::Command::new(&exe).status().unwrap_err();
+        assert!(super::held(&first), "{first}");
+        let close = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(hold);
+        });
+        assert!(super::run(&exe, &[]).unwrap().success());
+        close.join().unwrap();
+        let _ = std::fs::remove_file(&exe);
+    }
 
     #[test]
     fn a_clang_for_mingw_is_told_by_its_target() {
