@@ -582,8 +582,11 @@ python3 tools/fuzz_mutate.py target/release/dz --count 1500              # some 
 python3 tools/fuzz_mutate.py target/release/dz --seed 41 --count 1 --keep
 ```
 
+python3 tools/fuzz_mutate.py target/release/dz --big --count 2500 --check-only
 **`tools/fuzz_tools.py`** (T-0879) holds `dz rename` and `dz fix` to damaging no program: a name renamed at random leaves one that prints what it did,
 and a file of `tests/errors` that is fixed has no more errors than before.
+`--big` changes the benchmarks and the examples instead, in any of their files (T-1533).
+
 
 ```bash
 python3 tools/fuzz_tools.py target/release/dz --count 1000              # some three minutes

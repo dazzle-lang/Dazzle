@@ -417,7 +417,9 @@ jobs:
           python3 tools/matrix.py --jobs=4 --work=target/matrix --regions=0
 
       - name: The test programs with something changed
-        run: python3 tools/fuzz_mutate.py target/debug/dz --seed 1 --count 300 --jobs 4 --work target/mutate
+        run: |
+          python3 tools/fuzz_mutate.py target/debug/dz --seed 1 --count 300 --jobs 4 --work target/mutate
+          python3 tools/fuzz_mutate.py target/debug/dz --big --seed 1 --count 200 --jobs 4 --work target/mutate --seconds 60 --check-only
 
       - name: Every view of std over a change
         run: python3 tools/fuzz_std_views.py target/debug/dz --jobs 4 --work target/views

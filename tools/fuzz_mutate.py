@@ -15,6 +15,10 @@ And of each that is refused: no panic of the compiler, and an answer in ten seco
     cargo build --release -p dz
     python3 tools/fuzz_mutate.py target/release/dz --count 500
     python3 tools/fuzz_mutate.py target/release/dz --seed 41 --count 1 --keep
+
+With `--big` the programs are the benchmarks' and the examples' instead, some of several modules and
+thousands of lines, and what changes is in any file of theirs (T-1533). Those with `unsafe` in them
+are not held to the sanitizer.
 """
 import argparse, collections, os, random, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -117,20 +121,70 @@ def run(cmd, env, seconds, cwd=None):
         return "time", (e.stdout or b"").decode("utf-8", "replace")
 
 
+def with_dependencies(folder, seen):
+    """The program's folder and those of its path dependencies, or None where one is from elsewhere."""
+    folder = os.path.normpath(folder)
+    if folder in seen:
+        return seen
+    seen.append(folder)
+    toml = re.sub(r"(?m)^\s*#.*$", "", open(os.path.join(folder, "dazzle.toml"), encoding="utf-8").read())
+    if re.search(r"\bgit\b|cpp|\bextern\b|\[native", toml):
+        return None
+    for path in re.findall(r'\bpath\s*=\s*"([^"]+)"', toml):
+        if with_dependencies(os.path.join(folder, path), seen) is None:
+            return None
+    return seen
+
+
+def sources(folder):
+    return sorted(os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs
+                  if f.endswith(".dz") and "build" not in os.path.relpath(d, folder).split(os.sep))
+
+
+def big_programs():
+    """Each benchmark and example with no C library: its name, and the folders it is made of."""
+    out = []
+    for group in ("tests/bench_programs", "examples"):
+        for d in sorted(os.listdir(os.path.join(ROOT, group))):
+            folder = os.path.join(ROOT, group, d)
+            if not os.path.exists(os.path.join(folder, "dazzle.toml")):
+                continue
+            folders = with_dependencies(folder, [])
+            if folders is None:
+                continue
+            text = "".join(open(f, encoding="utf-8").read() for x in folders for f in sources(x))
+            if not re.search(r"extern|import c", text):
+                out.append((group + "/" + d, folders))
+    return out
+
+
 def case(a, seed, programs):
     r = random.Random(seed)
-    name = r.choice(programs)
-    at = os.path.join(a.work, "m%d" % seed)
-    shutil.rmtree(at, ignore_errors=True)
-    shutil.copytree(os.path.join(ROOT, "tests", "run", name), at, ignore=shutil.ignore_patterns("build"))
-    main = os.path.join(at, "src", "main.dz")
+    program = r.choice(programs)
+    root = os.path.join(a.work, "m%d" % seed)
+    shutil.rmtree(root, ignore_errors=True)
+    no_build = shutil.ignore_patterns("build")
+    if a.big:
+        # Each folder where it is in the repository, so the paths between them hold.
+        name, folders = program
+        for f in folders:
+            shutil.copytree(f, os.path.join(root, os.path.relpath(f, ROOT)), ignore=no_build, dirs_exist_ok=True)
+        at = os.path.join(root, os.path.relpath(folders[0], ROOT))
+        every = sources(root)
+        main = r.choice(every)
+        name += " " + os.path.relpath(main, root)
+        is_unsafe = any("unsafe" in open(f, encoding="utf-8").read() for f in every)
+    else:
+        name, at, is_unsafe = program, root, False
+        shutil.copytree(os.path.join(ROOT, "tests", "run", name), at, ignore=no_build)
+        main = os.path.join(at, "src", "main.dz")
     text = open(main, encoding="utf-8", newline="").read().replace("\r\n", "\n")
     how, new = [], text
     for _ in range(r.choice([1, 1, 1, 2])):
         h, new = mutate(new, r)
         how.append(h)
     if new == text:
-        shutil.rmtree(at, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
         return "same", seed, name, how, ""
     open(main, "w", encoding="utf-8", newline="").write(new)
     env = dict(os.environ, NO_COLOR="1")
@@ -150,7 +204,7 @@ def case(a, seed, programs):
         # More memory than there is, is for the program to say, not the sanitizer.
         env.update(ASAN_OPTIONS="allocator_may_return_null=1")
         env.update(DZ_CC=a.cc, DZ_REGIONS="0" if seed % 2 else "1",
-                   DZ_CFLAGS="-g -O1 -Werror" + ("" if a.plain else " -fsanitize=address"))
+                   DZ_CFLAGS="-g -O1 -Werror" + ("" if a.plain or is_unsafe else " -fsanitize=address"))
         code, out = run([a.dz, "build", at], env, 12 * a.seconds)
         if code == "time":
             verdict = "build takes long"
@@ -162,20 +216,20 @@ def case(a, seed, programs):
             exe = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(at, "build")) for f in fs
                    if f.endswith(".exe") or "." not in f and os.access(os.path.join(d, f), os.X_OK)]
             exe = [e for e in exe if os.path.basename(os.path.dirname(e)) != "c"][:1]
-            code, out = run(exe, env, 10, at) if exe else ("none", "")
+            code, out = run(exe, env, 4 if a.big else 10, at) if exe else ("none", "")
             if "AddressSanitizer" in out and "stack-overflow" not in out:
                 verdict = "sanitizer"
             elif "marked unreachable" in out and "unreachable" not in text:
                 verdict = "unreachable reached"
             elif isinstance(code, int) and code not in (0, 1) and "panic" not in out \
-                    and "stack-overflow" not in out and "exit" not in new:
+                    and "stack-overflow" not in out and "exit" not in new and not is_unsafe:
                 verdict = "ended with %s" % code
             else:
                 verdict = "ok" if code != "time" else "endless"
     else:
         verdict = "refused"
     if verdict in ("ok", "refused", "endless") and not a.keep:
-        shutil.rmtree(at, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
     return verdict, seed, name, how, out
 
 
@@ -191,12 +245,13 @@ def main():
     p.add_argument("--check-only", action="store_true", help="ask `dz check` alone, which is many times faster")
     p.add_argument("--plain", action="store_true", help="with no AddressSanitizer")
     p.add_argument("--unsafe", action="store_true", help="the programs with `unsafe` too")
+    p.add_argument("--big", action="store_true", help="the benchmarks and examples rather than `tests/run`")
     p.add_argument("--keep", action="store_true")
     a = p.parse_args()
     a.dz = os.path.abspath(a.dz)
     os.makedirs(a.work, exist_ok=True)
-    programs = []
-    for d in sorted(os.listdir(os.path.join(ROOT, "tests", "run"))):
+    programs = big_programs() if a.big else []
+    for d in [] if a.big else sorted(os.listdir(os.path.join(ROOT, "tests", "run"))):
         f = os.path.join(ROOT, "tests", "run", d, "src", "main.dz")
         if not os.path.exists(f):
             continue
