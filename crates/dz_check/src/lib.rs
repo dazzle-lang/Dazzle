@@ -334,6 +334,9 @@ pub struct FnSig {
     /// `#[no_heap]`: nothing it does, or anything it calls does, allocates on the heap
     /// (spec §14.6, D-0144), as written, for where an error points.
     pub no_heap: Option<Span>,
+    /// `#[no_return]`: it never comes back to its caller, so a call to it stands where a value is
+    /// needed, as `panic!` does (spec §12.8). Its body is held to it.
+    pub no_return: bool,
     /// This build leaves out a part of its body, so what its clauses say too much here may be what
     /// the part does (`FnDecl::part_left_out`).
     pub part_left_out: bool,
@@ -2571,6 +2574,7 @@ impl Ctx<'_> {
                         main_thread: !f.trust.thread_safe.covers(&d.qualified()),
                         main_thread_span: None,
                         no_heap: None,
+                        no_return: false,
                         part_left_out: false,
                         entry_point: false,
                         sends: Vec::new(),
@@ -2927,6 +2931,7 @@ impl Ctx<'_> {
                 main_thread: !trust.thread_safe.covers(&format!("{owner}::{}", m.name)),
                 main_thread_span: None,
                 no_heap: None,
+                no_return: false,
                 part_left_out: false,
                 entry_point: false,
                 sends: Vec::new(),

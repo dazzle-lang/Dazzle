@@ -596,6 +596,7 @@ impl<'a, 'w> Walker<'a, 'w> {
         };
         if let (ItemKind::Fn(f), AttrTarget::ModuleFn) = (&item.kind, target) {
             self.inline_needs_body(&item.attrs, f);
+            self.no_return_gives_nothing(&item.attrs, f);
         }
         self.attributes(&item.attrs, target);
         self.awaiting_review(item);
@@ -691,6 +692,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 // A trait has no fields, but its default methods do have a `self` (spec
                 // §7.6) — the same scope that binds a struct's fields binds that.
                 let owner = (item.vis == Vis::Public).then_some(&t.name.name);
+                self.no_return_of_a_trait(&t.items);
                 self.members(&t.items, Some(&[]), owner, &[]);
                 self.pop_scope();
             }
@@ -736,6 +738,9 @@ impl<'a, 'w> Walker<'a, 'w> {
                 } else {
                     (Vec::new(), None)
                 };
+                if !i.inherent {
+                    self.no_return_of_a_trait(&i.items);
+                }
                 self.members(&i.items, Some(&fields), owner.as_ref(), &also);
                 self.pop_scope();
             }
@@ -878,6 +883,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 MemberKind::Field(_) => AttrTarget::Other("a field"),
                 MemberKind::Fn(f) => {
                     self.inline_needs_body(&m.attrs, f);
+                    self.no_return_gives_nothing(&m.attrs, f);
                     AttrTarget::Method
                 }
                 MemberKind::Ctor(_) => AttrTarget::Other("a constructor"),
@@ -1460,6 +1466,7 @@ impl<'a, 'w> Walker<'a, 'w> {
             "inline",
             "main_thread",
             "no_heap",
+            "no_return",
             "not_inherited",
             "review",
             "flags",
@@ -1495,8 +1502,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                     (_, Some(s)) => d.with_help(format!("did you mean `#[{s}]`?")),
                     (_, None) => d.with_help(
                         "the attributes are `#[test]`, `#[bench]`, `#[thread_local]`, \
-                         `#[inline]`, `#[main_thread]`, `#[no_heap]`, `#[not_inherited]`, \
-                         `#[review]`, `#[flags]` and `#[export]` (spec §12.8)",
+                         `#[inline]`, `#[main_thread]`, `#[no_heap]`, `#[no_return]`, \
+                         `#[not_inherited]`, `#[review]`, `#[flags]` and `#[export]` (spec §12.8)",
                     ),
                 };
                 self.error(d);
@@ -1517,7 +1524,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 "test" | "bench" | "review" | "export" => {
                     (matches!(target, AttrTarget::ModuleFn), "a function at module level")
                 }
-                "inline" | "no_heap" => (
+                "inline" | "no_heap" | "no_return" => (
                     matches!(target, AttrTarget::ModuleFn | AttrTarget::Method),
                     "a function or a method",
                 ),
@@ -1677,6 +1684,58 @@ impl<'a, 'w> Walker<'a, 'w> {
     /// `#[inline]` puts a body where every caller can see it (spec §12.8), so a function
     /// with none to put there — a trait method without a default, a body-less `virtual
     /// fn`, an `extern fn` — would take it and do nothing. That is refused, not ignored.
+    /// `#[no_return]` promises that a call never comes back, so there is nothing for it to give
+    /// (spec §12.8). And the promise is of one body: a `virtual` method's call may reach another.
+    fn no_return_gives_nothing(&mut self, attrs: &[Attr], f: &FnDecl) {
+        let Some(a) = attrs.iter().find(|a| a.name.name == "no_return") else { return };
+        let name = &f.name.name;
+        if f.dispatch != dz_ast::Dispatch::Static {
+            self.no_return_of_several(a.span);
+            return;
+        }
+        let gives = match &f.ret {
+            Some(t) => Some((t.span, "what it would give")),
+            None if f.fallible => Some((f.name.span, "it is written `!->`")),
+            None => None,
+        };
+        let Some((span, label)) = gives else { return };
+        let file = self.file;
+        self.error(
+            Diagnostic::error(
+                codes::MISPLACED_ATTRIBUTE,
+                format!("`{name}` is `#[no_return]`, so it gives nothing back"),
+            )
+            .at(file, span, label)
+            .with_help(
+                "leave the result out: a call to a `#[no_return]` function stands wherever a value \
+                 is needed, whatever its type, since nothing runs after it (spec §12.8)",
+            ),
+        );
+    }
+
+    fn no_return_of_a_trait(&mut self, items: &[Member]) {
+        for m in items.iter().filter(|m| matches!(m.kind, MemberKind::Fn(_))) {
+            if let Some(a) = m.attrs.iter().find(|a| a.name.name == "no_return") {
+                self.no_return_of_several(a.span);
+            }
+        }
+    }
+
+    fn no_return_of_several(&mut self, at: Span) {
+        let file = self.file;
+        self.error(
+            Diagnostic::error(
+                codes::MISPLACED_ATTRIBUTE,
+                "`#[no_return]` is for a function that a call always reaches by its own name",
+            )
+            .at(file, at, "a call to this may run another type's body")
+            .with_help(
+                "a call through a trait or a base may reach a body that does return: put \
+                 `#[no_return]` on a plain function or method, and call that (spec §12.8)",
+            ),
+        );
+    }
+
     fn inline_needs_body(&mut self, attrs: &[Attr], f: &FnDecl) {
         let Some(a) = attrs.iter().find(|a| a.name.name == "inline") else { return };
         if f.body.is_some() && !f.is_extern {

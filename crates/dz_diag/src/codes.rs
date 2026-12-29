@@ -865,3 +865,5 @@ pub const JUMP_IN_FIELD_LOOP: &str = "DZ0934";
 pub const FIELD_MISSES_BOUND: &str = "DZ0935";
 /// A `#for` in a body that may not name one of the type's fields (spec §4, §13.6).
 pub const FIELD_NOT_VISIBLE: &str = "DZ0936";
+/// A `#[no_return]` function with a `return`, or a path that reaches its end (spec §12.8).
+pub const NO_RETURN_RETURNS: &str = "DZ0937";

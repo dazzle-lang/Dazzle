@@ -1,0 +1,38 @@
+// expect: DZ0315, DZ0315, DZ0315, DZ0315, DZ0315, DZ0315
+// `#[no_return]` gives nothing, and is of one body that a call always reaches (spec §12.8).
+
+#[no_return]
+fn gives() -> i32 {
+    panic!("no")
+}
+
+#[no_return]
+fn fails() !-> void {
+    panic!("no")
+}
+
+trait Stop {
+    #[no_return]
+    fn stop(&self)
+}
+
+struct Engine {
+    n: i32
+
+    #[no_return]
+    pub virtual fn halt(&self) {
+        panic!("halt {}", self.n)
+    }
+}
+
+impl Stop for Engine {
+    #[no_return]
+    fn stop(&self) {
+        panic!("stop {}", self.n)
+    }
+}
+
+#[no_return]
+struct Nothing {}
+
+fn main() {}

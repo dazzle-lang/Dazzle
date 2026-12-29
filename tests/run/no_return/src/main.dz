@@ -1,0 +1,83 @@
+// A `#[no_return]` function never comes back, so a call to it stands where a value is needed (spec
+// §12.8, T-1570).
+
+enum Kind {
+    Small
+    Large
+    Other
+}
+
+struct Parser {
+    pub line: i32
+
+    #[no_return]
+    pub fn refuse(&self, why: &str) {
+        println!("line {}: {}", self.line, why)
+        give_up(&self.line)
+    }
+
+    pub fn digit(&self, c: i32) -> i32 {
+        if c >= 48 && c <= 57 {
+            return c - 48
+        }
+        self.refuse("not a digit")
+    }
+
+    #[no_return]
+    pub fn forever() {
+        loop {
+            die("never", 9)
+        }
+    }
+}
+
+fn port(text: &str) -> i32 {
+    return text.parse_i32() or die("no port", 2)
+}
+
+fn name(k: Kind) -> String {
+    return switch k {
+        case Small {
+            String("small")
+        }
+        case Large {
+            String("a name long enough to be kept outside of the text")
+        }
+        case Other {
+            die("no name", 3)
+        }
+    }
+}
+
+fn size(k: Kind) -> f64 {
+    let n = if k == Kind::Other {
+        Parser::forever()
+    } else {
+        2.5
+    }
+    return n * 2.0
+}
+
+fn first(xs: &List<String>) -> &String in xs@items {
+    return xs.first() or die("empty", 4)
+}
+
+// Its list is gone before the program leaves, which frees nothing.
+fn named() -> usize {
+    let mut names = List<String>()
+    names.push(String("one"))
+    println!("{}", first(&names))
+    return names.len()
+}
+
+fn main() {
+    let p = Parser{ line: 7 }
+    println!("{} {} {}", port("80"), name(Kind::Small), name(Kind::Large))
+    println!("{} {}", size(Kind::Small), p.digit(53))
+    let count = named()
+    let stop: fn(&str, i32) = die
+    if count > 5 {
+        stop("never", 5)
+    }
+    println!("{}", p.digit(65))
+}

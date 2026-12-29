@@ -1467,10 +1467,7 @@ impl Keeps {
 }
 
 /// A function's signature by its body's owner, `self` not among its parameters.
-pub(crate) fn owner_sig<'t>(
-    table: &'t TypeTable,
-    owner: &BodyOwner,
-) -> Option<&'t dz_check::FnSig> {
+pub fn owner_sig<'t>(table: &'t TypeTable, owner: &BodyOwner) -> Option<&'t dz_check::FnSig> {
     match owner {
         BodyOwner::Fn(sym) => match table.get(*sym)? {
             ItemSig::Fn(sig) => Some(sig),

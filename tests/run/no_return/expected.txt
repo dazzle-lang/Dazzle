@@ -1,0 +1,6 @@
+80 small a name long enough to be kept outside of the text
+5 5
+one
+line 7: not a digit
+gave up on 7
+error: not that many

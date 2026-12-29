@@ -35,6 +35,7 @@ pub struct Process {
     /// End the program now. Output is flushed, but nothing still alive is dropped: return from
     /// `main` to end normally.
     /// @param code the exit code, 0 meaning success
+    #[no_return]
     pub fn exit(code: i32) {
         process_exit(code)
     }
@@ -52,4 +53,5 @@ extern fn process_env_done(value: &str)
 
 extern fn process_flush()
 
+#[no_return]
 extern fn process_exit(code: i32)

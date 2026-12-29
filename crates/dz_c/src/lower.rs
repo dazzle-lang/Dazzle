@@ -1135,7 +1135,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.out_value {
             params.push(format!("{}* {OUT_VALUE}", self.ret_c));
         }
-        let never = never_returns(body);
+        let promised = dz_flow::placement::owner_sig(self.g.table, &body.owner);
+        let never = never_returns(body) || promised.is_some_and(|s| s.no_return);
         let value_wrapper = self.out_value.then(|| {
             let rc = &self.ret_c;
             let wproto = format!("{linkage}{rc} {name}({wrapper_params})");

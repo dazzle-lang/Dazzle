@@ -54,6 +54,7 @@ impl<'a> Ctx<'a> {
         sig.main_thread = marked.is_some();
         sig.main_thread_span = marked.map(|a| a.span);
         sig.part_left_out = f.part_left_out;
+        sig.no_return = attrs.iter().any(|a| a.name.name == "no_return");
         sig.no_heap = attrs.iter().find(|a| a.name.name == "no_heap").map(|a| a.span);
         // Only a function at module level can be one; its caller passes its symbol.
         sig.entry_point = sym.is_some()
@@ -206,6 +207,7 @@ impl<'a> Ctx<'a> {
             main_thread: false,
             main_thread_span: None,
             no_heap: None,
+            no_return: false,
             part_left_out: false,
             entry_point: false,
             sends: f.sends.clone(),

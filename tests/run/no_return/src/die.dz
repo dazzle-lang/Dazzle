@@ -1,0 +1,23 @@
+// Called from another file, so that its promise reaches the callers' C too.
+
+#[no_return]
+pub fn die(why: &str, code: i32) {
+    println!("error: {}", why)
+    Process::exit(code)
+}
+
+/// Every path ends in what never comes back, though the last statement is an `if`.
+#[no_return]
+pub fn either(n: i32) {
+    if n > 100 {
+        panic!("too many: {}", n)
+    } else {
+        die("not that many", 0)
+    }
+}
+
+#[no_return]
+pub fn give_up<T: Format>(what: &T) {
+    println!("gave up on {}", what)
+    either(3)
+}

@@ -618,6 +618,7 @@ impl<'a> Flow<'a> {
             self.value(init);
         }
         let diverges = self.block(self.body.root);
+        self.held_to_no_return(diverges);
         // Spec §7.2: a function that promises a value has to produce one on every path.
         // A fallible signature is included — `!-> void` still has to say it succeeded,
         // but codegen supplies that, so only a real return type is checked here.
@@ -643,6 +644,34 @@ impl<'a> Flow<'a> {
                 .with_help(
                     "add a `return` at the end, or give the last `if` an `else` so every \
                      branch produces one",
+                ),
+            );
+        }
+    }
+
+    /// `#[no_return]` is a promise of the body (spec §12.8): nothing in it returns, and its end is
+    /// never reached. A caller has no value to go on with if it is.
+    fn held_to_no_return(&mut self, diverges: bool) {
+        let sig = placement::owner_sig(self.table, &self.body.owner);
+        if !sig.is_some_and(|s| s.no_return && s.has_body) {
+            return;
+        }
+        let returns = self.body.exprs.iter().filter(|e| matches!(e.kind, hir::ExprKind::Return(_)));
+        let mut comes_back: Vec<(dz_span::Span, &str)> =
+            returns.map(|e| (e.span, "this returns")).collect();
+        if !diverges {
+            comes_back.push((self.body.span, "some path reaches the end"));
+        }
+        for (at, label) in comes_back {
+            self.error(
+                Diagnostic::error(
+                    codes::NO_RETURN_RETURNS,
+                    "a `#[no_return]` function comes back to its caller",
+                )
+                .at(self.file, at, label)
+                .with_help(
+                    "every path ends in what never comes back: `panic!`, `Process::exit`, a `loop` \
+                     with no `break`, or a call to another `#[no_return]` function (spec §12.8)",
                 ),
             );
         }

@@ -1457,7 +1457,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn mk(&mut self, e: &Expr, mut ty: Ty, kind: hir::ExprKind) -> Checked {
-        if self.ends_the_program(&kind) {
+        if self.never_comes_back(&kind) {
             ty = Ty::Never;
         }
         if matches!(kind, hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. }) {
@@ -1466,20 +1466,23 @@ impl Body<'_, '_> {
         self.hir.expr(e.span, ty, kind)
     }
 
-    /// Whether this is a call of `Process::exit`, or of the native under it, after which nothing
-    /// runs (spec §14.4): it never gives a value, as `panic!` never does (T-1558).
-    fn ends_the_program(&self, kind: &hir::ExprKind) -> bool {
+    /// Whether this is a call of a `#[no_return]` function, `Process::exit` among them, after which
+    /// nothing runs (spec §12.8): it never gives a value, as `panic!` never does (T-1558, T-1570).
+    fn never_comes_back(&self, kind: &hir::ExprKind) -> bool {
         let hir::ExprKind::Call { callee, .. } = kind else { return false };
-        match callee {
-            hir::Callee::Assoc { owner, name, .. } => {
-                name == "exit"
-                    && self.cx.prelude_decl("Process", SymbolKind::Struct) == Some(*owner)
+        let sig = match callee {
+            hir::Callee::Fn { sym, .. } => match self.cx.table.get(*sym) {
+                Some(ItemSig::Fn(sig)) => Some(sig),
+                _ => None,
+            },
+            hir::Callee::Method { owner, name, .. }
+            | hir::Callee::BaseMethod { owner, name, .. }
+            | hir::Callee::Assoc { owner, name, .. } => {
+                self.cx.table.methods_sig(*owner).and_then(|s| s.methods.get(name))
             }
-            hir::Callee::Fn { sym, .. } => {
-                self.cx.prelude_decl("process_exit", SymbolKind::Fn) == Some(*sym)
-            }
-            _ => false,
-        }
+            _ => None,
+        };
+        sig.is_some_and(|s| s.no_return)
     }
 }
 

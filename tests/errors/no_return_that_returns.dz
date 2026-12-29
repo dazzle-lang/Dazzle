@@ -1,0 +1,33 @@
+// expect: DZ0937, DZ0937, DZ0937, DZ0937
+// A `#[no_return]` function is held to its body: no `return`, and no path to its end (spec §12.8).
+
+#[no_return]
+fn says_so(why: &str) {
+    eprintln!("{}", why)
+}
+
+#[no_return]
+fn on_one_path(code: i32) {
+    if code > 0 {
+        Process::exit(code)
+    }
+}
+
+#[no_return]
+fn leaves(code: i32?) {
+    let c = code or return
+    Process::exit(c)
+}
+
+#[no_return]
+fn waits(n: i32) {
+    loop {
+        if n > 3 {
+            break
+        }
+    }
+}
+
+fn main() {
+    says_so("a")
+}

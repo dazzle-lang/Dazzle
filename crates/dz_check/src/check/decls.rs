@@ -433,6 +433,7 @@ fn check_member<'a>(
                     main_thread: marked.is_some(),
                     main_thread_span: marked.map(|a| a.span),
                     no_heap: None,
+                    no_return: false,
                     part_left_out: false,
                     entry_point: false,
                     sends: Vec::new(),

@@ -1695,6 +1695,7 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
         main_thread: false,
         main_thread_span: None,
         no_heap: None,
+        no_return: false,
         part_left_out: false,
         entry_point: false,
         // What a function stored in it may send, and whose home its result may be in: a

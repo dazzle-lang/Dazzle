@@ -499,11 +499,38 @@ macro may not be called `file`, `line`, `column`, `function`, `module`, `locatio
 | `#[inline]` | a function or a method with a body | its body is visible to every module that calls it, and an optimised build inlines every call to it (§16.5) |
 | `#[main_thread]` | a function, a method, a constructor, or a function type | it runs on the main thread only, since it touches a plain static or C that is not thread-safe; held to the body as a `kills` clause is (§22.5) |
 | `#[no_heap]` | a function or a method with a body | nothing it does, and nothing it calls, allocates on the heap; checked against placement's decisions (§14.6, D-0144) |
+| `#[no_return]` | a function or a method with a body, that gives nothing and is no trait's, `virtual` or `override` | it never comes back to its caller, so a call to it may stand where a value is needed (below) |
 | `#[review("…")]` | a function at module level | what makes it safe to call is still to be decided, and the text says what: a call from another module is an error that gives the text (DZ0327), and checking its own module warns once for each such function (DZ0328), so the warnings are the review still to do. `dz bind` writes it (§15.2, D-0173) |
 | `#[flags]` | an enum | its value is any combination of its variants, each zero or one bit, made with `.{ .A, .B }` and tested with `has` (§7.4, D-0175) |
 | `#[export]`, `#[export(c)]` | a function at module level, in a module that builds a library | C calls it, by its own name, through the header the build writes (§15.5) |
 | `#[not_inherited]` | a trait | it describes a whole value, so a derived struct that adds fields implements it itself rather than inheriting its base's (§7.3) |
 | `#[parallel]` | a function or macro of `std` | what it runs, runs at the same time, and is checked by §22.3's rule; `std`'s own, never written in a program. A `parallel { … }` block and a `parallel for` need none: they are the keyword's (D-0118, D-0120) |
+
+**A `#[no_return]` function never comes back.**
+
+```dz
+#[no_return]
+fn die(why: &str) {
+    eprintln!("error: {}", why)
+    Process::exit(1)
+}
+
+fn port(text: &str) -> i32 {
+    return text.parse_i32() or die("no such port")
+}
+```
+
+- A call to it stands where a value of any type is needed, as `panic!` does: after an `or` (§9.4), as an
+  arm of a `switch` or an `if`, and at the end of a function that returns something.
+- **It is held to its body.** A `return` in it, or a path that reaches its end, is an error (DZ0937):
+  every path ends in `panic!`, `Process::exit`, a `loop` with no `break`, or a call to another
+  `#[no_return]` function. What an `#if` leaves out does not count.
+- It has no result to write, so a `-> T` or a `!->` on one is an error, and so is the attribute on a
+  trait's method, its implementation, or a `virtual` or `override` one, where a call may reach another
+  body (DZ0315).
+- What is alive at the call is not dropped, as at a `panic!`.
+- Passed as a value it is a plain `fn(…)`, and a call through the value is one that comes back as far as
+  the compiler knows.
 
 **`#[inline]` changes where a body is compiled and how it is called, never what it does.** (D-0107)
 

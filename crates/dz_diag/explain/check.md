@@ -3219,3 +3219,33 @@ fn main() {
     Account(7).names()
 }
 ```
+
+## DZ0937
+
+`#[no_return]` says that a call never comes back, and its caller relies on it: `find(name) or die("no
+such file")` has no value to go on with if `die` returns (spec §12.8). So nothing in the body
+returns, and every path ends in what never comes back: `panic!`, `Process::exit`, a `loop` with no
+`break`, or a call to another `#[no_return]` function.
+
+```dz
+#[no_return]
+fn die(why: &str) {
+    eprintln!("{}", why)
+}
+
+fn main() {
+    die("no such file")
+}
+```
+
+```dz
+#[no_return]
+fn die(why: &str) {
+    eprintln!("{}", why)
+    Process::exit(1)
+}
+
+fn main() {
+    die("no such file")
+}
+```
