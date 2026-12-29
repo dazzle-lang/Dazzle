@@ -37,6 +37,10 @@ that have a type say them, each one given to a variadic `..T` among them. **A ba
 `max(0, n)` with `n: usize` is of `usize`, as `[0, n]` is (§5.3), and takes its default (§2.5) only where every
 argument for `T` is a bare number. One that does not fit is an error at the number (`DZ0502`). (D-0250)
 
+**A type argument is a type of values**, so `void` is none (`DZ0501`), written or worked out: with `run<T>(f:
+fn() -> T)`, a function that returns nothing is not one to run. A generic that wants those too has another
+beside it, which takes a `fn()`. An associated type (§8.5) is not `void` either. (D-0281)
+
 **Other kinds of parameter** say what they take:
 
 - **`view T`** may be given a view (§6.7). A plain struct given one is then a view where it

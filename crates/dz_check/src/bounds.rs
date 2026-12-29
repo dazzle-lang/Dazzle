@@ -31,6 +31,15 @@ impl Given {
     }
 }
 
+/// Whether a type argument is `void`, or a pack's has one: refused with bounds or without.
+fn gives_nothing(t: &Ty) -> bool {
+    match t {
+        Ty::Void => true,
+        Ty::Tuple(parts) => parts.iter().any(|p| matches!(p, Ty::Void)),
+        _ => false,
+    }
+}
+
 impl Ctx<'_> {
     /// Hold `args`, which `owner` was named with, to its parameters' bounds (spec §8.1): the
     /// ones in `given`, the rest being the declaration's own. At once in a body; a signature's
@@ -40,7 +49,8 @@ impl Ctx<'_> {
     /// inferred, comes through here, so a type that exists is one whose bounds hold, and a
     /// generic's own body, checked against those bounds, may rely on them.
     pub(crate) fn hold_to_bounds(&mut self, owner: SymbolId, args: &[Ty], given: Vec<Given>) {
-        let bounded = self.table.type_params(owner).iter().any(|d| !d.bounds.is_empty());
+        let bounded = self.table.type_params(owner).iter().any(|d| !d.bounds.is_empty())
+            || args.iter().any(gives_nothing);
         // Bounds are filled in by the pass that lowers a declaration's own, so one that names
         // a declaration further down has yet to see that one's.
         if given.is_empty() || (self.bounds_known && !bounded) {
@@ -73,7 +83,8 @@ impl Ctx<'_> {
 
     fn check_named_generic(&mut self, named: NamedGeneric) {
         let defs = self.table.type_params(named.owner).to_vec();
-        if defs.len() != named.args.len() || defs.iter().all(|d| d.bounds.is_empty()) {
+        let bounded = defs.iter().any(|d| !d.bounds.is_empty());
+        if defs.len() != named.args.len() || !(bounded || named.args.iter().any(gives_nothing)) {
             return;
         }
         let saved = (self.module, self.file);
@@ -150,6 +161,21 @@ impl Ctx<'_> {
     ) -> bool {
         if chosen.is_wildcard() || chosen.mentions_error() {
             return true;
+        }
+        // The body holds, takes and gives back a `T`, and was checked once for all of them.
+        if matches!(chosen, Ty::Void) {
+            let p = def.name();
+            self.error_help(
+                codes::TYPE_MISMATCH,
+                span,
+                format!("`{p}` is a type of values, and `void` has none"),
+                format!("`{p}` would be `void` here"),
+                format!(
+                    "a function that returns nothing does not give a `{p}`: return something \
+                     from it, a `bool` say, or have one beside this that takes a `fn()` (spec §8.1)"
+                ),
+            );
+            return false;
         }
         if def.param.pack {
             return self.check_pack_bounds(def, chosen, solved, span, named);
@@ -307,7 +333,8 @@ impl Ctx<'_> {
         declared: &AssocType,
         chosen: &AssocType,
     ) {
-        let Some(ty) = chosen.ty.as_ref().filter(|_| !declared.bounds.is_empty()) else { return };
+        let held = |t: &&Ty| !declared.bounds.is_empty() || gives_nothing(t);
+        let Some(ty) = chosen.ty.as_ref().filter(held) else { return };
         let map = subst_map(r, self.table.type_params(r.trait_sym));
         // `Self` in such a bound is the type chosen: `type Item : Mul` is `Item: Mul<Item>`.
         let bounds = declared.bounds.iter().map(|b| TraitRef {

@@ -1,0 +1,66 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+//
+// `void` for a type parameter, which is a type of values (spec §8.1, D-0281, T-1573): written or worked
+// out, at a call, in a type, a field, an `impl` and an associated type. `^void` is a pointer, and one.
+
+struct Slot<T> {
+    pub value: T
+}
+
+struct Holder {
+    slot: Slot<void>
+    fine: List<^void>
+}
+
+struct Row<..T> {
+    cells: (..T)
+}
+
+fn keep<T>(x: T) -> T {
+    return x
+}
+
+fn run<T>(f: fn() -> T) -> T {
+    return f()
+}
+
+fn call<T>(f: view fn() -> T) {
+    let _ = f()
+}
+
+fn name<T>() {}
+
+fn nothing() {}
+
+trait Out {
+    type Result
+    fn go(&self) -> Result
+}
+
+struct A {}
+
+impl Out for A {
+    type Result = void
+    fn go(&self) {}
+}
+
+trait Gives<T> {
+    fn give(&self) -> T
+}
+
+impl Gives<void> for A {
+    fn give(&self) {}
+}
+
+fn main() {
+    keep(nothing())
+    run(nothing)
+    call(fn() {
+        nothing()
+    })
+    name<void>()
+    let f: fn() = name<void>
+    let xs: List<void>
+    let row: Row<i32, void>
+    let m: HashMap<i32, void>
+}
