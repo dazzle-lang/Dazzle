@@ -17,6 +17,14 @@ const SCOPE_LARGE_HEADER: usize = 32
 /// below `SCOPE_LARGE`'s (T-0398).
 const SCOPE_CLASSES: usize = 48
 
+/// After the classes in the table of spare blocks: the bytes in them, and the bytes freed into
+/// them since they were last put in order (`tidy`).
+const SCOPE_HELD: usize = 48
+const SCOPE_FREED: usize = 49
+
+/// The smallest block a region gives out, which is what a spare one needs for its link and size.
+const SCOPE_LEAST: usize = 16
+
 #if OS_WEB {
     /// The smallest chunk a region asks the pool for. Half the desktop's on the web,
     /// where every region takes its chunks from the heap and each is memory the page holds:
@@ -298,10 +306,10 @@ pub(module) struct ScopeArena {
     fn keep_spare(&mut self, p: ^mut u8, size: usize, discarded: bool) {
         let mut table = self.spare()
         if table == null {
-            table = self.alloc_slow(SCOPE_CLASSES * sizeof(usize), alignof(usize), #location)
+            table = self.alloc_slow((SCOPE_FREED + 1) * sizeof(usize), alignof(usize), #location)
             unsafe {
                 let heads = table as ^mut ^mut u8
-                for i in 0..SCOPE_CLASSES {
+                for i in 0..SCOPE_FREED + 1 {
                     heads[i] = null
                 }
                 (m_chunk as ^mut ^mut u8)[3] = table
@@ -320,7 +328,179 @@ pub(module) struct ScopeArena {
                 0
             }
             heads[k] = p
+            (table as ^mut usize)[SCOPE_HELD] += size
         }
+    }
+
+    /// The spare block `p`, already out of its list, given out for `size` bytes: what it has over
+    /// is a spare block of its own. Lost instead, it would be lost for good, since a block is freed
+    /// by the size it was asked for: each time one was used again it came back smaller, and a list
+    /// of texts of many lengths, its oldest taken out as each new one came, grew its region for
+    /// ever (T-1546).
+    fn split_spare(&mut self, p: ^mut u8, size: usize) {
+        unsafe {
+            let whole = (p as ^mut usize)[1] / 2
+            let discarded = (p as ^mut usize)[1] % 2 != 0
+            (self.spare() as ^mut usize)[SCOPE_HELD] -= whole
+            if discarded {
+                // Its pages were given back: where the system counts them apart (macOS), they
+                // are the process's again before they are written to (T-0482).
+                pages_reuse(p, size)
+            }
+            if whole > size {
+                self.keep_spare(&mut p[size], whole - size, discarded)
+            }
+        }
+    }
+
+    /// Whether the spare block `p` may be given out for `size` bytes: what it has over is nothing,
+    /// or a block. Eight bytes would be neither.
+    fn divides(p: ^mut u8, size: usize) -> bool {
+        return unsafe {
+            (p as ^mut usize)[1] / 2 != size + 8
+        }
+    }
+
+    /// Whether half of the chunk is spare blocks: a region that frees little grows as it did, and
+    /// looks at nothing.
+    fn half_spare(&self) -> bool {
+        let table = self.spare()
+        return table != null && unsafe {
+            (table as ^mut usize)[SCOPE_HELD] >= m_cap / 2
+        }
+    }
+
+    /// Any spare block that `size` bytes at `align` go in, for a region that would grow though much
+    /// of it is free, or null (T-1546). What was freed side by side is made one block first, if
+    /// enough was freed since that was last done.
+    fn fit_spare(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
+        let table = self.spare()
+        if table == null {
+            return null
+        }
+        unsafe {
+            if !self.half_spare() {
+                return null
+            }
+            if (table as ^mut usize)[SCOPE_FREED] >= m_cap / 4 {
+                self.tidy(table)
+                // The last of it may be the chunk's end again.
+                if self.aligned(align) + size <= m_cap {
+                    return null
+                }
+            }
+            let heads = table as ^mut ^mut u8
+            for k in (63 - (size as u64).leading_zeros()) as usize..SCOPE_CLASSES {
+                let mut link: ^mut ^mut u8 = &mut heads[k]
+                let mut looked = 0
+                while link[0] != null && looked < SCOPE_SPARE_WALK {
+                    let p = link[0]
+                    let whole = (p as ^mut usize)[1] / 2
+                    let mut start = (p as usize + align - 1) / align * align - p as usize
+                    if start > 0 && start < SCOPE_LEAST {
+                        start += if align > SCOPE_LEAST { align } else { SCOPE_LEAST }
+                    }
+                    if start + size == whole || start + size + SCOPE_LEAST <= whole {
+                        link[0] = (p as ^mut ^mut u8)[0]
+                        if start == 0 {
+                            self.split_spare(p, size)
+                            return p
+                        }
+                        let discarded = (p as ^mut usize)[1] % 2 != 0
+                        (table as ^mut usize)[SCOPE_HELD] -= whole
+                        if discarded {
+                            pages_reuse(p, start + size)
+                        }
+                        self.keep_spare(p, start, false)
+                        if start + size < whole {
+                            self.keep_spare(&mut p[start + size], whole - start - size, discarded)
+                        }
+                        return &mut p[start]
+                    }
+                    link = p as ^mut ^mut u8
+                    looked += 1
+                }
+            }
+        }
+        return null
+    }
+
+    /// The spare blocks in the order of their addresses, those side by side made one, and those at
+    /// the end of what the chunk has given out given back to it.
+    fn tidy(&mut self, table: ^mut u8) {
+        unsafe {
+            let heads = table as ^mut ^mut u8
+            let mut all: ^mut u8 = null
+            for k in 0..SCOPE_CLASSES {
+                let mut p = heads[k]
+                heads[k] = null
+                while p != null {
+                    let next = (p as ^mut ^mut u8)[0]
+                    (p as ^mut ^mut u8)[0] = all
+                    all = p
+                    p = next
+                }
+            }
+            // A merge sort of the list, where `heads[k]` is a sorted one of `2^k` blocks.
+            while all != null {
+                let next = (all as ^mut ^mut u8)[0]
+                (all as ^mut ^mut u8)[0] = null
+                let mut k = 0usize
+                while k + 1 < SCOPE_CLASSES && heads[k] != null {
+                    all = ScopeArena::merged(heads[k], all)
+                    heads[k] = null
+                    k += 1
+                }
+                heads[k] = ScopeArena::merged(heads[k], all)
+                all = next
+            }
+            for k in 0..SCOPE_CLASSES {
+                all = ScopeArena::merged(heads[k], all)
+                heads[k] = null
+            }
+            (table as ^mut usize)[SCOPE_HELD] = 0
+            while all != null {
+                let next = (all as ^mut ^mut u8)[0]
+                let size = (all as ^mut usize)[1] / 2
+                let discarded = (all as ^mut usize)[1] % 2 != 0
+                let kept = next == null || discarded || (next as ^mut usize)[1] % 2 != 0
+                if !kept && all as usize + size == next as usize {
+                    (all as ^mut usize)[1] += (next as ^mut usize)[1]
+                    (all as ^mut ^mut u8)[0] = (next as ^mut ^mut u8)[0]
+                } else {
+                    if self.in_chunk(all) && all as usize + size == m_chunk as usize + m_used {
+                        m_used = all as usize - m_chunk as usize
+                    } else {
+                        self.keep_spare(all, size, discarded)
+                    }
+                    all = next
+                }
+            }
+            (table as ^mut usize)[SCOPE_FREED] = 0
+        }
+    }
+
+    /// Two lists of spare blocks, each in the order of its addresses, as one.
+    fn merged(one: ^mut u8, two: ^mut u8) -> ^mut u8 in (one, two) {
+        let mut a = one
+        let mut b = two
+        let mut first: ^mut u8 = null
+        unsafe {
+            let mut link: ^mut ^mut u8 = &mut first
+            while a != null && b != null {
+                if (a as usize) < b as usize {
+                    link[0] = a
+                    link = a as ^mut ^mut u8
+                    a = link[0]
+                } else {
+                    link[0] = b
+                    link = b as ^mut ^mut u8
+                    b = link[0]
+                }
+            }
+            link[0] = if a != null { a } else { b }
+        }
+        return first
     }
 
     /// A kept block of at least `size` bytes at `align`, or null. The class every block of
@@ -335,7 +515,7 @@ pub(module) struct ScopeArena {
     #[inline]
     fn take_spare(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         let table = self.spare()
-        if table == null || size < 16 {
+        if table == null {
             return null
         }
         let mut k = (64 - ((size - 1) as u64).leading_zeros()) as usize
@@ -355,13 +535,11 @@ pub(module) struct ScopeArena {
                     p = below
                 }
             }
-            if p == null || p as usize % align != 0 {
+            if p == null || p as usize % align != 0 || !ScopeArena::divides(p, size) {
                 return null
             }
             heads[k] = (p as ^mut ^mut u8)[0]
-            if (p as ^mut usize)[1] % 2 != 0 {
-                pages_reuse(p, size)
-            }
+            self.split_spare(p, size)
             return p
         }
     }
@@ -408,15 +586,11 @@ pub(module) struct ScopeArena {
                     up += 1
                 }
             }
-            if p == null || p as usize % align != 0 {
+            if p == null || p as usize % align != 0 || !ScopeArena::divides(p, size) {
                 return null
             }
             link[0] = (p as ^mut ^mut u8)[0]
-            // Its pages were given back: where the system counts them apart (macOS), they
-            // are the process's again before they are written to (T-0482).
-            if (p as ^mut usize)[1] % 2 != 0 {
-                pages_reuse(p, size)
-            }
+            self.split_spare(p, size)
             return p
         }
     }
@@ -483,6 +657,20 @@ pub(module) struct ScopeArena {
         return m_chunk != null && p as usize >= m_chunk as usize && (p as usize) < m_chunk as usize + m_cap
     }
 
+    /// The bytes a block of `size` takes: eights, so that every block starts and ends at one, and
+    /// no less than a spare block needs, so that each can be one (T-1546). In the checking
+    /// build what was asked for, which is what AddressSanitizer holds a program to.
+    #[inline]
+    fn rounded(size: usize) -> usize {
+        if memory_checking() {
+            return size
+        }
+        if size <= SCOPE_LEAST {
+            return SCOPE_LEAST
+        }
+        return (size + 7) / 8 * 8
+    }
+
     /// Whether an allocation of `size` at `align` is a large block of its own. The header
     /// keeps a block's memory aligned to 16, so anything stricter stays in a chunk.
     ///
@@ -501,7 +689,7 @@ pub(module) struct ScopeArena {
         }
         // A block takes a hole one freed before it, as a map's new table takes the space its
         // last one left, and a box born takes the place of one that died (T-0495).
-        if size >= 16 && !memory_checking() {
+        if !memory_checking() {
             let q = self.take_spare(size, align)
             if q != null {
                 return q
@@ -509,8 +697,17 @@ pub(module) struct ScopeArena {
         }
         let mut start = self.aligned(align)
         if m_chunk == null || start + size > m_cap {
-            self.grow(size, align, loc)
-            start = self.aligned(align)
+            if !memory_checking() {
+                let q = self.fit_spare(size, align)
+                if q != null {
+                    return q
+                }
+                start = self.aligned(align)
+            }
+            if m_chunk == null || start + size > m_cap {
+                self.grow(size, align, loc)
+                start = self.aligned(align)
+            }
         }
         m_used = start + size
         let p: ^mut u8 = unsafe {
@@ -605,6 +802,7 @@ impl Allocator for ScopeArena {
         #if PROFILE {
             profile_count(true, size)
         }
+        let size = ScopeArena::rounded(size)
         if size < SCOPE_LARGE && m_chunk != null {
             let start = self.aligned(align)
             if start + size <= m_cap {
@@ -630,6 +828,8 @@ impl Allocator for ScopeArena {
         align: usize,
         loc: SourceLocation
     ) -> ^mut u8 in (self@*, p@*) {
+        let old_size = ScopeArena::rounded(old_size)
+        let new_size = ScopeArena::rounded(new_size)
         // A big array growing in a chunk of a region that has not ended before (`main`'s, or
         // one opened once) moves to a slot rather than growing where it is: freed in the
         // middle of the chunk it would be a hole the next array, bumped at the top, never
@@ -719,6 +919,7 @@ impl Allocator for ScopeArena {
         if p == null {
             return
         }
+        let size = ScopeArena::rounded(size)
         if ScopeArena::is_large(size, align) {
             self.free_large(p)
             return
@@ -753,9 +954,13 @@ impl Allocator for ScopeArena {
         // Kept for a later `realloc`, but not where a freed block must stay freed: memory
         // tracking reads it for `0xDD`, and the checking build for AddressSanitizer.
         #if !TRACK_MEMORY {
-            if size >= 16 && !memory_checking() {
+            if !memory_checking() {
                 let discarded = size >= SCOPE_DISCARD && self.discard(p, size)
                 self.keep_spare(p, size, discarded)
+                // Here alone, not where a block is divided: what that leaves was in order.
+                unsafe {
+                    (self.spare() as ^mut usize)[SCOPE_FREED] += size
+                }
             }
         }
         let _ = loc.line
@@ -777,6 +982,8 @@ impl Allocator for ScopeArena {
         if p == null {
             return false
         }
+        let old_size = ScopeArena::rounded(old_size)
+        let new_size = ScopeArena::rounded(new_size)
         if ScopeArena::is_large(old_size, align) || ScopeArena::is_large(new_size, align) {
             // The checking build's blocks are AddressSanitizer's bounds: never resized in place.
             return false
@@ -807,6 +1014,11 @@ impl Allocator for ScopeArena {
             return false
         }
         if offset + new_size > m_cap {
+            if new_size < SCOPE_BIG && self.half_spare() {
+                // Built among what was freed, not past it: a list filled as the last thing in a
+                // region, and then kept while an older one goes, grew it for ever (T-1546).
+                return false
+            }
             let cap = (offset + new_size + SCOPE_STEP - 1) / SCOPE_STEP * SCOPE_STEP
             let grown = unsafe {
                 SCOPE_POOL.extend(m_chunk, cap)

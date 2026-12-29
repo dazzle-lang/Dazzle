@@ -1923,3 +1923,11 @@ round, so nothing broke, and a refused placement is only the heap: it took a `#[
 A function that is lent a list builds what it puts there where the list lives, and it did not when the list was lent to a view struct first. The first try asked which of the function's inputs the list was under, from the
 arguments the view struct was made of. That was not needed: the allocator is read through the view struct as the text is made, so it is that of the list the call then puts it in, whichever that is. What had to be asked is
 whether the list is the caller's at all, and whether making the text could give the view struct another.
+
+## A region lost a little of each block it used again (T-1546; 2026-12-29)
+
+A measurement of something else. Before texts pushed through a reference were built in their list's region (T-1547), a program that refills such a list a million times was timed, for what it would cost in memory: 263 MiB for 4. The
+same list named directly, as it had been placed since 0.4, did it too, and no program in the repository did: the bench suite's regions end, and the test of a long-lived one freed boxes of one size, which fit each other exactly.
+
+Each reuse of a freed block lost what it had over, and since a block is freed by the size it was asked for, nothing later could know. The fix is what any allocator does, split and join, and the question was only when: the
+bump that is nearly every allocation is as it was, and joining waits until the region would grow while half of it is free. So `json`, which frees 680 thousand small blocks and reuses few, never does it.

@@ -24335,6 +24335,15 @@ body const SCOPE_LARGE_HEADER -> void
 body const SCOPE_CLASSES -> void
   block
     int 48: usize
+body const SCOPE_HELD -> void
+  block
+    int 48: usize
+body const SCOPE_FREED -> void
+  block
+    int 49: usize
+body const SCOPE_LEAST -> void
+  block
+    int 16: usize
 body const SCOPE_CHUNK -> void
   block
     int 65536: usize
@@ -24773,7 +24782,9 @@ body method ScopeArena::keep_spare -> void
           call-method ScopeArena::alloc_slow: ^mut u8
             local _0 self: ScopeArena
             binary *: usize
-              const SCOPE_CLASSES: usize
+              binary +: usize
+                const SCOPE_FREED: usize
+                int 1: usize
               type-query usize::size: usize
             type-query usize::align: usize
             intrinsic #location: SourceLocation
@@ -24785,7 +24796,9 @@ body method ScopeArena::keep_spare -> void
             for _6 i
               range: usize..usize
                 int 0: i32
-                const SCOPE_CLASSES: usize
+                binary +: usize
+                  const SCOPE_FREED: usize
+                  int 1: usize
               block
                 assign =
                   index: ^mut u8
@@ -24847,6 +24860,649 @@ body method ScopeArena::keep_spare -> void
             local _8 heads: ^mut ^mut u8
             local _7 k: usize
           local _1 p: ^mut u8
+        assign +=
+          index: usize
+            cast: ^mut usize
+              local _4 table: ^mut u8
+            const SCOPE_HELD: usize
+          local _2 size: usize
+body method ScopeArena::split_spare -> void
+  param _0 self: ScopeArena
+  param _1 p: ^mut u8
+  param _2 size: usize
+  block
+    block-value: void
+      block
+        let _3 whole: usize
+          binary /: usize
+            index: usize
+              cast: ^mut usize
+                local _1 p: ^mut u8
+              int 1: usize
+            int 2: usize
+        let _4 discarded: bool
+          binary !=: bool
+            binary %: usize
+              index: usize
+                cast: ^mut usize
+                  local _1 p: ^mut u8
+                int 1: usize
+              int 2: usize
+            int 0: usize
+        assign -=
+          index: usize
+            cast: ^mut usize
+              call-method ScopeArena::spare: ^mut u8
+                local _0 self: ScopeArena
+            const SCOPE_HELD: usize
+          local _3 whole: usize
+        if: void
+          local _4 discarded: bool
+          block
+            call pages_reuse: void
+              local _1 p: ^mut u8
+              local _2 size: usize
+        if: void
+          binary >: bool
+            local _3 whole: usize
+            local _2 size: usize
+          block
+            call-method ScopeArena::keep_spare: void
+              local _0 self: ScopeArena
+              ref mut: &mut u8
+                index: u8
+                  local _1 p: ^mut u8
+                  local _2 size: usize
+              binary -: usize
+                local _3 whole: usize
+                local _2 size: usize
+              local _4 discarded: bool
+body method ScopeArena::divides -> bool
+  param _0 p: ^mut u8
+  param _1 size: usize
+  block
+    return: !
+      block-value: bool
+        block
+          binary !=: bool
+            binary /: usize
+              index: usize
+                cast: ^mut usize
+                  local _0 p: ^mut u8
+                int 1: usize
+              int 2: usize
+            binary +: usize
+              local _1 size: usize
+              int 8: usize
+body method ScopeArena::half_spare -> bool
+  param _0 self: ScopeArena
+  block
+    let _1 table: ^mut u8
+      call-method ScopeArena::spare: ^mut u8
+        local _0 self: ScopeArena
+    return: !
+      binary &&: bool
+        binary !=: bool
+          local _1 table: ^mut u8
+          null: ^mut u8
+        block-value: bool
+          block
+            binary >=: bool
+              index: usize
+                cast: ^mut usize
+                  local _1 table: ^mut u8
+                const SCOPE_HELD: usize
+              binary /: usize
+                field #2: usize
+                  local _0 self: ScopeArena
+                int 2: usize
+body method ScopeArena::fit_spare -> ^mut u8
+  param _0 self: ScopeArena
+  param _1 size: usize
+  param _2 align: usize
+  block
+    let _3 table: ^mut u8
+      call-method ScopeArena::spare: ^mut u8
+        local _0 self: ScopeArena
+    if: void
+      binary ==: bool
+        local _3 table: ^mut u8
+        null: ^mut u8
+      block
+        return: !
+          null: ^mut u8
+    block-value: void
+      block
+        if: void
+          unary !: bool
+            call-method ScopeArena::half_spare: bool
+              local _0 self: ScopeArena
+          block
+            return: !
+              null: ^mut u8
+        if: void
+          binary >=: bool
+            index: usize
+              cast: ^mut usize
+                local _3 table: ^mut u8
+              const SCOPE_FREED: usize
+            binary /: usize
+              field #2: usize
+                local _0 self: ScopeArena
+              int 4: usize
+          block
+            call-method ScopeArena::tidy: void
+              local _0 self: ScopeArena
+              local _3 table: ^mut u8
+            if: void
+              binary <=: bool
+                binary +: usize
+                  call-method ScopeArena::aligned: usize
+                    local _0 self: ScopeArena
+                    local _2 align: usize
+                  local _1 size: usize
+                field #2: usize
+                  local _0 self: ScopeArena
+              block
+                return: !
+                  null: ^mut u8
+        let _4 heads: ^mut ^mut u8
+          cast: ^mut ^mut u8
+            local _3 table: ^mut u8
+        for _5 k
+          range: usize..usize
+            cast: usize
+              binary -: u32
+                int 63: u32
+                call-method Integer::leading_zeros: u32
+                  cast: u64
+                    local _1 size: usize
+            const SCOPE_CLASSES: usize
+          block
+            let _6 link: ^mut ^mut u8
+              ref mut: &mut ^mut u8
+                index: ^mut u8
+                  local _4 heads: ^mut ^mut u8
+                  local _5 k: usize
+            let _7 looked: usize
+              int 0: usize
+            while
+              binary &&: bool
+                binary !=: bool
+                  index: ^mut u8
+                    local _6 link: ^mut ^mut u8
+                    int 0: usize
+                  null: ^mut u8
+                binary <: bool
+                  local _7 looked: usize
+                  const SCOPE_SPARE_WALK: usize
+              block
+                let _8 p: ^mut u8
+                  index: ^mut u8
+                    local _6 link: ^mut ^mut u8
+                    int 0: usize
+                let _9 whole: usize
+                  binary /: usize
+                    index: usize
+                      cast: ^mut usize
+                        local _8 p: ^mut u8
+                      int 1: usize
+                    int 2: usize
+                let _10 start: usize
+                  binary -: usize
+                    binary *: usize
+                      binary /: usize
+                        binary -: usize
+                          binary +: usize
+                            cast: usize
+                              local _8 p: ^mut u8
+                            local _2 align: usize
+                          int 1: usize
+                        local _2 align: usize
+                      local _2 align: usize
+                    cast: usize
+                      local _8 p: ^mut u8
+                if: void
+                  binary &&: bool
+                    binary >: bool
+                      local _10 start: usize
+                      int 0: usize
+                    binary <: bool
+                      local _10 start: usize
+                      const SCOPE_LEAST: usize
+                  block
+                    assign +=
+                      local _10 start: usize
+                      if: usize
+                        binary >: bool
+                          local _2 align: usize
+                          const SCOPE_LEAST: usize
+                        block
+                          local _2 align: usize
+                        block
+                          block-value: usize
+                            block
+                              const SCOPE_LEAST: usize
+                if: void
+                  binary ||: bool
+                    binary ==: bool
+                      binary +: usize
+                        local _10 start: usize
+                        local _1 size: usize
+                      local _9 whole: usize
+                    binary <=: bool
+                      binary +: usize
+                        binary +: usize
+                          local _10 start: usize
+                          local _1 size: usize
+                        const SCOPE_LEAST: usize
+                      local _9 whole: usize
+                  block
+                    assign =
+                      index: ^mut u8
+                        local _6 link: ^mut ^mut u8
+                        int 0: usize
+                      index: ^mut u8
+                        cast: ^mut ^mut u8
+                          local _8 p: ^mut u8
+                        int 0: usize
+                    if: void
+                      binary ==: bool
+                        local _10 start: usize
+                        int 0: usize
+                      block
+                        call-method ScopeArena::split_spare: void
+                          local _0 self: ScopeArena
+                          local _8 p: ^mut u8
+                          local _1 size: usize
+                        return: !
+                          local _8 p: ^mut u8
+                    let _11 discarded: bool
+                      binary !=: bool
+                        binary %: usize
+                          index: usize
+                            cast: ^mut usize
+                              local _8 p: ^mut u8
+                            int 1: usize
+                          int 2: usize
+                        int 0: usize
+                    assign -=
+                      index: usize
+                        cast: ^mut usize
+                          local _3 table: ^mut u8
+                        const SCOPE_HELD: usize
+                      local _9 whole: usize
+                    if: void
+                      local _11 discarded: bool
+                      block
+                        call pages_reuse: void
+                          local _8 p: ^mut u8
+                          binary +: usize
+                            local _10 start: usize
+                            local _1 size: usize
+                    call-method ScopeArena::keep_spare: void
+                      local _0 self: ScopeArena
+                      local _8 p: ^mut u8
+                      local _10 start: usize
+                      bool false: bool
+                    if: void
+                      binary <: bool
+                        binary +: usize
+                          local _10 start: usize
+                          local _1 size: usize
+                        local _9 whole: usize
+                      block
+                        call-method ScopeArena::keep_spare: void
+                          local _0 self: ScopeArena
+                          ref mut: &mut u8
+                            index: u8
+                              local _8 p: ^mut u8
+                              binary +: usize
+                                local _10 start: usize
+                                local _1 size: usize
+                          binary -: usize
+                            binary -: usize
+                              local _9 whole: usize
+                              local _10 start: usize
+                            local _1 size: usize
+                          local _11 discarded: bool
+                    return: !
+                      ref mut: &mut u8
+                        index: u8
+                          local _8 p: ^mut u8
+                          local _10 start: usize
+                assign =
+                  local _6 link: ^mut ^mut u8
+                  cast: ^mut ^mut u8
+                    local _8 p: ^mut u8
+                assign +=
+                  local _7 looked: usize
+                  int 1: usize
+    return: !
+      null: ^mut u8
+body method ScopeArena::tidy -> void
+  param _0 self: ScopeArena
+  param _1 table: ^mut u8
+  block
+    block-value: void
+      block
+        let _2 heads: ^mut ^mut u8
+          cast: ^mut ^mut u8
+            local _1 table: ^mut u8
+        let _3 all: ^mut u8
+          null: ^mut u8
+        for _4 k
+          range: usize..usize
+            int 0: i32
+            const SCOPE_CLASSES: usize
+          block
+            let _5 p: ^mut u8
+              index: ^mut u8
+                local _2 heads: ^mut ^mut u8
+                local _4 k: usize
+            assign =
+              index: ^mut u8
+                local _2 heads: ^mut ^mut u8
+                local _4 k: usize
+              null: ^mut u8
+            while
+              binary !=: bool
+                local _5 p: ^mut u8
+                null: ^mut u8
+              block
+                let _6 next: ^mut u8
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _5 p: ^mut u8
+                    int 0: usize
+                assign =
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _5 p: ^mut u8
+                    int 0: usize
+                  local _3 all: ^mut u8
+                assign =
+                  local _3 all: ^mut u8
+                  local _5 p: ^mut u8
+                assign =
+                  local _5 p: ^mut u8
+                  local _6 next: ^mut u8
+        while
+          binary !=: bool
+            local _3 all: ^mut u8
+            null: ^mut u8
+          block
+            let _7 next: ^mut u8
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _3 all: ^mut u8
+                int 0: usize
+            assign =
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _3 all: ^mut u8
+                int 0: usize
+              null: ^mut u8
+            let _8 k: usize
+              int 0: usize
+            while
+              binary &&: bool
+                binary <: bool
+                  binary +: usize
+                    local _8 k: usize
+                    int 1: usize
+                  const SCOPE_CLASSES: usize
+                binary !=: bool
+                  index: ^mut u8
+                    local _2 heads: ^mut ^mut u8
+                    local _8 k: usize
+                  null: ^mut u8
+              block
+                assign =
+                  local _3 all: ^mut u8
+                  call-assoc ScopeArena::merged: ^mut u8
+                    index: ^mut u8
+                      local _2 heads: ^mut ^mut u8
+                      local _8 k: usize
+                    local _3 all: ^mut u8
+                assign =
+                  index: ^mut u8
+                    local _2 heads: ^mut ^mut u8
+                    local _8 k: usize
+                  null: ^mut u8
+                assign +=
+                  local _8 k: usize
+                  int 1: usize
+            assign =
+              index: ^mut u8
+                local _2 heads: ^mut ^mut u8
+                local _8 k: usize
+              call-assoc ScopeArena::merged: ^mut u8
+                index: ^mut u8
+                  local _2 heads: ^mut ^mut u8
+                  local _8 k: usize
+                local _3 all: ^mut u8
+            assign =
+              local _3 all: ^mut u8
+              local _7 next: ^mut u8
+        for _9 k
+          range: usize..usize
+            int 0: i32
+            const SCOPE_CLASSES: usize
+          block
+            assign =
+              local _3 all: ^mut u8
+              call-assoc ScopeArena::merged: ^mut u8
+                index: ^mut u8
+                  local _2 heads: ^mut ^mut u8
+                  local _9 k: usize
+                local _3 all: ^mut u8
+            assign =
+              index: ^mut u8
+                local _2 heads: ^mut ^mut u8
+                local _9 k: usize
+              null: ^mut u8
+        assign =
+          index: usize
+            cast: ^mut usize
+              local _1 table: ^mut u8
+            const SCOPE_HELD: usize
+          int 0: usize
+        while
+          binary !=: bool
+            local _3 all: ^mut u8
+            null: ^mut u8
+          block
+            let _10 next: ^mut u8
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _3 all: ^mut u8
+                int 0: usize
+            let _11 size: usize
+              binary /: usize
+                index: usize
+                  cast: ^mut usize
+                    local _3 all: ^mut u8
+                  int 1: usize
+                int 2: usize
+            let _12 discarded: bool
+              binary !=: bool
+                binary %: usize
+                  index: usize
+                    cast: ^mut usize
+                      local _3 all: ^mut u8
+                    int 1: usize
+                  int 2: usize
+                int 0: usize
+            let _13 kept: bool
+              binary ||: bool
+                binary ||: bool
+                  binary ==: bool
+                    local _10 next: ^mut u8
+                    null: ^mut u8
+                  local _12 discarded: bool
+                binary !=: bool
+                  binary %: usize
+                    index: usize
+                      cast: ^mut usize
+                        local _10 next: ^mut u8
+                      int 1: usize
+                    int 2: usize
+                  int 0: usize
+            if: void
+              binary &&: bool
+                unary !: bool
+                  local _13 kept: bool
+                binary ==: bool
+                  binary +: usize
+                    cast: usize
+                      local _3 all: ^mut u8
+                    local _11 size: usize
+                  cast: usize
+                    local _10 next: ^mut u8
+              block
+                assign +=
+                  index: usize
+                    cast: ^mut usize
+                      local _3 all: ^mut u8
+                    int 1: usize
+                  index: usize
+                    cast: ^mut usize
+                      local _10 next: ^mut u8
+                    int 1: usize
+                assign =
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _3 all: ^mut u8
+                    int 0: usize
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _10 next: ^mut u8
+                    int 0: usize
+              block
+                block-value: void
+                  block
+                    if: void
+                      binary &&: bool
+                        call-method ScopeArena::in_chunk: bool
+                          local _0 self: ScopeArena
+                          local _3 all: ^mut u8
+                        binary ==: bool
+                          binary +: usize
+                            cast: usize
+                              local _3 all: ^mut u8
+                            local _11 size: usize
+                          binary +: usize
+                            cast: usize
+                              field #0: ^mut u8
+                                local _0 self: ScopeArena
+                            field #1: usize
+                              local _0 self: ScopeArena
+                      block
+                        assign =
+                          field #1: usize
+                            local _0 self: ScopeArena
+                          binary -: usize
+                            cast: usize
+                              local _3 all: ^mut u8
+                            cast: usize
+                              field #0: ^mut u8
+                                local _0 self: ScopeArena
+                      block
+                        block-value: void
+                          block
+                            call-method ScopeArena::keep_spare: void
+                              local _0 self: ScopeArena
+                              local _3 all: ^mut u8
+                              local _11 size: usize
+                              local _12 discarded: bool
+                    assign =
+                      local _3 all: ^mut u8
+                      local _10 next: ^mut u8
+        assign =
+          index: usize
+            cast: ^mut usize
+              local _1 table: ^mut u8
+            const SCOPE_FREED: usize
+          int 0: usize
+body method ScopeArena::merged -> ^mut u8
+  param _0 one: ^mut u8
+  param _1 two: ^mut u8
+  block
+    let _2 a: ^mut u8
+      local _0 one: ^mut u8
+    let _3 b: ^mut u8
+      local _1 two: ^mut u8
+    let _4 first: ^mut u8
+      null: ^mut u8
+    block-value: void
+      block
+        let _5 link: ^mut ^mut u8
+          ref mut: &mut ^mut u8
+            local _4 first: ^mut u8
+        while
+          binary &&: bool
+            binary !=: bool
+              local _2 a: ^mut u8
+              null: ^mut u8
+            binary !=: bool
+              local _3 b: ^mut u8
+              null: ^mut u8
+          block
+            if: void
+              binary <: bool
+                cast: usize
+                  local _2 a: ^mut u8
+                cast: usize
+                  local _3 b: ^mut u8
+              block
+                assign =
+                  index: ^mut u8
+                    local _5 link: ^mut ^mut u8
+                    int 0: usize
+                  local _2 a: ^mut u8
+                assign =
+                  local _5 link: ^mut ^mut u8
+                  cast: ^mut ^mut u8
+                    local _2 a: ^mut u8
+                assign =
+                  local _2 a: ^mut u8
+                  index: ^mut u8
+                    local _5 link: ^mut ^mut u8
+                    int 0: usize
+              block
+                block-value: void
+                  block
+                    assign =
+                      index: ^mut u8
+                        local _5 link: ^mut ^mut u8
+                        int 0: usize
+                      local _3 b: ^mut u8
+                    assign =
+                      local _5 link: ^mut ^mut u8
+                      cast: ^mut ^mut u8
+                        local _3 b: ^mut u8
+                    assign =
+                      local _3 b: ^mut u8
+                      index: ^mut u8
+                        local _5 link: ^mut ^mut u8
+                        int 0: usize
+        assign =
+          index: ^mut u8
+            local _5 link: ^mut ^mut u8
+            int 0: usize
+          if: ^mut u8
+            binary !=: bool
+              local _2 a: ^mut u8
+              null: ^mut u8
+            block
+              local _2 a: ^mut u8
+            block
+              block-value: ^mut u8
+                block
+                  local _3 b: ^mut u8
+    return: !
+      local _4 first: ^mut u8
 body method ScopeArena::take_spare -> ^mut u8
   param _0 self: ScopeArena
   param _1 size: usize
@@ -24856,13 +25512,9 @@ body method ScopeArena::take_spare -> ^mut u8
       call-method ScopeArena::spare: ^mut u8
         local _0 self: ScopeArena
     if: void
-      binary ||: bool
-        binary ==: bool
-          local _3 table: ^mut u8
-          null: ^mut u8
-        binary <: bool
-          local _1 size: usize
-          int 16: usize
+      binary ==: bool
+        local _3 table: ^mut u8
+        null: ^mut u8
       block
         return: !
           null: ^mut u8
@@ -24942,15 +25594,20 @@ body method ScopeArena::take_spare -> ^mut u8
                   local _7 below: ^mut u8
         if: void
           binary ||: bool
-            binary ==: bool
-              local _6 p: ^mut u8
-              null: ^mut u8
-            binary !=: bool
-              binary %: usize
-                cast: usize
-                  local _6 p: ^mut u8
-                local _2 align: usize
-              int 0: usize
+            binary ||: bool
+              binary ==: bool
+                local _6 p: ^mut u8
+                null: ^mut u8
+              binary !=: bool
+                binary %: usize
+                  cast: usize
+                    local _6 p: ^mut u8
+                  local _2 align: usize
+                int 0: usize
+            unary !: bool
+              call-assoc ScopeArena::divides: bool
+                local _6 p: ^mut u8
+                local _1 size: usize
           block
             return: !
               null: ^mut u8
@@ -24962,19 +25619,10 @@ body method ScopeArena::take_spare -> ^mut u8
             cast: ^mut ^mut u8
               local _6 p: ^mut u8
             int 0: usize
-        if: void
-          binary !=: bool
-            binary %: usize
-              index: usize
-                cast: ^mut usize
-                  local _6 p: ^mut u8
-                int 1: usize
-              int 2: usize
-            int 0: usize
-          block
-            call pages_reuse: void
-              local _6 p: ^mut u8
-              local _1 size: usize
+        call-method ScopeArena::split_spare: void
+          local _0 self: ScopeArena
+          local _6 p: ^mut u8
+          local _1 size: usize
         return: !
           local _6 p: ^mut u8
 body method ScopeArena::take_big_spare -> ^mut u8
@@ -25102,15 +25750,20 @@ body method ScopeArena::take_big_spare -> ^mut u8
                   int 1: usize
         if: void
           binary ||: bool
-            binary ==: bool
-              local _7 p: ^mut u8
-              null: ^mut u8
-            binary !=: bool
-              binary %: usize
-                cast: usize
-                  local _7 p: ^mut u8
-                local _4 align: usize
-              int 0: usize
+            binary ||: bool
+              binary ==: bool
+                local _7 p: ^mut u8
+                null: ^mut u8
+              binary !=: bool
+                binary %: usize
+                  cast: usize
+                    local _7 p: ^mut u8
+                  local _4 align: usize
+                int 0: usize
+            unary !: bool
+              call-assoc ScopeArena::divides: bool
+                local _7 p: ^mut u8
+                local _3 size: usize
           block
             return: !
               null: ^mut u8
@@ -25122,19 +25775,10 @@ body method ScopeArena::take_big_spare -> ^mut u8
             cast: ^mut ^mut u8
               local _7 p: ^mut u8
             int 0: usize
-        if: void
-          binary !=: bool
-            binary %: usize
-              index: usize
-                cast: ^mut usize
-                  local _7 p: ^mut u8
-                int 1: usize
-              int 2: usize
-            int 0: usize
-          block
-            call pages_reuse: void
-              local _7 p: ^mut u8
-              local _3 size: usize
+        call-method ScopeArena::split_spare: void
+          local _0 self: ScopeArena
+          local _7 p: ^mut u8
+          local _3 size: usize
         return: !
           local _7 p: ^mut u8
 body method ScopeArena::holds_big_hole -> bool
@@ -25298,6 +25942,29 @@ body method ScopeArena::in_chunk -> bool
                 local _0 self: ScopeArena
             field #2: usize
               local _0 self: ScopeArena
+body method ScopeArena::rounded -> usize
+  param _0 size: usize
+  block
+    if: void
+      call memory_checking: bool
+      block
+        return: !
+          local _0 size: usize
+    if: void
+      binary <=: bool
+        local _0 size: usize
+        const SCOPE_LEAST: usize
+      block
+        return: !
+          const SCOPE_LEAST: usize
+    return: !
+      binary *: usize
+        binary /: usize
+          binary +: usize
+            local _0 size: usize
+            int 7: usize
+          int 8: usize
+        int 8: usize
 body method ScopeArena::is_large -> bool
   param _0 size: usize
   param _1 align: usize
@@ -25325,12 +25992,8 @@ body method ScopeArena::alloc_slow -> ^mut u8
             local _1 size: usize
             local _3 loc: SourceLocation
     if: void
-      binary &&: bool
-        binary >=: bool
-          local _1 size: usize
-          int 16: usize
-        unary !: bool
-          call memory_checking: bool
+      unary !: bool
+        call memory_checking: bool
       block
         let _4 q: ^mut u8
           call-method ScopeArena::take_spare: ^mut u8
@@ -25361,23 +26024,57 @@ body method ScopeArena::alloc_slow -> ^mut u8
           field #2: usize
             local _0 self: ScopeArena
       block
-        call-method ScopeArena::grow: void
-          local _0 self: ScopeArena
-          local _1 size: usize
-          local _2 align: usize
-          local _3 loc: SourceLocation
-        assign =
-          local _5 start: usize
-          call-method ScopeArena::aligned: usize
-            local _0 self: ScopeArena
-            local _2 align: usize
+        if: void
+          unary !: bool
+            call memory_checking: bool
+          block
+            let _6 q: ^mut u8
+              call-method ScopeArena::fit_spare: ^mut u8
+                local _0 self: ScopeArena
+                local _1 size: usize
+                local _2 align: usize
+            if: void
+              binary !=: bool
+                local _6 q: ^mut u8
+                null: ^mut u8
+              block
+                return: !
+                  local _6 q: ^mut u8
+            assign =
+              local _5 start: usize
+              call-method ScopeArena::aligned: usize
+                local _0 self: ScopeArena
+                local _2 align: usize
+        if: void
+          binary ||: bool
+            binary ==: bool
+              field #0: ^mut u8
+                local _0 self: ScopeArena
+              null: ^mut u8
+            binary >: bool
+              binary +: usize
+                local _5 start: usize
+                local _1 size: usize
+              field #2: usize
+                local _0 self: ScopeArena
+          block
+            call-method ScopeArena::grow: void
+              local _0 self: ScopeArena
+              local _1 size: usize
+              local _2 align: usize
+              local _3 loc: SourceLocation
+            assign =
+              local _5 start: usize
+              call-method ScopeArena::aligned: usize
+                local _0 self: ScopeArena
+                local _2 align: usize
     assign =
       field #1: usize
         local _0 self: ScopeArena
       binary +: usize
         local _5 start: usize
         local _1 size: usize
-    let _6 p: ^mut u8
+    let _7 p: ^mut u8
       block-value: &mut u8
         block
           ref mut: &mut u8
@@ -25388,7 +26085,7 @@ body method ScopeArena::alloc_slow -> ^mut u8
     return: !
       block-value: ^mut u8
         block
-          local _6 p: ^mut u8
+          local _7 p: ^mut u8
 body method ScopeArena::alloc_large -> ^mut u8
   param _0 self: ScopeArena
   param _1 size: usize
@@ -25671,25 +26368,28 @@ body impl#187 method alloc -> ^mut u8
   param _2 align: usize
   param _3 loc: SourceLocation
   block
+    let _4 size: usize
+      call-assoc ScopeArena::rounded: usize
+        local _1 size: usize
     if: void
       binary &&: bool
         binary <: bool
-          local _1 size: usize
+          local _4 size: usize
           const SCOPE_LARGE: usize
         binary !=: bool
           field #0: ^mut u8
             local _0 self: ScopeArena
           null: ^mut u8
       block
-        let _4 start: usize
+        let _5 start: usize
           call-method ScopeArena::aligned: usize
             local _0 self: ScopeArena
             local _2 align: usize
         if: void
           binary <=: bool
             binary +: usize
-              local _4 start: usize
-              local _1 size: usize
+              local _5 start: usize
+              local _4 size: usize
             field #2: usize
               local _0 self: ScopeArena
           block
@@ -25697,26 +26397,26 @@ body impl#187 method alloc -> ^mut u8
               field #1: usize
                 local _0 self: ScopeArena
               binary +: usize
-                local _4 start: usize
-                local _1 size: usize
-            let _5 p: ^mut u8
+                local _5 start: usize
+                local _4 size: usize
+            let _6 p: ^mut u8
               block-value: &mut u8
                 block
                   ref mut: &mut u8
                     index: u8
                       field #0: ^mut u8
                         local _0 self: ScopeArena
-                      local _4 start: usize
+                      local _5 start: usize
             return: !
               block-value: ^mut u8
                 block
-                  local _5 p: ^mut u8
+                  local _6 p: ^mut u8
     return: !
       block-value: ^mut u8
         block
           call-method ScopeArena::alloc_slow: ^mut u8
             local _0 self: ScopeArena
-            local _1 size: usize
+            local _4 size: usize
             local _2 align: usize
             local _3 loc: SourceLocation
 body impl#187 method realloc -> ^mut u8
@@ -25727,6 +26427,12 @@ body impl#187 method realloc -> ^mut u8
   param _4 align: usize
   param _5 loc: SourceLocation
   block
+    let _6 old_size: usize
+      call-assoc ScopeArena::rounded: usize
+        local _2 old_size: usize
+    let _7 new_size: usize
+      call-assoc ScopeArena::rounded: usize
+        local _3 new_size: usize
     if: void
       binary &&: bool
         binary &&: bool
@@ -25737,10 +26443,10 @@ body impl#187 method realloc -> ^mut u8
                   local _1 p: ^mut u8
                   null: ^mut u8
                 binary >: bool
-                  local _3 new_size: usize
-                  local _2 old_size: usize
+                  local _7 new_size: usize
+                  local _6 old_size: usize
               binary >=: bool
-                local _3 new_size: usize
+                local _7 new_size: usize
                 const SCOPE_BIG: usize
             binary <=: bool
               local _4 align: usize
@@ -25751,7 +26457,7 @@ body impl#187 method realloc -> ^mut u8
           local _0 self: ScopeArena
           local _1 p: ^mut u8
       block
-        let _6 seen: bool
+        let _8 seen: bool
           block-value: bool
             block
               call-method ScopePool::seen: bool
@@ -25761,39 +26467,39 @@ body impl#187 method realloc -> ^mut u8
         if: void
           binary ||: bool
             unary !: bool
-              local _6 seen: bool
+              local _8 seen: bool
             call-method ScopeArena::holds_big_hole: bool
               local _0 self: ScopeArena
           block
-            let _7 q: ^mut u8
+            let _9 q: ^mut u8
               call-method ScopeArena::alloc_slot: ^mut u8
                 local _0 self: ScopeArena
-                local _3 new_size: usize
+                local _7 new_size: usize
             if: void
               binary !=: bool
-                local _7 q: ^mut u8
+                local _9 q: ^mut u8
                 null: ^mut u8
               block
                 block-value: void
                   block
                     builtin memcpy: void
-                      local _7 q: ^mut u8
+                      local _9 q: ^mut u8
                       local _1 p: ^mut u8
-                      local _2 old_size: usize
+                      local _6 old_size: usize
                 call-method Allocator::free: void
                   local _0 self: ScopeArena
                   local _1 p: ^mut u8
-                  local _2 old_size: usize
+                  local _6 old_size: usize
                   local _4 align: usize
                   local _5 loc: SourceLocation
                 return: !
-                  local _7 q: ^mut u8
+                  local _9 q: ^mut u8
     if: void
       call-method Allocator::resize_in_place: bool
         local _0 self: ScopeArena
         local _1 p: ^mut u8
-        local _2 old_size: usize
-        local _3 new_size: usize
+        local _6 old_size: usize
+        local _7 new_size: usize
         local _4 align: usize
       block
         return: !
@@ -25806,7 +26512,7 @@ body impl#187 method realloc -> ^mut u8
               local _1 p: ^mut u8
               null: ^mut u8
             binary >=: bool
-              local _3 new_size: usize
+              local _7 new_size: usize
               const SCOPE_BIG: usize
           binary <=: bool
             local _4 align: usize
@@ -25814,40 +26520,40 @@ body impl#187 method realloc -> ^mut u8
         unary !: bool
           call memory_checking: bool
       block
-        let _8 q: ^mut u8
+        let _10 q: ^mut u8
           call-method ScopeArena::alloc_slot: ^mut u8
             local _0 self: ScopeArena
-            local _3 new_size: usize
+            local _7 new_size: usize
         if: void
           binary !=: bool
-            local _8 q: ^mut u8
+            local _10 q: ^mut u8
             null: ^mut u8
           block
-            let _9 kept: usize
+            let _11 kept: usize
               if: usize
                 binary <: bool
-                  local _2 old_size: usize
-                  local _3 new_size: usize
+                  local _6 old_size: usize
+                  local _7 new_size: usize
                 block
-                  local _2 old_size: usize
+                  local _6 old_size: usize
                 block
                   block-value: usize
                     block
-                      local _3 new_size: usize
+                      local _7 new_size: usize
             block-value: void
               block
                 builtin memcpy: void
-                  local _8 q: ^mut u8
+                  local _10 q: ^mut u8
                   local _1 p: ^mut u8
-                  local _9 kept: usize
+                  local _11 kept: usize
             call-method Allocator::free: void
               local _0 self: ScopeArena
               local _1 p: ^mut u8
-              local _2 old_size: usize
+              local _6 old_size: usize
               local _4 align: usize
               local _5 loc: SourceLocation
             return: !
-              local _8 q: ^mut u8
+              local _10 q: ^mut u8
     if: void
       binary &&: bool
         binary &&: bool
@@ -25855,33 +26561,33 @@ body impl#187 method realloc -> ^mut u8
             local _1 p: ^mut u8
             null: ^mut u8
           call-assoc ScopeArena::is_large: bool
-            local _2 old_size: usize
+            local _6 old_size: usize
             local _4 align: usize
         call-assoc ScopeArena::is_large: bool
-          local _3 new_size: usize
+          local _7 new_size: usize
           local _4 align: usize
       block
         return: !
           call-method ScopeArena::realloc_large: ^mut u8
             local _0 self: ScopeArena
             local _1 p: ^mut u8
-            local _3 new_size: usize
+            local _7 new_size: usize
             local _5 loc: SourceLocation
-    let _10 q: ^mut u8
+    let _12 q: ^mut u8
       call-method ScopeArena::take_spare: ^mut u8
         local _0 self: ScopeArena
-        local _3 new_size: usize
+        local _7 new_size: usize
         local _4 align: usize
     if: void
       binary ==: bool
-        local _10 q: ^mut u8
+        local _12 q: ^mut u8
         null: ^mut u8
       block
         assign =
-          local _10 q: ^mut u8
+          local _12 q: ^mut u8
           call-method Allocator::alloc: ^mut u8
             local _0 self: ScopeArena
-            local _3 new_size: usize
+            local _7 new_size: usize
             local _4 align: usize
             local _5 loc: SourceLocation
     if: void
@@ -25889,31 +26595,31 @@ body impl#187 method realloc -> ^mut u8
         local _1 p: ^mut u8
         null: ^mut u8
       block
-        let _11 kept: usize
+        let _13 kept: usize
           if: usize
             binary <: bool
-              local _2 old_size: usize
-              local _3 new_size: usize
+              local _6 old_size: usize
+              local _7 new_size: usize
             block
-              local _2 old_size: usize
+              local _6 old_size: usize
             block
               block-value: usize
                 block
-                  local _3 new_size: usize
+                  local _7 new_size: usize
         block-value: void
           block
             builtin memcpy: void
-              local _10 q: ^mut u8
+              local _12 q: ^mut u8
               local _1 p: ^mut u8
-              local _11 kept: usize
+              local _13 kept: usize
         call-method Allocator::free: void
           local _0 self: ScopeArena
           local _1 p: ^mut u8
-          local _2 old_size: usize
+          local _6 old_size: usize
           local _4 align: usize
           local _5 loc: SourceLocation
     return: !
-      local _10 q: ^mut u8
+      local _12 q: ^mut u8
 body impl#187 method free -> void
   param _0 self: ScopeArena
   param _1 p: ^mut u8
@@ -25927,40 +26633,43 @@ body impl#187 method free -> void
         null: ^mut u8
       block
         return: !
+    let _5 size: usize
+      call-assoc ScopeArena::rounded: usize
+        local _2 size: usize
     if: void
       call-assoc ScopeArena::is_large: bool
-        local _2 size: usize
+        local _5 size: usize
         local _3 align: usize
       block
         call-method ScopeArena::free_large: void
           local _0 self: ScopeArena
           local _1 p: ^mut u8
         return: !
-    let _5 here: bool
+    let _6 here: bool
       call-method ScopeArena::in_chunk: bool
         local _0 self: ScopeArena
         local _1 p: ^mut u8
     if: void
       unary !: bool
-        local _5 here: bool
+        local _6 here: bool
       block
-        let _6 slotted: bool
+        let _7 slotted: bool
           block-value: bool
             block
               call-method ScopePool::in_slots: bool
                 static SCOPE_POOL: ScopePool
                 local _1 p: ^mut u8
         if: void
-          local _6 slotted: bool
+          local _7 slotted: bool
           block
             call-method ScopeArena::free_slot: void
               local _0 self: ScopeArena
               local _1 p: ^mut u8
             return: !
     if: void
-      local _5 here: bool
+      local _6 here: bool
       block
-        let _7 offset: usize
+        let _8 offset: usize
           binary -: usize
             cast: usize
               local _1 p: ^mut u8
@@ -25970,38 +26679,43 @@ body impl#187 method free -> void
         if: void
           binary ==: bool
             binary +: usize
-              local _7 offset: usize
-              local _2 size: usize
+              local _8 offset: usize
+              local _5 size: usize
             field #1: usize
               local _0 self: ScopeArena
           block
             assign =
               field #1: usize
                 local _0 self: ScopeArena
-              local _7 offset: usize
+              local _8 offset: usize
             return: !
     if: void
-      binary &&: bool
-        binary >=: bool
-          local _2 size: usize
-          int 16: usize
-        unary !: bool
-          call memory_checking: bool
+      unary !: bool
+        call memory_checking: bool
       block
-        let _8 discarded: bool
+        let _9 discarded: bool
           binary &&: bool
             binary >=: bool
-              local _2 size: usize
+              local _5 size: usize
               const SCOPE_DISCARD: usize
             call-method ScopeArena::discard: bool
               local _0 self: ScopeArena
               local _1 p: ^mut u8
-              local _2 size: usize
+              local _5 size: usize
         call-method ScopeArena::keep_spare: void
           local _0 self: ScopeArena
           local _1 p: ^mut u8
-          local _2 size: usize
-          local _8 discarded: bool
+          local _5 size: usize
+          local _9 discarded: bool
+        block-value: void
+          block
+            assign +=
+              index: usize
+                cast: ^mut usize
+                  call-method ScopeArena::spare: ^mut u8
+                    local _0 self: ScopeArena
+                const SCOPE_FREED: usize
+              local _5 size: usize
     let _: _
       field #2: u32
         local _4 loc: SourceLocation
@@ -26019,13 +26733,19 @@ body impl#187 method resize_in_place -> bool
       block
         return: !
           bool false: bool
+    let _5 old_size: usize
+      call-assoc ScopeArena::rounded: usize
+        local _2 old_size: usize
+    let _6 new_size: usize
+      call-assoc ScopeArena::rounded: usize
+        local _3 new_size: usize
     if: void
       binary ||: bool
         call-assoc ScopeArena::is_large: bool
-          local _2 old_size: usize
+          local _5 old_size: usize
           local _4 align: usize
         call-assoc ScopeArena::is_large: bool
-          local _3 new_size: usize
+          local _6 new_size: usize
           local _4 align: usize
       block
         return: !
@@ -26036,37 +26756,37 @@ body impl#187 method resize_in_place -> bool
           local _0 self: ScopeArena
           local _1 p: ^mut u8
       block
-        let _5 slotted: bool
+        let _7 slotted: bool
           block-value: bool
             block
               call-method ScopePool::in_slots: bool
                 static SCOPE_POOL: ScopePool
                 local _1 p: ^mut u8
         if: void
-          local _5 slotted: bool
+          local _7 slotted: bool
           block
-            let _7 grown: bool
+            let _9 grown: bool
               block-value: bool
                 block
-                  let _6 slot: ^mut u8
+                  let _8 slot: ^mut u8
                     call-method ScopePool::slot_of: ^mut u8
                       static SCOPE_POOL: ScopePool
                       local _1 p: ^mut u8
                   call-method ScopePool::grow_slot: bool
                     static SCOPE_POOL: ScopePool
-                    local _6 slot: ^mut u8
+                    local _8 slot: ^mut u8
                     binary +: usize
                       binary -: usize
                         cast: usize
                           local _1 p: ^mut u8
                         cast: usize
-                          local _6 slot: ^mut u8
-                      local _3 new_size: usize
+                          local _8 slot: ^mut u8
+                      local _6 new_size: usize
             return: !
-              local _7 grown: bool
+              local _9 grown: bool
         return: !
           bool false: bool
-    let _8 offset: usize
+    let _10 offset: usize
       binary -: usize
         cast: usize
           local _1 p: ^mut u8
@@ -26076,8 +26796,8 @@ body impl#187 method resize_in_place -> bool
     if: void
       binary !=: bool
         binary +: usize
-          local _8 offset: usize
-          local _2 old_size: usize
+          local _10 offset: usize
+          local _5 old_size: usize
         field #1: usize
           local _0 self: ScopeArena
       block
@@ -26086,47 +26806,57 @@ body impl#187 method resize_in_place -> bool
     if: void
       binary >: bool
         binary +: usize
-          local _8 offset: usize
-          local _3 new_size: usize
+          local _10 offset: usize
+          local _6 new_size: usize
         field #2: usize
           local _0 self: ScopeArena
       block
-        let _9 cap: usize
+        if: void
+          binary &&: bool
+            binary <: bool
+              local _6 new_size: usize
+              const SCOPE_BIG: usize
+            call-method ScopeArena::half_spare: bool
+              local _0 self: ScopeArena
+          block
+            return: !
+              bool false: bool
+        let _11 cap: usize
           binary *: usize
             binary /: usize
               binary -: usize
                 binary +: usize
                   binary +: usize
-                    local _8 offset: usize
-                    local _3 new_size: usize
+                    local _10 offset: usize
+                    local _6 new_size: usize
                   const SCOPE_STEP: usize
                 int 1: usize
               const SCOPE_STEP: usize
             const SCOPE_STEP: usize
-        let _10 grown: bool
+        let _12 grown: bool
           block-value: bool
             block
               call-method ScopePool::extend: bool
                 static SCOPE_POOL: ScopePool
                 field #0: ^mut u8
                   local _0 self: ScopeArena
-                local _9 cap: usize
+                local _11 cap: usize
         if: void
           unary !: bool
-            local _10 grown: bool
+            local _12 grown: bool
           block
             return: !
               bool false: bool
         assign =
           field #2: usize
             local _0 self: ScopeArena
-          local _9 cap: usize
+          local _11 cap: usize
     assign =
       field #1: usize
         local _0 self: ScopeArena
       binary +: usize
-        local _8 offset: usize
-        local _3 new_size: usize
+        local _10 offset: usize
+        local _6 new_size: usize
     return: !
       bool true: bool
 body impl#187 method scoped -> bool

@@ -1,0 +1,5 @@
+the oldest text goes: bounded true, wrong 0
+any text goes: bounded true, wrong 0
+boxes, pairs and texts: bounded true, wrong 0
+lists that grow: bounded true, wrong 0
+lists kept once filled: bounded true, wrong 0

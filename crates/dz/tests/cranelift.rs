@@ -41,6 +41,7 @@ const REFUSED: &[&str] = &[
     "mutex",
     "parallel_over_aligned",
     "parse_numbers",
+    "region_refilled",
     "region_stack",
     "shared_types",
     "stack_over_aligned",

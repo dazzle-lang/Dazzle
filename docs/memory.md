@@ -198,7 +198,7 @@ A block freed in a region stays the region's until it ends, with two exceptions,
 
 - **The last allocation** in the current chunk, freed, moves the bump back: a value built
   and dropped at once, the key `HashMap::insert` already had, costs nothing.
-- **A block of 16 bytes or more** freed elsewhere becomes a hole in a table of
+- **A block** freed elsewhere becomes a hole in a table of
   `SCOPE_CLASSES` (48) lists by size class, class `k` holding blocks of at least `2^k`
   bytes (T-0398). The table is allocated in the region when first needed and hangs from
   word 3 of its current chunk. A hole's first word links to the next of its class, and its
@@ -218,6 +218,23 @@ A block freed in a region stays the region's until it ends, with two exceptions,
   heap's 1.8. The cost: `json` frees 680 thousand small blocks inside one opening, which
   later blocks reuse only where its chunk fills, 169 MiB against the heap's 164 (D-0156;
   T-0476, T-0495).
+
+**Nothing is lost when a hole is used again** (T-1546). A block is freed by the size it was asked for, so
+what a hole had over was lost to the region for good: each time one was used again it came back smaller, and
+a list of texts of many lengths, its oldest taken out as each new one came, kept its region growing, 438 MiB after a million
+texts of which it held 41. Four things hold that now:
+
+- Every block is a multiple of 8 bytes, and no less than 16 (`rounded`), so each can be a hole, starts where the next may,
+  and is sized the same as it is made and as it is freed. The checking build keeps the size asked for.
+- What a hole has over is a hole of its own (`split_spare`). One with 8 bytes over is passed by, since they would be neither.
+- Before the region grows, if its holes are half of its chunk or more, `fit_spare` looks for one in every class. If a
+  quarter of the chunk was freed since that was last done, holes side by side are first made one (`tidy`: a merge
+  sort of the lists by address, in place), and those at the end of what the chunk has given out are given back to its
+  bump. One that frees little is never searched: `json` is not. What dividing a block leaves does not count as freed, or
+  one big hole would have the region put in order at every allocation from it.
+- A block that grows as the last in its chunk has the chunk made longer (`resize_in_place`), unless half of it is holes:
+  then it moves, below `SCOPE_BIG`, and is placed as any other. A list filled and then kept, as the oldest of its kind goes, was always
+  the last, and grew its region 134 MiB in three million turns.
 
 **The discard.** A freed block of `SCOPE_DISCARD` (256 KiB) or more, in a region whose site
 has not ended before on this thread (`ScopePool::seen`), gives its whole pages to the system
@@ -436,6 +453,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | Two recurring sites that share a slot each keep it, `SCOPE_SITE_PROBES` | `region_stack`: "two recurring sites in one slot keep it" |
 | A region that grows under another grows on the heap (section 2) | `region_stack`: "a region grown under another leaves its memory free" |
 | A small block takes a hole once its chunk is full (section 5) | `region_stack`: "a long-lived region reuses the boxes it frees" |
+| A list refilled with blocks of every size keeps its region the size of what it holds, and no block is given out twice (section 5) | `region_refilled`: every line |
 | The decay, `SCOPE_DECAY` | `region_stack`: "a spike is kept through 15 small endings", "and given back at the 16th" |
 | An array that must move goes to a slot, once (section 4) | `region_stack`: "a list past 64 KiB moves once" |
 | Arrays in slots start at different offsets modulo 4 KiB (section 4) | `region_stack`: "arrays in slots start apart" |

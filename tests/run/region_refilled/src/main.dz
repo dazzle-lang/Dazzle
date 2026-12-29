@@ -1,0 +1,193 @@
+// A list in a long-lived region that is emptied and filled again, or loses its oldest as each new
+// one comes, keeps its region at the size of what it holds, whatever the sizes of what it is given
+// (docs/memory.md, section 5; T-1546). A block freed and used again for less gives the rest back,
+// one of 8 bytes is kept as one of 16 is, and what was freed side by side is joined before the
+// region grows. What each holds is read back as it leaves, so that no block is given out twice.
+
+struct Pair {
+    pub id:   usize
+    pub half: usize
+}
+
+struct World {
+    pub texts:   List<String>
+    pub boxes:   List<Box<i32>>
+    pub pairs:   List<Box<Pair>>
+    pub numbers: List<List<usize>>
+    pub wrong:   usize
+
+    pub World() {}
+
+    /// The text of turn `n`, whose length and letter are both from `n`.
+    fn text(n: usize) -> String {
+        let letters = "abcdefghijklmnopqrstuvwxyz"
+        let k = n % 26
+        return String(letters.cut_bytes(k, k + 1)).repeat(20 + n * 7919 % 277)
+    }
+
+    fn check(&mut self, text: &String, n: usize) {
+        if text.as_str() != World::text(n).as_str() {
+            wrong += 1
+        }
+    }
+
+    /// The oldest text goes as each new one comes.
+    pub fn oldest(&mut self, n: usize) kills self {
+        if texts.len() > 40 {
+            let old = texts.remove_at(0)
+            self.check(&old, n - 41)
+        }
+        texts.push(World::text(n))
+    }
+
+    /// Any of the texts goes.
+    pub fn any(&mut self, n: usize) kills self {
+        if texts.len() > 40 {
+            let _ = texts.swap_remove_at(n * 31 % 41)
+        }
+        texts.push(World::text(n))
+    }
+
+    /// Blocks of 8 bytes, of 16, and of texts, side by side.
+    pub fn mixed(&mut self, n: usize) kills self {
+        if boxes.len() > 40 {
+            let i = n * 17 % 41
+            let b = boxes.swap_remove_at(i)
+            let p = pairs.swap_remove_at(i)
+            let same = if let &id = b {
+                if let &pair = p {
+                    id as usize == pair.id && pair.half == pair.id / 2
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+            if !same {
+                wrong += 1
+            }
+            let _ = texts.remove_at(0)
+        }
+        boxes.push(Box(n as i32))
+        texts.push(World::text(n))
+        pairs.push(Box(Pair{ id: n, half: n / 2 }))
+    }
+
+    /// A list filled before it is kept, the last thing in its region as it grows.
+    pub fn whole(&mut self, n: usize) kills self {
+        if numbers.len() > 40 {
+            let xs = numbers.remove_at(0)
+            for &x in xs {
+                if x != xs[0] {
+                    wrong += 1
+                }
+            }
+        }
+        let mut xs = List<usize>()
+        for _ in 0..5 + n % 90 {
+            xs.push(n)
+        }
+        numbers.push(xs)
+    }
+
+    /// Lists that grow as they are filled, beside the ones they are kept with.
+    pub fn lists(&mut self, n: usize) kills self {
+        if numbers.len() > 40 {
+            let xs = numbers.swap_remove_at(n * 13 % 41)
+            for &x in xs {
+                if x != xs[0] {
+                    wrong += 1
+                }
+            }
+        }
+        numbers.push(List())
+        for _ in 0..5 + n * 101 % 90 {
+            let last = numbers.len() - 1
+            numbers[last].push(n)
+        }
+    }
+}
+
+enum Turn {
+    Oldest
+    Any
+    Mixed
+    Lists
+    Whole
+}
+
+fn turn(world: &mut World, how: Turn, n: usize) kills world {
+    switch how {
+        case Oldest {
+            world.oldest(n)
+        }
+        case Any {
+            world.any(n)
+        }
+        case Mixed {
+            world.mixed(n)
+        }
+        case Lists {
+            world.lists(n)
+        }
+        case Whole {
+            world.whole(n)
+        }
+    }
+}
+
+/// A region that allocates: on the region stack, the thread's first reserves it.
+fn probe() -> usize {
+    let mut xs = List<u64>()
+    xs.push(1)
+    return xs.len()
+}
+
+/// Whether a region overwrites what it frees with `0xDD`, which only memory tracking does
+/// (`--track-memory`, spec §14.2): a tracked build uses no freed block again. The
+/// address is kept as a `usize`, which the ties check does not follow.
+fn tracked() -> bool {
+    let mut kept: usize = 0
+    {
+        let mut xs = List<u8>()
+        xs.push(17)
+        let p: ^u8 = &xs[0]
+        kept = p as usize
+    }
+    return unsafe {
+        (kept as ^u8)[0] == 0xDD
+    }
+}
+
+/// How much more the program holds after `turns` of `how` than after a first few.
+fn refilled(name: &str, turns: usize, how: Turn, reuses: bool) {
+    let mut world = World()
+    for n in 0..1000usize {
+        turn(&mut world, how, n)
+    }
+    let before = native::committed_mib()
+    for n in 1000..turns {
+        turn(&mut world, how, n)
+    }
+    let grew = native::committed_mib() - before
+    eprintln!("{}: grew {} MiB", name, grew)
+    println!("{}: bounded {}, wrong {}", name, !reuses || grew < 3, world.wrong)
+}
+
+fn main() {
+    let reserved = native::reserved_mib()
+    probe()
+    // A stack is 16 GiB; a region on the heap, or the heap, reserves nothing like half that.
+    let reuses = native::reserved_mib() - reserved >= 8192 && native::shows_pages_given_back() == 1 && !tracked()
+    // Where nothing is measured, only what the values hold is asked, and a sanitizer is slow.
+    let turns = if reuses {
+        100000usize
+    } else {
+        8000
+    }
+    refilled("the oldest text goes", turns, Turn::Oldest, reuses)
+    refilled("any text goes", turns, Turn::Any, reuses)
+    refilled("boxes, pairs and texts", turns, Turn::Mixed, reuses)
+    refilled("lists that grow", turns / 2, Turn::Lists, reuses)
+    refilled("lists kept once filled", turns, Turn::Whole, reuses)
+}
