@@ -31,6 +31,7 @@ pub fn does(name: &str) -> Option<Does> {
         | "dyn_sizeof"
         | "dyn_alignof"
         | "counted_across_threads"
+        | "compared_by_bytes"
         | "panic"
         | "unreachable" => Does::Reads,
         _ => return None,

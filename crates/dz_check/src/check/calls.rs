@@ -652,8 +652,10 @@ impl Body<'_, '_> {
                 }
                 // `sizeof(T)` and `alignof(T)` take a *type*, and are spellings of `T::size`
                 // and `T::align` (spec §5.5).
-                if matches!(name.as_str(), "sizeof" | "alignof" | "counted_across_threads")
-                    && args.len() == 1
+                if matches!(
+                    name.as_str(),
+                    "sizeof" | "alignof" | "counted_across_threads" | "compared_by_bytes"
+                ) && args.len() == 1
                 {
                     if let Some(q) = self.type_argument_query(&name, &args[0]) {
                         return self.mk(e, q.0, q.1);
@@ -1153,7 +1155,8 @@ fn builtin_arity(name: &str) -> Option<(usize, usize)> {
         | "blackbox"
         | "dyn_sizeof"
         | "dyn_alignof"
-        | "counted_across_threads" => (1, 1),
+        | "counted_across_threads"
+        | "compared_by_bytes" => (1, 1),
         // `construct(dst)` default-constructs; `construct(dst, v)` copies or moves in.
         "construct" => (1, 2),
         "memcpy" | "memmove" => (3, 3),
@@ -1168,7 +1171,7 @@ fn builtin_call_type(name: &str) -> Ty {
         // `error(...)` is the failure case of whatever `!->` signature encloses it, so its
         // payload is `Never` and unifies with any success type (spec §9.1).
         "error" => Ty::Fallible(Arc::new(Ty::Never)),
-        "counted_across_threads" => Ty::Bool,
+        "counted_across_threads" | "compared_by_bytes" => Ty::Bool,
         _ => Ty::Void,
     }
 }

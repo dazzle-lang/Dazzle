@@ -799,6 +799,13 @@ pub struct List<view T> {
         }
     }
 
+    /// Plain values as the text of their bytes, which is compared and hashed several at a time.
+    /// Only `Eq` and `Hash` ask, and only of what `compared_by_bytes`: it need not be UTF-8.
+    #[inline]
+    fn as_bytes(&self) -> &str in self@* {
+        return unsafe { (m_data as usize as ^u8)[0..m_len * sizeof(T)] as &str }
+    }
+
     /// Undo `hide_from` on `m_data[from..to]`, before elements are written there or the
     /// allocator copies the array as it grows. A drop frees it poisoned.
     #[inline]
@@ -857,6 +864,9 @@ impl<view T: Eq> Eq for List<T> {
         if m_len != rhs.m_len {
             return false
         }
+        if compared_by_bytes(T) {
+            return self.as_bytes() == rhs.as_bytes()
+        }
         for i in 0..m_len {
             if unsafe { m_data[i] != rhs.m_data[i] } {
                 return false
@@ -869,6 +879,9 @@ impl<view T: Eq> Eq for List<T> {
 /// The elements' hashes combined in order, so a list of grid cells can key a `HashMap`.
 impl<view T: Hash> Hash for List<T> {
     fn hash(&self) -> u64 {
+        if compared_by_bytes(T) {
+            return self.as_bytes().hash()
+        }
         let mut h = m_len.hash()
         for i in 0..m_len {
             h = hash_combine(h, unsafe { m_data[i].hash() })

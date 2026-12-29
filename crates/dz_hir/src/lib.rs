@@ -1408,6 +1408,10 @@ pub enum TypeQuery {
     /// same time may count an `Rc<T>`'s value, so `Rc` and `Weak` count it with atomics
     /// (spec §22.4, T-0278). A whole-program answer, so no type query a program writes.
     CountedAcrossThreads,
+    /// `compared_by_bytes(T)`, which only `std` may ask: whether two values are equal when
+    /// their bytes are, and only then, so a run of them is one `memcmp` (T-1536). A number but
+    /// a float, a `bool` or a `char`; never a struct, whose `Eq` may be its own.
+    ComparedByBytes,
 }
 
 impl TypeQuery {
@@ -1435,6 +1439,7 @@ impl TypeQuery {
             TypeQuery::HasDrop => "has_drop",
             TypeQuery::Count => "count",
             TypeQuery::CountedAcrossThreads => "counted_across_threads",
+            TypeQuery::ComparedByBytes => "compared_by_bytes",
         }
     }
 
@@ -1447,7 +1452,8 @@ impl TypeQuery {
             | TypeQuery::IsRelocatable
             | TypeQuery::IsCopyable
             | TypeQuery::HasDrop
-            | TypeQuery::CountedAcrossThreads => Ty::Bool,
+            | TypeQuery::CountedAcrossThreads
+            | TypeQuery::ComparedByBytes => Ty::Bool,
         }
     }
 }

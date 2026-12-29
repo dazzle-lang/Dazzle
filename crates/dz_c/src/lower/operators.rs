@@ -389,6 +389,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     hir::TypeQuery::CountedAcrossThreads => {
                         Some(self.g.shared_counts.counted_across_threads(table, ty))
                     }
+                    hir::TypeQuery::ComparedByBytes => Some(compared_by_bytes(ty)),
                     _ => None,
                 }
             }
@@ -454,6 +455,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             hir::TypeQuery::CountedAcrossThreads => {
                 flag(self.g.shared_counts.counted_across_threads(self.g.table, t))
             }
+            hir::TypeQuery::ComparedByBytes => flag(compared_by_bytes(t)),
             hir::TypeQuery::Count => match t {
                 Ty::Tuple(ts) => Expr::raw(format!("{}", ts.len())),
                 _ => Expr::raw("1"),
@@ -467,4 +469,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         }
     }
+}
+
+/// `compared_by_bytes(T)` of `std`, where [`hir::TypeQuery::ComparedByBytes`] says of what.
+fn compared_by_bytes(t: &Ty) -> bool {
+    matches!(t, Ty::Int(_) | Ty::Bool | Ty::Char)
 }

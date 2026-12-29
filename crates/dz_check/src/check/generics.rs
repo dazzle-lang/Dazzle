@@ -547,6 +547,7 @@ impl Body<'_, '_> {
         let query = match name {
             "sizeof" => hir::TypeQuery::Size,
             "alignof" => hir::TypeQuery::Align,
+            "compared_by_bytes" => hir::TypeQuery::ComparedByBytes,
             _ => hir::TypeQuery::CountedAcrossThreads,
         };
         if let ExprKind::Type(t) = &arg.kind {

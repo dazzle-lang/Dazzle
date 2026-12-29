@@ -7420,6 +7420,23 @@ body method List::hide_from -> void
                 local _0 self: List<T>
               local _1 from: usize
             type-query T::size: usize
+body method List::as_bytes -> &str
+  param _0 self: List<T>
+  block
+    return: !
+      block-value: &str
+        block
+          cast: &str
+            slice: &[]u8
+              cast: ^u8
+                cast: usize
+                  field #0: own ^mut T
+                    local _0 self: List<T>
+              int 0: usize
+              binary *: usize
+                field #1: usize
+                  local _0 self: List<T>
+                type-query T::size: usize
 body method List::show -> void
   param _0 self: List<T>
   param _1 from: usize
@@ -7604,6 +7621,15 @@ body impl#38 method eq -> bool
       block
         return: !
           bool false: bool
+    if: void
+      type-query T::compared_by_bytes: bool
+      block
+        return: !
+          binary ==: bool
+            call-method List::as_bytes: &str
+              local _0 self: List<T>
+            call-method List::as_bytes: &str
+              local _1 rhs: &List<T>
     for _2 i
       range: usize..usize
         int 0: i32
@@ -7632,6 +7658,13 @@ body impl#38 method eq -> bool
 body impl#39 method hash -> u64
   param _0 self: List<T>
   block
+    if: void
+      type-query T::compared_by_bytes: bool
+      block
+        return: !
+          call-method Hash::hash: u64
+            call-method List::as_bytes: &str
+              local _0 self: List<T>
     let _1 h: u64
       call-method Hash::hash: u64
         field #1: usize
