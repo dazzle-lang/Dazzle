@@ -16,6 +16,7 @@ impl Analysis<'_> {
     pub(super) fn homes_left_by(
         &mut self,
         callee: &Callee,
+        recv_value: Option<&Value>,
         args: &[ExprId],
         values: &[Value],
         call: ExprId,
@@ -31,7 +32,7 @@ impl Analysis<'_> {
         let counted = made && crate::placement::counts_handles(self.res, callee);
         if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
             if self.leaves_in_call(callee, args, None) {
-                let owned = self.homes_under(*recv);
+                let owned = self.homes_of_receiver(*recv, recv_value);
                 self.homes_leave(&owned, span);
             }
         }
@@ -143,6 +144,21 @@ impl Analysis<'_> {
         if let Some(local) = self.path_local(inner).filter(|_| self.goes_on(inner, &[], None)) {
             if let Some(v) = self.state.get(&local).cloned() {
                 self.homes_taken_through(&v, self.body.expr(e).span);
+            }
+        }
+        out
+    }
+
+    /// [`Self::homes_under`] the receiver `e`, of value `value`. What no local holds,
+    /// `(l.pop() or List()).pop()`, has its homes in its own value (T-1575).
+    fn homes_of_receiver(&mut self, e: ExprId, value: Option<&Value>) -> Vec<usize> {
+        let mut out = self.homes_under(e);
+        let refers = matches!(self.body.ty(e), Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. });
+        if let Some(v) = value.filter(|_| !refers && self.local_root(e).is_none()) {
+            for s in v.all_owned() {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
             }
         }
         out
@@ -401,6 +417,7 @@ impl Analysis<'_> {
     pub(super) fn homes_call(
         &mut self,
         callee: &Callee,
+        recv_value: Option<&Value>,
         args: &[ExprId],
         values: &[Value],
         expression: ExprId,
@@ -432,7 +449,7 @@ impl Analysis<'_> {
                         _ => Vec::new(),
                     },
                     dz_check::ties::Root::SelfValue => match recv {
-                        Some(r) => cx.homes_under(r),
+                        Some(r) => cx.homes_of_receiver(r, recv_value),
                         None => Vec::new(),
                     },
                     // A static's memory is the heap's, which outlives every home.

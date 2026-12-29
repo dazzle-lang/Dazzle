@@ -335,8 +335,8 @@ impl Analysis<'_> {
             self.sink(*arg, value, Refusal::Passed(expression));
         }
         if self.homes.is_some() {
-            self.homes_left_by(callee, args, bare_values, expression);
-            self.homes_call(callee, args, bare_values, expression);
+            self.homes_left_by(callee, bare_recv.as_ref(), args, bare_values, expression);
+            self.homes_call(callee, bare_recv.as_ref(), args, bare_values, expression);
         }
         if self.regions.is_some() {
             self.region_clauses(callee, bare_recv.as_ref(), args, bare_values, expression);

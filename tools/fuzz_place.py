@@ -490,6 +490,21 @@ class Gen:
                     xs = p.get(env)
                     return xs.pop() if xs else other.run(env, m)
                 return E("(%s.pop() or %s)" % (p.text, other.text), run)
+        # Out of a value nothing holds: a list a call or a branch gives, a part of a struct made
+        # for it (T-1575).
+        if t in lists and k < 0.92 and d < 3 and not NOLEAVE:
+            xs = self.expr(lists[t], d + 1)
+            other = self.fresh_expr(t, d + 1)
+
+            def run(env, m):
+                got = xs.run(env, m)
+                return got.pop() if got else other.run(env, m)
+            return E("(%s.pop() or %s)" % (xs.text, other.text), run)
+        parts = {"S": "name", "L": "items", "D": "d"}
+        if t in parts and k < 0.95 and d < 3 and not NOLEAVE:
+            whole = self.expr("P", d + 1)
+            return E("%s.%s" % (whole.text, parts[t]),
+                     lambda env, m: getattr(whole.run(env, m), parts[t]))
         if t == "P" and k < 0.88 and d < 3:
             c = r.randrange(6)
             live = [v for v in self.vars()]

@@ -465,6 +465,44 @@ impl<'a> Cx<'a> {
         None
     }
 
+    /// What becomes of the receiver `e` of `call`. What a local holds stays in it, and [`Self::lets_go`]
+    /// says what is taken out of it. What none holds, `make().pop()`, goes where what the method takes
+    /// out of it goes (T-1575).
+    fn taken_from_unheld(&self, e: ExprId, call: ExprId, callee: &Callee, depth: u32) -> Escape {
+        let mut root = e;
+        while let hir::ExprKind::Field { base, .. } | hir::ExprKind::TupleIndex { base, .. } =
+            self.body.expr(root).kind
+        {
+            root = base;
+        }
+        let held = matches!(
+            self.body.expr(root).kind,
+            hir::ExprKind::Local(_)
+                | hir::ExprKind::Static(_)
+                | hir::ExprKind::Index { .. }
+                | hir::ExprKind::Deref(_)
+        );
+        let refers = matches!(self.body.ty(e), Ty::Ref { .. } | Ty::Ptr { .. });
+        if held || refers || depth >= 8 {
+            return Escape::Stays;
+        }
+        let Some(sig) = self.callee_sig(callee) else { return Escape::Stays };
+        let at = Some(self.body.expr(call).span);
+        if sig.sends.iter().any(|s| s.what.root.name == "self") {
+            let by = self.call_quoted(call);
+            return Escape::Leaves((format!("handed on by {by}, which takes it out"), at));
+        }
+        let out = sig.ret_home.iter().any(|t| t.root.name == "self");
+        if !out || !crate::storing::owns(self.table, self.body.ty(call)) {
+            return Escape::Stays;
+        }
+        match self.fate(call, depth + 1) {
+            Escape::Stays => Escape::Stays,
+            Escape::Leaves(why) => Escape::Leaves(why),
+            _ => Escape::Leaves(("moved on, once taken out of it".to_owned(), at)),
+        }
+    }
+
     pub(super) fn fate(&self, e: ExprId, depth: u32) -> Escape {
         self.fate_as(e, depth, self.is_copy(e))
     }
@@ -668,7 +706,7 @@ impl<'a> Cx<'a> {
                         Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. }
                             if *recv == e =>
                         {
-                            Escape::Stays
+                            self.taken_from_unheld(e, p, callee, depth)
                         }
                         _ if args.iter().position(|a| *a == e).is_some_and(|i| {
                             self.staying.stays(

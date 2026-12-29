@@ -560,6 +560,7 @@ const CHECK_REFUSES: &[&str] = &[
     "through_a_reference_in_a_view",
     "gathered_references",
     "views_wrapped_by_a_generic",
+    "taken_from_temporary",
 ];
 
 /// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose

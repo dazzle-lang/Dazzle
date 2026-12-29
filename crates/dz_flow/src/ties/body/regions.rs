@@ -606,6 +606,9 @@ impl Analysis<'_> {
     /// ([`Regions::built_into`]), there too. The array leaves only within a value that may hold
     /// the container, `take(&mut xs)`, and never by a method of the container itself: `array` is
     /// the type of such a method's receiver or argument, and `out` that of the call's result.
+    ///
+    /// What no local holds, `make().pop()`, has its regions in its own value (T-1575), which does not
+    /// say which of them were stored: all but the array of a container made empty here are.
     fn regions_held(
         &self,
         e: ExprId,
@@ -625,6 +628,19 @@ impl Analysis<'_> {
                     || !regions.empty.contains(&s)
                     || made.is_none_or(|made| {
                         array != Some(made) && out.is_none_or(|o| may_hold(self.table, o, made))
+                    });
+                if leaves && !held.contains(&s) {
+                    held.push(s);
+                }
+            }
+        }
+        let unheld = self.local_root(e).is_none() && !matches!(self.body.ty(e), Ty::Ref { .. });
+        if unheld && out.is_none_or(|o| crate::storing::owns(self.table, o)) {
+            for s in value.all_owned() {
+                let made = self.body.exprs.get(regions.sites[s].0 .0 as usize).map(|c| &c.ty);
+                let leaves = !regions.empty.contains(&s)
+                    || made.is_none_or(|made| {
+                        array != Some(made) || out.is_none_or(|o| may_hold(self.table, o, made))
                     });
                 if leaves && !held.contains(&s) {
                     held.push(s);

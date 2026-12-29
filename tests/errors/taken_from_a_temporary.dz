@@ -1,0 +1,58 @@
+// expect: DZ0421, DZ0421, DZ0421, DZ0421
+//
+// A value taken out of one that was itself taken out of an input is the input's still, whether a
+// local held it on the way or none did (T-1575): the result or a `sends` says so (spec §6.7).
+
+pub static KEPT: List<String> = List<String>()
+
+struct Pair {
+    pub first: String
+    pub rest: List<String>
+}
+
+fn returned(l: &mut List<List<String>>) -> String? kills l@items, l[*] {
+    return (l.pop() or List<String>()).pop()
+}
+
+#[main_thread]
+fn sent_to_a_static(l: &mut List<List<String>>) kills l@items, l[*], KEPT@items {
+    KEPT.push((l.pop() or List<String>()).pop() or String("none"))
+}
+
+fn sent_to_another(
+    l: &mut List<List<String>>,
+    to: &mut List<String>
+) kills l@items, l[*], to@items {
+    to.push((l.pop() or List<String>()).pop() or String("none"))
+}
+
+fn out_of_a_literal(l: List<String>) -> String? {
+    return Pair{ first: String("x"), rest: l }.rest.pop()
+}
+
+// Said, so allowed.
+fn said(l: &mut List<List<String>>) -> String? in l@home kills l@items, l[*] {
+    return (l.pop() or List<String>()).pop()
+}
+
+// Of a value made here, so the caller's to place.
+fn made_here() -> String? {
+    let mut l = List<String>()
+    l.push(String("x"))
+    let mut all = List<List<String>>()
+    all.push(l)
+    return (all.pop() or List<String>()).pop()
+}
+
+#[main_thread]
+fn main() {
+    let mut all = List<List<String>>()
+    let a = returned(&mut all)
+    sent_to_a_static(&mut all)
+    let mut to = List<String>()
+    sent_to_another(&mut all, &mut to)
+    let b = out_of_a_literal(List<String>())
+    let c = said(&mut all)
+    let d = made_here()
+    println!("{} {} {} {} {}", a == none, b == none, c == none, d == none, to.len())
+}

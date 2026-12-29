@@ -1066,6 +1066,31 @@ tests/run/taken_from_regions
   src/ways.dz:202:23 make  heap: passed to `c.add` (line 204)
   src/ways.dz:204:32 String  heap: passed to `c.add`
   src/ways.dz:215:23 make  heap: stored in `names` (line 216)
+tests/run/taken_from_temporary
+  src/main.dz:15:29 List<String>  heap: a static's value
+  src/main.dz:17:36 List<List<String>>  heap: a static's value
+  src/main.dz:54:12 names  heap: moved on, once taken out of it
+  src/main.dz:59:24 List<String>  heap: moved on, once taken out of it
+  src/main.dz:64:15 names  heap: passed to `KEPT.push`
+  src/main.dz:64:34 String  heap: passed to `KEPT.push`
+  src/main.dz:65:16 names  heap: taken out by `if let`
+  src/main.dz:69:20 lists  heap: passed to `LISTS.push`
+  src/main.dz:69:47 List<String>  heap: passed to `LISTS.push`
+  src/main.dz:71:15 by_number  heap: passed to `KEPT.push`
+  src/main.dz:71:43 String  heap: passed to `KEPT.push`
+  src/main.dz:72:15 pair  heap: passed to `KEPT.push`
+  src/main.dz:73:15 pair  heap: passed to `KEPT.push`
+  src/main.dz:73:38 String  heap: passed to `KEPT.push`
+  src/main.dz:74:16 tree  heap: passed to `KEPT.push`
+  src/main.dz:74:39 tree  heap: passed to `KEPT.push`
+  src/main.dz:75:15 last_of  heap: passed to `KEPT.push`
+  src/main.dz:76:17 lists  heap: lent to `last_of_last`, which may build in it, and taken out by `last_of_last` and moved on (line 77)
+  src/main.dz:77:15 last_of_last  heap: passed to `KEPT.push`
+  src/main.dz:77:39 String  heap: passed to `KEPT.push`
+  src/main.dz:78:17 lists  heap: passed to `KEPT.push` (line 79)
+  src/main.dz:79:27 List<String>  heap: passed to `KEPT.push`
+  src/main.dz:79:52 String  heap: passed to `KEPT.push`
+  src/main.dz:98:17 names  heap: moved on, once taken out of it
 tests/run/temporaries_dropped
   src/main.dz:110:13 mk  heap: passed to `a.eq`
   src/main.dz:113:25 mk  heap: passed to `a.cmp`
@@ -1199,4 +1224,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-435 programs, 51 importing C++ or fetching with git left out
+436 programs, 51 importing C++ or fetching with git left out
