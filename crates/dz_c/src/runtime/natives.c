@@ -80,10 +80,28 @@ static size_t dz_shortest_fixed(double value, bool single, char* buf, size_t cap
         DZ_PUT('0');
         return n;
     }
-    char digits[24];
+    char room[2 * DZ_DIGITS];
+    const char* digits = room;
     int exponent = 0;
-    const size_t count = dz_shortest_digits(value < 0 ? -value : value, single, digits, &exponent);
+    const size_t count = dz_shortest_digits(value < 0 ? -value : value, single, room, &digits, &exponent);
     const long point = (long)exponent + 1;
+    // The numbers a program shows: every copy is of a fixed length, which is a couple of moves, and
+    // what it writes past the digits is written over or left out. There are zeros after the digits
+    // in `room`, so a whole number's own need no loop.
+    if (cap >= 2 * DZ_DIGITS && point > -8 && point <= DZ_DIGITS - 4) {
+        if (point <= 0) {
+            memcpy(buf + n, "0.00000000", 10);
+            n += 2 + (size_t)-point;
+            memcpy(buf + n, digits, DZ_DIGITS);
+            return n + count;
+        }
+        memcpy(buf + n, digits, DZ_DIGITS);
+        n += (size_t)point;
+        if ((size_t)point >= count) { return n; }
+        buf[n++] = '.';
+        memcpy(buf + n, digits + point, DZ_DIGITS);
+        return n + count - (size_t)point;
+    }
     if (point <= 0) {
         DZ_PUT('0');
         DZ_PUT('.');

@@ -1,27 +1,53 @@
 // The digits of a floating-point number (spec §12.9).
 
-// `c` as decimal digits, the exponent of the first after `k` places of fraction.
-static size_t dz_integer_digits(uint64_t c, int k, char* digits, int* exponent) {
-    char tmp[24];
-    size_t at = sizeof tmp;
-    // Eight at a time in 32 bits, whose divisions are cheaper.
+// `00` to `99`, so two digits cost one division.
+static const char dz_pairs[] =
+    "00010203040506070809101112131415161718192021222324252627282930313233343536373839"
+    "40414243444546474849505152535455565758596061626364656667686970717273747576777879"
+    "8081828384858687888990919293949596979899";
+
+// The most digits there are, and the room behind them (`dz_shortest_fixed` copies that many bytes
+// from any of them, however many are left).
+#define DZ_DIGITS 24
+
+// `c` as decimal digits, without the zeros at its end: how many, `*digits` the first of them, in
+// `room`, and `*exponent` that of the first after `k` places of fraction.
+static size_t dz_integer_digits(uint64_t c, int k, char* room, const char** digits, int* exponent) {
+    char* p = room + DZ_DIGITS;
+    memset(p, '0', DZ_DIGITS);
+    // Eight at a time in 32 bits, whose divisions are cheaper. A number with few digits ends in
+    // eight zeros, which are not written at all.
+    int zeros = 0;
     while (c >= 100000000) {
-        uint32_t low = (uint32_t)(c % 100000000);
+        const uint32_t low = (uint32_t)(c % 100000000);
         c /= 100000000;
-        for (int i = 0; i < 8; ++i) {
-            tmp[--at] = (char)('0' + low % 10);
-            low /= 10;
+        if (low == 0 && p == room + DZ_DIGITS) {
+            zeros += 8;
+            continue;
         }
+        const uint32_t a = low / 10000, b = low % 10000;
+        p -= 8;
+        memcpy(p, dz_pairs + a / 100 * 2, 2);
+        memcpy(p + 2, dz_pairs + a % 100 * 2, 2);
+        memcpy(p + 4, dz_pairs + b / 100 * 2, 2);
+        memcpy(p + 6, dz_pairs + b % 100 * 2, 2);
     }
     uint32_t top = (uint32_t)c;
-    do {
-        tmp[--at] = (char)('0' + top % 10);
-        top /= 10;
-    } while (top != 0);
-    size_t n = sizeof tmp - at;
-    memcpy(digits, tmp + at, n);
-    *exponent = (int)n - 1 - k;
-    while (n > 1 && digits[n - 1] == '0') { --n; }
+    while (top >= 100) {
+        p -= 2;
+        memcpy(p, dz_pairs + top % 100 * 2, 2);
+        top /= 100;
+    }
+    if (top >= 10) {
+        p -= 2;
+        memcpy(p, dz_pairs + top * 2, 2);
+    } else {
+        *--p = (char)('0' + top);
+    }
+    size_t n = (size_t)(room + DZ_DIGITS - p);
+    *digits = p;
+    *exponent = (int)n + zeros - 1 - k;
+    while (n > 1 && p[n - 1] == '0') { --n; }
     return n;
 }
 
@@ -357,9 +383,9 @@ static int dz_floor_shift(int64_t x, int n) {
 // over 10^k, for the one `k` where at most one multiple of ten and at least one whole number lie
 // between the ends. It had been Burger and Dybvig's, on numbers of 48 words, with up to 40 divisions tried first (T-1532).
 // A `float` (`single`) reads back as a `float`.
-static size_t dz_shortest_digits(double v, bool single, char* digits, int* exponent) {
+static size_t dz_shortest_digits(double v, bool single, char* room, const char** digits, int* exponent) {
     if (v < (single ? 16777216.0 : 9007199254740992.0) && v == floor(v)) {
-        return dz_integer_digits((uint64_t)v, 0, digits, exponent);
+        return dz_integer_digits((uint64_t)v, 0, room, digits, exponent);
     }
     // `v` is c·2^q; at a power of two the next number below is half as far as the next above.
     uint64_t c;
@@ -392,10 +418,10 @@ static size_t dz_shortest_digits(double v, bool single, char* digits, int* expon
     if (s >= 10) {
         const uint64_t tens = s / 10;
         const bool below = lower <= 40 * tens, above = 40 * tens + 40 <= upper;
-        if (below != above) { return dz_integer_digits(tens + above, -(k + 1), digits, exponent); }
+        if (below != above) { return dz_integer_digits(tens + above, -(k + 1), room, digits, exponent); }
     }
     const bool below = lower <= 4 * s, above = 4 * s + 4 <= upper;
-    if (below != above) { return dz_integer_digits(s + above, -k, digits, exponent); }
+    if (below != above) { return dz_integer_digits(s + above, -k, room, digits, exponent); }
     const uint64_t half = 4 * s + 2;
-    return dz_integer_digits(s + (at > half || (at == half && (s & 1))), -k, digits, exponent);
+    return dz_integer_digits(s + (at > half || (at == half && (s & 1))), -k, room, digits, exponent);
 }

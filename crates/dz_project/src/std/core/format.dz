@@ -130,7 +130,15 @@ fn write_digits(f: &mut Formatter, value: u64, base: u64, negative: bool) {
     let mut n = value
     if base == 10 {
         // Its own loop, dividing by a constant: the C compiler turns that into a multiply,
-        // where `n / base` is a hardware division, two of them a digit (T-0217).
+        // where `n / base` is a hardware division, two of them a digit (T-0217). Two digits a
+        // division of the 64 bits, then each of the two from 32 (T-1543).
+        while n >= 100 {
+            let two = (n % 100) as u32
+            n = n / 100
+            at -= 2
+            buf[at] = '0' as u8 + (two / 10) as u8
+            buf[at + 1] = '0' as u8 + (two % 10) as u8
+        }
         loop {
             at -= 1
             buf[at] = '0' as u8 + (n % 10) as u8

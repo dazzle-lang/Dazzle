@@ -10389,6 +10389,48 @@ body fn write_digits -> void
         int 10: u64
       block
         while
+          binary >=: bool
+            local _6 n: u64
+            int 100: u64
+          block
+            let _7 two: u32
+              cast: u32
+                binary %: u64
+                  local _6 n: u64
+                  int 100: u64
+            assign =
+              local _6 n: u64
+              binary /: u64
+                local _6 n: u64
+                int 100: u64
+            assign -=
+              local _5 at: usize
+              int 2: usize
+            assign =
+              index: u8
+                local _4 buf: [21]u8
+                local _5 at: usize
+              binary +: u8
+                cast: u8
+                  char '0': char
+                cast: u8
+                  binary /: u32
+                    local _7 two: u32
+                    int 10: u32
+            assign =
+              index: u8
+                local _4 buf: [21]u8
+                binary +: usize
+                  local _5 at: usize
+                  int 1: usize
+              binary +: u8
+                cast: u8
+                  char '0': char
+                cast: u8
+                  binary %: u32
+                    local _7 two: u32
+                    int 10: u32
+        while
           bool true: bool
           block
             assign -=
@@ -10419,7 +10461,7 @@ body fn write_digits -> void
       block
         block-value: void
           block
-            let _7 ten: u8
+            let _8 ten: u8
               if: u8
                 call-method Formatter::upper: bool
                   local _0 f: &mut Formatter
@@ -10437,7 +10479,7 @@ body fn write_digits -> void
                 assign -=
                   local _5 at: usize
                   int 1: usize
-                let _8 d: u8
+                let _9 d: u8
                   cast: u8
                     binary %: u64
                       local _6 n: u64
@@ -10448,20 +10490,20 @@ body fn write_digits -> void
                     local _5 at: usize
                   if: u8
                     binary <: bool
-                      local _8 d: u8
+                      local _9 d: u8
                       int 10: u8
                     block
                       binary +: u8
                         cast: u8
                           char '0': char
-                        local _8 d: u8
+                        local _9 d: u8
                     block
                       block-value: u8
                         block
                           binary -: u8
                             binary +: u8
-                              local _7 ten: u8
-                              local _8 d: u8
+                              local _8 ten: u8
+                              local _9 d: u8
                             int 10: u8
                 assign =
                   local _6 n: u64
