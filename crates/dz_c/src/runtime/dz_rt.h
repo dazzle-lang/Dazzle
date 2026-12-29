@@ -2,6 +2,12 @@
 #ifndef DZ_RT_H
 #define DZ_RT_H
 
+// A header is imported as C++, and a C++ compiler defines this on Linux and for the web: glibc and
+// musl then declare what `-std=c11` alone leaves out, `clock_gettime` and `usleep` among it. Before
+// any header, the first of which settles what they all declare (T-1557).
+#if (defined(__linux__) || defined(__EMSCRIPTEN__)) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE 1
+#endif
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

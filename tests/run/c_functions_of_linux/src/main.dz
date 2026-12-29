@@ -1,0 +1,20 @@
+// What glibc and musl declare only where `_GNU_SOURCE` is defined, as a C++ compiler defines it and
+// `-std=c11` does not (T-1557): the check read these headers as C++, and the C did not build.
+#if OS_LINUX {
+    #[main_thread]
+    fn asked() {
+        let mut may = c::cpu_set_t{}
+        println!("{}", c::sched_getaffinity(0, sizeof(c::cpu_set_t), &mut may))
+        let mut now = c::timespec{}
+        println!("{}", c::clock_gettime(c::CLOCK_MONOTONIC, &mut now))
+        println!("{}", c::usleep(1u32))
+    }
+} #else {
+    fn asked() {
+        println!("0\n0\n0")
+    }
+}
+
+fn main() {
+    asked()
+}

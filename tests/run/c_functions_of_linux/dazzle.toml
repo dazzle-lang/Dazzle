@@ -1,0 +1,14 @@
+[module]
+name    = "c_functions_of_linux"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "system" }
+
+[cpp.libs.system]
+import = []
+keeps  = []
+
+[cpp.libs.system.target.linux]
+import = ["sched.h", "time.h", "unistd.h"]

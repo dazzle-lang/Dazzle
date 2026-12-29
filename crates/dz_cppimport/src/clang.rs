@@ -884,14 +884,19 @@ unsafe fn parse_unit(
     Ok(tu)
 }
 
-/// `args`, which read C++, made to read C11 with the same search and defines.
+/// `args`, which read C++, made to read C11 with the same search and defines, and with the one the
+/// generated C sets itself where a C++ compiler does (`dz_rt.h`, T-1557).
 fn c_arguments(args: &[String]) -> Vec<CString> {
+    let target = args.iter().find_map(|a| a.strip_prefix("--target="));
+    let gnu = target
+        .map_or(cfg!(target_os = "linux"), |t| t.contains("linux") || t.contains("emscripten"));
     args.iter()
         .map(|a| match a.as_str() {
             "c++" => cstring("c"),
             a if a.starts_with("-std=") => cstring("-std=c11"),
             a => cstring(a),
         })
+        .chain(gnu.then(|| cstring("-D_GNU_SOURCE")))
         .collect()
 }
 
