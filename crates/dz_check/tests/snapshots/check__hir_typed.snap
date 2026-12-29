@@ -14515,7 +14515,7 @@ body method Process::flush -> void
 body method Process::exit -> void
   param _0 code: i32
   block
-    call process_exit: void
+    call process_exit: !
       local _0 code: i32
 body fn process_arg_count -> usize
   block

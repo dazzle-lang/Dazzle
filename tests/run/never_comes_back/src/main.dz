@@ -1,0 +1,94 @@
+// `Process::exit` never comes back (spec §14.4, T-1558), as `panic!` does not and as a `loop` nothing
+// breaks out of does not (§10.2): each may stand where a value is needed, and end a function.
+fn number(good: bool) -> i32 {
+    if good {
+        return 1
+    }
+    Process::exit(1)
+}
+
+fn picked(k: i32) -> String {
+    let kept = String("kept")
+    switch k {
+        case 1 {
+            return kept
+        }
+        default {
+            Process::exit(2)
+        }
+    }
+}
+
+fn find(n: i32) -> i32? {
+    if n > 0 {
+        return n
+    }
+    return none
+}
+
+fn text(n: i32) !-> String {
+    if n > 0 {
+        return String("text")
+    }
+    return error("no text")
+}
+
+fn log() {
+    println!("nothing there")
+}
+
+fn wanted(n: i32) -> i32 {
+    let a = find(n) or Process::exit(3)
+    let b = find(n) or {
+        eprintln!("none")
+        Process::exit(4)
+    }
+    let c = if n > 0 {
+        5
+    } else {
+        Process::exit(5)
+    }
+    return a + b - 9 + c
+}
+
+fn first_past(n: i32) -> i32 {
+    let mut i = n
+    let from = find(n) or {
+        loop {
+            i += 4
+            if i > 10 {
+                return i
+            }
+        }
+    }
+    let held = if from > 0 {
+        String("held")
+    } else {
+        loop {
+            i += 1
+            if i > 10 {
+                return i
+            }
+        }
+    }
+    return held.len() as i32
+}
+
+fn last(n: i32) -> String {
+    let said = text(n) or {
+        println!("ended by the last")
+        Process::exit(0)
+    }
+    return said
+}
+
+fn main() {
+    println!("{} {}", number(true), picked(1))
+    println!("{} {}", wanted(5) + 1, wanted(5))
+    find(0) or {
+        log()
+    }
+    println!("on")
+    println!("{}", first_past(0))
+    println!("{}", last(0))
+}

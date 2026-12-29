@@ -249,6 +249,11 @@ impl BodyBuilder {
         &self.exprs[id.index()].kind
     }
 
+    /// What a statement already built turned out to be.
+    pub(crate) fn stmt_kind(&self, id: StmtId) -> &hir::StmtKind {
+        &self.stmts[id.index()].kind
+    }
+
     /// A node's type, as it was built.
     pub(crate) fn ty(&self, id: ExprId) -> &Ty {
         &self.exprs[id.index()].ty

@@ -1,0 +1,67 @@
+// An `or` block whose value is needed gives one or leaves (spec §9.4, T-1558): each of these passed
+// the check, and what the `or` gave was whatever its memory held.
+// expect: DZ0523, DZ0523, DZ0523, DZ0523, DZ0523, DZ0523, DZ0523, DZ0523
+
+fn find(n: i32) -> i32? {
+    if n > 0 {
+        return n
+    }
+    return none
+}
+
+fn text(n: i32) !-> String {
+    if n > 0 {
+        return String("text")
+    }
+    return error("no text")
+}
+
+fn log() {
+    println!("nothing there")
+}
+
+fn take(n: i32) {
+    println!("{}", n)
+}
+
+fn returned() -> i32 {
+    return find(0) or {
+        log()
+    }
+}
+
+fn main() {
+    let a = find(0) or {
+        log()
+    }
+    let b = find(0) or {
+        let k = 4
+        println!("{}", k)
+    }
+    let c = text(0) or { e ->
+        eprintln!("{}", e.message)
+    }
+    let d = find(0) or {}
+    // A loop that can be left goes on after it.
+    let e = find(0) or {
+        loop {
+            break
+        }
+    }
+    take(find(0) or {
+        log()
+    })
+    println!("{} {} {} {} {}", a, b, c, d, e)
+    let f = find(0) or {
+        if a > 0 {
+            log()
+        } else {
+            return
+        }
+    }
+    println!("{} {}", f, returned())
+    // A statement needs no value.
+    find(0) or {
+        log()
+    }
+}

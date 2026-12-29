@@ -1540,7 +1540,8 @@ impl<'a> Flow<'a> {
                 self.frees(a, &callee);
             }
         }
-        false
+        // `Process::exit` never comes back.
+        matches!(self.body.ty(e), Ty::Never)
     }
 
     /// Analyse alternative paths from one state and merge the results.

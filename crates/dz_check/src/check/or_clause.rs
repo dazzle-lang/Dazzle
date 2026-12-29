@@ -467,7 +467,12 @@ impl Body<'_, '_> {
                     self.warn_error_dropped(at);
                 }
                 self.pop();
-                let ty = if matches!(c.ty, Ty::Void) { Ty::Never } else { c.ty };
+                // A block that ends with no value gives none, which only a statement can do with:
+                // `let v = f() or { log() }` left `v` unset (T-1558). One that leaves is `Never`.
+                let ty = match c.ty {
+                    Ty::Void if stmt_position => Ty::Never,
+                    ty => ty,
+                };
                 (hir::OrClause::Block { binding: local, body: c.id }, ty)
             }
             // `or ignore` produces nothing, so it is legal only where nothing is wanted.

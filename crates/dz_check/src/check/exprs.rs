@@ -1456,11 +1456,30 @@ impl Body<'_, '_> {
         self.mk(e, ty, hir::ExprKind::Intrinsic { name: name.name.clone(), args: vec![arg] })
     }
 
-    pub(super) fn mk(&mut self, e: &Expr, ty: Ty, kind: hir::ExprKind) -> Checked {
+    pub(super) fn mk(&mut self, e: &Expr, mut ty: Ty, kind: hir::ExprKind) -> Checked {
+        if self.ends_the_program(&kind) {
+            ty = Ty::Never;
+        }
         if matches!(kind, hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. }) {
             self.note_main_thread_value(e.span, &ty);
         }
         self.hir.expr(e.span, ty, kind)
+    }
+
+    /// Whether this is a call of `Process::exit`, or of the native under it, after which nothing
+    /// runs (spec §14.4): it never gives a value, as `panic!` never does (T-1558).
+    fn ends_the_program(&self, kind: &hir::ExprKind) -> bool {
+        let hir::ExprKind::Call { callee, .. } = kind else { return false };
+        match callee {
+            hir::Callee::Assoc { owner, name, .. } => {
+                name == "exit"
+                    && self.cx.prelude_decl("Process", SymbolKind::Struct) == Some(*owner)
+            }
+            hir::Callee::Fn { sym, .. } => {
+                self.cx.prelude_decl("process_exit", SymbolKind::Fn) == Some(*sym)
+            }
+            _ => false,
+        }
     }
 }
 

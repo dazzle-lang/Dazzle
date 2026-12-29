@@ -1,0 +1,6 @@
+[module]
+name    = "never_comes_back"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

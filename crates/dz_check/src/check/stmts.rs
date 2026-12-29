@@ -265,6 +265,13 @@ impl Body<'_, '_> {
                 }
                 _ => self.stmt(s),
             };
+            // Nor does a value ever come of a block that ends in a `loop` nothing breaks out of
+            // (spec §10.2).
+            if i == last && wanted {
+                if let hir::StmtKind::While { forever: true, .. } = self.hir.stmt_kind(id) {
+                    result = Ty::Never;
+                }
+            }
             stmts.push(id);
             // A `parallel` block's `let`s, bound after it (spec §22.3).
             stmts.append(&mut self.parallel_after);

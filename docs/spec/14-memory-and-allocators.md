@@ -741,7 +741,8 @@ everywhere, including on Windows. (D-0068)
 first, in UTF-8 on every platform; `Process::env(name)`, a variable as a `String?`;
 `Process::flush()`, which sends out what `print!` and `println!` hold (§12.9); and
 `Process::exit(code)`, which flushes output and ends the program at once, without dropping
-what is still alive — returning from `main` is the normal way to end. Where two threads end the
+what is still alive — returning from `main` is the normal way to end. It never comes back, so it
+may stand where a value is needed, `or Process::exit(1)`, and end a function that returns one. Where two threads end the
 program at once, by `Process::exit` or by returning from `main`, the first decides the code and the
 other waits for the end.
 
