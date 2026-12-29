@@ -71,6 +71,10 @@ The allocator by itself, made public in a compiler of its own for that: 340 regi
 
 Found by asking what T-1547 would cost a list refilled on every frame: it would have moved such lists' texts from the heap to a region, and the program that measures it went from 3.7 MiB to 263.
 
+CI held the pins on every system. One row moved, on Windows with clang: `ecs_frames fresh buffered`, pinned at 13676 KiB and 3518 faults, read 12480 and 3215, better by more than the tolerance. Three things add up. The pin was made on
+another machine, and CI has read about 800 KiB less for this row since. A run of it ends at one of two sizes about 270 KiB apart, 12876 or 12596 before this change. And both are about 130 KiB less with it, 12752 or 12480, of which this
+time two runs of three were the lower. The row is pinned as CI measured it.
+
 ## Where the code is
 
 | What | Where |
