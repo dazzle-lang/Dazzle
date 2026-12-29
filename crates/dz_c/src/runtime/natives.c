@@ -33,6 +33,30 @@ static void dz_write_stream(int32_t which, const char* p, size_t n) {
     if (n > 0) { fwrite(p, 1, n, f); }
 }
 
+#ifdef DZ_WIN_MATH
+// Windows' own mathematics (`dz_rt.h`): each is found the first time it is called, by whichever
+// thread that is, and found again to the same address if two are there at once.
+static void (*dz_win_math(const char* name))(void) {
+    HMODULE lib = LoadLibraryA("ucrtbase.dll");
+    if (lib == NULL) { lib = LoadLibraryA("msvcrt.dll"); }
+    return (void (*)(void))GetProcAddress(lib, name);
+}
+#define DZ_WIN_CALL(t, f, params, args) \
+    static t dz_first_##f params; \
+    static t (*volatile dz_at_##f) params = dz_first_##f; \
+    static t dz_first_##f params { \
+        dz_at_##f = (t (*) params)dz_win_math(#f); \
+        return dz_at_##f args; \
+    } \
+    t dz_win_##f params; \
+    t dz_win_##f params { return dz_at_##f args; }
+#define DZ_WIN_MATH_1(m) DZ_WIN_CALL(double, m, (double x), (x)) DZ_WIN_CALL(float, m##f, (float x), (x))
+#define DZ_WIN_MATH_2(m) \
+    DZ_WIN_CALL(double, m, (double x, double y), (x, y)) DZ_WIN_CALL(float, m##f, (float x, float y), (x, y))
+DZ_WIN_MATH_1(exp) DZ_WIN_MATH_1(log) DZ_WIN_MATH_1(sin) DZ_WIN_MATH_1(cos)
+DZ_WIN_MATH_2(pow) DZ_WIN_MATH_2(atan2) DZ_WIN_MATH_2(fmod)
+#endif
+
 void dz_native_stream_write(int32_t which, dz_str text) {
     if (which != 0) { fflush(stdout); }
     dz_write_stream(which, (const char*)text.ptr, text.len);

@@ -69,3 +69,8 @@ rotation_xyz true true true true
 compose true decompose true true true mirrored true true
 col true project_point true true
 mat operators true true true true
+far -0.852201 0.523215 0.0357 -0.9994
+edges 0 inf -inf true true
+powers 1 0 -8 true
+others 3.141593 -1.570796 -1.5 -1.5
+near 7.389056 0.693147 7.3891 1.4142

@@ -35,6 +35,19 @@ static inline double dz_gcc_sqrt(double x) {
 }
 #define sqrt(x) dz_gcc_sqrt(x)
 #endif
+#if defined(__MINGW32__) && defined(__x86_64__) && !defined(__clang__) && !defined(__TINYC__)
+// MinGW links its own of these, written for the old floating-point unit: 3 to 14 times the time of
+// Windows', and `sin(1e22)` is another number altogether (T-1538). A call of each goes to the
+// runtime's function of the name given here, which calls Windows'. No macro, which would take a
+// trait's own `log` too.
+#define DZ_WIN_MATH
+#define DZ_WIN_MATH_1(m) double m(double) __asm__("dz_win_" #m); float m##f(float) __asm__("dz_win_" #m "f");
+#define DZ_WIN_MATH_2(m) double m(double, double) __asm__("dz_win_" #m); float m##f(float, float) __asm__("dz_win_" #m "f");
+DZ_WIN_MATH_1(exp) DZ_WIN_MATH_1(log) DZ_WIN_MATH_1(sin) DZ_WIN_MATH_1(cos)
+DZ_WIN_MATH_2(pow) DZ_WIN_MATH_2(atan2) DZ_WIN_MATH_2(fmod)
+#undef DZ_WIN_MATH_1
+#undef DZ_WIN_MATH_2
+#endif
 
 // `memmove`. The one a program links from Visual Studio copies more than 8 KiB down by less than 64
 // bytes a byte at a time, 40 to 60 times slower than it should: taking the first element out of a

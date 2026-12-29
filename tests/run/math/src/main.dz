@@ -168,4 +168,22 @@ fn main() {
     rotations()
     matrices()
     grown()
+    far_and_special()
+}
+
+/// What the C library answers far from zero and at its edges, the same on every compiler: the one
+/// MinGW's GCC links by itself has another sine of 1e22 (T-1538).
+fn far_and_special() {
+    let mut big = 1e22
+    let mut small = 100000.0 as f32
+    println!("far {:.6} {:.6} {:.4} {:.4}", big.sin(), big.cos(), small.sin(), small.cos())
+    let mut inf = 1e308
+    inf = inf * 10.0
+    let mut zero = 0.0
+    println!("edges {} {} {} {} {}", (-inf).exp(), inf.exp(), zero.ln(), inf.sin().is_nan(), (zero - 1.0).ln().is_nan())
+    println!("powers {} {} {} {}", zero.pow(0.0), inf.pow(-1.0), (zero - 2.0).pow(3.0), (zero - 8.0).pow(0.5).is_nan())
+    println!("others {:.6} {:.6} {} {}", zero.atan2(-1.0), (-1.0).atan2(zero), -7.5 % 2.0, -7.5 as f32 % 2.0)
+    big = 2.0
+    small = 2.0
+    println!("near {:.6} {:.6} {:.4} {:.4}", big.exp(), big.ln(), small.exp(), small.pow(0.5))
 }
