@@ -32,6 +32,22 @@ and T-0671 (an argument a constructor moves into `self`). DHAT counts 689 heap a
 the frame loop's 2,000 turns, most of them levels and log lines in a `World` that is on the
 heap because each game replaces it: the replaced-values question below, still the user's.
 
+**Again on 2026-12-29**, after T-1435 and T-1547 (`dz placements` of the whole program, `std` left out as it always is):
+
+| Program | sites | region | home | result | heap |
+|---|---|---|---|---|---|
+| `examples/roguelike` | 1413 | 476 | 111 | 746 | **79** |
+| `tests/bench_programs/roguelike_frames` | 917 | 221 | 110 | 520 | **65** |
+| `tests/bench_programs/json` | 61 | 6 | 0 | 51 | **3** |
+| `tests/bench_programs/ecs` | 22 | 11 | 1 | 9 | **0** |
+
+So one site in eighteen of the roguelike, where it was one in ten. What is left of them there, before T-1547 took one: 16 are given to a function that keeps them, handles and threads mostly, 11 are kept on only some paths, 9 are assigned to
+what is no local of the function, 8 go where something is stored in turn, 8 are moved on once taken out, 6 are taken out. None is a kind this list lacks.
+
+**What T-1546 changes.** The replaced-values question, 1's end and 5, was open because a region kept every value replaced. Since that day a block given back is used again whole, in what is left of it too, so a
+value that replaces one in a home costs what it does on the heap, as `region_refilled` shows for lists. That answers the memory half of the user's doubt. The other half, that the value replaced is freed before its place is
+used again, is what `free` in a region does already.
+
 **The heap sites by reason, largest first** (roguelike unless named):
 
 1. *"assigned to `world.map`; only a `let` gets a region"* (7; `save.dz`'s loading, `main.dz`'s
