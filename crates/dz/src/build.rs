@@ -315,6 +315,37 @@ fn links_with(cxx: &str, flags: &[String], dir: &Path) -> bool {
     works
 }
 
+/// Whether a link failed because Windows let nothing write the program: something has it open,
+/// most often a virus scanner reading what the last link wrote (T-1555). MSVC's linker says it of
+/// its output by a number, which it gives an input too, lld and GNU ld in words, and TCC in its own.
+pub(crate) fn program_held(o: &std::process::Output) -> bool {
+    let said = [&o.stderr, &o.stdout].map(|b| String::from_utf8_lossy(b).into_owned()).join("\n");
+    cfg!(windows) && !o.status.success() && says_held(&said)
+}
+
+fn says_held(said: &str) -> bool {
+    let said = said.to_lowercase();
+    let refused = |l: &str| {
+        l.contains("lnk1104") && (l.contains(".exe'") || l.contains(".dll'"))
+            || l.contains("permission denied")
+                && (l.contains("failed to write output") || l.contains("cannot open output file"))
+            || l.contains("could not write") && l.contains(".exe")
+    };
+    said.lines().any(refused)
+}
+
+/// Runs a link, again for up to two seconds while something has the program open.
+pub(crate) fn run_linker(link: &mut Command) -> std::io::Result<std::process::Output> {
+    let started = std::time::Instant::now();
+    loop {
+        let o = link.output()?;
+        if !program_held(&o) || started.elapsed() > std::time::Duration::from_secs(2) {
+            return Ok(o);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// Did the C++ compiler get as far as linking, and fail there?
 ///
 /// Each linker says so in its own words: MSVC's `link.exe` reports `LNK2019`/`LNK1120` for
@@ -516,6 +547,30 @@ mod tests {
             missing_library("lld-link: error: could not open 'main.obj': no such file"),
             None
         );
+    }
+
+    /// T-1555: a program something has open, in the words each linker used of one held so, is not
+    /// taken for a definition or a library that is missing.
+    #[test]
+    fn a_program_held_open_is_told_apart() {
+        let held = [
+            r"LINK : fatal error LNK1104: cannot open file 'C:\x\bin\app.exe'",
+            "C:/msys64/ld.exe: cannot open output file C:/x/bin/app.exe: Permission denied\ncollect2.exe: error: ld returned 1 exit status",
+            "tcc: error: could not write 'C:/x/bin/app.exe': Permission denied",
+            "lld-link: error: failed to write output 'C:/x/bin/app.exe': permission denied",
+        ];
+        for text in held {
+            assert!(super::says_held(text), "{text}");
+            assert_eq!(missing_library(text), None, "{text}");
+        }
+        let not = [
+            "LINK : fatal error LNK1104: cannot open file 'SDL2.lib'",
+            "main.obj : error LNK2019: unresolved external symbol SDL_Init\napp.exe : fatal error LNK1120: 1 unresolved externals",
+            "/usr/bin/ld: main.o: undefined reference to `SDL_Init'\ncollect2: error: ld returned 1 exit status",
+        ];
+        for text in not {
+            assert!(!super::says_held(text), "{text}");
+        }
     }
 
     /// T-0347: a link missing the C library's own files is told apart from one missing a

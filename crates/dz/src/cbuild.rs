@@ -1086,10 +1086,11 @@ pub fn build(
             let stderr = String::from_utf8_lossy(&o.stderr);
             crate::build::linker_failure(&stderr)
                 && crate::build::missing_library(&stderr).is_none()
+                && !crate::build::program_held(o)
         };
         // Tried again as it is first: what stopped it may be over (T-1502).
-        let made = match link.output() {
-            Ok(o) if !o.status.success() && failed(&o) => link.output(),
+        let made = match crate::build::run_linker(&mut link) {
+            Ok(o) if !o.status.success() && failed(&o) => crate::build::run_linker(&mut link),
             made => made,
         };
         let o = match made {
@@ -2190,6 +2191,15 @@ fn link_failed(cc: &str, o: &std::process::Output, ws: &dz_project::Workspace) {
         );
         return;
     }
+    if crate::build::program_held(o) {
+        eprintln!(
+            "error: the program could not be written, another program has it open\n  = note: \
+             using {cc}\n{}\n  = help: close what has it open: the program itself, still \
+             running, a debugger or a virus scanner; then build again",
+            text.trim()
+        );
+        return;
+    }
     if let Some(name) = crate::build::missing_library(&text) {
         eprintln!("{}", missing_library(cc, text.trim(), &name, ws));
         return;
@@ -2293,7 +2303,7 @@ fn link_with(
             return Err(ExitCode::FAILURE);
         }
     };
-    match link.output() {
+    match crate::build::run_linker(&mut link) {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
             link_failed(cc, &o, ws);
