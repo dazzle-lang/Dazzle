@@ -121,17 +121,18 @@ def run(cmd, env, seconds, cwd=None):
         return "time", (e.stdout or b"").decode("utf-8", "replace")
 
 
-def with_dependencies(folder, seen):
-    """The program's folder and those of its path dependencies, or None where one is from elsewhere."""
+def with_dependencies(folder, seen, c=False):
+    """The program's folder and those of its path dependencies, or None where one is from elsewhere, or has a C
+    library, but for one in its own folder where `c`."""
     folder = os.path.normpath(folder)
     if folder in seen:
         return seen
     seen.append(folder)
     toml = re.sub(r"(?m)^\s*#.*$", "", open(os.path.join(folder, "dazzle.toml"), encoding="utf-8").read())
-    if re.search(r"\bgit\b|cpp|\bextern\b|\[native", toml):
+    if re.search(r"\b(git|cmake|pkg_config|dlls?)\b" if c else r"\bgit\b|cpp|\bextern\b|\[native", toml):
         return None
     for path in re.findall(r'\bpath\s*=\s*"([^"]+)"', toml):
-        if with_dependencies(os.path.join(folder, path), seen) is None:
+        if with_dependencies(os.path.join(folder, path), seen, c) is None:
             return None
     return seen
 

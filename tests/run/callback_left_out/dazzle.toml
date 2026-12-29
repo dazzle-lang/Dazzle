@@ -1,0 +1,7 @@
+[module]
+name    = "callback_left_out"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std  = { open = true }
+asks = { path = "libs/asks" }

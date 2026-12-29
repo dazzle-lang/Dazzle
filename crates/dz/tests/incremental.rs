@@ -375,6 +375,15 @@ const SCENARIOS: &[Scenario] = &[
         edit: &[Replace(M000, "pub fn div0() -> i64 {", "// moved\npub fn div0() -> i64 {")],
         ..ONE_EDIT
     },
+    // An edit of the program alone, over a module that passes `none` for a C function pointer: the
+    // type of that `none`, which nothing else names, is kept with the module (T-1556).
+    Scenario {
+        name: "callback_left_out",
+        project: Run("callback_left_out"),
+        setup: &[],
+        edit: &[Replace("src/main.dz", "asks::plain(3)", "asks::plain(4)")],
+        ..ONE_EDIT
+    },
     // A constant of a module, whose value is a function in the C of the module that uses it: a
     // line above it left the old line there (T-1554).
     Scenario {

@@ -1,0 +1,6 @@
+// `none` for a C function pointer, in a module this one uses (T-1556). An edit here left that
+// module's C without the type of what it passes.
+#[main_thread]
+fn main() {
+    println!("{} {}", asks::plain(3), asks::twice(3))
+}

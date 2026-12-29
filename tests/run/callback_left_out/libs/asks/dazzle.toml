@@ -1,0 +1,13 @@
+[module]
+name    = "asks"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "maybe" }
+
+[cpp.libs.maybe]
+root         = "."
+include_dirs = ["."]
+import       = ["maybe.h"]
+keeps        = []

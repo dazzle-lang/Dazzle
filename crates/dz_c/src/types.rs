@@ -655,13 +655,18 @@ impl<'a> TypeDeps<'a> {
         )
     }
 
-    /// `name` as the types' own key, which outlives any text it was found in. `dz_none__X` is
-    /// written with `X`'s definition, so text that names it needs `X`: a `none` handed straight
-    /// to a C function pointer parameter names its type nowhere else (T-0702).
+    /// `name` as the types' own key, which outlives any text it was found in.
     pub fn key(&self, name: &str) -> Option<&'a str> {
-        let name = name.strip_prefix("dz_none__").unwrap_or(name);
-        self.0.get_key_value(name).map(|(k, _)| *k)
+        self.0.get_key_value(written_with(name)).map(|(k, _)| *k)
     }
+}
+
+/// The type whose definition `name` is written with: itself, but for `dz_none__X`, which is
+/// written with `X`'s. Text that names it needs `X`, and a `none` handed straight to a C function
+/// pointer parameter names its type nowhere else (T-0702). Whoever looks a word up among the
+/// types asks this: a file's types ([`section`]), and what of the last build's is kept (T-1556).
+pub fn written_with(name: &str) -> &str {
+    name.strip_prefix("dz_none__").unwrap_or(name)
 }
 
 /// The type definitions a file needs, of those `deps` holds: every type of `roots`, which the

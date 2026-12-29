@@ -1,0 +1,14 @@
+/// With nobody to ask, as C's `NULL` says it.
+#[main_thread]
+pub fn plain(n: i32) -> i32 {
+    return unsafe {
+        c::maybe(none, n)
+    }
+}
+
+#[main_thread]
+pub fn twice(n: i32) -> i32 {
+    return unsafe {
+        c::maybe_text(none, c::maybe(none, n))
+    }
+}

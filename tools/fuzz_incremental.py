@@ -27,17 +27,17 @@ ROOT = fm.ROOT
 
 
 def programs():
-    """Every program of more than one module, with nothing fetched and no C: its folder, and its modules' folders."""
+    """Every program of more than one module, a C library it has in its folder being one, with nothing fetched: its
+    folder, and its modules' folders."""
     out = []
     for group in ("tests/run", "tests/bench_programs", "examples"):
         for d in sorted(os.listdir(os.path.join(ROOT, group))):
             folder = os.path.join(ROOT, group, d)
             if not os.path.exists(os.path.join(folder, "dazzle.toml")):
                 continue
-            folders = fm.with_dependencies(folder, [])
-            if folders and len(folders) > 1 and not any(
-                re.search(r"import (c|cpp)\b", open(f, encoding="utf-8").read()) for x in folders for f in fm.sources(x)
-            ):
+            folders = fm.with_dependencies(folder, [], c=group == "tests/run")
+            with_c = folders and any("cpp" in open(os.path.join(x, "dazzle.toml"), encoding="utf-8").read() for x in folders)
+            if folders and (len(folders) > 1 or with_c):
                 out.append(folders)
     return out
 
@@ -180,8 +180,8 @@ def moved(a, b):
 
 
 def said(out):
-    """What a build said, but for how long it took."""
-    lines = [l for l in out.replace("\r\n", "\n").split("\n") if not re.match(r"\s*(built|up to date)\b", l)]
+    """What a build said, but for how long it took and which C libraries it had to build."""
+    lines = [l for l in out.replace("\r\n", "\n").split("\n") if not re.match(r"\s*(built|up to date|compiling|wrapping)\b", l)]
     # The warnings of the modules an edit did not reach come after the others.
     return sorted(re.split(r"\n\n(?=\S)", "\n".join(lines).strip()))
 

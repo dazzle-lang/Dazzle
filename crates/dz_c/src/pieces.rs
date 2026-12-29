@@ -19,7 +19,7 @@ use dz_project::{ModuleId, Workspace};
 
 use crate::fast::{FastMap, FastSet};
 use crate::idents;
-use crate::types::{section, TypeDef, TypeDeps};
+use crate::types::{section, written_with, TypeDef, TypeDeps};
 
 /// A function: its module's own, or an instance made from a generic (or a constant's value,
 /// a field's default, a default argument's), with how files copy it.
@@ -238,7 +238,7 @@ impl Pieces {
             let Some(&(f, other)) = reach.known.get(n) else { return Vec::new() };
             let mut out: Vec<&'p str> = Vec::new();
             if let Some(f) = f {
-                out.extend(f.words().filter_map(|w| reach.known.get_key_value(w).map(|(k, _)| *k)));
+                out.extend(f.words().filter_map(|w| reach.named(w)));
             }
             if other {
                 out.extend(reach.other_words(n).iter().copied());
@@ -567,6 +567,11 @@ impl<'a> Reach<'a> {
         Reach { pieces, known, words: Default::default(), calls: false }
     }
 
+    /// The piece a word of a text is of, by its own name.
+    fn named(&self, word: &str) -> Option<&'a str> {
+        self.known.get_key_value(written_with(word)).map(|(k, _)| *k)
+    }
+
     /// The names the pieces other than functions called `n` hold that are pieces' names.
     fn other_words(&self, n: &'a str) -> std::rc::Rc<Vec<&'a str>> {
         if let Some(w) = self.words.borrow().get(n) {
@@ -586,11 +591,8 @@ impl<'a> Reach<'a> {
             }
             texts.extend(p.locations.get(n).map(String::as_str));
         }
-        let words: Vec<&'a str> = texts
-            .iter()
-            .flat_map(|t| idents(t))
-            .filter_map(|w| self.known.get_key_value(w).map(|(k, _)| *k))
-            .collect();
+        let words: Vec<&'a str> =
+            texts.iter().flat_map(|t| idents(t)).filter_map(|w| self.named(w)).collect();
         let words = std::rc::Rc::new(words);
         self.words.borrow_mut().insert(n, words.clone());
         words
@@ -618,7 +620,7 @@ impl<'a> Reach<'a> {
                     continue;
                 }
                 // Its words, found when it was lowered: most of the store's text is functions.
-                todo.extend(f.words().filter_map(|w| self.known.get_key_value(w).map(|(k, _)| *k)));
+                todo.extend(f.words().filter_map(|w| self.named(w)));
             }
             seen.insert(n);
             if other {
