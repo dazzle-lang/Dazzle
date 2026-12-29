@@ -371,7 +371,8 @@ fn draw_hud(hud: &Hud) { rl::DrawText(hud.title, 10, 10, 20, rl::WHITE) }
 
 The attribute is held to the body as a `kills` clause is (§6.7). A body that needs it and
 lacks it is an error (DZ0592), and so is one that has it and does not need it (DZ0593); `dz
-fix` writes it. An entry point (`main`, a `#[test]`, a `#[bench]`) is on the main thread
+fix` writes it. A body with a part this build leaves out, under an `#if` (§12.10), may have it and
+not need it here, since the part may need it in the build that keeps it. An entry point (`main`, a `#[test]`, a `#[bench]`) is on the main thread
 already. A `#[main_thread]` function is never run by a parallel loop, a `parallel` block or
 `spawn`. It becomes a value only of a function type written with it, `#[main_thread] fn(w:
 &World)`.
@@ -692,7 +693,8 @@ fn main() {
   own.
 - **It is held to the body**, as `kills` is. A body that lends a parameter its clause leaves
   out is an error (DZ0425), and so is a clause naming one the body never lends (DZ0426); `dz
-  fix` writes it. Whatever is written counts, an `i32` too, since the clause is also what
+  fix` writes it. A body with a part this build leaves out, under an `#if`, may name one it does not
+  lend here, as with `#[main_thread]` (§22.5). Whatever is written counts, an `i32` too, since the clause is also what
   keeps callers from giving it twice.
 - **A function type says it too**, `fn(w: &mut World) kills w lends w`, with more than one
   name parenthesised, as `kills` is there (§6.7). A function fits a type that lends at least

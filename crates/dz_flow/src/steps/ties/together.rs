@@ -727,7 +727,8 @@ impl Walk<'_> {
                 );
             }
         }
-        for path in &sig.sig.lends {
+        // What a part left out by an `#if` lends is not to be seen here (T-1568).
+        for path in sig.sig.lends.iter().filter(|_| !sig.sig.part_left_out) {
             let name = &path.root.name;
             if !given.iter().any(|(n, _)| n == name) {
                 let text = format!("`lends {name}`, and nothing gives it to another thread");

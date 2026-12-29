@@ -661,6 +661,7 @@ impl<'a> Parser<'a> {
             lends_span,
             body,
             base_init: None,
+            part_left_out: false,
         }
     }
 
@@ -1368,6 +1369,7 @@ impl Parser<'_> {
             lends_span: None,
             body,
             base_init,
+            part_left_out: false,
         }
     }
 

@@ -1,0 +1,72 @@
+// A function marked `#[main_thread]` for a part another build keeps (spec §22.5, T-1568): what is
+// registered in a debug build alone, say. The mark cannot be under the flag itself.
+
+static NAMES: List<const &str> = List()
+
+struct Panel {
+    shown: i32
+
+    pub Panel() {
+        self.shown = 1
+    }
+
+    #[main_thread]
+    pub fn show(&self) {
+        #if MISSING {
+            register("panel")
+        }
+        println!("panel {}", self.shown)
+    }
+}
+
+#[main_thread]
+fn register(name: const &str) kills NAMES@items {
+    NAMES.push(name)
+}
+
+#[main_thread]
+fn register_tools() kills NAMES@items {
+    #if MISSING {
+        register("console")
+    }
+}
+
+#[main_thread]
+fn register_kept() kills NAMES@items {
+    #if LOGGED {
+        register("log")
+    } #else {
+        println!("no log")
+    }
+}
+
+#[main_thread]
+fn either() {
+    #if LOGGED {
+        println!("nothing to count")
+    } #else {
+        println!("{} so far", NAMES.len())
+    }
+}
+
+// What it lends to other threads only where the flag is on, which its clause says always.
+fn count_all(out: &mut List<i32>) lends out {
+    #if MISSING {
+        parallel {
+            out.clear()
+            register_nothing()
+        }
+    } #else {
+        println!("{} counted", out.len())
+    }
+}
+
+fn main() {
+    let mut counted = List<i32>()
+    count_all(&mut counted)
+    register_tools()
+    register_kept()
+    either()
+    Panel().show()
+    println!("{}", NAMES.len())
+}

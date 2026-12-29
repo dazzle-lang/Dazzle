@@ -1,0 +1,10 @@
+// expect: DZ0593
+// `main` is on the main thread in every build, so a part left out by an `#if` is no reason to
+// mark it (spec §22.5, T-1568).
+
+#[main_thread]
+fn main() {
+    #if OS_WEB {
+        println!("in a browser")
+    }
+}

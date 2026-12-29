@@ -1,0 +1,13 @@
+[module]
+name    = "main_thread_under_if"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
+
+[flags]
+LOGGED = true
+MISSING = false

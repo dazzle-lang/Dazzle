@@ -410,6 +410,7 @@ impl Stripper<'_> {
     }
 
     fn fn_decl(&mut self, f: &mut FnDecl) {
+        let before = self.dropped.len();
         for p in &mut f.params {
             if let Some(d) = &mut p.default {
                 self.expr(d);
@@ -423,6 +424,7 @@ impl Stripper<'_> {
         if let Some(body) = &mut f.body {
             self.block(body);
         }
+        f.part_left_out = self.dropped.len() > before;
     }
 
     fn block(&mut self, b: &mut Block) {

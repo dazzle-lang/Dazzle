@@ -264,7 +264,10 @@ impl Body<'_, '_> {
         // that had to be marked for them could not be left unmarked (T-1160).
         let given = self.hir.types_given();
         let for_an_instance = given.iter().any(|t| self.cx.table.may_be_built_on_main_thread(t, 0));
-        if speaks_for_others || for_an_instance {
+        // Nor can the part of its body this build leaves out be read here: `#if DEBUG { … }` may
+        // hold all that needs it, and a mark cannot be under a flag (T-1568).
+        let in_another_build = f.part_left_out && !sig.entry_point;
+        if speaks_for_others || for_an_instance || in_another_build {
             return;
         }
         let why = if sig.entry_point {

@@ -251,6 +251,9 @@ pub struct FnDecl {
     /// `None` on everything else. A base that has a constructor of its own must be
     /// constructed through one (spec §7.3, 18.32).
     pub base_init: Option<BaseInit>,
+    /// This build leaves out a part of it, `#if DEBUG { … }` in a release: what the rest does not
+    /// need, another build may (spec §12.10, T-1568).
+    pub part_left_out: bool,
 }
 
 /// How a method is dispatched (spec §7.3, 18.32).
