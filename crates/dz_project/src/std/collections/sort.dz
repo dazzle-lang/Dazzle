@@ -30,6 +30,7 @@ struct ByOrd<view T: Ord> {
 }
 
 impl<view T: Ord> SortOrder<T> for ByOrd<T> {
+    #[inline]
     fn before(&self, a: &T, b: &T, _f: view fn(&T, &T) -> bool) -> bool {
         return a.cmp(b) == Ordering::Less
     }
@@ -40,6 +41,7 @@ struct ByFunction<view T> {
 }
 
 impl<view T> SortOrder<T> for ByFunction<T> {
+    #[inline]
     fn before(&self, a: &T, b: &T, f: view fn(&T, &T) -> bool) -> bool {
         return f(a, b)
     }

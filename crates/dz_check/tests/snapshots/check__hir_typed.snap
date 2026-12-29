@@ -6244,51 +6244,118 @@ body method List::sort_in -> void
         assign /=
           local _4 n: usize
           int 2: usize
-    call-method List::introsort<O>: void
-      local _0 self: List<T>
-      int 0: usize
-      field #1: usize
-        local _0 self: List<T>
-      local _3 depth: usize
-      local _1 order: &O
-      local _2 f: view fn(&T, &T) -> bool
-body method List::introsort -> void
-  param _0 self: List<T>
-  param _1 start: usize
-  param _2 end: usize
-  param _3 levels: usize
-  param _4 order: &O
-  param _5 f: view fn(&T, &T) -> bool
-  block
-    let _6 lo: usize
-      local _1 start: usize
-    let _7 hi: usize
-      local _2 end: usize
-    let _8 depth: usize
-      local _3 levels: usize
-    while
-      binary >: bool
-        binary -: usize
-          local _7 hi: usize
-          local _6 lo: usize
+    if: void
+      binary <=: bool
+        field #1: usize
+          local _0 self: List<T>
         const LIST_INSERTION_RUN: usize
       block
-        if: void
-          binary ==: bool
-            local _8 depth: usize
-            int 0: usize
+        call-method List::short_sort<O>: void
+          local _0 self: List<T>
+          int 0: usize
+          field #1: usize
+            local _0 self: List<T>
+          local _1 order: &O
+          local _2 f: view fn(&T, &T) -> bool
+      block
+        block-value: void
           block
-            call-method List::heapsort<O>: void
+            call-method List::introsort<O>: void
               local _0 self: List<T>
-              local _6 lo: usize
-              local _7 hi: usize
-              local _4 order: &O
-              local _5 f: view fn(&T, &T) -> bool
-            return: !
+              local _3 depth: usize
+              local _1 order: &O
+              local _2 f: view fn(&T, &T) -> bool
+body method List::introsort -> void
+  param _0 self: List<T>
+  param _1 levels: usize
+  param _2 order: &O
+  param _3 f: view fn(&T, &T) -> bool
+  block
+    let _4 from: [60]usize
+      (uninitialised)
+    let _5 to: [60]usize
+      (uninitialised)
+    let _6 left: [60]u8
+      (uninitialised)
+    let _7 waiting: usize
+      int 0: usize
+    let _8 lo: usize
+      int 0: usize
+    let _9 hi: usize
+      field #1: usize
+        local _0 self: List<T>
+    let _10 depth: usize
+      local _1 levels: usize
+    while (forever)
+      bool true: bool
+      block
+        if: void
+          binary ||: bool
+            binary <=: bool
+              binary -: usize
+                local _9 hi: usize
+                local _8 lo: usize
+              const LIST_INSERTION_RUN: usize
+            binary ==: bool
+              local _10 depth: usize
+              int 0: usize
+          block
+            if: void
+              binary &&: bool
+                binary ==: bool
+                  local _10 depth: usize
+                  int 0: usize
+                binary >: bool
+                  binary -: usize
+                    local _9 hi: usize
+                    local _8 lo: usize
+                  const LIST_INSERTION_RUN: usize
+              block
+                call-method List::heapsort<O>: void
+                  local _0 self: List<T>
+                  local _8 lo: usize
+                  local _9 hi: usize
+                  local _2 order: &O
+                  local _3 f: view fn(&T, &T) -> bool
+              block
+                block-value: void
+                  block
+                    call-method List::short_sort<O>: void
+                      local _0 self: List<T>
+                      local _8 lo: usize
+                      local _9 hi: usize
+                      local _2 order: &O
+                      local _3 f: view fn(&T, &T) -> bool
+            if: void
+              binary ==: bool
+                local _7 waiting: usize
+                int 0: usize
+              block
+                return: !
+            assign -=
+              local _7 waiting: usize
+              int 1: usize
+            assign =
+              local _8 lo: usize
+              index: usize
+                local _4 from: [60]usize
+                local _7 waiting: usize
+            assign =
+              local _9 hi: usize
+              index: usize
+                local _5 to: [60]usize
+                local _7 waiting: usize
+            assign =
+              local _10 depth: usize
+              cast: usize
+                index: u8
+                  local _6 left: [60]u8
+                  local _7 waiting: usize
+            continue: !
         assign -=
-          local _8 depth: usize
+          local _10 depth: usize
           int 1: usize
-        let _9 p: usize
+        let _11 p: usize
           int 0: usize
         if: void
           binary &&: bool
@@ -6299,104 +6366,126 @@ body method List::introsort -> void
           block
             call-method List::median_to<O>: void
               local _0 self: List<T>
-              local _6 lo: usize
-              local _7 hi: usize
-              local _4 order: &O
-              local _5 f: view fn(&T, &T) -> bool
-            let _10 equal: bool
+              local _8 lo: usize
+              local _9 hi: usize
+              local _2 order: &O
+              local _3 f: view fn(&T, &T) -> bool
+            let _12 equal: bool
               binary &&: bool
                 binary >: bool
-                  local _6 lo: usize
+                  local _8 lo: usize
                   int 0: usize
                 block-value: bool
                   block
                     unary !: bool
                       call-method SortOrder::before: bool
-                        local _4 order: &O
+                        local _2 order: &O
                         ref: &T
                           index: T
                             field #0: own ^mut T
                               local _0 self: List<T>
                             binary -: usize
-                              local _6 lo: usize
+                              local _8 lo: usize
                               int 1: usize
                         ref: &T
                           index: T
                             field #0: own ^mut T
                               local _0 self: List<T>
-                            local _6 lo: usize
-                        local _5 f: view fn(&T, &T) -> bool
+                            local _8 lo: usize
+                        local _3 f: view fn(&T, &T) -> bool
             if: void
-              local _10 equal: bool
+              local _12 equal: bool
               block
                 assign =
-                  local _6 lo: usize
+                  local _8 lo: usize
                   binary +: usize
                     call-method List::partition_branchless<O>: usize
                       local _0 self: List<T>
-                      local _6 lo: usize
-                      local _7 hi: usize
-                      local _4 order: &O
-                      local _5 f: view fn(&T, &T) -> bool
+                      local _8 lo: usize
+                      local _9 hi: usize
+                      local _2 order: &O
+                      local _3 f: view fn(&T, &T) -> bool
                       bool true: bool
                     int 1: usize
                 continue: !
             assign =
-              local _9 p: usize
+              local _11 p: usize
               call-method List::partition_branchless<O>: usize
                 local _0 self: List<T>
-                local _6 lo: usize
-                local _7 hi: usize
-                local _4 order: &O
-                local _5 f: view fn(&T, &T) -> bool
+                local _8 lo: usize
+                local _9 hi: usize
+                local _2 order: &O
+                local _3 f: view fn(&T, &T) -> bool
                 bool false: bool
           block
             block-value: void
               block
                 assign =
-                  local _9 p: usize
+                  local _11 p: usize
                   call-method List::partition<O>: usize
                     local _0 self: List<T>
-                    local _6 lo: usize
-                    local _7 hi: usize
-                    local _4 order: &O
-                    local _5 f: view fn(&T, &T) -> bool
+                    local _8 lo: usize
+                    local _9 hi: usize
+                    local _2 order: &O
+                    local _3 f: view fn(&T, &T) -> bool
+        assign =
+          index: u8
+            local _6 left: [60]u8
+            local _7 waiting: usize
+          cast: u8
+            local _10 depth: usize
         if: void
           binary <: bool
             binary -: usize
-              local _9 p: usize
-              local _6 lo: usize
+              local _11 p: usize
+              local _8 lo: usize
             binary -: usize
-              local _7 hi: usize
-              local _9 p: usize
+              local _9 hi: usize
+              local _11 p: usize
           block
-            call-method List::introsort<O>: void
-              local _0 self: List<T>
-              local _6 lo: usize
-              local _9 p: usize
-              local _8 depth: usize
-              local _4 order: &O
-              local _5 f: view fn(&T, &T) -> bool
             assign =
-              local _6 lo: usize
+              index: usize
+                local _4 from: [60]usize
+                local _7 waiting: usize
               binary +: usize
-                local _9 p: usize
+                local _11 p: usize
                 int 1: usize
+            assign =
+              index: usize
+                local _5 to: [60]usize
+                local _7 waiting: usize
+              local _9 hi: usize
+            assign =
+              local _9 hi: usize
+              local _11 p: usize
           block
             block-value: void
               block
-                call-method List::introsort<O>: void
-                  local _0 self: List<T>
-                  binary +: usize
-                    local _9 p: usize
-                    int 1: usize
-                  local _7 hi: usize
-                  local _8 depth: usize
-                  local _4 order: &O
-                  local _5 f: view fn(&T, &T) -> bool
                 assign =
-                  local _7 hi: usize
-                  local _9 p: usize
+                  index: usize
+                    local _4 from: [60]usize
+                    local _7 waiting: usize
+                  local _8 lo: usize
+                assign =
+                  index: usize
+                    local _5 to: [60]usize
+                    local _7 waiting: usize
+                  local _11 p: usize
+                assign =
+                  local _8 lo: usize
+                  binary +: usize
+                    local _11 p: usize
+                    int 1: usize
+        assign +=
+          local _7 waiting: usize
+          int 1: usize
+body method List::short_sort -> void
+  param _0 self: List<T>
+  param _1 lo: usize
+  param _2 hi: usize
+  param _3 order: &O
+  param _4 f: view fn(&T, &T) -> bool
+  block
     if: void
       binary &&: bool
         type-query T::is_relocatable: bool
@@ -6406,19 +6495,19 @@ body method List::introsort -> void
       block
         call-method List::network_sort<O>: void
           local _0 self: List<T>
-          local _6 lo: usize
-          local _7 hi: usize
-          local _4 order: &O
-          local _5 f: view fn(&T, &T) -> bool
+          local _1 lo: usize
+          local _2 hi: usize
+          local _3 order: &O
+          local _4 f: view fn(&T, &T) -> bool
       block
         block-value: void
           block
             call-method List::insertion_sort<O>: void
               local _0 self: List<T>
-              local _6 lo: usize
-              local _7 hi: usize
-              local _4 order: &O
-              local _5 f: view fn(&T, &T) -> bool
+              local _1 lo: usize
+              local _2 hi: usize
+              local _3 order: &O
+              local _4 f: view fn(&T, &T) -> bool
 body method List::partition -> usize
   param _0 self: List<T>
   param _1 lo: usize
@@ -7803,6 +7892,9 @@ body impl#39 method hash -> u64
 body const LIST_INSERTION_RUN -> void
   block
     int 16: usize
+body const LIST_WAITING -> void
+  block
+    int 60: usize
 body const LIST_NETWORK -> void
   block
     array: [856]u8

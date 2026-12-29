@@ -40,6 +40,11 @@ its owner" is a rule `unsafe` code must keep (§1.1, §5.2), written into the sp
 §21 row. Code that breaks it would already free its owner from under itself, so it is
 likely true of every program now, but the optimisation makes it a promise.
 
+**What it is worth, measured on 2026-12-29.** The C was built with `-fstrict-aliasing`, for the measurement alone, which lets clang assume a number written into a list
+changes neither its address nor its length: most of what this task would let it assume, but for lists of bytes and of pointers. `ecs` took 0.137 s against 0.142, and of LangArena's
+49 tasks all but two were within 6% either way, most within 2%. The two gained more: `Sort::Merge` (0.90) and `Compress::HuffDecode` (0.84), and the second moves as much between builds that
+change nothing in it. So there is little here to pay for a new promise in the language; where a loop in `std` needs it, reading the address once does it (T-1542).
+
 Done when:
 
 - `partition_branchless` and `network_sort` lose their hand-written `let data = m_data`

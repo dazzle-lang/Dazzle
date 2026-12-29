@@ -15,3 +15,4 @@ lengths 0..300 in six orders, u8 true i64 true 32 bytes true 40 bytes true
 orders that are not strict keep every element: true
 500 small by <=: true
 300 tokens by <= dropped exactly once: true
+shapes: 0 wrong

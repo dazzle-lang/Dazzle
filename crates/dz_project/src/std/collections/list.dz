@@ -401,7 +401,10 @@ pub struct List<view T> {
     /// of equal ones in one pass, as Rust's and pdqsort's are (T-0486). `xs.sort()` does the
     /// same by `<` for elements that are `Ord`.
     /// @param before whether its first argument goes before its second
+    #[inline]
     pub fn sort_by(&mut self, before: view fn(&T, &T) -> bool) kills self@items {
+        // Inlined, with all it calls but the heapsort, so the C compiler makes the sort again for
+        // the function it is given and compares in place (T-1468).
         self.sort_in(&ByFunction<T>{}, before)
     }
 
@@ -411,6 +414,7 @@ pub struct List<view T> {
     /// sorts 1.7 times as long as GCC's, which clones the sort for the constant (T-0486).
     /// @param order what to sort by
     /// @param f the function the order was made from, handed to every comparison
+    #[inline]
     pub(module) fn sort_in<view O: SortOrder<T>>(&mut self, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         if m_len < 2 {
             return
@@ -422,20 +426,42 @@ pub struct List<view T> {
             depth += 2
             n /= 2
         }
-        self.introsort(0, m_len, depth, order, f)
+        if m_len <= LIST_INSERTION_RUN {
+            self.short_sort(0, m_len, order, f)
+        } else {
+            self.introsort(depth, order, f)
+        }
     }
 
-    /// Sort the elements in `start..end`, splitting at most `levels` deep before what is left
-    /// goes to heapsort. The smaller side of each split is sorted by a call, the larger by the
-    /// loop, so the calls nest no deeper than log2(n).
-    fn introsort<view O: SortOrder<T>>(&mut self, start: usize, end: usize, levels: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
-        let mut lo = start
-        let mut hi = end
+    /// Sort more than a few elements, splitting at most `levels` deep before what is left goes to
+    /// heapsort. Of each split the larger side waits and the smaller is sorted first, so no more
+    /// than log2(n) wait at once. They wait in arrays here, rather than each being sorted by a call:
+    /// a function that calls itself cannot be inlined, and would call the comparison through its
+    /// pointer (T-1468).
+    #[inline]
+    fn introsort<view O: SortOrder<T>>(&mut self, levels: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
+        let mut from: [LIST_WAITING]usize
+        let mut to: [LIST_WAITING]usize
+        let mut left: [LIST_WAITING]u8
+        let mut waiting: usize = 0
+        let mut lo: usize = 0
+        let mut hi = m_len
         let mut depth = levels
-        while hi - lo > LIST_INSERTION_RUN {
-            if depth == 0 {
-                self.heapsort(lo, hi, order, f)
-                return
+        loop {
+            if hi - lo <= LIST_INSERTION_RUN || depth == 0 {
+                if depth == 0 && hi - lo > LIST_INSERTION_RUN {
+                    self.heapsort(lo, hi, order, f)
+                } else {
+                    self.short_sort(lo, hi, order, f)
+                }
+                if waiting == 0 {
+                    return
+                }
+                waiting -= 1
+                lo = from[waiting]
+                hi = to[waiting]
+                depth = left[waiting] as usize
+                continue
             }
             depth -= 1
             let mut p: usize = 0
@@ -454,14 +480,23 @@ pub struct List<view T> {
             } else {
                 p = self.partition(lo, hi, order, f)
             }
+            left[waiting] = depth as u8
             if p - lo < hi - p {
-                self.introsort(lo, p, depth, order, f)
-                lo = p + 1
-            } else {
-                self.introsort(p + 1, hi, depth, order, f)
+                from[waiting] = p + 1
+                to[waiting] = hi
                 hi = p
+            } else {
+                from[waiting] = lo
+                to[waiting] = p
+                lo = p + 1
             }
+            waiting += 1
         }
+    }
+
+    /// Sort at most a few elements, `lo..hi`.
+    #[inline]
+    fn short_sort<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         if T::is_relocatable && sizeof(T) <= LIST_BRANCHLESS_SIZE {
             self.network_sort(lo, hi, order, f)
         } else {
@@ -474,6 +509,7 @@ pub struct List<view T> {
     /// the pivot, which is at that index, and every element after it is not before it.
     /// Elements equal to the pivot stop both scans, so a run of equal elements splits in
     /// the middle rather than to one side.
+    #[inline]
     fn partition<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) -> usize kills self@items {
         self.median_to(lo, hi, order, f)
         let last = hi - 1
@@ -516,6 +552,7 @@ pub struct List<view T> {
     /// (Rust's cyclic Lomuto). Only for elements that move as bytes, since an element may be
     /// moved onto itself, and are small, since every element is moved
     /// (`LIST_BRANCHLESS_SIZE`).
+    #[inline]
     fn partition_branchless<view O: SortOrder<T>>(
         &mut self,
         lo: usize,
@@ -573,6 +610,7 @@ pub struct List<view T> {
 
     /// Put the median of the first, middle and last of `lo..hi` at `lo`, as the pivot, and
     /// leave at `hi - 1` an element not before it.
+    #[inline]
     fn median_to<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let mid = lo + (hi - lo) / 2
         let last = hi - 1
@@ -598,6 +636,7 @@ pub struct List<view T> {
     /// element: 1.2 a key over a whole sort, against Rust's 0.4 (T-0487). Rust sorts its
     /// short runs with networks too. Only for elements that move as bytes and are small, as
     /// `partition_branchless`, since a pair is moved whether it swaps or not.
+    #[inline]
     fn network_sort<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let n = hi - lo
         let mut c = LIST_NETWORK_AT[n] as usize
@@ -622,6 +661,7 @@ pub struct List<view T> {
     }
 
     /// Sort a short run `lo..hi`, each element moved back past the ones after it.
+    #[inline]
     fn insertion_sort<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let mut i = lo + 1
         while i < hi {
@@ -675,6 +715,7 @@ pub struct List<view T> {
     }
 
     /// `swap` without its checks, for indices the sort has already kept in range.
+    #[inline]
     fn exchange(&mut self, i: usize, j: usize) kills self@items {
         if i == j {
             return
@@ -906,6 +947,11 @@ impl<view T: Hash> Hash for List<T> {
 /// Runs this short or shorter are sorted by a network, or insertion sorted: on so few
 /// elements it is faster than splitting again. At most `LIST_NETWORK`'s largest length.
 const LIST_INSERTION_RUN: usize = 16
+
+/// The parts of a list that can wait to be sorted at once: each is at least as long as all that is
+/// sorted before it, and longer than a short run, so this many take more elements than there is
+/// memory for.
+const LIST_WAITING: usize = 60
 
 /// A sorting network for every run length from 2 to 16, as pairs of positions in the run:
 /// the network for length `n` is the pairs from `LIST_NETWORK_AT[n]` to `LIST_NETWORK_AT[n +

@@ -359,10 +359,74 @@ fn not_strict() {
     println!("300 tokens by <= dropped exactly once: {}", DROPS - before == 300)
 }
 
+struct Row {
+    pub key: i32
+    pub place: i32
+    pub rest: [9]i32
+}
+
+fn split_badly(shape: i32, n: i32, i: i32) -> i32 {
+    if shape == 0 { return i }
+    if shape == 1 { return n - i }
+    if shape == 2 { return if i < n / 2 { i } else { n - i } }
+    if shape == 3 { return if i % 2 == 0 { i } else { n - i } }
+    if shape == 4 { return i % 7 }
+    if shape == 5 { return 1 }
+    if shape == 6 { return if i == n - 1 { 0 } else { i + 1 } }
+    // Bad for a quicksort that takes the middle of three: small ones where it looks.
+    if shape == 7 { return if i % 2 == 1 { i } else { (i * 7919) % n } }
+    return (i * 31337) % 1009
+}
+
+// Orders a quicksort splits badly, of plain numbers, of elements too wide to sort without
+// branches and of ones that move; and a comparison that is no order, which may leave any order
+// but every element.
+fn shapes() {
+    let mut wrong = 0
+    for shape in 0..9 {
+        for n in [15, 16, 17, 33, 100, 1000, 5000] {
+            let mut plain = List<i32>()
+            let mut wide = List<Row>()
+            let mut names = List<String>()
+            let mut any = List<i32>()
+            let mut sum = 0
+            for i in 0..n {
+                let v = split_badly(shape, n, i)
+                plain.push(v)
+                wide.push(Row{ key: v, place: i, rest: [v, 0, 0, 0, 0, 0, 0, 0, v] })
+                names.push(format!("{:06}", v))
+                any.push(v)
+                sum += v
+            }
+            let mut calls = 0
+            plain.sort_by(fn(a, b) { calls += 1; return b < a })
+            wide.sort_by(fn(a, b) { return a.key < b.key })
+            names.sort_by(fn(a, b) { return b < a })
+            let mut turn = 0
+            any.sort_by(fn(_a, _b) { turn += 1; return turn % 3 != 0 })
+            wrong += (calls > n * 60) as i32
+            let (mut s, mut w, mut places) = (plain[0], wide[0].key, wide[0].place)
+            let mut a = any[0]
+            for i in 1..n as usize {
+                wrong += (plain[i - 1] < plain[i]) as i32
+                wrong += (wide[i - 1].key > wide[i].key || wide[i].rest[8] != wide[i].key) as i32
+                wrong += (names[i - 1] < names[i]) as i32
+                s += plain[i]
+                w += wide[i].key
+                places += wide[i].place
+                a += any[i]
+            }
+            wrong += (s != sum || w != sum || a != sum || places != n * (n - 1) / 2) as i32
+        }
+    }
+    println!("shapes: {} wrong", wrong)
+}
+
 fn main() {
     integers()
     move_only()
     text()
     networks()
     not_strict()
+    shapes()
 }
