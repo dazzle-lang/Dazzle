@@ -13222,10 +13222,13 @@ body method File::flush !-> void
   param _0 self: File
   block
     if: void
-      unary !: bool
-        call file_flush: bool
-          field #0: usize
-            local _0 self: File
+      binary &&: bool
+        field #3: bool
+          local _0 self: File
+        unary !: bool
+          call file_flush: bool
+            field #0: usize
+              local _0 self: File
       block
         return: !
           builtin error: !-> !

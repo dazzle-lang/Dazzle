@@ -28,6 +28,7 @@ created true true
 text 22 bytes, exists true is_file true is_dir false
 bytes 5 250 255
 read and written: 2 250 255 at 5
+read past a flush: 1 1 at 2
 held 0 1 77 250 255
 a zero in a name: false false
 nothing opened: true

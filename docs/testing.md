@@ -628,7 +628,7 @@ python3 tools/fuzz_mix.py --seed=41 --cut            # one that fails, cut down 
 python3 tools/fuzz_mix.py --count=50 --on=tcc,clif   # the Cranelift backend against C (T-1060)
 ```
 
-**`tools/fuzz_std.py`** (T-1260) is the one for the library. It does things at random to the containers, to text,
+**`tools/fuzz_std.py`** (T-1260) is the one for the library. It does things at random to the containers, `Rc`s, channels, files, paths, to text,
 numbers, vectors, quaternions and matrices, and holds each answer to a model in Python. It counts the values
 alive after each operation, and asks that what is out of range panics, at that line. Run it after a change to `std`,
 or to how the C formats, parses or computes numbers.

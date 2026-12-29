@@ -77,6 +77,15 @@ fn disk(root: &Path) !-> void {
         let n = both.read(two[..]) or return
         println!("read and written: {} {} {} at {}", n, two[0], two[1], both.position() or 0)
     }
+    {
+        // A flush between two reads, where there is nothing to hand over, moves nothing (T-1553).
+        let mut both = File::open(&bin_path, .ReadWrite) or return
+        let mut one: [1]u8
+        let _ = both.read(one[..]) or return
+        both.flush() or return
+        let n = both.read(one[..]) or return
+        println!("read past a flush: {} {} at {}", n, one[0], both.position() or 0)
+    }
     let over = File::read_bytes(&bin_path) or return
     println!("held {} {} {} {} {}", over[0], over[1], over[2], over[3], over[4])
 

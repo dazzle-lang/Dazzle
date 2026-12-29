@@ -376,6 +376,94 @@ fn say_opt_at(i: usize?) {
     }
 }
 
+/// One that owns others, and knows whose it is.
+struct Node {
+    pub v:    Loud
+    pub kids: List<Rc<Node>>
+    pub up:   Weak<Node>
+}
+
+fn sum_of(n: &Node) -> i32 {
+    let mut all = n.v.n()
+    for &one in n.kids {
+        if let &x = one {
+            all += sum_of(&x)
+        }
+    }
+    return all
+}
+
+fn bytes_of(n: i32, k: i32) -> List<u8> {
+    let mut xs = List<u8>()
+    for i in 0..n {
+        xs.push(((i * k + i / 7) & 255) as u8)
+    }
+    return xs
+}
+
+fn say_bytes(xs: &[]u8) {
+    let mut h: u32 = 0
+    for x in xs {
+        h = h.wrapping_mul(31).wrapping_add(x as u32)
+    }
+    print!("{}:{} ", xs.len, h)
+}
+
+fn say_bytes_of(p: &Path) {
+    let xs = File::read_bytes(p) or {
+        ignore
+        print!("none ")
+        return
+    }
+    say_bytes(xs.as_slice())
+}
+
+/// A file's bytes, and how long a text it is.
+fn say_file(p: &Path) {
+    say_bytes_of(p)
+    let s = File::read_text(p) or { e ->
+        print!("{} ", if e.code == IoError::InvalidData as u32 { "bad" } else { "none" })
+        return
+    }
+    print!("{} ", s.byte_len())
+}
+
+fn append(p: &Path, n: i32, k: i32) -> bool {
+    let mut f = File::open(p, .Append) or { ignore; return false }
+    // In two halves, the second of which goes after the first.
+    let xs = bytes_of(n, k)
+    f.write(xs[..xs.len() / 2]) or { ignore; return false }
+    f.write(xs[xs.len() / 2..]) or { ignore; return false }
+    return true
+}
+
+fn read_some(f: &mut File, n: i32) !-> void {
+    let mut xs = List<u8>()
+    xs.resize(n as usize)
+    let got = f.read(xs.as_mut_slice()) or return
+    say_bytes(xs[..got])
+}
+
+fn write_some(f: &mut File, n: i32, k: i32) !-> void {
+    f.write(bytes_of(n, k).as_slice()) or return
+}
+
+/// Takes a folder away, with all it holds.
+fn clean(p: &Path) {
+    let all = Directory::list(p) or {
+        ignore
+        return
+    }
+    for &e in all {
+        if e.is_dir() {
+            clean(&e)
+        } else {
+            File::remove(&e) or { ignore }
+        }
+    }
+    Directory::remove(p) or { ignore }
+}
+
 fn say_v2(v: Vec2) {
     print!("{} {} ", v.x, v.y)
 }
@@ -2430,10 +2518,623 @@ def matrices_case(r):
     return c
 
 
+# --- shared ownership, channels, time, paths and files ---
+
+class Shared:
+    """Values owned by counted handles: `[value, handles]` each, gone when none is left."""
+
+    def __init__(self):
+        self.all = []
+
+    def __iter__(self):
+        return iter([v for v, n in self.all if n])
+
+    def make(self, v):
+        self.all.append([v, 1])
+        return len(self.all) - 1
+
+    def more(self, o):
+        if o is not None:
+            self.all[o][1] += 1
+        return o
+
+    def less(self, o):
+        if o is not None:
+            self.all[o][1] -= 1
+
+    def there(self, o):
+        return o is not None and self.all[o][1] > 0
+
+
+def rcs_case(r):
+    """`Rc`s and `Weak`s of a few values, made, copied, written, put for one another and let go."""
+    c = Case(r, "rcs")
+    kind = r.choice(KINDS)
+    t = kind.name
+    m = c.held(kind, Shared())
+    rs, ws = [], []
+    c.head = [f"let mut rs = List<Rc<{t}>>()", f"let mut ws = List<Weak<{t}>>()"]
+    said = lambda o: str(m.all[o][0]) if m.there(o) else "none"
+    for _ in range(r.randrange(12, 34)):
+        o = r.choice(["make"] * 4 + ["copy"] * 3 + ["put", "put", "null", "pop", "pop", "take", "swap", "moved", "write", "write",
+                     "weak", "weak", "weak", "wcopy", "wput", "wpop", "guard", "guard", "wwrite", "clear", "insert", "same"])
+        i, j = (r.randrange(len(rs)) if rs else 0 for _ in range(2))
+        k, q = (r.randrange(len(ws)) if ws else 0 for _ in range(2))
+        v = some_n(r, kind, 9999)
+        if o == "make":
+            rs.append(m.make(v))
+            c.op(f"rs.push(Rc<{t}>({kind.mk(v)}))")
+        elif o == "clear":
+            if r.random() < 0.3:
+                for x in rs:
+                    m.less(x)
+                rs = []
+                c.op("rs.clear()")
+        elif o in ("wcopy", "wput", "wpop", "guard", "wwrite"):
+            if not ws:
+                continue
+            if o == "wcopy":
+                ws.append(ws[k])
+                c.op(f"ws.push(ws[{k}].clone())")
+            elif o == "wput":
+                ws[k] = ws[q]
+                c.op(f"ws[{k}] = ws[{q}].clone()")
+            elif o == "wpop":
+                ws.pop(k)
+                c.op(f"let _ = ws.remove_at({k})")
+            elif o == "guard":
+                rs.append(m.more(ws[k]) if m.there(ws[k]) else None)
+                c.op(f"rs.push(ws[{k}].guard())\nprint!(\"{{}} \", ws[{k}] == null)", str(rs[-1] is None).lower())
+            else:
+                if m.there(ws[k]):
+                    m.all[ws[k]][0] = v
+                c.op(f"if let &mut x = ws[{k}] {{ x = {kind.mk(v)} }} else {{ print!(\"none \") }}",
+                     "" if m.there(ws[k]) else "none")
+        elif not rs:
+            continue
+        elif o == "copy":
+            rs.append(m.more(rs[i]))
+            c.op(f"rs.push(rs[{i}].clone())")
+        elif o == "insert":
+            rs.insert(j, m.more(rs[i]))
+            c.op(f"let one = rs[{i}].clone()\nrs.insert_at({j}, one)")
+        elif o == "put":
+            m.more(rs[j])
+            m.less(rs[i])
+            rs[i] = rs[j]
+            c.op(f"rs[{i}] = rs[{j}].clone()")
+        elif o == "null":
+            m.less(rs[i])
+            rs[i] = None
+            c.op(f"rs[{i}] = null")
+        elif o == "pop":
+            was = rs.pop(i)
+            n = m.all[was][1] if was is not None else 0
+            m.less(was)
+            c.op(f"let one = rs.remove_at({i})\nprint!(\"{{}} \", one.count())", str(n))
+        elif o == "take":
+            was, rs[i] = rs[i], None
+            n = said(was)
+            m.less(was)
+            c.op(f"let one = take(&mut rs[{i}])\nif let &x = one {{ print!(\"{{}} \", x.n()) }} else {{ print!(\"none \") }}\n"
+                 f"print!(\"{{}} \", rs[{i}] == null)", f"{n} true")
+        elif o == "swap":
+            if len(rs) > 1:
+                rs[i], rs[j] = rs[j], rs[i]
+                c.op(f"rs.swap({i}, {j})")
+        elif o == "moved":
+            was = rs.pop()
+            rs.append(was)
+            c.op(f"let one = rs.pop() or return\nlet two = one\nrs.push(two)")
+        elif o == "write":
+            if m.there(rs[i]):
+                m.all[rs[i]][0] = v
+            c.op(f"if let &mut x = rs[{i}] {{ x = {kind.mk(v)} }} else {{ print!(\"none \") }}", "" if m.there(rs[i]) else "none")
+        elif o == "weak":
+            ws.append(rs[i])
+            c.op(f"ws.push(Weak(&rs[{i}]))")
+        elif o == "same":
+            c.op(f"if let &x = rs[{i}] {{\n    let y = rs[{j}] or return\n    print!(\"{{}} {{}} \", x.n(), y.n())\n}}"
+                 if rs[j] is not None else f"print!(\"{{}} \", rs[{j}] == null)",
+                 ("" if rs[i] is None else f"{said(rs[i])} {said(rs[j])}") if rs[j] is not None else "true")
+        what = r.randrange(3)
+        if what == 0:
+            c.op("for &one in rs { if let &x = one { print!(\"{} \", x.n()) } else { print!(\"none \") } }", shown(map(said, rs)))
+        elif what == 1:
+            c.op("for &one in ws { if let &x = one { print!(\"{} \", x.n()) } else { print!(\"none \") } }", shown(map(said, ws)))
+        elif rs:
+            i = r.randrange(len(rs))
+            strong, weak = (m.all[rs[i]][1], ws.count(rs[i])) if rs[i] is not None else (0, 0)
+            c.op(f"print!(\"{{}} {{}} \", rs[{i}].count(), rs[{i}].weak_count())", f"{strong} {weak}")
+    return c
+
+
+class Tree(Shared):
+    """Nodes that own others: letting go of the last handle to one lets go of its own."""
+
+    def __init__(self):
+        super().__init__()
+        self.kids, self.up = {}, {}
+
+    def grow(self, v):
+        o = self.make(v)
+        self.kids[o], self.up[o] = [], None
+        return o
+
+    def less(self, o):
+        todo = [o]
+        while todo:
+            o = todo.pop()
+            if o is None:
+                continue
+            self.all[o][1] -= 1
+            if not self.all[o][1]:
+                todo += self.kids[o]
+                self.kids[o] = []
+
+    def total(self, o):
+        return self.all[o][0] + sum(map(self.total, self.kids[o]))
+
+
+def trees_case(r):
+    """Nodes that own their children by `Rc` and know their parent by `Weak`, never in a ring."""
+    c = Case(r, "trees")
+    loud = next(k for k in KINDS if k.name == "Loud")
+    m = c.held(loud, Tree())
+    ns = []
+    c.head = ["let mut ns = List<Rc<Node>>()"]
+    for _ in range(r.randrange(12, 34)):
+        o = r.choice(["make"] * 4 + ["adopt"] * 5 + ["let go"] * 3 + ["orphan", "orphan", "up", "sum", "sum", "first", "deep"])
+        i, j = (r.randrange(len(ns)) if ns else 0 for _ in range(2))
+        v = r.randrange(100)
+        if o == "make":
+            ns.append(m.grow(v))
+            c.op(f"ns.push(Rc(Node{{ v: mk<Loud>({v}) }}))")
+        elif o == "deep":
+            n = r.choice([2, 5, 300])
+            top = below = None
+            for d in range(n):
+                top = m.grow(d % 100)
+                if below is not None:
+                    m.kids[top].append(below)
+                    m.up[below] = top
+                below = top
+            ns.append(top)
+            c.op(f"let mut top = Rc(Node{{ v: mk<Loud>(0) }})\nfor d in 1..{n} {{\n    let mut over = Rc(Node{{ v: mk<Loud>(d % 100) }})\n"
+                 "    if let &mut x = top { x.up = Weak(&over) }\n    if let &mut x = over { x.kids.push(top) }\n    top = over\n}\nns.push(top)")
+        elif not ns:
+            continue
+        elif o == "adopt":
+            # One made later owns one made earlier, so that no ring is made.
+            i, j = (i, j) if ns[i] > ns[j] else (j, i)
+            if ns[i] == ns[j]:
+                continue
+            m.kids[ns[i]].append(m.more(ns[j]))
+            m.up[ns[j]] = ns[i]
+            c.op(f"let kid = ns[{j}].clone()\nlet over = Weak(&ns[{i}])\nif let &mut x = ns[{i}] {{ x.kids.push(kid) }}\n"
+                 f"if let &mut x = ns[{j}] {{ x.up = over }}")
+        elif o == "let go":
+            m.less(ns.pop(i))
+            c.op(f"let _ = ns.remove_at({i})")
+        elif o == "orphan":
+            kids = m.kids[ns[i]]
+            if r.random() < 0.5 and kids:
+                m.less(kids.pop())
+                c.op(f"if let &mut x = ns[{i}] {{ let _ = x.kids.pop() }}")
+            else:
+                m.kids[ns[i]] = []
+                for k in kids:
+                    m.less(k)
+                c.op(f"if let &mut x = ns[{i}] {{ x.kids.clear() }}")
+        elif o == "up":
+            up = m.up[ns[i]]
+            c.op(f"if let &x = ns[{i}] {{\n    if let &u = x.up {{ print!(\"{{}} \", u.v.n()) }} else {{ print!(\"none \") }}\n}}",
+                 str(m.all[up][0]) if m.there(up) else "none")
+        elif o == "sum":
+            c.op(f"if let &x = ns[{i}] {{ print!(\"{{}} \", sum_of(&x)) }}", str(m.total(ns[i])))
+        elif o == "first":
+            # The first child takes its parent's place, which may drop the parent under it.
+            kids = m.kids[ns[i]]
+            if not kids:
+                continue
+            was, ns[i] = ns[i], m.more(kids[0])
+            m.less(was)
+            c.op(f"let mut one: Rc<Node> = null\nif let &x = ns[{i}] {{ one = x.kids[0].clone() }}\nns[{i}] = one")
+        if ns:
+            i = r.randrange(len(ns))
+            c.op(f"print!(\"{{}} \", ns[{i}].count())", str(m.all[ns[i]][1]))
+    return c
+
+
+def channels_case(r):
+    """One thread at both ends of a channel: what is sent is received, in order, or dropped with it."""
+    c = Case(r, "channels")
+    kind = r.choice(KINDS)
+    t = kind.name
+    q = c.held(kind, [])
+    senders, open_ = 1, True
+    c.head = [f"let (tx, end_of_it) = channel<{t}>()", f"let mut rx: Receiver<{t}>? = end_of_it",
+              f"let mut txs = List<Sender<{t}>>()", "txs.push(tx)"]
+    for _ in range(r.randrange(8, 30)):
+        o = r.choice(["send"] * 6 + ["try"] * 4 + ["recv"] * 4 + ["copy", "copy", "gone", "gone", "many", "close"])
+        i = r.randrange(senders) if senders else 0
+        v = some_n(r, kind, 9999)
+        if o in ("send", "many", "copy", "gone") and not senders:
+            continue
+        if o == "send":
+            if open_:
+                q.append(v)
+            c.op(f"print!(\"{{}} \", txs[{i}].send({kind.mk(v)}))", str(open_).lower())
+        elif o == "many":
+            n = few(r)
+            if open_:
+                q += range(n)
+            c.op(f"let mut n = 0\nfor i in 0..{n} {{ if txs[i as usize % txs.len()].send(mk<{t}>(i)) {{ n += 1 }} }}\nprint!(\"{{}} \", n)",
+                 str(n if open_ else 0))
+        elif o == "copy":
+            senders += 1
+            c.op(f"txs.push(txs[{i}].clone())")
+        elif o == "gone":
+            if r.random() < 0.6 or senders > 1:
+                senders -= 1
+                c.op(f"let _ = txs.remove_at({i})")
+        elif o == "close":
+            if r.random() < 0.4:
+                q.clear()
+                open_ = False
+                c.op("rx = none")
+        elif open_ and (o == "try" or q or not senders):
+            got = str(q.pop(0)) if q else "none"
+            c.op(f"if let &e = rx {{ say(e.{'try_recv' if o == 'try' else 'recv'}()) }}", got)
+    return c
+
+
+LONGEST = 2 ** 64 - 1
+
+
+def durations_case(r):
+    """A `Duration` is a count of nanoseconds that stops at its two ends."""
+    c = Case(r, "durations")
+
+    def some():
+        n = r.choice([0, 1, 999, 1000, 10 ** 9 - 1, 10 ** 9, LONGEST, LONGEST - 1, r.getrandbits(64) >> r.randrange(64), r.randrange(10 ** 10)])
+        how = r.randrange(6)
+        if how < 4:
+            name, each = [("nanos", 1), ("micros", 10 ** 3), ("millis", 10 ** 6), ("secs", 10 ** 9)][how]
+            return f"Duration::from_{name}(({n} as u64))", min(n * each, LONGEST)
+        single = how == 5
+        x = r.choice([some_float(r, single), abs(some_float(r, single)), r.randrange(10 ** 6) / r.choice([1, 60, 1000])])
+        x = f32(x) if single else x
+        code = f"Duration::from_secs_f{32 if single else 64}({lit_float(x, single)})"
+        if not x > 0:
+            return code, 0
+        n = x * 1e9
+        if math.isinf(n) or n >= 2 ** 64:
+            return code, LONGEST
+        low = math.floor(n)
+        return code, int(low + (n - low >= 0.5))
+    c.head = ["let mut d = Duration{}"]
+    d = 0
+    for _ in range(r.randrange(8, 24)):
+        code, n = some()
+        o = r.choice(["new", "add", "sub", "from", "compare", "whole", "floats", "zero"])
+        if o == "new":
+            d = n
+            c.op(f"d = {code}\nprint!(\"{{}} \", d.as_nanos())", str(d))
+        elif o == "add":
+            d = min(d + n, LONGEST)
+            c.op(f"d = d + {code}\nprint!(\"{{}} \", d.as_nanos())", str(d))
+        elif o == "sub":
+            d = max(d - n, 0)
+            c.op(f"d = d - {code}\nprint!(\"{{}} \", d.as_nanos())", str(d))
+        elif o == "from":
+            d = max(n - d, 0)
+            c.op(f"d = {code} - d\nprint!(\"{{}} \", d.as_nanos())", str(d))
+        elif o == "compare":
+            c.op(f"let e = {code}\nprint!(\"{{}} {{}} {{}} {{}} {{}} \", d < e, d <= e, d == e, d != e, d > e)",
+                 shown(str(x).lower() for x in (d < n, d <= n, d == n, d != n, d > n)))
+        elif o == "whole":
+            c.op("print!(\"{} {} {} \", d.as_micros(), d.as_millis(), d.as_secs())", f"{d // 10**3} {d // 10**6} {d // 10**9}")
+        elif o == "floats":
+            x = float(d) / 1e9
+            c.op("print!(\"{} {} \", d.as_secs_f64(), d.as_secs_f32())", f"{shortest(x, False)} {shortest(f32(x), True)}")
+        else:
+            c.op("print!(\"{} \", d.is_zero())", str(d == 0).lower())
+    return c
+
+
+PARTS = ["a", "b.png", "c.tar.gz", ".git", "..", ".", "...", "..rc", "é.é", "x y", "end.", ".a.b", "C:", "c:", "a:b", "€", "z" * 40,
+         "1:", "A.B", "€:"]
+
+
+def plain_path(b):
+    """The text of `Path(b)`, in bytes."""
+    end = len(b)
+    while end > 1 and b[end - 1] in b"/\\" and not (end == 3 and b[1:2] == b":"):
+        end -= 1
+    return b[:end].replace(b"\\", b"/")
+
+
+def paths_case(r):
+    """A path's parts, against the same rules on Python's bytes."""
+    c = Case(r, "paths")
+
+    def some():
+        s = r.choice(["", "", "", "/", "\\", "C:/", "c:\\", "//", "1:/"])
+        for _ in range(r.choice([0, 1, 1, 2, 3])):
+            s += r.choice(PARTS) + r.choice(["/", "/", "\\", "//", ""])
+        return s + (r.choice(PARTS) if r.random() < 0.4 else "")
+    absolute = lambda b: b[:1] == b"/" or len(b) >= 2 and b[:1].isalpha() and b[1:2] == b":" and b[2:3] in (b"", b"/")
+
+    def name(b):
+        if b"/" in b:
+            return b[b.rindex(b"/") + 1:]
+        return b"" if len(b) == 2 and b[1:] == b":" else b
+
+    def dot(n):
+        """Where the extension's `.` is: the last one after something that is no dot."""
+        start = len(n) - len(n.lstrip(b"."))
+        at = n.rfind(b".", start)
+        return at if at >= 0 else None
+
+    def parent(b):
+        if b"/" not in b:
+            return b""
+        at = b.rindex(b"/")
+        if at == 0:
+            return b"/"
+        return b[:3] if at == 2 and b[1:2] == b":" else plain_path(b[:at])
+
+    def join(b, part):
+        part = plain_path(part)
+        if not b or absolute(part):
+            return part
+        if not part:
+            return b
+        return b + (b"" if b.endswith(b"/") else b"/") + part
+    text = lambda b: told(b.decode())
+    s = some()
+    p = plain_path(s.encode())
+    c.head = [f"let mut p = Path({lit(s)})"]
+    for _ in range(r.randrange(8, 24)):
+        o = r.choice(["new", "new", "join", "join", "parts", "parts", "parent", "extension", "compare", "asks", "back"])
+        s = some()
+        b = s.encode()
+        if o == "new":
+            p = plain_path(b)
+            c.op(f"p = Path({lit(s)})")
+        elif o == "join":
+            p = join(p, b)
+            c.op(f"p = {r.choice(['p.join({})', 'p / {}']).format(lit(s))}")
+        elif o == "parts":
+            n = name(p)
+            at = dot(n)
+            c.op("say_text(p.file_name())\nsay_text(p.stem())\nsay_text(p.extension())",
+                 " ".join([text(n), text(n if at is None else n[:at]), text(b"" if at is None else n[at + 1:])]))
+        elif o == "parent":
+            p = parent(p)
+            c.op("p = p.parent()")
+        elif o == "extension":
+            e = r.choice(["", "png", "tar.gz", "é", "a/b", "x\\", "."])
+            n = name(p)
+            if n not in (b"", b".", b".."):
+                at = dot(n)
+                base = p if at is None else p[:len(p) - len(n) + at]
+                p = plain_path(base + (b"." + plain_path(e.encode()) if e else b""))
+            c.op(f"p = p.with_extension({lit(e)})")
+        elif o == "compare":
+            q = plain_path(b) if r.random() < 0.7 else p
+            code = f"let q = Path({lit(s)})" if q is not p else "let q = p.clone()"
+            c.op(f"{code}\nprint!(\"{{}} {{}} {{}} {{}} \", p == q, p < q, p > q, p.hash() == q.hash())",
+                 shown(str(x).lower() for x in (p == q, p < q, p > q, p == q)))
+        elif o == "asks":
+            c.op("print!(\"{} {} \", p.is_absolute(), p.is_empty())", f"{str(absolute(p)).lower()} {str(not p).lower()}")
+        else:
+            # Its parent and its name are the path again.
+            n = name(p)
+            if n and parent(p):
+                c.op("print!(\"{} \", p.parent() / p.file_name() == p)", str(join(parent(p), n) == p).lower())
+        c.op("say_text(p.as_str())\nsay_text(format!(\"{}\", p).as_str())", " ".join([text(p)] * 2))
+    return c
+
+
+def file_bytes(n, k):
+    return bytes((i * k + i // 7) & 255 for i in range(n))
+
+
+def sum_of_bytes(b):
+    h = 0
+    for x in b:
+        h = (h * 31 + x) & 0xffffffff
+    return f"{len(b)}:{h}"
+
+
+def files_case(r):
+    """A folder of its own, held to a `dict` of names; and one open file, to a `bytearray` and a place."""
+    c = Case(r, "files")
+    m, folders = {}, set()
+    names = ["one", "two.txt", "three é", "sub/four"]
+    c.head = [f"let here = Path(Process::args()[0]).parent() / \"files_{r.getrandbits(40)}\"",
+              "clean(&here)", "Directory::create(&here) or { ignore; return }"]
+
+    def some():
+        n = r.choice([0, 1, 2, 511, 512, 513, 4095, 4096, 4097, r.randrange(3000), r.randrange(20000)])
+        k = r.randrange(1, 256)
+        return n, k, file_bytes(n, k)
+    there = lambda a: "/" not in a or a.split("/")[0] in folders
+    for _ in range(r.randrange(8, 22)):
+        o = r.choice(["write"] * 3 + ["text", "text", "append", "read", "read", "copy", "rename", "remove", "list", "ask", "folder", "unfolder",
+                      "handle", "handle", "handle"])
+        a, b = r.sample(names, 2)
+        n, k, data = some()
+        if o == "write":
+            if there(a):
+                m[a] = data
+            c.op(f"let xs = bytes_of({n}, {k})\nlet mut ok = true\nFile::write_bytes(&(here / {lit(a)}), xs.as_slice()) or {{ ok = false\n    ignore }}\n"
+                 "print!(\"{} \", ok)", str(there(a)).lower())
+        elif o == "text":
+            s = some_text(r, long=r.random() < 0.2)
+            if there(a):
+                m[a] = s.encode()
+            c.op(f"let mut ok = true\nFile::write_text(&(here / {lit(a)}), {lit(s)}) or {{ ok = false\n    ignore }}\nprint!(\"{{}} \", ok)",
+                 str(there(a)).lower())
+        elif o == "append":
+            if there(a):
+                m[a] = m.get(a, b"") + data
+            c.op(f"print!(\"{{}} \", append(&(here / {lit(a)}), {n}, {k}))\nsay_bytes_of(&(here / {lit(a)}))",
+                 f"{str(there(a)).lower()} {sum_of_bytes(m[a]) if a in m else 'none'}")
+        elif o == "read":
+            got = m.get(a)
+            as_text = "none"
+            if got is not None:
+                try:
+                    got.decode()
+                    as_text = str(len(got))
+                except UnicodeDecodeError:
+                    as_text = "bad"
+            c.op(f"say_file(&(here / {lit(a)}))", f"{sum_of_bytes(got) if got is not None else 'none'} {as_text}")
+        elif o in ("copy", "rename"):
+            ok = a in m and there(b)
+            if ok:
+                m[b] = m[a]
+                if o == "rename":
+                    del m[a]
+            c.op(f"let mut ok = true\nFile::{o}(&(here / {lit(a)}), &(here / {lit(b)})) or {{ ok = false\n    ignore }}\nprint!(\"{{}} \", ok)",
+                 str(ok).lower())
+        elif o == "remove":
+            ok = m.pop(a, None) is not None
+            c.op(f"let mut ok = true\nFile::remove(&(here / {lit(a)})) or {{ ok = false\n    ignore }}\nprint!(\"{{}} \", ok)", str(ok).lower())
+        elif o == "folder":
+            folders.add("sub")
+            c.op("let mut ok = true\nDirectory::create(&(here / \"sub\")) or { ok = false\n    ignore }\nprint!(\"{} \", ok)", "true")
+        elif o == "unfolder":
+            ok = "sub" in folders and "sub/four" not in m
+            if ok:
+                folders.discard("sub")
+            c.op("let mut ok = true\nDirectory::remove(&(here / \"sub\")) or { ok = false\n    ignore }\nprint!(\"{} \", ok)", str(ok).lower())
+        elif o == "list":
+            all_ = sorted([x for x in m if "/" not in x] + list(folders), key=str.encode)
+            c.op("for &e in Directory::list(&here) or { ignore; return } { say_text(e.file_name()) }", " ".join(told(x) for x in all_))
+        elif o == "ask":
+            c.op(f"let p = here / {lit(a)}\nprint!(\"{{}} {{}} {{}} \", p.exists(), p.is_file(), p.is_dir())",
+                 f"{str(a in m).lower()} {str(a in m).lower()} false")
+        elif a in m:
+            mode = r.choice(["ReadWrite", "ReadWrite", "Append", "Write"])
+            x, at = bytearray(b"" if mode == "Write" else m[a]), 0
+            code, want = [f"let mut f = File::open(&(here / {lit(a)}), .{mode}) or {{ ignore; return }}"], []
+            # Where one opened to append starts is the C library's to say.
+            placed = mode != "Append"
+            for _ in range(r.randrange(2, 9)):
+                h = r.choice(["read", "read", "write", "write", "seek", "seek", "size", "at", "flush"])
+                if h == "read" and mode != "ReadWrite" or h == "at" and not placed:
+                    continue
+                n, k, data = some()
+                if h == "read":
+                    got = bytes(x[at:at + n])
+                    at += len(got)
+                    code.append(f"read_some(&mut f, {n}) or {{ ignore; return }}")
+                    want.append(sum_of_bytes(got))
+                elif h == "write":
+                    if not n:
+                        continue
+                    placed = True
+                    if mode == "Append":
+                        at = len(x)
+                    if at > len(x):
+                        x += bytes(at - len(x))
+                    x[at:at + n] = data
+                    at += n
+                    code.append(f"write_some(&mut f, {n}, {k}) or {{ ignore; return }}")
+                elif h == "seek":
+                    placed = True
+                    at = r.choice([0, len(x), r.randrange(len(x) + 1), r.randrange(len(x) + 600)])
+                    code.append(f"f.seek({at}) or {{ ignore; return }}")
+                elif h == "size":
+                    # Where the file is stays as it was.
+                    code.append("print!(\"{} \", f.size() or 999999)")
+                    want.append(str(len(x)))
+                elif h == "at":
+                    code.append("print!(\"{} \", f.position() or 999999)")
+                    want.append(str(at))
+                else:
+                    code.append("f.flush() or { ignore; return }")
+            m[a] = bytes(x)
+            c.op("\n".join(code), " ".join(want))
+            c.op(f"say_bytes_of(&(here / {lit(a)}))", sum_of_bytes(m[a]))
+    c.op("clean(&here)\nprint!(\"{} \", here.exists())", "false")
+    return c
+
+
+def random_case(r):
+    """The generator is SplitMix64, and what it is made into stays in its bounds."""
+    c = Case(r, "random")
+    state = r.getrandbits(64)
+    c.head = [f"Random::seed(({state} as u64))"]
+
+    def draw():
+        nonlocal state
+        state = (state + 0x9E3779B97F4A7C15) & LONGEST
+        z = state
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9 & LONGEST
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EB & LONGEST
+        return z ^ (z >> 31)
+    for _ in range(r.randrange(6, 16)):
+        o = r.choice(["u64", "u32", "f32", "f64", "chance", "range", "range", "range", "floats", "all", "vector", "seed"])
+        if o == "u64":
+            c.op("print!(\"{} \", Random::next_u64())", str(draw()))
+        elif o == "u32":
+            c.op("print!(\"{} \", Random::next_u32())", str(draw() >> 32))
+        elif o == "f32":
+            c.op("print!(\"{} \", Random::next_f32())", shortest((draw() >> 40) / 2 ** 24, True))
+        elif o == "f64":
+            c.op("print!(\"{} \", Random::next_f64())", shortest((draw() >> 11) / 2 ** 53, False))
+        elif o == "chance":
+            p = f32(r.choice([0.0, 1.0, 0.5, r.random()]))
+            c.op(f"print!(\"{{}} \", Random::chance({lit_float(p, True)}))", str((draw() >> 40) / 2 ** 24 < p).lower())
+        elif o == "seed":
+            state = r.choice([0, LONGEST, r.getrandbits(64)])
+            c.op(f"Random::seed(({state} as u64))")
+        elif o == "range":
+            t = r.choice(["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "usize", "isize"])
+            fixed = {"usize": "u64", "isize": "i64"}.get(t, t)
+            lo, hi = some_int(r, fixed), some_int(r, fixed)
+            if r.random() < 0.7:
+                lo, hi = min(lo, hi), max(lo, hi)
+            if t != fixed:
+                lo, hi = (min(max(x, -2 ** 31), 2 ** 31 - 1) for x in (lo, hi))
+            for _ in range(20):
+                draw()
+            c.op(f"let lo = {lit_int(lo, t)}\nlet hi = {lit_int(hi, t)}\nlet mut ok = true\nfor _ in 0..20 {{\n"
+                 "    let x = Random::range(lo, hi)\n    if !(if lo < hi { x >= lo && x < hi } else { x == lo }) { ok = false }\n}\n"
+                 "print!(\"{} \", ok)", "true")
+        elif o == "floats":
+            single = r.random() < 0.5
+            lo, hi = sorted(x if math.isfinite(x) else 1.0 for x in (some_float(r, single), some_float(r, single)))
+            for _ in range(20):
+                draw()
+            c.op(f"let lo = {lit_float(lo, single)}\nlet hi = {lit_float(hi, single)}\nlet mut ok = true\nfor _ in 0..20 {{\n"
+                 "    let x = Random::range(lo, hi)\n    if !(if lo < hi { x >= lo && x < hi } else { x == lo }) {\n        ok = false\n"
+                 "        print!(\"{} \", x)\n    }\n}\nprint!(\"{} \", ok)", "true")
+        elif o == "all":
+            n = r.randrange(1, 9)
+            for _ in range(400):
+                draw()
+            c.op(f"let mut seen: [{n}]i32\nfor _ in 0..400 {{ seen[Random::range<usize>(0, {n})] += 1 }}\nlet mut ok = true\n"
+                 "for x in seen { if x == 0 { ok = false } }\nprint!(\"{} \", ok)", "true")
+        else:
+            for _ in range(3):
+                draw()
+            c.op("print!(\"{} {} \", (Random::unit_vec2().length() - 1.0).abs() < 0.0001, (Random::unit_vec3().length() - 1.0).abs() < 0.0001)",
+                 "true true")
+    return c
+
+
 FAMILIES = {"list": (list_case, 5), "deque": (deque_case, 2), "map": (map_case, 4), "set": (set_case, 1), "heap": (heap_case, 1),
             "bits": (bits_case, 1), "slots": (slots_case, 2), "types": (types_case, 1), "text": (text_case, 5), "bytes": (bytes_case, 1),
             "format": (format_case, 3), "parse": (parse_case, 2), "ints": (ints_case, 2), "floats": (floats_case, 2),
-            "curves": (curves_case, 1), "vectors": (vectors_case, 2), "quats": (quats_case, 2), "matrices": (matrices_case, 2)}
+            "curves": (curves_case, 1), "vectors": (vectors_case, 2), "quats": (quats_case, 2), "matrices": (matrices_case, 2),
+            "rcs": (rcs_case, 3), "trees": (trees_case, 2), "channels": (channels_case, 2), "durations": (durations_case, 1),
+            "paths": (paths_case, 2), "files": (files_case, 2), "random": (random_case, 1)}
 
 
 def cases(seed, n, only):
