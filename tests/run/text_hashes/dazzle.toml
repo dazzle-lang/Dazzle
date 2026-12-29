@@ -1,0 +1,9 @@
+[module]
+name    = "text_hashes"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

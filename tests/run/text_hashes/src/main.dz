@@ -1,0 +1,53 @@
+// Different texts have different hashes (T-1535). A hash that reads eight bytes at a time can let
+// one byte of a word be undone by another further on: texts of digits, every fourth byte
+// changing, had one hash for two of them.
+
+fn clashes(len: usize, places: &[]usize) -> i32 {
+    let mut text = List<u8>()
+    for i in 0..len {
+        text.push(97 + (i % 26) as u8)
+    }
+    let mut count = 1
+    for _ in places {
+        count *= 10
+    }
+    let mut hashes = List<u64>(count)
+    for n in 0..count {
+        let mut left = n
+        for p in places {
+            text[p] = 48 + (left % 10) as u8
+            left /= 10
+        }
+        hashes.push(unsafe {
+            text.as_slice() as &str
+        }.hash())
+    }
+    hashes.sort()
+    let mut same = 0
+    for i in 1..hashes.len() {
+        if hashes[i] == hashes[i - 1] {
+            same += 1
+        }
+    }
+    return same
+}
+
+fn main() {
+    let places: [6]usize = [3, 7, 11, 15, 19, 23]
+    for len in 1..41 as usize {
+        let mut fit = 0 as usize
+        while fit < 4 && places[fit] < len {
+            fit += 1
+        }
+        let first = clashes(len, places[0..fit])
+        let last = if len > 23 {
+            clashes(len, places[1..6])
+        } else {
+            0
+        }
+        if first + last != 0 {
+            println!("{} bytes: {} and {}", len, first, last)
+        }
+    }
+    println!("{} {}", "a".hash() != "aa".hash(), "aa".hash() != "aaa".hash())
+}

@@ -93,14 +93,47 @@ static inline uint64_t dz_hash_mix(uint64_t x) {
     x ^= x >> 31;
     return x;
 }
-// Text by its bytes: FNV-1a, then mixed.
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+// The two halves of a 64 by 64 bit product, one over the other: every bit of `a` reaches all of it.
+static inline uint64_t dz_hash_fold(uint64_t a, uint64_t b) {
+#if defined(__SIZEOF_INT128__)
+    __extension__ typedef unsigned __int128 dz_u128;
+    dz_u128 p = (dz_u128)a * b;
+    return (uint64_t)p ^ (uint64_t)(p >> 64);
+#elif defined(_MSC_VER) && defined(_M_X64)
+    uint64_t hi, lo = _umul128(a, b, &hi);
+    return lo ^ hi;
+#else
+    uint64_t al = (uint32_t)a, ah = a >> 32, bl = (uint32_t)b, bh = b >> 32;
+    uint64_t ll = al * bl, m = ah * bl + (ll >> 32), n = al * bh + (uint32_t)m;
+    return (n << 32 | (uint32_t)ll) ^ (ah * bh + (m >> 32) + (n >> 32));
+#endif
+}
+// Text by its bytes, eight at a time (T-1535). The end shorter than eight is read as the last eight,
+// or for a text shorter than that as two that overlap, and the length tells `aa` from `aaa` then.
 static inline uint64_t dz_hash_str(dz_str s) {
-    uint64_t h = UINT64_C(0xCBF29CE484222325);
-    for (size_t i = 0; i < s.len; ++i) {
-        h ^= s.ptr[i];
-        h *= UINT64_C(0x100000001B3);
+    const uint64_t k = UINT64_C(0x9E3779B97F4A7C15);
+    const uint8_t* p = s.ptr;
+    size_t n = s.len;
+    uint64_t h = (uint64_t)n * k, w = 0;
+    if (n >= 8) {
+        const uint8_t* last = p + (n - 8);
+        for (; p < last; p += 8) {
+            memcpy(&w, p, 8);
+            h = dz_hash_fold(h ^ w, k);
+        }
+        memcpy(&w, last, 8);
+    } else if (n >= 4) {
+        uint32_t x, y;
+        memcpy(&x, p, 4);
+        memcpy(&y, p + (n - 4), 4);
+        w = (uint64_t)x << 32 | y;
+    } else if (n != 0) {
+        w = (uint64_t)p[0] | (uint64_t)p[n / 2] << 8 | (uint64_t)p[n - 1] << 16;
     }
-    return dz_hash_mix(h);
+    return dz_hash_mix(h ^ w);
 }
 // A float's `Ord::cmp` and `Eq::eq` (spec §11.2, T-0620): IEEE's order, with every NaN after
 // every number and equal to every other NaN, so `sort` and every `T: Ord` body get a total
