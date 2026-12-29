@@ -1975,6 +1975,15 @@ impl<'a> Gen<'a> {
         self.bodies.get(name).and_then(|b| lower::out_kind(self, b))
     }
 
+    /// Whether `body` is a constant whose function computes its value, `const RATE: f64 = 0.1`:
+    /// each file that reads one then has the number itself (T-1534). The one that gives the
+    /// address of its object is left alone, as a copy of it would be another object.
+    fn constant_by_value(&mut self, body: &Body) -> bool {
+        matches!(body.owner, BodyOwner::Const(_) | BodyOwner::AssocConst { .. })
+            && lower::small_body(body)
+            && lower::constant_text(self, body).is_none()
+    }
+
     /// Emits one function: its prototype, and its definition lowered from its body. A body
     /// in its out form is two: itself, and the function under its own name that returns its
     /// result struct, each copied where the body would be.
@@ -1997,7 +2006,8 @@ impl<'a> Gen<'a> {
         // `std`'s own functions are left to link-time optimisation (`copied_body`).
         let small = self.small_spans.contains(&key)
             && (req.file.ends_with(".inst.c")
-                || self.res.module_of_file(req.body.file) != Some(self.ws.prelude));
+                || self.res.module_of_file(req.body.file) != Some(self.ws.prelude))
+            || self.constant_by_value(&req.body);
         for (name, proto, def) in fns {
             self.protos.push(format!("{proto};"));
             if self.inline_spans.contains(&key) {
