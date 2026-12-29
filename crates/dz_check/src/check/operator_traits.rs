@@ -296,6 +296,11 @@ impl Body<'_, '_> {
             AssignOp::Rem => ("RemAssign", "rem_assign"),
             _ => ("AddAssign", "add_assign"),
         };
+        if op == AssignOp::Add {
+            if let Some(appended) = self.append_format(target, target_ast, value) {
+                return appended;
+            }
+        }
         // As `v * 2` is checked (spec §11.2): once to see which implementation applies, then
         // against its `Rhs`, so the `2` of `v *= 2` is the `f32` of `MulAssign<f32>` and
         // not an `i32` handed to `MulAssign<Vec2>` (T-0753).

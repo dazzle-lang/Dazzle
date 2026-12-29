@@ -391,6 +391,7 @@ a C typedef of a number's limits (T-1185)
 | `tests/run/files` | " | paths, files and folders (D-0068), names past 259 characters (T-0969); what a failure says when another came before it, and a folder used as a file (T-1263) |
 | `tests/run/files_renamed_and_copied` | " | `File::copy` and `File::rename` (T-0891): over a file already there, into a folder, of a folder with what it holds, of a file to itself, and each refusal in the same words on every system |
 | `tests/run/text_hashes` | " | texts that differ in every fourth byte have hashes of their own (T-1535) |
+| `tests/run/append_formatted` | " | numbers written straight into the `String` they are added to, read from it as it was (T-1539); a large struct a block or an arm gives (T-1540) |
 | `tests/run/math` | " | the vectors, rotations, matrices and numbers of `std/math`; angles down to a millionth of a radian (T-1261); a sine far from zero and what infinity gives (T-1538) |
 | `tests/run/empty_containers` | " | every method of every container on one with nothing in it and no memory, new or left by `take` (T-0806) |
 | `tests/run/short_strings` | `dz/tests/run.rs` | **a `String` keeping short text in place** (spec §14.2, D-0095, T-0156): grown a byte at a time across 15 bytes, truncated, cleared and refilled; `insert_str`, `remove`, `insert` of a character outside ASCII and `pop` on both sides of the line and across it; copies and a move of short and long strings, each copy independent; a string cut back under the line equal to and hashing like one built short; `reserve`; 200 strings of both kinds pushed, sorted and used as map keys. `tests/flow/view_inside_an_element.dz` holds the views it ends: into an element's text across `push`, `sort` and `swap`, and a method's reference into an element |
@@ -581,13 +582,13 @@ still accepts: its C builds with every warning an error, it runs with AddressSan
 ```bash
 python3 tools/fuzz_mutate.py target/release/dz --count 1500              # some two minutes
 python3 tools/fuzz_mutate.py target/release/dz --seed 41 --count 1 --keep
+python3 tools/fuzz_mutate.py target/release/dz --big --count 2500 --check-only
 ```
 
-python3 tools/fuzz_mutate.py target/release/dz --big --count 2500 --check-only
-**`tools/fuzz_tools.py`** (T-0879) holds `dz rename` and `dz fix` to damaging no program: a name renamed at random leaves one that prints what it did,
-and a file of `tests/errors` that is fixed has no more errors than before.
 `--big` changes the benchmarks and the examples instead, in any of their files (T-1533).
 
+**`tools/fuzz_tools.py`** (T-0879) holds `dz rename` and `dz fix` to damaging no program: a name renamed at random leaves one that prints what it did,
+and a file of `tests/errors` that is fixed has no more errors than before.
 
 ```bash
 python3 tools/fuzz_tools.py target/release/dz --count 1000              # some three minutes

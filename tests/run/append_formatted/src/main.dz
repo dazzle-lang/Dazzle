@@ -1,0 +1,120 @@
+// `out += format!(…)` of numbers alone is written straight into `out` (T-1539): what is written is
+// what the values were before, whatever they are read from.
+
+struct Log {
+    pub text:  String = String()
+    pub count: i32 = 7
+}
+
+struct Loud {
+    pub n: i32
+}
+
+impl Format for Loud {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("loud ")
+        self.n.format(f)
+    }
+}
+
+/// Dropped where the statement that made it ends, which is after the text is written.
+struct Holder {
+    log: Log = Log{}
+
+    pub fn at(&mut self) -> &mut Log in self {
+        return &mut log
+    }
+}
+
+impl Drop for Holder {
+    fn drop(&mut self) {
+        println!("dropped with {}", log.text)
+    }
+}
+
+fn holder() -> Holder {
+    return Holder{}
+}
+
+/// A large struct, which a function writes where its caller wants it (T-1540).
+struct Grid {
+    pub cells: [64]i32
+    pub at:    i32
+}
+
+fn grid(at: i32) -> Grid {
+    let mut g: Grid
+    g.at = at
+    g.cells[at as usize] = at
+    return g
+}
+
+fn next_grid(g: &Grid) -> Grid {
+    return if g.at > 2 {
+        grid(0)
+    } else {
+        grid(g.at + g.cells[g.at as usize] + 1)
+    }
+}
+
+fn add(out: &mut String, x: &f64) kills out@text {
+    out += format!("<{:>8.2}|{:<5}|{:x}>", x, true, 255)
+}
+
+fn main() {
+    // Read from the text that grows, which moves as it does.
+    let mut s = String("ab")
+    for _ in 0..3 {
+        s += format!("{}{}{},", s.byte_len(), s.as_bytes()[0], s.as_bytes()[1])
+    }
+    println!("{}", s)
+
+    let mut log = Log{}
+    for i in 0..4 {
+        log.text += format!("{} {},", log.count + i, log.text.byte_len())
+    }
+    let y = 2.5
+    add(&mut log.text, &y)
+    add(&mut s, &y)
+    println!("{}", log.text)
+    println!("{}", s)
+
+    // Text, and a type of the program: built first, then appended.
+    let mut all = [String("x"), String()]
+    all[1] += format!("{:05}{}", -42, true)
+    all[0] += format!("{}{}", all[1], all[0])
+    all[0] += format!("{}{}", all[0], 1)
+    all[1] += format!("{} {}", Loud{ n: 3 }, 0.1)
+    println!("{} {}", all[0], all[1])
+
+    // A nested one, and a value that ends the function first.
+    let mut out = String("n")
+    out += format!("{}", {
+        let mut inner = String("in")
+        inner += format!("{}{}", 1, 2)
+        inner.byte_len()
+    })
+    out += format!("{}{}", 'é', 1.5 as f32)
+    println!("{}", out)
+    println!("{}", stops(3) or String("none"))
+
+    // In what a call made, which goes as the statement ends: a lock is held until the text is in.
+    holder().at().text += format!("{}{}{}", 1234567890, 1234567890, 1234567890)
+    let shared = Mutex<Log>(Log{})
+    shared.lock().get_mut().text += format!("{}{}", 12, true)
+    println!("{}", shared.lock().get().text)
+
+    let g = unsafe {
+        grid(1)
+    }
+    let h = next_grid(&g)
+    let i = next_grid(&h)
+    println!("{} {} {}", g.cells[1], h.at, i.at)
+}
+
+fn stops(n: i32) -> String? {
+    let mut out = String("s")
+    let small: i32? = none
+    out += format!("{}{}", n, small or return none)
+    return out
+}

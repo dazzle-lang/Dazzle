@@ -1,0 +1,9 @@
+[module]
+name    = "append_formatted"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

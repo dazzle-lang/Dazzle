@@ -76,6 +76,12 @@ pub struct Formatter {
         return f
     }
 
+    /// [`string`] on one that has text already, as `out += format!(…)` uses for numbers: what is in it
+    /// may move as it grows.
+    unsafe fn appending(out: &mut String, loc: SourceLocation = #location) -> Formatter kills out@text {
+        return unsafe { Formatter::string(out, loc) }
+    }
+
     /// A formatter writing to standard output, as `print!` does. What it holds is written
     /// when it is dropped, or by `flush`.
     pub fn stdout() -> Formatter {

@@ -2,6 +2,8 @@
 source: crates/dz_flow/tests/placement.rs
 expression: out
 ---
+tests/run/append_formatted
+  src/main.dz:103:29 Log{…}  heap: passed to `Mutex<Log>`
 tests/run/append_through_a_guard
   src/main.dz:25:35 List<i32>  heap: passed to `Mutex<List<i32>>`
   src/main.dz:39:21 List<String>  heap: lent to `give`, which may build in it, and its elements sent on by `lent.get().append` (line 43)
@@ -1183,4 +1185,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-426 programs, 49 importing C++ or fetching with git left out
+427 programs, 49 importing C++ or fetching with git left out

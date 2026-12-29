@@ -37,8 +37,10 @@ impl Body<'_, '_> {
     /// as its placeholder is written, left to right.
     pub(super) fn format_macro(&mut self, e: &Expr, name: &Ident, args: &[Expr]) -> Checked {
         let which = name.name.as_str();
+        let into = self.format_into.take();
         let string = self.cx.prelude_decl("String", SymbolKind::Struct);
         let result = match which {
+            _ if into.is_some() => Ty::Void,
             "panic" => Ty::Never,
             "format" => string.map_or(Ty::Error, Ty::plain),
             _ => Ty::Void,
@@ -220,22 +222,27 @@ impl Body<'_, '_> {
                 continue;
             }
             writes.push(FormatWrite::Value);
-            if matches!(t, Ty::Ref { .. }) {
-                bound.push((v.id, t.clone()));
-                continue;
-            }
+            // What is written straight into a `String` is read before it changes: `out +=
+            // format!("{}", out.as_bytes()[0])`.
+            let (id, t) = match t {
+                Ty::Ref { inner, .. } if into.is_some() => {
+                    let read = hir::ExprKind::Deref(v.id);
+                    (self.hir.expr(*at, (**inner).clone(), read).id, &**inner)
+                }
+                Ty::Ref { .. } => {
+                    bound.push((v.id, t.clone()));
+                    continue;
+                }
+                _ => (v.id, t),
+            };
             // A C bit-field has no address, so it is referred to through a copy (§15.2).
-            let place = match self.bitfield_name(a) {
-                Some(_) => {
+            let place = match self.bitfield_name(a).is_some() || into.is_some() {
+                true => {
                     self.hir
-                        .expr(
-                            *at,
-                            t.clone(),
-                            hir::ExprKind::Cast { operand: v.id, explicit: false },
-                        )
+                        .expr(*at, t.clone(), hir::ExprKind::Cast { operand: id, explicit: false })
                         .id
                 }
-                None => v.id,
+                false => id,
             };
             let r = Ty::reference(false, t.clone());
             let kind = hir::ExprKind::Ref { mutable: false, place, temporary: true };
@@ -261,7 +268,7 @@ impl Body<'_, '_> {
         let mut outer = Vec::new();
         // `format!` builds its `String` once the arguments are in hand, and appends to it.
         let text = match (which, string) {
-            ("format", Some(string)) => {
+            ("format", Some(string)) if into.is_none() => {
                 let string_ty = Ty::plain(string);
                 let text = self.hir.local("text·", string_ty.clone(), true, span, LocalKind::Let);
                 let empty = self.hir.expr(span, Ty::Str, hir::ExprKind::Str(String::new())).id;
@@ -366,6 +373,12 @@ impl Body<'_, '_> {
             method_args: Vec::new(),
         };
         let init = match text {
+            None if into.is_some() => {
+                let (place, ty) = (into.unwrap_or(args[0]), string.map_or(Ty::Error, Ty::plain));
+                let kind = hir::ExprKind::Ref { mutable: true, place, temporary: false };
+                let out = self.hir.expr(span, Ty::reference(true, ty), kind).id;
+                hir::ExprKind::Call { callee: assoc("appending"), args: vec![out] }
+            }
             Some(text) => {
                 let ty = self.hir_local_ty(text);
                 let place = self.hir.expr(span, ty.clone(), hir::ExprKind::Local(text)).id;
@@ -399,7 +412,7 @@ impl Body<'_, '_> {
             let fresh = i == 0 && piece.is_empty() && spec.is_empty();
             let piece = self.hir.expr(fmt.span, Ty::Str, hir::ExprKind::Str(piece)).id;
             let (name, args) = match SpecRead::of(&spec) {
-                None if text.is_some() => ("begin_arg", vec![piece]),
+                None if text.is_some() || into.is_some() => ("begin_arg", vec![piece]),
                 None => ("begin_line_arg", vec![piece]),
                 Some(s) => {
                     let mut int = |ty, n: i128| {
@@ -520,6 +533,45 @@ impl Body<'_, '_> {
         let stmt = self.hir.stmt(span, hir::StmtKind::Expr(formatted));
         let block = self.hir.block(span, vec![stmt]);
         self.mk(e, Ty::Never, hir::ExprKind::Block(block))
+    }
+
+    /// `out += format!(…)` where every value is a number, a `bool` or a `char`: written straight
+    /// into `out`, with no `String` made for it (T-1539). Each value is copied first, so none is
+    /// read from `out` once it changes, and none has a `format` of the program's own, which could
+    /// see it half written. `out` is a plain place too: what a call in it made, a lock's guard, would
+    /// go before the values are written. `None` for any other, which is built and then appended.
+    pub(super) fn append_format(
+        &mut self,
+        target: &Checked,
+        target_ast: &Expr,
+        value: &Expr,
+    ) -> Option<hir::StmtKind> {
+        let ExprKind::Intrinsic { name, args } = &value.kind else { return None };
+        let string = self.cx.prelude_decl("String", SymbolKind::Struct)?;
+        let plain = |t: &Ty| {
+            let t = match t {
+                Ty::Ref { inner, .. } => &**inner,
+                t => t,
+            };
+            t.is_numeric() || matches!(t, Ty::Bool | Ty::Char)
+        };
+        if name.name != "format"
+            || args.len() < 2
+            || target.ty != Ty::plain(string)
+            || !makes_nothing(target_ast)
+        {
+            return None;
+        }
+        for a in &args[1..] {
+            let t = self.expr_quiet(a);
+            if !plain(&self.subst(&t).defaulted()) {
+                return None;
+            }
+        }
+        self.require_mutable(target_ast);
+        self.format_into = Some(target.id);
+        let appended = self.expr(value, None);
+        Some(hir::StmtKind::Expr(appended.id))
     }
 
     /// `std`'s `name(level, line, loc)`, which gives the log a line: `loc` when the invocation
@@ -1132,5 +1184,19 @@ fn spec_fits(spec: &str, t: &Ty) -> Result<(), &'static str> {
             }
         }
         _ => Err("not a format spec"),
+    }
+}
+
+/// Is `e` a name, its fields and elements, with no call that could make a temporary?
+fn makes_nothing(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Path(_) | ExprKind::Int(_) => true,
+        ExprKind::Field { base, .. } => makes_nothing(base),
+        ExprKind::Index { base, index } => makes_nothing(base) && makes_nothing(index),
+        ExprKind::Deref(inner) => makes_nothing(inner),
+        ExprKind::Unary { operand, .. } => makes_nothing(operand),
+        ExprKind::Binary { lhs, rhs, .. } => makes_nothing(lhs) && makes_nothing(rhs),
+        ExprKind::Cast { expr, .. } => makes_nothing(expr),
+        _ => false,
     }
 }

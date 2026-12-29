@@ -321,6 +321,9 @@ struct Body<'a, 'c> {
     /// Whether an element of an array or a part of a tuple is what is being assigned: one that
     /// is a `&T` is then replaced, so it is as writable as what holds it (§5.2, T-0916).
     writing_part: bool,
+    /// The `String` the `format!` checked next writes into, that of `out += format!(…)`, where it
+    /// can (`append_format`, T-1539).
+    format_into: Option<hir::ExprId>,
     /// The `#for` loops checked in this body so far, by the number their field's type has.
     field_vars: Vec<field_for::FieldVar>,
     hir: BodyBuilder,
@@ -436,6 +439,7 @@ impl<'a, 'c> Body<'a, 'c> {
             or_settled: Default::default(),
             asking_mutability: false,
             writing_part: false,
+            format_into: None,
             field_vars: Vec::new(),
             hir,
         }
