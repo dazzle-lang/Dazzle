@@ -9,6 +9,7 @@ pub const RT_H: &str = include_str!("runtime/dz_rt.h");
 /// declares.
 pub const RT_C: &str = concat!(
     include_str!("runtime/start.c"),
+    include_str!("runtime/digits.c"),
     include_str!("runtime/natives.c"),
     include_str!("runtime/files.c"),
     include_str!("runtime/threads.c"),
