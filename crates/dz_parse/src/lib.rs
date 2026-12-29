@@ -11,6 +11,7 @@ use dz_span::{FileId, Span};
 
 mod cfg;
 mod expr;
+mod habits;
 mod item;
 mod macros;
 mod stmt;
@@ -527,6 +528,19 @@ impl<'a> Parser<'a> {
     /// many, the body is read as one all the same, since each of its lines and its `}` would be
     /// another error (T-1242).
     pub(crate) fn open_brace(&mut self, context: &str) -> bool {
+        // `case 1:` as C and Python write it, or `if x:` as Python does.
+        if self.at(TokenKind::Colon) {
+            let span = self.peek_token().span;
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                span,
+                format!("expected `{{` {context}, found `:`"),
+                "not `:`",
+                "a block goes in braces: `if x { … }`, `case 1 { … }`, and a `case` ends with its \
+                 block, with no `break` (spec §10.1, §10.3)",
+            );
+            return false;
+        }
         self.expect_in(TokenKind::LBrace, context)
             || (self.line_ended() && self.closes_more_than_it_opens())
     }
@@ -604,7 +618,9 @@ impl<'a> Parser<'a> {
     ///   (T-0583);
     /// - a `>>` that closed two type argument lists, `List<Box<Node>>`, which is two `>`,
     ///   each of which ends a line (§2.2): a shift takes its operand before a statement's end
-    ///   is asked for, so a `>>` consumed by then closed types (T-0583).
+    ///   is asked for, so a `>>` consumed by then closed types (T-0583);
+    /// - C's `x++` and `x--`, reported and read past (T-1550): any other `+` has taken its operand
+    ///   by then.
     ///
     /// It is asked where an expression could go on too, not only where its statement ends
     /// (T-1439).
@@ -616,13 +632,50 @@ impl<'a> Parser<'a> {
             (Some(prev), Some(cur))
                 if matches!(
                     prev.kind,
-                    TokenKind::DotDot | TokenKind::DotDotEq | TokenKind::Question | TokenKind::Shr
+                    TokenKind::DotDot
+                        | TokenKind::DotDotEq
+                        | TokenKind::Question
+                        | TokenKind::Shr
+                        | TokenKind::Plus
+                        | TokenKind::Minus
                 ) =>
             {
                 self.src
                     .get(prev.span.end as usize..cur.span.start as usize)
                     .is_some_and(|between| between.contains(['\n', '\r']))
             }
+            _ => false,
+        }
+    }
+
+    /// C's `x++` or `x--`, just after the `x`. `a + +b` was never an expression; `a --b` is one,
+    /// so a `--` is only this where it touches the value and nothing follows it on its line.
+    pub(crate) fn at_step_by_one(&self) -> bool {
+        if self.texts.is_some() || self.pending_gt.is_some() || self.pos == 0 {
+            return false;
+        }
+        let token = |n: usize| self.tokens.get(self.pos + n);
+        let (Some(a), Some(b)) = (token(0), token(1)) else { return false };
+        if a.kind != b.kind || a.span.end != b.span.start {
+            return false;
+        }
+        let next = token(2).map_or(TokenKind::Eof, |t| t.kind);
+        let rest = token(2).map_or(b.span.end, |t| t.span.start);
+        let ends_line = self
+            .src
+            .get(b.span.end as usize..rest as usize)
+            .is_some_and(|between| between.contains(['\n', '\r']))
+            || matches!(
+                next,
+                TokenKind::Terminator
+                    | TokenKind::Eof
+                    | TokenKind::RParen
+                    | TokenKind::RBrace
+                    | TokenKind::RBracket
+            );
+        match a.kind {
+            TokenKind::Plus => true,
+            TokenKind::Minus => ends_line && self.prev_end() == a.span.start,
             _ => false,
         }
     }

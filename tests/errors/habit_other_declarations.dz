@@ -1,0 +1,28 @@
+// expect: DZ0202, DZ0202, DZ0202, DZ0202, DZ0202, DZ0201
+//
+// How other languages begin a declaration, end a field and give a function its type (T-1550).
+
+class Widget { }
+
+const A: i32 = 1
+
+interface Drawn { }
+
+const B: i32 = 2
+
+public const C: i32 = 3
+
+typedef i32 Id
+
+struct Point {
+    pub x: i32,
+    pub y: i32
+}
+
+fn twice(x: i32): i32 {
+    return x * 2
+}
+
+fn main() {
+    println!("{}", twice(Point{ x: A, y: B }.y) + C)
+}

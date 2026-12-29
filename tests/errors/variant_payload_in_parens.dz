@@ -1,0 +1,27 @@
+// expect: DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0202
+//
+// Data given to a variant as another language writes it is one error for each variant, where each
+// of its tokens was "expected a name" (spec §7.4, §7.5, T-1550).
+
+enum Shape {
+    Dot
+    Ring(i32)
+    Tile(w: u8, h: u16)
+    Text { size: i32 }
+    Last
+
+    const SIDES: i32 = 4
+}
+
+union Event {
+    Quit {}
+    Key(i32)
+    Click(x: i32, y: i32)
+    Resize { w: i32, h: i32 }
+}
+
+fn main() {
+    println!("{}", Shape::Last == Shape::Dot)
+    let e = Event::Resize{ w: 1, h: 2 }
+    println!("{}", e.kind() == Event::Quit)
+}

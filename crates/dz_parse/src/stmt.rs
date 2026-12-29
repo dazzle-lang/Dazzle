@@ -182,6 +182,16 @@ impl<'a> Parser<'a> {
             TokenKind::Let => StmtKind::Let(self.parse_let()),
             TokenKind::While => StmtKind::While(self.parse_while(None)),
             TokenKind::Loop => StmtKind::While(self.parse_loop(None)),
+            TokenKind::For
+                if self.peek_at(1) == TokenKind::LParen
+                    && (self.peek_at(2) == TokenKind::Let
+                        || (self.peek_at(2) == TokenKind::Ident
+                            && self.peek_at(3) == TokenKind::Ident)) =>
+            {
+                let span = self.peek_token().span;
+                self.loop_of_c(span);
+                StmtKind::Error
+            }
             TokenKind::For => StmtKind::For(self.parse_for(None)),
             // `parallel for …`: a loop whose passes run at the same time (spec §22.3).
             TokenKind::Parallel if self.peek_at(1) == TokenKind::For => {
@@ -338,6 +348,19 @@ impl<'a> Parser<'a> {
                 }
                 StmtKind::Error
             }
+            TokenKind::Ident
+                if self.cur_text() == "foreach" && self.peek_at(1) == TokenKind::LParen =>
+            {
+                let span = self.peek_token().span;
+                self.loop_of_c(span);
+                StmtKind::Error
+            }
+            // `++i`, a line of its own.
+            TokenKind::Plus if self.at_step_by_one() => {
+                self.refuse_step_by_one();
+                self.recover_to_statement_end();
+                StmtKind::Error
+            }
             // A line that goes on with the one before it: `let ok = a`, then `&& b` (T-1242).
             k if goes_on(k) => {
                 let span = self.peek_token().span;
@@ -397,6 +420,19 @@ impl<'a> Parser<'a> {
             // lexer, seeing a token that may continue one, wrote no terminator (T-0051, T-0583).
             _ if self.prev_hid_line_end() => {}
             // `let x = f()?`: Rust's `?` (T-0059).
+            // `let x = c ? a : b`: C's conditional.
+            TokenKind::Question if self.colon_on_this_line() => {
+                let span = self.peek_token().span;
+                self.error_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "`c ? a : b` is C's; in Dazzle an `if` is a value",
+                    "C's `?`",
+                    "write `if c { a } else { b }` (spec §10.1)",
+                );
+                self.recover_to_statement_end();
+                self.eat(TokenKind::Terminator);
+            }
             TokenKind::Question => {
                 let span = self.peek_token().span;
                 let ends = self.line_ends_after_current()
@@ -437,18 +473,40 @@ impl<'a> Parser<'a> {
                          write `==` to compare",
                     );
                 } else {
+                    // `int x = 5` and `func f()`: the word before is another language's.
+                    let word =
+                        if self.prev_kind() == TokenKind::Ident { self.prev_text() } else { "" };
+                    let help = if self.at(TokenKind::Colon) && self.peek_at(1) == TokenKind::Eq {
+                        "a new variable is `let x = …` (spec §7.1)"
+                    } else {
+                        let here = if self.at(TokenKind::Ident) { self.cur_text() } else { "" };
+                        let here = matches!(here, "and" | "elif").then_some(here).unwrap_or(word);
+                        crate::habits::instead_of(here).unwrap_or(
+                            "statements are separated by newlines; `;` is optional (spec §2.2)",
+                        )
+                    };
                     self.error_help(
                         codes::EXPECTED_TOKEN,
                         span,
                         format!("expected end of statement, found {found}"),
                         "expected a newline or `;` here",
-                        "statements are separated by newlines; `;` is optional (spec §2.2)",
+                        help,
                     );
                 }
                 self.recover_to_statement_end();
                 self.eat(TokenKind::Terminator);
             }
         }
+    }
+
+    /// Whether a `:` follows before the line ends: the second half of C's `c ? a : b`.
+    fn colon_on_this_line(&self) -> bool {
+        (1..)
+            .map(|n| self.peek_at(n))
+            .take_while(|k| {
+                !matches!(k, TokenKind::Terminator | TokenKind::Eof | TokenKind::LBrace)
+            })
+            .any(|k| k == TokenKind::Colon)
     }
 
     fn parse_let(&mut self) -> LetStmt {
@@ -629,6 +687,35 @@ impl<'a> Parser<'a> {
         let cond = Expr { span: keyword, kind: ExprKind::Bool(true) };
         let body = self.parse_block();
         WhileStmt { span: self.span_from(start), label, cond, body, is_loop: true, keyword }
+    }
+
+    /// `for (int i = 0; i < n; i++) { … }` and `foreach (x in xs) { … }`, read past.
+    fn loop_of_c(&mut self, span: Span) {
+        self.error_help(
+            codes::EXPECTED_TOKEN,
+            span,
+            "Dazzle's `for` goes over a range or a collection",
+            "not C's `for`",
+            "write `for i in 0..n { … }`, or `for x in xs { … }`; any other loop is a `while` \
+             (spec §10.2, §10.4)",
+        );
+        self.bump(); // `for`
+        let mut open = 0usize;
+        loop {
+            match self.peek() {
+                TokenKind::LParen => open += 1,
+                TokenKind::RParen => open -= 1,
+                TokenKind::Eof | TokenKind::LBrace | TokenKind::RBrace => break,
+                _ => {}
+            }
+            self.bump();
+            if open == 0 {
+                break;
+            }
+        }
+        if self.at(TokenKind::LBrace) {
+            self.parse_block();
+        }
     }
 
     fn parse_for(&mut self, label: Option<Ident>) -> ForStmt {

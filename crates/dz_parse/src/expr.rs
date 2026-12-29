@@ -427,9 +427,27 @@ impl<'a> Parser<'a> {
 
     // --- postfix ----------------------------------------------------------
 
+    /// Says that there is no `++` or `--`, and reads past it.
+    pub(crate) fn refuse_step_by_one(&mut self) {
+        let first = self.peek_token().span;
+        self.error_help(
+            codes::EXPECTED_EXPR,
+            Span { start: first.start, end: first.end + 1 },
+            "Dazzle has no `++` or `--`",
+            "C's",
+            "write `x += 1` or `x -= 1`, a statement of its own (spec §11.1)",
+        );
+        self.bump();
+        self.bump();
+    }
+
     fn parse_postfix(&mut self, mut lhs: Expr) -> Expr {
         let start = lhs.span.start;
         loop {
+            if self.at_step_by_one() {
+                self.refuse_step_by_one();
+                lhs = Expr { span: self.span_from(start), kind: ExprKind::Error };
+            }
             match self.peek() {
                 TokenKind::Dot => {
                     // `..` is a range, not two field accesses.

@@ -52,13 +52,16 @@ impl<'a> Parser<'a> {
                         self.recover_to_item();
                         continue;
                     }
+                    let word = if self.at(TokenKind::Ident) { self.cur_text() } else { "" };
                     self.error_help(
                         codes::EXPECTED_ITEM,
                         span,
                         format!("expected a declaration, found {found}"),
                         "not the start of a declaration",
-                        "declarations begin with `fn`, `struct`, `union`, `enum`, `trait`, \
-                         `const`, `macro`, `import`, `pub` or `#[`",
+                        crate::habits::instead_of(word).unwrap_or(
+                            "declarations begin with `fn`, `struct`, `union`, `enum`, `trait`, \
+                             `const`, `macro`, `import`, `pub` or `#[`",
+                        ),
                     );
                     self.bump();
                     self.recover_to_item();
@@ -586,8 +589,23 @@ impl<'a> Parser<'a> {
         // `!->` in place of `->` marks the signature fallible (spec §9). A fallible
         // function with no return type is legal — it either succeeds with nothing or
         // fails — so the marker is recorded even when no type follows.
+        // `fn f(x: i32): i32`, as Kotlin, Swift's closures and TypeScript write it.
+        let colon = self.at(TokenKind::Colon);
+        if colon {
+            let span = self.peek_token().span;
+            if self.report_help(
+                codes::EXPECTED_TOKEN,
+                span,
+                "what a function returns is written after `->`",
+                "not `:`",
+                "write `fn f(x: i32) -> i32 { … }` (spec §7.2)",
+            ) {
+                self.fix_last("write `->`", span, " ->");
+            }
+            self.bump();
+        }
         let fallible = self.at(TokenKind::BangArrow);
-        let ret = if self.eat(TokenKind::Arrow) || self.eat(TokenKind::BangArrow) {
+        let ret = if colon || self.eat(TokenKind::Arrow) || self.eat(TokenKind::BangArrow) {
             Some(self.parse_type())
         } else {
             None
@@ -1251,6 +1269,23 @@ impl Parser<'_> {
             },
             // `on: fn(a: &mut A, b: &mut B) kills a, b`
             TokenKind::Comma if self.clause_went_on(self.pos + 1) => MemberKind::Error,
+            // `pub x: i32,`, as Rust ends a field. The comma hid the end of its line, so what
+            // follows is the next member and is read as one.
+            TokenKind::Comma => {
+                let span = self.peek_token().span;
+                if self.report_help(
+                    codes::EXPECTED_ITEM,
+                    span,
+                    "a struct's fields have no `,` between them",
+                    "not needed",
+                    "each field goes on its own line, `x: i32`, or two on one line with a space \
+                     (spec §7.3)",
+                ) {
+                    self.fix_last("remove the `,`", span, "");
+                }
+                self.bump();
+                MemberKind::Error
+            }
             _ => {
                 let span = self.peek_token().span;
                 let found = self.describe_current();
@@ -1475,29 +1510,20 @@ impl Parser<'_> {
                 }
                 let v_name = self.parse_ident_or_error();
                 let mut fields = Vec::new();
-                let mut has_payload = false;
-                if self.at(TokenKind::LBrace) {
+                let mut has_payload = self.at(TokenKind::LBrace);
+                if has_payload {
+                    fields = self.parse_payload();
+                } else if self.at(TokenKind::LParen) {
+                    // `Circle(f32)`, as Rust and Swift write it. Read as one with a payload, so
+                    // that it is not said to name a struct as well.
                     has_payload = true;
-                    self.bump();
-                    loop {
-                        self.skip_terminators();
-                        if self.at(TokenKind::RBrace) || self.at_end() {
-                            break;
-                        }
-                        if self.stalled() {
-                            continue;
-                        }
-                        fields.push(self.parse_field());
-                        self.skip_terminators();
-                        if !self.eat(TokenKind::Comma) {
-                            self.skip_terminators();
-                            if !self.at(TokenKind::RBrace) {
-                                continue;
-                            }
-                            break;
-                        }
-                    }
-                    self.expect_in(TokenKind::RBrace, "to close the variant payload");
+                    self.payload_in_parens(
+                        "a variant holds its fields in braces, each with a name",
+                        format!(
+                            "write `{} {{ value: … }}`, naming each field (spec §7.5)",
+                            v_name.name
+                        ),
+                    );
                 }
                 variants.push(Variant {
                     span: self.span_from(v_start),
@@ -1516,6 +1542,55 @@ impl Parser<'_> {
     }
 
     // --- enums ------------------------------------------------------------
+
+    /// A variant's fields, `{ w: f32, h: f32 }`, at its `{`.
+    fn parse_payload(&mut self) -> Vec<Field> {
+        let mut fields = Vec::new();
+        self.bump(); // `{`
+        loop {
+            self.skip_terminators();
+            if self.at(TokenKind::RBrace) || self.at_end() {
+                break;
+            }
+            if self.stalled() {
+                continue;
+            }
+            fields.push(self.parse_field());
+            self.skip_terminators();
+            if !self.eat(TokenKind::Comma) {
+                self.skip_terminators();
+                if !self.at(TokenKind::RBrace) {
+                    continue;
+                }
+                break;
+            }
+        }
+        self.expect_in(TokenKind::RBrace, "to close the variant payload");
+        fields
+    }
+
+    /// Says once that `(…)` after a variant's name is no payload, and reads past it, or each
+    /// of its tokens was "expected a name" (T-1550). Stops at the line's end where the `)` is
+    /// missing.
+    fn payload_in_parens(&mut self, message: &str, help: String) {
+        let span = self.peek_token().span;
+        self.error_help(codes::EXPECTED_TOKEN, span, message, "not how a variant is written", help);
+        let mut open = 0usize;
+        loop {
+            match self.peek() {
+                TokenKind::LParen => open += 1,
+                TokenKind::RParen => open -= 1,
+                TokenKind::Eof | TokenKind::Terminator | TokenKind::LBrace | TokenKind::RBrace => {
+                    return
+                }
+                _ => {}
+            }
+            self.bump();
+            if open == 0 {
+                return;
+            }
+        }
+    }
 
     fn parse_enum(&mut self) -> EnumDecl {
         let start = self.start();
@@ -1556,7 +1631,34 @@ impl Parser<'_> {
                     self.parse_member(&name.name, false);
                     continue;
                 }
+                if self.at(TokenKind::Const)
+                    || (self.at(TokenKind::Pub) && self.peek_at(1) == TokenKind::Const)
+                {
+                    let span = self.peek_token().span;
+                    self.error_help(
+                        codes::EXPECTED_ITEM,
+                        span,
+                        "an enum's body holds its variants only, and this is a constant",
+                        "not a variant",
+                        "declare the `const` beside the enum (spec §7.4)",
+                    );
+                    self.parse_member(&name.name, false);
+                    continue;
+                }
                 let v_name = self.parse_ident_or_error();
+                let holds_nothing = "an enum's variant holds no data";
+                let union = format!(
+                    "a `union` is the type whose variants do: `union {} {{ {} {{ value: … }} }}` \
+                     (spec §7.5)",
+                    name.name, v_name.name
+                );
+                if self.at(TokenKind::LParen) {
+                    self.payload_in_parens(holds_nothing, union);
+                } else if self.at(TokenKind::LBrace) {
+                    let span = self.peek_token().span;
+                    self.error_help(codes::EXPECTED_TOKEN, span, holds_nothing, "data", union);
+                    self.parse_payload();
+                }
                 let value = if self.eat(TokenKind::Eq) { Some(self.parse_expr()) } else { None };
                 variants.push(EnumVariant {
                     span: self.span_from(v_start),
