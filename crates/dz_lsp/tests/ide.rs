@@ -1905,6 +1905,24 @@ fn a_method_in_an_impl_block_is_found_in_its_own_file() {
     assert_eq!(names(&block), ["new_game", "tick", "last"]);
 }
 
+/// An enum's method is found in the block it is written in, called on a value or through the enum
+/// (spec §7.4, D-0280).
+#[test]
+fn a_method_of_an_enum_is_found_in_its_block() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/enum_methods");
+    let a = analyse(&root);
+    assert!(!a.diags.has_errors(), "the fixture must check cleanly");
+    let file = |name: &str| a.map.iter().find(|f| f.path().ends_with(name)).expect(name).id();
+    let main = file("main.dz");
+    for (at, name) in [("d.is_north()", "is_north"), ("Dir::first()", "first")] {
+        let (found, span) = info(&a, main, at, at.find(name).unwrap() + 1)
+            .definition
+            .unwrap_or_else(|| panic!("no definition of {at}"));
+        assert_ne!(found, main);
+        assert_eq!(&a.map.get(found).text()[span.range()], name);
+    }
+}
+
 /// Hovering a name an imported header has and the import left out says why, as its error
 /// does (T-0015). `Tally::stats` returns a class nested in `Tally`, which is not imported.
 #[test]

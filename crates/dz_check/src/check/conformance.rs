@@ -428,7 +428,7 @@ fn check_impl_conformance(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &st
 /// The file a struct's method `name` is declared in: its struct's, or the `impl World { … }`
 /// block's it was written in (spec §7.3, D-0139).
 fn method_file(cx: &Ctx, owner: SymbolId, name: &str) -> dz_span::FileId {
-    let block = cx.table.struct_sig(owner).and_then(|s| s.method_files.get(name).copied());
+    let block = cx.table.methods_sig(owner).and_then(|s| s.method_files.get(name).copied());
     block.unwrap_or(cx.res.symbol(owner).file)
 }
 

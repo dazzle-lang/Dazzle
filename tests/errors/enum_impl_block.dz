@@ -1,0 +1,39 @@
+// expect: DZ0559, DZ0559, DZ0302, DZ0322, DZ0322, DZ0322, DZ0322, DZ0323
+//
+// What an enum's `impl` block may not hold (spec §7.4): the name of what every enum has, the name
+// of a variant, and anything but plain methods and associated functions.
+
+enum Dir {
+    North
+    South
+}
+
+impl Dir {
+    pub fn name(&self) -> i32 { return 1 }
+
+    fn South() -> Dir { return Dir::South }
+
+    const COUNT: i32 = 2
+
+    Dir() {}
+
+    hp: i32
+
+    virtual fn turn(&self) {}
+}
+
+impl<T> Dir<T> {
+    fn other(&self) {}
+}
+
+#[flags]
+enum Win : u32 {
+    A = 1
+    B = 2
+}
+
+impl Win {
+    fn has(&self) -> bool { return true }
+}
+
+fn main() {}

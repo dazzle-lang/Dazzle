@@ -902,7 +902,9 @@ fn main() {
 ## DZ0559
 
 Every union has a `kind()` method, which says which variant it holds (spec §7.5), so a
-method of its own cannot take that name.
+method of its own cannot take that name. Nor can an enum's take the name of what every enum has,
+`name`, `variants`, `from_name` and `from_value`, or `has`, `insert` and `remove` of a `#[flags]` one
+(spec §7.4).
 
 ```dz
 union Shape {

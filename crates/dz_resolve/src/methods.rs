@@ -19,9 +19,9 @@ use dz_span::FileId;
 
 use crate::ParsedFile;
 
-/// A declaration of the module, by name: where a struct is, or what else the name is.
+/// A declaration of the module, by name: where a struct or an enum is, or what else the name is.
 enum Declared {
-    Struct { file: usize, item: usize, params: Vec<String> },
+    Type { file: usize, item: usize, params: Vec<String> },
     Other(&'static str),
 }
 
@@ -44,14 +44,16 @@ fn join_module(parsed: &mut [ParsedFile], diags: &mut Diagnostics) {
             let entry = match &item.kind {
                 ItemKind::Struct(s) => (
                     s.name.name.clone(),
-                    Declared::Struct {
+                    Declared::Type {
                         file: f,
                         item: i,
                         params: s.generics.params.iter().map(|p| p.name.name.clone()).collect(),
                     },
                 ),
                 ItemKind::Union(u) => (u.name.name.clone(), Declared::Other("a union")),
-                ItemKind::Enum(e) => (e.name.name.clone(), Declared::Other("an enum")),
+                ItemKind::Enum(e) => {
+                    (e.name.name.clone(), Declared::Type { file: f, item: i, params: Vec::new() })
+                }
                 ItemKind::Trait(t) => (t.name.name.clone(), Declared::Other("a trait")),
                 _ => continue,
             };
@@ -72,7 +74,8 @@ fn join_module(parsed: &mut [ParsedFile], diags: &mut Diagnostics) {
                 refuse_parameters(block, params, &target_name(block), pf.file, diags);
                 continue;
             }
-            let methods = members(block, pf.file, diags);
+            let is_enum = matches!(parsed[at.0].ast.items[at.1].kind, ItemKind::Enum(_));
+            let methods = members(block, is_enum, pf.file, diags);
             match gained.iter_mut().find(|(t, _)| *t == at) {
                 Some((_, all)) => all.extend(methods),
                 None => gained.push((at, methods)),
@@ -81,8 +84,10 @@ fn join_module(parsed: &mut [ParsedFile], diags: &mut Diagnostics) {
     }
     for ((f, i), methods) in gained {
         let ast = std::sync::Arc::make_mut(&mut parsed[f].ast);
-        if let ItemKind::Struct(s) = &mut ast.items[i].kind {
-            s.members.extend(methods);
+        match &mut ast.items[i].kind {
+            ItemKind::Struct(s) => s.members.extend(methods),
+            ItemKind::Enum(e) => e.methods.extend(methods),
+            _ => {}
         }
     }
 }
@@ -100,7 +105,7 @@ fn target_name(block: &ImplDecl) -> String {
     }
 }
 
-/// The struct a block adds to, and its type parameters' names; `None`, reported, when the
+/// The struct or enum a block adds to, and its type parameters' names; `None`, reported, when the
 /// block names something else.
 fn target<'d>(
     block: &ImplDecl,
@@ -112,27 +117,26 @@ fn target<'d>(
     let name = target_name(block);
     let one = path.segments.len() == 1;
     match one.then(|| declared.get(&name)).flatten() {
-        Some(Declared::Struct { file: f, item: i, params }) => Some(((*f, *i), params)),
+        Some(Declared::Type { file: f, item: i, params }) => Some(((*f, *i), params)),
         Some(Declared::Other(what)) => {
             // What each may be given methods by: only a union's body holds any (spec §7.3).
             let help = match *what {
-                "an enum" => format!(
-                    "an enum has no methods of its own: a trait gives it some, `impl Trait for \
-                     {name} {{ … }}`, or write a function that takes one (spec §7.3, §7.6)"
-                ),
                 "a trait" => "a trait's methods are declared in its own body, where a default \
                               has its body too (spec §7.6)"
                     .to_owned(),
                 _ => "write its methods in its own body: an `impl` with no trait adds to a struct \
-                      of the same module (spec §7.3)"
+                      or an enum of the same module (spec §7.3)"
                     .to_owned(),
             };
             diags.push(
                 Diagnostic::error(
                     codes::IMPL_BLOCK_NOT_A_STRUCT,
-                    format!("`{name}` is {what}, and only a struct's methods are written in an `impl` block"),
+                    format!(
+                        "`{name}` is {what}, and only a struct's or an enum's methods are written in \
+                         an `impl` block"
+                    ),
                 )
-                .at(file, block.self_ty.span, format!("{what}, not a struct"))
+                .at(file, block.self_ty.span, format!("{what}, not a struct or an enum"))
                 .with_help(help),
             );
             None
@@ -141,12 +145,12 @@ fn target<'d>(
             diags.push(
                 Diagnostic::error(
                     codes::IMPL_BLOCK_OTHER_MODULE,
-                    format!("`impl {name} {{ … }}` names no struct this module declares"),
+                    format!("`impl {name} {{ … }}` names no struct or enum this module declares"),
                 )
-                .at(file, block.self_ty.span, "not a struct of this module")
+                .at(file, block.self_ty.span, "not a type of this module")
                 .with_help(
-                    "a struct's methods are written in its body or in an `impl` block in a file \
-                     of its own module, so the type is read in one place; another module adds \
+                    "a type's methods are written in its own module, a struct's in its body or in \
+                     an `impl` block and an enum's in an `impl` block, so the type is read in one place; another module adds \
                      methods to a type through a trait, `impl Trait for Type { … }`, or names \
                      the trait it meant with `impl Trait for {name}` (spec §7.3, §7.6)",
                 ),
@@ -198,20 +202,25 @@ fn refuse_parameters(
     diags.push(
         Diagnostic::error(
             codes::IMPL_BLOCK_PARAMETERS,
-            format!("an `impl` block for `{name}` must repeat its type parameters: `{wanted}`"),
+            match params.is_empty() {
+                true => format!("`{name}` has no type parameters: write `{wanted}`"),
+                false => format!(
+                    "an `impl` block for `{name}` must repeat its type parameters: `{wanted}`"
+                ),
+            },
         )
-        .at(file, block.self_ty.span, "not the struct's own parameters")
+        .at(file, block.self_ty.span, "not the type's own parameters")
         .with_help(
-            "the block's methods are the struct's own, so they are generic over the struct's \
+            "the block's methods are the type's own, so they are generic over the type's \
              parameters, by the same names and in the same order; their bounds are the ones the \
-             struct declares, and a method generic over more says so itself, `fn map<U>(…)` \
+             type declares, and a method generic over more says so itself, `fn map<U>(…)` \
              (spec §7.3, §8.1)",
         ),
     );
 }
 
 /// The block's methods, each marked with `file`; anything else in it is refused.
-fn members(block: &ImplDecl, file: FileId, diags: &mut Diagnostics) -> Vec<Member> {
+fn members(block: &ImplDecl, is_enum: bool, file: FileId, diags: &mut Diagnostics) -> Vec<Member> {
     let mut out = Vec::new();
     for m in &block.items {
         let refused = match &m.kind {
@@ -237,6 +246,18 @@ fn members(block: &ImplDecl, file: FileId, diags: &mut Diagnostics) -> Vec<Membe
                     out.push(Member { file: Some(file), ..m.clone() });
                 }
             }
+            // An enum is its variants and has no other body for these to go in.
+            Some((span, what)) if is_enum => diags.push(
+                Diagnostic::error(
+                    codes::IMPL_BLOCK_MEMBER,
+                    format!("{what} is not written in an enum's `impl` block"),
+                )
+                .at(file, span, format!("{what} of an enum"))
+                .with_help(
+                    "an enum's `impl` block holds plain methods and associated functions; a constant \
+                     is declared beside the enum (spec §7.3, §7.4)",
+                ),
+            ),
             Some((span, what)) => diags.push(
                 Diagnostic::error(
                     codes::IMPL_BLOCK_MEMBER,

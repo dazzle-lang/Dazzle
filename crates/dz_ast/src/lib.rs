@@ -492,6 +492,9 @@ pub struct EnumDecl {
     /// `enum Sprite : u16`
     pub backing: Option<Type>,
     pub variants: Vec<EnumVariant>,
+    /// The methods of its `impl Dir { … }` blocks, put here before resolution as a struct's are
+    /// (spec §7.3, §7.4): each says the file it is from. An enum's own body holds none.
+    pub methods: Vec<Member>,
 }
 
 #[derive(Clone, Debug)]

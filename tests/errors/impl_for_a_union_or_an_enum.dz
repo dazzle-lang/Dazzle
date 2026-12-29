@@ -1,8 +1,8 @@
-// expect: DZ0321, DZ0321, DZ0321
+// expect: DZ0321, DZ0321
 //
-// Only a struct's methods are written in an `impl` with no trait (spec §7.3). What to write
-// instead is what each may have: a union's body holds its methods, an enum has none but a
-// trait's, and a trait's are in its body (T-1372).
+// Only a struct's and an enum's methods are written in an `impl` with no trait (spec §7.3). What to
+// write instead is what each may have: a union's body holds its methods, and a trait's are in its
+// body (T-1372).
 
 enum Dir {
     North
@@ -35,5 +35,5 @@ impl Turn for Dir {
 }
 
 fn main() {
-    println!("{}", Dir::North.turned() == Dir::South)
+    println!("{} {}", Dir::North.turned() == Dir::South, Dir::North.is_north())
 }

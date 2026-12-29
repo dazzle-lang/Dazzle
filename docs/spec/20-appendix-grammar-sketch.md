@@ -68,7 +68,7 @@ struct_decl   = [ "view" ] "struct" ident [ generics ] [ ":" type_path ] "{" { m
                 (* one base, §7.3; a view struct, §6.7 *)
 member        = { attribute } [ visibility ] member_item
               | cfg_if<member> ;
-member_item   = field | fn_decl | ctor | tie_decl | const_decl | assoc_type ;
+member_item   = fn_decl | ctor | tie_decl | ( field | const_decl | assoc_type ) [ "," ] ;
 field         = [ "own" ] ident ":" type [ "=" expr ] [ raw_string ] ;   (* the tag, §13.1 *)
 ctor          = ident "(" [ params ] ")" [ ":" path "(" [ args ] ")" ]   (* the base's, §7.3 *)
                 [ "kills" tie_list ] block ;
@@ -77,11 +77,11 @@ tie_decl      = "tie" ( "@" ident | "[" "*" "]" | "@" "[" ident "]" ) "=" tie_li
 assoc_type    = [ "view" ] "type" ident [ ":" path { "+" path } ] [ "=" type ] ;   (* §8.5 *)
 
 impl_decl     = "impl" [ generics ] type_path "for" type "{" { member } "}"      (* §7.6 *)
-              | "impl" [ generics ] type_path "{" { member } "}" ;  (* a struct's methods, §7.3 *)
+              | "impl" [ generics ] type_path "{" { member } "}" ;  (* a struct's or an enum's methods, §7.3 *)
 trait_decl    = "trait" ident [ generics ] [ ":" type_path { "+" type_path } ]
                 "{" { member } "}" ;                                             (* §7.6 *)
 union_decl    = "union" ident [ generics ] "{" { variant | method } "}" ;        (* §7.5 *)
-variant       = ident [ "{" field { [ "," ] field } [ "," ] "}" ] [ "," ] ;
+variant       = ident [ "{" { field } "}" ] [ "," ] ;
                 (* a bare ident carries the struct of that name, §7.5 *)
 method        = { attribute } [ visibility ] fn_decl ;
 enum_decl     = "enum" ident [ ":" type ] "{" { ident [ "=" expr ] [ "," ] } "}" ;   (* §7.4 *)

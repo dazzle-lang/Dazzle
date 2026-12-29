@@ -1,6 +1,6 @@
 // expect: DZ0202, DZ0202
 //
-// An enum's body holds its variants only (spec §7.4), and a trait gives it methods (§7.6). A
+// An enum's body holds its variants only (spec §7.4), and its methods go in an `impl` block (§7.3). A
 // method there is one error, where each of its tokens was "expected a name" (T-1372).
 
 enum Ease {

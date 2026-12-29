@@ -198,8 +198,8 @@ pub const NAMESPACE_WRITTEN_IN_FULL: &str = "DZ0319";
 /// `impl World { … }` naming no struct its module declares: another module's type, or one
 /// not declared anywhere. Another module adds methods through a trait (spec §7.3, D-0139).
 pub const IMPL_BLOCK_OTHER_MODULE: &str = "DZ0320";
-/// `impl Shape { … }` naming the module's union, enum or trait: only a struct's methods are
-/// written outside its body (spec §7.3, D-0139).
+/// `impl Shape { … }` naming the module's union or trait: only a struct's and an enum's methods
+/// are written outside its body (spec §7.3, §7.4).
 pub const IMPL_BLOCK_NOT_A_STRUCT: &str = "DZ0321";
 /// A field, tie, constructor, constant, associated type, or `virtual` or `override`
 /// method in an `impl World { … }` block, which holds plain methods only (spec §7.3,
@@ -526,7 +526,8 @@ pub const GENERIC_METHOD_NOT_ALLOWED: &str = "DZ0557";
 /// after a variadic one left out with no default, and a value with no name in a struct's or a
 /// variant's literal that names others (spec §7.3). `scale = 2` is `DZ0224`.
 pub const BAD_NAMED_ARG: &str = "DZ0558";
-/// A union method named `kind`, which every union already has (spec §7.5).
+/// A union method named `kind`, which every union already has (spec §7.5), or an enum's with the
+/// name of what every enum has (spec §7.4).
 pub const RESERVED_UNION_METHOD: &str = "DZ0559";
 /// `T::Name` where none of `T`'s bounds declares an associated type `Name` (spec §8.5).
 pub const NO_ASSOC_TYPE: &str = "DZ0560";

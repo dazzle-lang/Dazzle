@@ -631,7 +631,7 @@ impl<'a> Printer<'a> {
             ItemKind::Union(u) => {
                 self.line(&format!("{vis}union {}{} {{", u.name.name, generics_str(&u.generics)));
                 self.indent += 1;
-                for v in &u.variants {
+                for (i, v) in u.variants.iter().enumerate() {
                     self.prologue(v.span, &v.docs, &[]);
                     // `Point {}` declares a variant with no payload; a bare `Point` carries
                     // the struct of that name (spec §7.5), so the braces are kept.
@@ -659,7 +659,8 @@ impl<'a> Printer<'a> {
                     } else {
                         self.line(&v.name.name);
                     }
-                    self.emit_trailing_comment(v.span.end);
+                    let next = u.variants.get(i + 1).map(|v| v.span);
+                    self.before_next(next, |f| f.emit_trailing_comment(v.span.end));
                 }
                 // Methods follow the variants (spec §7.5), as they are in the tree.
                 if !u.methods.is_empty() {
@@ -673,7 +674,7 @@ impl<'a> Printer<'a> {
                     e.backing.as_ref().map(|t| format!(" : {}", self.ty(t))).unwrap_or_default();
                 self.line(&format!("{vis}enum {}{} {{", e.name.name, backing));
                 self.indent += 1;
-                for v in &e.variants {
+                for (i, v) in e.variants.iter().enumerate() {
                     self.prologue(v.span, &v.docs, &[]);
                     match &v.value {
                         Some(val) => {
@@ -682,7 +683,8 @@ impl<'a> Printer<'a> {
                         }
                         None => self.line(&v.name.name),
                     }
-                    self.emit_trailing_comment(v.span.end);
+                    let next = e.variants.get(i + 1).map(|v| v.span);
+                    self.before_next(next, |f| f.emit_trailing_comment(v.span.end));
                 }
                 self.close(item.span);
             }
@@ -818,15 +820,26 @@ impl<'a> Printer<'a> {
                     })
                     .max()
                     .unwrap_or(0);
-                for m in &members[i..run_end] {
-                    self.member(m, width);
+                for k in i..run_end {
+                    self.before_next(members.get(k + 1).map(|m| m.span), |f| {
+                        f.member(&members[k], width);
+                    });
                 }
                 i = run_end;
             } else {
-                self.member(&members[i], 0);
+                self.before_next(members.get(i + 1).map(|m| m.span), |f| f.member(&members[i], 0));
                 i += 1;
             }
         }
+    }
+
+    /// Print one of several that may share a line, `a: i32, b: i32 // why`: a comment after the next
+    /// one is the next one's.
+    fn before_next(&mut self, next: Option<Span>, print: impl FnOnce(&mut Self)) {
+        let ends = self.ends;
+        self.ends = next.map_or(ends, |n| ends.min(n.start));
+        print(self);
+        self.ends = ends;
     }
 
     fn member(&mut self, m: &Member, align: usize) {

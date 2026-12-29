@@ -1,0 +1,25 @@
+// A block in another file of the module, whose own functions it sees.
+
+fn after(d: Dir) -> Dir {
+    return switch d {
+        case North { .East }
+        case East { .South }
+        case South { .West }
+        case West { .North }
+    }
+}
+
+impl Dir {
+    pub fn turned(&self) -> Dir {
+        return after(self)
+    }
+
+    /// Changes it where it is.
+    pub fn flip(&mut self) {
+        self = self.turned().turned()
+    }
+
+    pub fn walk<T>(&self, steps: T, go: view fn(Dir, &T)) {
+        go(self, &steps)
+    }
+}

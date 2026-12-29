@@ -285,6 +285,11 @@ valid, and is required when a local shadows a field. So a field and a method, or
 associated function, of one type may not share a name (`DZ0585`): a bare `position` would
 be ambiguous. Name a getter `get_position()`, or the field `m_position`.
 
+**A field may end with a `,`**, as a variant of an enum or a union and a field of a union's variant may:
+`struct Point { x: i32, y: i32 }`, or one to a line with commas or without. So may a constant and an
+associated type. It changes nothing, `dz fmt` writes one to a line and no commas, and a method and a tie
+have none. (D-0280)
+
 **What is reached as `T::name` is one thing** (`DZ0302`): a type's functions, constants and
 variants share one namespace, so no two of them have one name.
 
@@ -295,7 +300,8 @@ in `struct Node<T>`, `Box<Self>` is `Box<Node<T>>`. In a trait it is the type th
 ### Methods in `impl` blocks
 
 **A struct's methods may also be written in `impl` blocks**, in any file of the module that
-declares the struct. The rules of a large type can then be split across files:
+declares the struct, and **an enum's are written there** (§7.4). The rules of a large type can then be
+split across files:
 
 ```dz
 // world.dz
@@ -326,9 +332,8 @@ impl World {
 - A struct may have any number of blocks.
 - **A type of another module**, a dependency's or `std`'s, gains methods through a trait
   instead (`DZ0320`, §7.6).
-- **A union's methods stay in its body** (`DZ0321`). **An enum has no methods of its own**: its
-  body holds its variants only (§7.4), and a trait gives it methods, `impl Turn for Dir { … }`
-  (§7.6).
+- **A union's methods stay in its body** (`DZ0321`), and an enum's, whose body holds its variants
+  only, are in a block (§7.4).
 
 See D-0139.
 
@@ -565,6 +570,22 @@ let s = Sprite::Selected
   1 << 3`, `D = 'a' as u8`, `Both = Mode::Read as i32 | Mode::Write as i32`. A number nothing gives
   a type has the backing type. `sizeof(T)` and `T::size` are not constants here either, and a
   value worked out from itself is `DZ0929`.
+- **An enum has methods**, written in an `impl` block of its module and never in its own body (D-0280):
+
+  ```dz
+  enum Dir { North, East, South, West }
+
+  impl Dir {
+      pub fn is_north(&self) -> bool { return self == Dir::North }
+      pub fn first() -> Dir { return Dir::North }
+  }
+  ```
+
+  They are called as a struct's are, `d.is_north()` and `Dir::first()`, and the rules of a struct's
+  block hold (§7.3): plain methods and associated functions only (`DZ0322`), as many blocks as wanted,
+  and another module adds methods through a trait. None may have the name of a variant (`DZ0302`), nor
+  of what every enum has already, `name`, `variants`, `from_name` and `from_value`, or `has`, `insert`
+  and `remove` of a `#[flags]` enum (`DZ0559`).
 - **An enum starts as its variant that is 0**, wherever that one is declared: `let s: Sprite` is
   `Sprite::None`. One with no such variant, `enum Failure { Odd = 1  Even }`, has no default, so a
   binding, a field and an array of it are given their values, or are optional, `Failure?` (`DZ0590`,

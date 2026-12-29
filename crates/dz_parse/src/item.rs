@@ -1270,17 +1270,17 @@ impl Parser<'_> {
             },
             // `on: fn(a: &mut A, b: &mut B) kills a, b`
             TokenKind::Comma if self.clause_went_on(self.pos + 1) => MemberKind::Error,
-            // `pub x: i32,`, as Rust ends a field. The comma hid the end of its line, so what
-            // follows is the next member and is read as one.
+            // A `,` after a method, or a second one. It hid the end of its line, so what follows is
+            // the next member and is read as one.
             TokenKind::Comma => {
                 let span = self.peek_token().span;
                 if self.report_help(
                     codes::EXPECTED_ITEM,
                     span,
-                    "a struct's fields have no `,` between them",
+                    "nothing before this `,` takes one",
                     "not needed",
-                    "each field goes on its own line, `x: i32`, or two on one line with a space \
-                     (spec §7.3)",
+                    "a field and a constant may end with one `,`, `x: i32, y: i32`; a method and a \
+                     tie have none (spec §7.3)",
                 ) {
                     self.fix_last("remove the `,`", span, "");
                 }
@@ -1301,7 +1301,21 @@ impl Parser<'_> {
             }
         };
 
-        Member { span: self.span_from(start), docs, attrs, vis, kind, file: None }
+        let member = Member { span: self.span_from(start), docs, attrs, vis, kind, file: None };
+        // A member with no body may end with a `,`, as an enum's variant may (spec §7.3), on one line
+        // or on several. One after a function type's clause may be that clause going on.
+        let ends = matches!(
+            member.kind,
+            MemberKind::Field(_) | MemberKind::Const(_) | MemberKind::TypeAlias { .. }
+        );
+        let names_next = self.peek_at(1) == TokenKind::Ident && self.peek_at(2) != TokenKind::Colon;
+        if ends
+            && self.at(TokenKind::Comma)
+            && !(names_next && self.clause_comma.is_some_and(|(at, _)| at == self.pos))
+        {
+            self.bump();
+        }
+        member
     }
 
     fn parse_ctor(&mut self) -> FnDecl {
@@ -1626,8 +1640,8 @@ impl Parser<'_> {
                         "an enum's body holds its variants only, and this is a method",
                         "not a variant",
                         format!(
-                            "an enum has no methods of its own: a trait gives it some, `impl Trait \
-                             for {of} {{ … }}`, or write a function that takes one (spec §7.3, §7.6)"
+                            "write it in a block of its own, `impl {of} {{ … }}`, in a file of the \
+                             same module (spec §7.3, §7.4)"
                         ),
                     );
                     self.parse_member(&name.name, false);
@@ -1673,7 +1687,7 @@ impl Parser<'_> {
             self.expect_in(TokenKind::RBrace, "to close the enum body");
         }
 
-        EnumDecl { span: self.span_from(start), name, backing, variants }
+        EnumDecl { span: self.span_from(start), name, backing, variants, methods: Vec::new() }
     }
 
     // --- traits -----------------------------------------------------------

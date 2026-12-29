@@ -255,7 +255,7 @@ impl Body<'_, '_> {
         let ty = self.expr_quiet(base);
         match ty.peeled() {
             Ty::Named { sym, .. } => {
-                self.cx.table.struct_sig(*sym).is_some_and(|s| s.methods.contains_key(name))
+                self.cx.table.methods_sig(*sym).is_some_and(|s| s.methods.contains_key(name))
             }
             _ => false,
         }

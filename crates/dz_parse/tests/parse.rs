@@ -67,6 +67,40 @@ fn expr_shape(source: &str) -> String {
         .join(" ")
 }
 
+/// A field may end with a `,`, as an enum's variant may (spec §7.3, T-1571): the tree is the one
+/// without them, and one after a function type's clause is the field's, not the clause's.
+#[test]
+fn a_field_may_end_with_a_comma() {
+    let with = parse_str(
+        "struct P { x: i32, pub y: i32 = 3, own z: ^u8, on: fn(a: &mut A) kills a, w: i32, }",
+    );
+    let without = parse_str(
+        "struct P {\n x: i32\n pub y: i32 = 3\n own z: ^u8\n on: fn(a: &mut A) kills a\n w: i32\n}",
+    );
+    assert!(with.codes.is_empty() && without.codes.is_empty(), "{:?}", with.codes);
+    assert_eq!(with.dump, without.dump);
+    // In an `#if`, and after a constant and an associated type.
+    let more = [
+        "struct P { #if A { x: i32, y: i32, } #else { z: i32, } w: i32, }",
+        "struct P { x: i32, pub const N: i32 = 3, y: i32 }",
+        "trait T { type Item, fn f(&self) }",
+        "enum E { A, B = 2, }",
+        "union U { A { x: i32, y: i32, }, B {}, fn f(&self) {} }",
+    ];
+    for right in more {
+        assert!(parse_str(right).codes.is_empty(), "{right}");
+    }
+    // One, after what has no body alone.
+    for wrong in
+        ["struct P { x: i32,, y: i32 }", "struct P { , x: i32 }", "struct P { fn f() {}, }"]
+    {
+        assert_eq!(parse_str(wrong).codes, ["DZ0202"], "{wrong}");
+    }
+    // Several paths of a clause still want their parentheses (T-1373).
+    let clause = parse_str("struct P { on: fn(a: &mut A, b: &mut B) kills a, b }");
+    assert_eq!(clause.codes, ["DZ0201"]);
+}
+
 // --- every error is said -------------------------------------------------
 
 /// Invariant 1: an error node in the tree comes with a diagnostic, or the program would run

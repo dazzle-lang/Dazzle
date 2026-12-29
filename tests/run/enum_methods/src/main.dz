@@ -1,0 +1,59 @@
+// An enum has methods, written in `impl` blocks of its module (spec §7.4, T-1571), and a struct's
+// fields may have commas between them (§7.3, T-1571).
+
+struct Player { pub facing: Dir, pub hp: i32 = 10, pub name: String }
+
+struct Marks {
+    pub first: i32, // the comma ends this one
+    pub on: fn(n: &mut i32) kills n, pub last: i32,
+}
+
+trait Describe {
+    fn describe(&self) -> String
+}
+
+impl Describe for Dir {
+    fn describe(&self) -> String {
+        return format!("<{}>", self.sign())
+    }
+}
+
+fn add_one(n: &mut i32) {
+    n += 1
+}
+
+fn main() {
+    let mut d = Dir::first()
+    println!("{} {} {} {}", d.is_north(), d.turned().name(), d.sign(), d.describe())
+    d.flip()
+    println!("{} {}", d.name(), d.is_north())
+
+    // In a field, an array, an optional, behind a reference and as a value.
+    let mut p = Player{ facing: Dir::West, name: String("Ana") }
+    p.facing.flip()
+    println!("{} {} {} {}", p.facing.name(), p.hp, p.name, p.facing.sign())
+    let mut all = [Dir::North, Dir::South]
+    for &mut a in all {
+        a.flip()
+    }
+    println!("{} {}", all[0].name(), all[1].name())
+    let maybe: Dir? = Dir::South
+    if let m = maybe {
+        println!("{}", m.turned().name())
+    }
+    let ask: fn(&Dir) -> bool = Dir::is_north
+    println!("{} {}", ask(&all[0]), ask(&all[1]))
+    p.facing.walk(String("three"), fn(d, steps) { println!("{} {}", steps, d.name()) })
+    for &v in Dir::variants() {
+        print!("{}{} ", v.name(), v.turned() as i32)
+    }
+    println!("")
+
+    let win: Win = .{ .Shown, .Vsync }
+    println!("{}", win.is_ready())
+
+    let mut m = Marks{ first: 1, on: add_one, last: 3 }
+    let on = m.on
+    on(&mut m.last)
+    println!("{} {}", m.first, m.last)
+}

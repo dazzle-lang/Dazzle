@@ -490,9 +490,10 @@ impl Body<'_, '_> {
                         let method = &p.segments[p.segments.len() - 1];
                         return self.qualified_trait_call(tsym, method, args, e);
                     }
-                    // `ButtonState::initial()` — a union's function with no receiver
-                    // (spec §7.5).
-                    if self.cx.res.symbol(tsym).kind == SymbolKind::Union {
+                    // `ButtonState::initial()`, `Dir::first()` — a union's or an enum's function
+                    // with no receiver (spec §7.4, §7.5).
+                    let kind = self.cx.res.symbol(tsym).kind;
+                    if matches!(kind, SymbolKind::Union | SymbolKind::Enum) {
                         let seg = &p.segments[p.segments.len() - 1];
                         if self.is_associated_fn(tsym, &seg.name.name) {
                             return self.associated_call(tsym, &prefix, seg, args, e);

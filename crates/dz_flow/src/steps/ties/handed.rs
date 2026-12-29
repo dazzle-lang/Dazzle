@@ -157,7 +157,10 @@ impl Walk<'_> {
                         met.is_made |= conjures(methods);
                         variants.iter().flat_map(|v| table.payload_types(*sym, args, v)).collect()
                     }
-                    Some(ItemSig::Enum { .. }) => Vec::new(),
+                    Some(ItemSig::Enum { methods, .. }) => {
+                        met.is_made |= conjures(methods);
+                        Vec::new()
+                    }
                     _ => return met.is_made = true,
                 };
                 // One of a `T` that has none in any field, or has a `^void` too, may keep it where

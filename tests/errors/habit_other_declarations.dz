@@ -1,6 +1,7 @@
 // expect: DZ0202, DZ0202, DZ0202, DZ0202, DZ0202, DZ0201
 //
-// How other languages begin a declaration, end a field and give a function its type (T-1550).
+// How other languages begin a declaration, end a method and give a function its type (T-1550). A
+// field may end with a `,` (spec §7.3, T-1571).
 
 class Widget { }
 
@@ -16,7 +17,9 @@ typedef i32 Id
 
 struct Point {
     pub x: i32,
-    pub y: i32
+    pub y: i32,
+
+    pub fn sum(&self) -> i32 { return x + y },
 }
 
 fn twice(x: i32): i32 {

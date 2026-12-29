@@ -471,7 +471,26 @@ impl Body<'_, '_> {
             );
             return (Ty::Error, hir::ExprKind::Error);
         }
-        match self.cx.table.get(owner) {
+        let method = &seg.name.name;
+        let item = self.cx.table.get(owner);
+        // A constant's or a variant's name, declared twice, is still that one's.
+        let taken = match item {
+            Some(ItemSig::Struct(s)) => s.consts.iter().any(|c| c.name == *method),
+            Some(ItemSig::Union { variants, .. }) => variants.iter().any(|v| v.name == *method),
+            Some(ItemSig::Enum { variants, .. }) => variants.iter().any(|v| v.name == *method),
+            _ => false,
+        };
+        let is_method = !taken
+            && self.cx.table.methods_sig(owner).is_some_and(|s| s.overloads.contains_key(method));
+        match item {
+            // A method as a value, `Dir::is_north` (spec §7.3).
+            Some(ItemSig::Struct(_) | ItemSig::Union { .. } | ItemSig::Enum { .. })
+                if is_method =>
+            {
+                let at = path.segments.iter().position(|s| std::ptr::eq(s, seg)).unwrap_or(0);
+                let owner_seg = at.checked_sub(1).and_then(|i| path.segments.get(i));
+                self.method_value(owner, owner_seg, seg, expected)
+            }
             Some(ItemSig::Enum { variants, .. }) => {
                 match variants.iter().position(|v| v.name == seg.name.name) {
                     Some(index) => (Ty::plain(owner), hir::ExprKind::EnumVariant { owner, index }),
@@ -504,17 +523,6 @@ impl Body<'_, '_> {
                     }
                     None => (Ty::Error, hir::ExprKind::Error),
                 }
-            }
-            Some(ItemSig::Struct(_))
-                if self
-                    .cx
-                    .table
-                    .methods_sig(owner)
-                    .is_some_and(|s| s.overloads.contains_key(&seg.name.name)) =>
-            {
-                let at = path.segments.iter().position(|s| std::ptr::eq(s, seg)).unwrap_or(0);
-                let owner_seg = at.checked_sub(1).and_then(|i| path.segments.get(i));
-                self.method_value(owner, owner_seg, seg, expected)
             }
             _ => (Ty::Error, hir::ExprKind::Error),
         }

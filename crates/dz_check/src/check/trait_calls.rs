@@ -1049,7 +1049,7 @@ impl Body<'_, '_> {
         let owner_name = symbol.name.clone();
         // A method written in an `impl World { … }` block is declared in that block's file
         // (spec §7.3, D-0139).
-        let block_file = self.cx.table.struct_sig(owner).and_then(|s| s.method_files.get(member));
+        let block_file = self.cx.table.methods_sig(owner).and_then(|s| s.method_files.get(member));
         let decl_file = block_file.copied().unwrap_or(symbol.file);
 
         // Inside the struct's own methods everything is reachable (spec §4). A trait's

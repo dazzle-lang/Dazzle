@@ -1,0 +1,10 @@
+true East n! <n!>
+South false
+East 10 Ana e
+South North
+West
+false true
+three East
+North1 East2 South3 West0 
+true
+1 4

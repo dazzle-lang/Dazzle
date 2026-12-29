@@ -834,9 +834,21 @@ impl<'a> Ctx<'a> {
                 if flags {
                     self.flags_variants_are_bits(e, &values);
                 }
+                let methods = self.collect_struct(sym, &e.methods);
+                for v in &variants {
+                    if let Some(m) = methods.methods.get(&v.name) {
+                        // Told in the file its block is in.
+                        let file = methods.method_files.get(&v.name).copied().unwrap_or(self.file);
+                        let saved = std::mem::replace(&mut self.file, file);
+                        self.member_named_twice(sym, &v.name, m.span, "a variant");
+                        self.file = saved;
+                    }
+                }
+                self.reserved_enum_method(&methods, flags);
+                let methods = Box::new(methods);
                 self.table.sigs.insert(
                     sym,
-                    ItemSig::Enum { backing, variants, values, foreign: false, flags },
+                    ItemSig::Enum { backing, variants, values, foreign: false, flags, methods },
                 );
             }
             ItemKind::Fn(f) => {
@@ -1008,6 +1020,27 @@ impl<'a> Ctx<'a> {
                 "every union already has `kind()`",
                 "`s.kind()` names the active variant (spec §7.5); choose another name",
             );
+        }
+    }
+
+    /// What every enum has already (spec §7.4), which a method of its own would hide.
+    fn reserved_enum_method(&mut self, methods: &StructSig, flags: bool) {
+        let (has, by): (&[&str], _) = match flags {
+            true => (&["has", "insert", "remove"], "every `#[flags]` enum"),
+            false => (&["name", "variants", "from_name", "from_value"], "every enum"),
+        };
+        for name in has {
+            let Some(m) = methods.methods.get(*name) else { continue };
+            let file = methods.method_files.get(*name).copied().unwrap_or(self.file);
+            let saved = std::mem::replace(&mut self.file, file);
+            self.error_help(
+                codes::RESERVED_UNION_METHOD,
+                m.span,
+                format!("an enum cannot declare a method named `{name}`"),
+                format!("{by} already has `{name}`"),
+                "choose another name (spec §7.4)",
+            );
+            self.file = saved;
         }
     }
 

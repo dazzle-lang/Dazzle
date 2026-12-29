@@ -574,7 +574,7 @@ pub fn called_methods(res: &Resolution, table: &TypeTable, hir: &Hir) -> Called 
                 continue;
             }
             // Every overload of the name, and from it, what it calls.
-            let keys = table.struct_sig(owner).map(|s| s.method_keys.clone()).unwrap_or_default();
+            let keys = table.methods_sig(owner).map(|s| s.method_keys.clone()).unwrap_or_default();
             for key in keys.into_iter().filter(|k| base_name(k) == name) {
                 if let Some(body) = hir.find(&BodyOwner::Method { owner, name: key }) {
                     queue.push(body);

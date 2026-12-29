@@ -233,6 +233,7 @@ fn type_members(kind: &ItemKind) -> Vec<String> {
     match kind {
         ItemKind::Struct(s) => member_names(&s.members),
         ItemKind::Union(u) => member_names(&u.methods),
+        ItemKind::Enum(e) => member_names(&e.methods),
         _ => Vec::new(),
     }
 }

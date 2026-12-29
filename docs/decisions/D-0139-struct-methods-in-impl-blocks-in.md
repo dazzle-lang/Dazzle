@@ -2,7 +2,10 @@
 id: D-0139
 title: A struct's methods in impl blocks in other files of its module
 status: decided
+revised: r535 (D-0280)
 ---
+
+**Revised since, by r535 (D-0280):** an enum has methods too, in `impl` blocks. The rest is the decision as it was made.
 
 **Decided, 2026-11-30, by the user: spec §7.3, r180.** From
 [T-0325](../tasks/T-0325-large-type-methods-cannot-be-written.md), row 9 of T-0308: the

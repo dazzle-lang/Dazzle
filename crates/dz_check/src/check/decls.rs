@@ -45,7 +45,12 @@ pub(crate) fn item<'a>(cx: &mut Ctx<'a>, it: &'a Item) {
         // its members, each in its own file (spec §7.3, D-0139).
         ItemKind::Impl(i) if i.inherent => {}
         ItemKind::Impl(i) => check_impl(cx, it, i),
-        ItemKind::Enum(e) => check_enum(cx, it, e),
+        ItemKind::Enum(e) => {
+            check_enum(cx, it, e);
+            let Some(sym) = cx.symbol_of(it) else { return };
+            check_members(cx, sym, &e.methods);
+            report_duplicate_methods(cx, sym);
+        }
         ItemKind::Const(c) => {
             let Some(sym) = cx.symbol_of(it) else { return };
             let declared = match cx.table.get(sym) {

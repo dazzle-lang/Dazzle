@@ -288,6 +288,8 @@ tests/run/empty_containers
   src/main.dz:144:16 String  heap: handed on by `take` from `map` (line 145)
   src/main.dz:156:21 String  heap: handed on by `take` from `deque` (line 157)
   src/main.dz:173:27 String  heap: handed on by `take` from `full` (line 176)
+tests/run/enum_methods
+  src/main.dz:46:19 String  heap: passed to `p.facing.walk`
 tests/run/error_messages_freed
   src/main.dz:33:20 List<Box<Item>>  heap: near a value whose `drop` takes what it holds
   src/main.dz:34:15 Box<Item>  heap: near a value whose `drop` takes what it holds
@@ -1197,4 +1199,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-434 programs, 51 importing C++ or fetching with git left out
+435 programs, 51 importing C++ or fetching with git left out

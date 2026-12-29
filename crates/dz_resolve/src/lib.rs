@@ -1574,6 +1574,8 @@ fn describe_item(item: &Item) -> Option<(&Ident, SymbolKind, Vec<MemberSymbol>)>
                     span: v.name.span,
                     takes_self: false,
                 })
+                // Its methods too, `Dir::first()` (§7.4), as a union's are.
+                .chain(struct_members(&e.methods))
                 .collect(),
         ),
         // An `impl` declares nothing nameable: it attaches a trait to a type (spec §7.6).

@@ -563,6 +563,8 @@ pub enum ItemSig {
         /// with `.{ .A, .B }` and tested with `has`, so it has `Flags` and no `Enum` and no
         /// `switch` (spec §7.4, D-0175).
         flags: bool,
+        /// The methods of its `impl` blocks (spec §7.4), kept as a union's are.
+        methods: Box<StructSig>,
     },
     Trait(StructSig),
     Fn(FnSig),
@@ -1154,13 +1156,14 @@ impl TypeTable {
         }
     }
 
-    /// Where a type's methods are: a struct's or trait's signature, or a union's methods
-    /// (spec §7.5). For method lookup only — a union has no fields or constructors, and
+    /// Where a type's methods are: a struct's or trait's signature, or a union's or an enum's methods
+    /// (spec §7.4, §7.5). For method lookup only — neither has fields or constructors, and
     /// asking [`TypeTable::struct_sig`] about one rightly says so.
     pub fn methods_sig(&self, id: SymbolId) -> Option<&StructSig> {
         match self.sigs.get(&id)? {
             ItemSig::Struct(s) | ItemSig::Trait(s) => Some(s),
             ItemSig::Union { methods, .. } => Some(methods),
+            ItemSig::Enum { methods, .. } => Some(methods),
             _ => None,
         }
     }
@@ -2732,6 +2735,7 @@ impl Ctx<'_> {
                         values: variants.iter().map(|v| Some(v.value)).collect(),
                         foreign: true,
                         flags: false,
+                        methods: Box::default(),
                     },
                     // A variable keeps the type it is declared with, as a Dazzle `const`
                     // does (T-0359).

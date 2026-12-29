@@ -279,6 +279,24 @@ fn a_trailing_comment_moves_with_its_re_indented_line() {
     );
 }
 
+/// Several on one line, with commas or without (spec §7.3): the comment at its end is the last
+/// one's, and was the first one's (T-1571).
+#[test]
+fn a_comment_after_several_on_a_line_is_the_last_ones() {
+    assert_eq!(
+        fmt("struct P { x: i32, y: i32, // why\n    z: i32, }\n"),
+        "struct P {\n    x: i32\n    y: i32                     // why\n    z: i32\n}\n"
+    );
+    assert_eq!(
+        fmt("enum E { A, B = 2, // why\n    C }\n"),
+        "enum E {\n    A\n    B = 2              // why\n    C\n}\n"
+    );
+    assert_eq!(
+        fmt("union U { A { n: i32 }, B {} // why\n    C {} }\n"),
+        "union U {\n    A { n: i32 }\n    B {}                         // why\n    C {}\n}\n"
+    );
+}
+
 #[test]
 fn an_aligned_run_of_comments_stays_aligned_when_one_line_grows() {
     // `a+1` becomes `a + 1`, which no longer leaves room at the column; the whole run moves.

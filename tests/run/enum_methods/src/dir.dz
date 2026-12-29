@@ -1,0 +1,44 @@
+// The enum, with one block beside it and one in `turns.dz` (spec §7.3, §7.4).
+
+/// The commas are as good as the lines.
+pub enum Dir { North, East, South, West }
+
+impl Dir {
+    pub fn first() -> Dir {
+        return Dir::North
+    }
+
+    pub fn is_north(&self) -> bool {
+        return self == Dir::North
+    }
+
+    // Seen by this module alone.
+    fn letter(&self) -> const &str {
+        return switch self {
+            case North { "n" }
+            case East { "e" }
+            case South { "s" }
+            case West { "w" }
+        }
+    }
+
+    pub fn sign(&self) -> String {
+        return format!("{}{}", self.letter(), if self.is_north() {
+            "!"
+        } else {
+            ""
+        })
+    }
+}
+
+#[flags]
+pub enum Win : u32 {
+    Shown = 1
+    Vsync = 2
+}
+
+impl Win {
+    pub fn is_ready(&self) -> bool {
+        return self.has(.{ .Shown, .Vsync })
+    }
+}
