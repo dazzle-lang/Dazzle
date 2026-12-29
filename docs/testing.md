@@ -579,6 +579,13 @@ python3 tools/fuzz_convert.py target/release/dz                     # all pairs 
 python3 tools/fuzz_convert.py target/release/dz --deep --seed 2     # types up to three deep, at random
 ```
 
+**`tools/fuzz_constants.py`** (T-1548) writes an expression of numbers, `bool`s and `char`s at random in every place a constant may be, a `const`, a `static`, an array's length, an enum's value, a `case` and the defaults,
+and once more with each number read from a local. All must print what §5.1 and §10.6 make of it, which the tool works out itself.
+
+```bash
+DZ_CC=tcc python3 tools/fuzz_constants.py target/release/dz --seed 100 --count 100    # TCC builds them soonest
+```
+
 **`tools/fuzz_mutate.py`** (T-0877, T-0878) changes a word or a line of the programs of `tests/run`, and holds each that `dz check`
 still accepts: its C builds with every warning an error, it runs with AddressSanitizer, and it never ends at code marked unreachable.
 

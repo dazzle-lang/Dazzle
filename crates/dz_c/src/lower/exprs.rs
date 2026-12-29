@@ -441,6 +441,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                                 Expr::binary("-", Expr::raw(format!("({u})0")), Expr::cast(u, v)),
                             )
                         }
+                        // C negates one narrower than `int` as an `int`, whose answer is below
+                        // zero and not yet what wraps (T-1548).
+                        Ty::Int(IntTy::U8 | IntTy::U16) => {
+                            Expr::cast(self.g.c_ty(&ty), Expr::Unary("-", Box::new(v)))
+                        }
                         _ => Expr::Unary("-", Box::new(v)),
                     },
                 }

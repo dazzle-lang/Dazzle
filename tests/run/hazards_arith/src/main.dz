@@ -313,6 +313,14 @@ fn ranges() {
     println!("edges {}", empty)
 }
 
+/// `-x` of a type narrower than C's `int` wraps before anything reads it (spec §5.1, T-1548).
+fn negated() {
+    println!("{} {}", (-id_u8(3)) as u32, (-id_u16(3)) as usize)
+    println!("{} {}", -id_u8(3) < 5u8, -id_u16(3) == 65533u16)
+    println!("{} {} {}", (-id_u8(3)) / 2u8, (-id_u16(3)) >> 4u16, (-id_u8(1)) as f32)
+    println!("{} {}", (-id_i8(-128)) as i32, (-id_i16(-32768)) as i64)
+}
+
 fn main() {
     wrapping()
     constants()
@@ -322,4 +330,5 @@ fn main() {
     narrow_methods()
     big_literals()
     ranges()
+    negated()
 }

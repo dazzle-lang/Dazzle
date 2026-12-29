@@ -1,4 +1,4 @@
-/// What every integer type can do, beyond `+ - * / %`. Plain arithmetic does not wrap on
+/// What every integer type can do, beyond `+ - * / %`. Plain arithmetic wraps on
 /// overflow; these say what should happen instead.
 pub trait Integer : Number {
     fn min(&self, rhs: Self) -> Self
