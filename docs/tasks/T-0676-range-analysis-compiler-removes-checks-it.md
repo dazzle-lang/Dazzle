@@ -119,6 +119,22 @@ write; the messages are drafts.
    W, and local when `cfg`'s fields are private; a function never called, W; an argument the
    same at every call, O, by specialising.
 
+**What the checks cost, measured (2026-12-29).** The C of LangArena's 49 tasks was built as it is and with every index check of a slice, an array, a `List` and a `Deque` taken out, by clang at `--release`, on Windows. That is more than
+any analysis could take out. On average 7% (the geometric mean of the 49), half of them under 3%, and 12 over 10%:
+
+| Task | with, seconds | without | |
+|---|---|---|---|
+| Sort::Merge | 1.601 | 0.978 | 1.64x |
+| Compress::HuffDecode | 0.806 | 0.508 | 1.59x |
+| Base64::Encode | 1.822 | 1.259 | 1.45x |
+| Brainfuck::Array | 1.287 | 0.981 | 1.31x |
+| Base64::Decode | 2.210 | 1.697 | 1.30x |
+| Maze::Generator | 0.603 | 0.501 | 1.21x |
+| Etc::GameOfLife | 2.139 | 1.867 | 1.15x |
+
+Most of what is at the top is what ranges do not prove: an index read out of a table, a tape's position, a cursor that moves by what was read. So with clang stage 1 is worth its errors more than its speed, and a program that
+needs the last of it in one loop has `unsafe`. Not measured: the bench suite, and TCC and MSVC, where the C compiler removes fewer and the gain would be greater.
+
 **Why it is not built.** Nothing in the compiler tracks values across paths beyond constants:
 a divisor that is a constant zero is `DZ0580`, and that is all. `dz_flow` tracks moves, drops
 and ties (§6), not numbers.
