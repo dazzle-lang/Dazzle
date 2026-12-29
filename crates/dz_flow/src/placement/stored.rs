@@ -134,11 +134,16 @@ impl<'a> Cx<'a> {
         let i = args.iter().position(|a| *a == e)?;
         if let Callee::Method { recv, .. } = callee {
             if let Some(input) = self.home_receiver(*recv, callee, i) {
-                return Some(Escape::IntoHome { recv: *recv, input, direct: depth == 0 });
+                let direct = depth == 0;
+                return Some(Escape::IntoHome { recv: *recv, input, via: None, direct });
+            }
+            if let Some((input, field)) = self.home_viewed(call, *recv, callee, i) {
+                let (via, direct) = (Some(field), depth == 0);
+                return Some(Escape::IntoHome { recv: *recv, input, via, direct });
             }
         }
         if let Some((recv, input)) = self.home_argument(callee, args, i) {
-            return Some(Escape::IntoHome { recv, input, direct: depth == 0 });
+            return Some(Escape::IntoHome { recv, input, via: None, direct: depth == 0 });
         }
         // Inferred from the callee's body, where it also says whether every call keeps it;
         // for a call that reaches no one body, the callee's `sends` says it is stored, but not

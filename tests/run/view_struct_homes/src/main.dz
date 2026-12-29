@@ -1,0 +1,137 @@
+// A value given to a view struct, which puts it in a list that the function was lent, is built
+// where that list lives, read through the view struct (spec §14.6, T-1435). Each text is too long
+// to be kept inline. The lists live in regions of `main`, one inside the other.
+
+view struct Merge {
+    m_into: &mut List<String>
+    m_from: &mut List<String>
+    tie @into = m_into
+    tie @from = m_from
+    tie @items = m_into@items
+
+    pub Merge(into: &mut List<String> into @into, from: &mut List<String> into @from) {
+        m_into = into
+        m_from = from
+    }
+
+    pub fn push(&mut self, s: String) kills self@items sends s to self@into {
+        m_into.push(s)
+    }
+
+    pub fn len(&self) -> usize {
+        return m_into.len() + m_from.len()
+    }
+}
+
+view struct Rows<T> {
+    m_rows: &mut List<List<T>>
+    tie @rows = m_rows
+    tie @items = m_rows@items
+
+    pub Rows(rows: &mut List<List<T>> into @rows) {
+        m_rows = rows
+    }
+
+    pub fn add(&mut self, row: List<T>) kills self@items sends row to self@rows {
+        m_rows.push(row)
+    }
+}
+
+pub struct Editor {
+    m_lines:   List<String>
+    m_history: List<String>
+    m_cells:   List<List<i32>>
+
+    pub Editor() {}
+
+    /// The view struct is made here, over parts of `self`.
+    pub fn work(&mut self, n: usize) kills self {
+        let mut m = Merge(&mut m_lines, &mut m_history)
+        for i in 0..n {
+            m.push(format!("line {} of an editor, long enough to allocate", i))
+        }
+        let mut back = Merge(&mut m_history, &mut m_lines)
+        back.push(String("the history of an editor, long enough to allocate"))
+        let mut rows = Rows(&mut m_cells)
+        rows.add(three(n as i32))
+    }
+
+    pub fn lines(&self) -> &[]String in self@* {
+        return m_lines.as_slice()
+    }
+
+    pub fn history(&self) -> usize {
+        return m_history.len()
+    }
+
+    pub fn cells(&self) -> i32 {
+        return m_cells[0][2]
+    }
+
+    /// What was put in goes out again, further than the view struct lived.
+    pub fn last(&mut self) -> String? in self@home kills self {
+        return m_lines.pop()
+    }
+}
+
+fn three(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(n)
+    xs.push(n + 1)
+    xs.push(n + 2)
+    return xs
+}
+
+/// The view struct is the caller\x27s.
+fn lent(m: &mut Merge) kills m@items {
+    m.push(String("a text for the list of a view struct that is lent"))
+}
+
+/// The two lists are the caller\x27s, one of which dies before the other.
+fn between(kept: &mut List<String>, shared: &mut List<String>) kills kept, shared {
+    let mut m = Merge(&mut kept, &mut shared)
+    m.push(String("a text for the first of the two lists it was given"))
+    let mut n = Merge(&mut shared, &mut kept)
+    n.push(String("a text for the second of the two lists it was given"))
+    lent(&mut n)
+}
+
+/// Held by a name first, the text may not follow a view struct given another list since.
+fn later(first: &mut List<String>, second: &mut List<String>) kills first, second {
+    let mut m = Merge(&mut first, &mut second)
+    let text = String("a text made before the view struct is given another list")
+    m = Merge(&mut second, &mut first)
+    m.push(text)
+    m.push(String("a text made after it, which names the second list"))
+}
+
+fn made(editor: &mut Editor) -> String in editor@home kills editor {
+    editor.work(3)
+    return editor.last() or String("nothing")
+}
+
+fn main() {
+    let mut text = String()
+    {
+        let mut editor = Editor()
+        text = made(&mut editor)
+        println!("{} {} {}", editor.lines().len(), editor.history(), editor.cells())
+        for &line in editor.lines() {
+            println!("{}", line)
+        }
+    }
+    println!("{}", text)
+    let mut kept = List<String>()
+    {
+        let mut inner = List<String>()
+        between(&mut kept, &mut inner)
+        later(&mut kept, &mut inner)
+        println!("{}", inner.len())
+        for &t in inner {
+            println!("{}", t)
+        }
+    }
+    for &t in kept {
+        println!("{}", t)
+    }
+}

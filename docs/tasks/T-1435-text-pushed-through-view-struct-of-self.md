@@ -2,7 +2,7 @@
 id: T-1435
 title: A text pushed through a view struct made over `self`'s lists goes to the heap
 milestone: M22
-status: open
+status: done
 kind: feature
 area: flow
 filed: 2026-12-27
@@ -15,9 +15,15 @@ and slower than it need be. With the two lists locals of the caller, the text is
 (`home_receiver`), and here it is a local whose tie leads to one. The home would be read through the view struct's field that the tie names, `m.m_into`, which is known where that field is a `&mut` of a container and the
 clause says `sends s to self@into`. It is a value more in the home of a list, so a feature, of T-0398's kind, and not a regression.
 
+**Built** (2026-12-29), as above and by no more than that. The proposer finds the field from the tie that the clause names, one field that is a `&mut` of a container, and the text is made with the allocator read through it,
+`m.m_into->m_allocator`, just before the call. Whatever list `m` views then is the one the call puts the text in, so nothing has to be known of which it is. It has to be the caller's: the check follows what `m` views, and a view
+struct over the body's own lists is placed as it was, in their region. A text held by a name first stays on the heap, since `m` may be given another list before it is pushed.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| which receivers have a home | `crates/dz_flow/src/placement/homes.rs`: `home_receiver`, `home_argument` |
-| the container a home is read from | `crates/dz_c/src/lower/`: `home_placement` |
+| Which receivers have a home, and through which field | `crates/dz_flow/src/placement/homes.rs`: `home_viewed`, beside `home_receiver` and `home_argument` |
+| What the check accepts | `crates/dz_flow/src/ties/body/regions.rs`: `views_the_callers`, and `home_input` in `region_keep` |
+| The container a home is read from | `crates/dz_c/src/lower/regions.rs`: `home_placement`, with the field |
+| The test | `tests/run/view_struct_homes` |

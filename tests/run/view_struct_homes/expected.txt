@@ -1,0 +1,10 @@
+2 1 5
+line 0 of an editor, long enough to allocate
+line 1 of an editor, long enough to allocate
+line 2 of an editor, long enough to allocate
+4
+a text for the second of the two lists it was given
+a text for the list of a view struct that is lent
+a text made before the view struct is given another list
+a text made after it, which names the second list
+a text for the first of the two lists it was given

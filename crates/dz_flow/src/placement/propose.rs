@@ -554,8 +554,8 @@ impl<'a> Cx<'a> {
                 let arena = self.arena_target(container, call, arg, block, e);
                 self.or_arena(arena, self.stored_target(container, block, direct && !arm, kept))
             }
-            Escape::IntoHome { recv, input, direct } => {
-                self.home_target(recv, input, direct && !arm)
+            Escape::IntoHome { recv, input, via, direct } => {
+                self.home_target(recv, input, via, direct && !arm)
             }
             Escape::Held(y) => self.held_target(y, block, e),
             Escape::Leaves(found) => Err(found),

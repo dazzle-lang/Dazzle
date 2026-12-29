@@ -1075,7 +1075,8 @@ decide whether a program compiles.
   lent, by a call whose `sends` puts it there, is built with the allocator the container
   keeps, read from the container at run time. So it lives wherever the caller put the
   container: `names.push(String::from("x"))`, in a function given
-  `names: &mut List<String>`, builds the string where `names` is. A caller that lends a
+  `names: &mut List<String>`, builds the string where `names` is. The same goes for a list lent through
+  a view struct: `m.push(String::from("x"))`, for an `m` made of `&mut names`, whose `push` `sends s to self@into`. A caller that lends a
   container to a function of the program's own then takes it to hold values in its own
   region. It places the container so that what leaves it, by a `sends` or an `in x@home`
   result, outlives nothing: in the region of the outermost block it goes into, or on the

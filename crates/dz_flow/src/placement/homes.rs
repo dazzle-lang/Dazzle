@@ -1,5 +1,7 @@
 //! The home a clause names, found in the caller.
 
+use dz_resolve::SymbolKind;
+
 use super::*;
 
 impl<'a> Cx<'a> {
@@ -27,6 +29,108 @@ impl<'a> Cx<'a> {
                 self.table.methods_sig(*owner)?.methods.get(name)
             }
             _ => None,
+        }
+    }
+
+    /// The field of the view struct `recv` that keeps the container `call` hands argument `arg`
+    /// to, by its `sends`, and `recv`'s local, where what it views is this body's caller's
+    /// (T-1435): `m.push(text)`, with `sends s to self@into` and `tie @into = m_into`, for an `m`
+    /// that is a parameter, or made here as `Merge(&mut m_lines, …)`.
+    ///
+    /// The text goes in the home of `m_lines`, read through `m.m_into` as the text is made. That is
+    /// the container the call then puts it in, whichever it is, as long as nothing gives `m`
+    /// another value in between, so only for the argument itself, and one whose making reaches no
+    /// view struct. The check asks again whether what `m` views is the caller's, since `m` may have
+    /// been given another value before.
+    pub(super) fn home_viewed(
+        &self,
+        call: ExprId,
+        recv: ExprId,
+        callee: &Callee,
+        arg: usize,
+    ) -> Option<(LocalId, usize)> {
+        let hir::ExprKind::Local(view) = self.body.expr(recv).kind else { return None };
+        let Ty::Named { sym, args } = self.body.ty(recv).peeled_refs() else { return None };
+        let sig = self.callee_sig(callee)?;
+        let param = &sig.params.get(arg)?.name;
+        let send = sig.sends.iter().find(|s| {
+            s.what.root.name == *param && s.what.steps.is_empty() && s.to.root.name == "self"
+        })?;
+        let [dz_ast::TieStep::Tie(tie)] = send.to.steps.as_slice() else { return None };
+        // The tie is one field, a `&mut` of what keeps an allocator.
+        let s = self.table.struct_sig(*sym)?;
+        let named = s.ties.iter().find(|t| t.name.as_deref() == Some(tie.name.as_str()))?;
+        let [path] = named.paths.as_slice() else { return None };
+        if !path.steps.is_empty() || !path.module.is_empty() {
+            return None;
+        }
+        let field = s.fields.iter().position(|f| f.name == path.root.name)?;
+        let ty = self.table.field_types(*sym, args, &s.fields).get(field)?.clone();
+        if !matches!(ty, Ty::Ref { mutable: true, .. }) || home_path(self.table, &ty).is_none() {
+            return None;
+        }
+        let hir::ExprKind::Call { args: given, .. } = &self.body.expr(call).kind else {
+            return None;
+        };
+        if given.iter().any(|a| self.may_change_a_view(*a)) {
+            return None;
+        }
+        if self.body.params.contains(&view) {
+            return Some((view, field));
+        }
+        let made = self.body.stmts.iter().find_map(|s| match s.kind {
+            hir::StmtKind::Let { local: Some(l), init: Some(init) } if l == view => Some(init),
+            _ => None,
+        })?;
+        let hir::ExprKind::Call { callee: Callee::Ctor { owner, index }, args } =
+            &self.body.expr(made).kind
+        else {
+            return None;
+        };
+        let ctor = self.table.struct_sig(*owner)?.ctors.get(*index)?;
+        let into = |p: &dz_check::ParamSig| p.into.as_ref().is_some_and(|i| i.name == tie.name);
+        let given = *args.get(ctor.params.iter().position(into)?)?;
+        self.input_of(given).map(|_| (view, field))
+    }
+
+    /// The container whose home a value goes in, as the program names it.
+    pub(super) fn container_name(&self, recv: ExprId, via: Option<usize>) -> String {
+        let name = place_name(self.res, self.body, Some(self.table), recv);
+        match via {
+            Some(field) => format!("{name}.{}", self.field_name(recv, field)),
+            None => name,
+        }
+    }
+
+    /// Whether making `e` may give a view struct another value: it is made of something that is
+    /// one, or may refer to one. The checker refuses the calls that do so today, as what the text
+    /// is put in and what ends its items are then one, but no rule of it is about this.
+    fn may_change_a_view(&self, e: ExprId) -> bool {
+        hir::walk::subtree(self.body, e).into_iter().any(|e| {
+            let hir::ExprKind::Local(l) = self.body.expr(e).kind else { return false };
+            let mut ty = self.body.local(l).ty.peeled_refs();
+            while let Ty::Slice { mutable: false, elem } = ty {
+                ty = elem.peeled_refs();
+            }
+            match ty {
+                Ty::Str | Ty::ConstStr => false,
+                Ty::Named { sym, .. } if self.res.symbol(*sym).kind == SymbolKind::Trait => true,
+                _ => crate::ties::contains_views(ty, self.table),
+            }
+        })
+    }
+
+    /// The parameter of this body that `e`, or what it refers to, is under by fields alone.
+    fn input_of(&self, mut e: ExprId) -> Option<LocalId> {
+        loop {
+            match self.body.expr(e).kind {
+                hir::ExprKind::Local(l) if self.body.params.contains(&l) => return Some(l),
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Ref { place: base, .. }
+                | hir::ExprKind::Deref(base) => e = base,
+                _ => return None,
+            }
         }
     }
 
@@ -100,9 +204,15 @@ impl<'a> Cx<'a> {
 
     /// A value given to the container `recv`'s home: there, when it is given on every call
     /// of this body that makes it, so the home holds no more than the container keeps.
-    pub(super) fn home_target(&self, recv: ExprId, input: LocalId, direct: bool) -> Proposal {
+    pub(super) fn home_target(
+        &self,
+        recv: ExprId,
+        input: LocalId,
+        via: Option<usize>,
+        direct: bool,
+    ) -> Proposal {
         if direct {
-            Ok(Target::Home { recv, input })
+            Ok(Target::Home { recv, input, via })
         } else {
             let name = place_name(self.res, self.body, Some(self.table), recv);
             Err((format!("passed to `{name}` on only some paths"), None))

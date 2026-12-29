@@ -56,9 +56,10 @@ impl<'a> Cx<'a> {
                 let direct = self.surely_stored(top, container);
                 self.or_arena(arena, self.stored_target(container, block, direct, kept))
             }
-            Escape::IntoHome { recv, input, .. } => {
-                let direct = self.surely_stored_into(top, recv);
-                self.home_target(recv, input, direct)
+            Escape::IntoHome { recv, input, via, .. } => {
+                // A home read through a view struct is read as the value is made (T-1435).
+                let direct = via.is_none() && self.surely_stored_into(top, recv);
+                self.home_target(recv, input, via, direct)
             }
             Escape::Held(y) => self.held_target(y, block, top),
             Escape::Leaves(found) => Err(found),
@@ -182,12 +183,12 @@ impl<'a> Cx<'a> {
                     }
                     None => into = Some(Escape::Into { container, direct, kept, call, arg }),
                 },
-                Escape::IntoHome { recv, input, direct } => match into {
+                Escape::IntoHome { recv, input, via, direct } => match into {
                     Some(_) => {
                         let span = Some(self.body.expr(u).span);
                         return Escape::Leaves(("stored in two places".to_owned(), span));
                     }
-                    None => into = Some(Escape::IntoHome { recv, input, direct }),
+                    None => into = Some(Escape::IntoHome { recv, input, via, direct }),
                 },
                 Escape::Held(y) => match into {
                     Some(Escape::Held(z)) if z == y => {}
@@ -576,8 +577,8 @@ impl<'a> Cx<'a> {
                             Escape::Into { container, kept, call, arg, .. } => {
                                 Escape::Into { container, direct: false, kept, call, arg }
                             }
-                            Escape::IntoHome { recv, input, .. } => {
-                                Escape::IntoHome { recv, input, direct: false }
+                            Escape::IntoHome { recv, input, via, .. } => {
+                                Escape::IntoHome { recv, input, via, direct: false }
                             }
                             // Staying means staying where it was made, which for a value
                             // moved out of its block is too short: it lives where the `let`
@@ -656,8 +657,8 @@ impl<'a> Cx<'a> {
                             Escape::Into { container, kept, call, arg, .. } => {
                                 Escape::Into { container, direct: false, kept, call, arg }
                             }
-                            Escape::IntoHome { recv, input, .. } => {
-                                Escape::IntoHome { recv, input, direct: false }
+                            Escape::IntoHome { recv, input, via, .. } => {
+                                Escape::IntoHome { recv, input, via, direct: false }
                             }
                             other => other,
                         }

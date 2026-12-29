@@ -1917,3 +1917,9 @@ did.
 Two halves of the compiler each have a list of what builds a value: the one that proposes where it goes, and the walk that checks it.
 `let x: T` was added to the first for `take` (T-0566) and not to the second, which refuses what it has not seen. That is the safe way
 round, so nothing broke, and a refused placement is only the heap: it took a `#[no_heap]` function over an `i32` to be noticed.
+
+## A text given to a view struct (T-1435; 2026-12-29)
+
+A function that is lent a list builds what it puts there where the list lives, and it did not when the list was lent to a view struct first. The first try asked which of the function's inputs the list was under, from the
+arguments the view struct was made of. That was not needed: the allocator is read through the view struct as the text is made, so it is that of the list the call then puts it in, whichever that is. What had to be asked is
+whether the list is the caller's at all, and whether making the text could give the view struct another.

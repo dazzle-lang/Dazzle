@@ -106,6 +106,10 @@ impl Analysis<'_> {
         }
         let span = self.body.expr(call).span;
         let Some(regions) = &mut self.regions else { return };
+        // A value in the home of what the view struct `container` views is the caller's from
+        // here on (D-0097, T-1435).
+        let at_home = |site: &usize| regions.home_input.get(*site) == Some(&Some(container));
+        let owned: Vec<usize> = owned.into_iter().filter(|site| !at_home(site)).collect();
         let declared = regions.frames.get(&container).copied();
         let refused: Vec<usize> = owned
             .iter()
@@ -114,6 +118,9 @@ impl Analysis<'_> {
                 // A value in an owner arena belongs in that one container (T-0120).
                 if let Some(c) = regions.arena_of.get(*site).copied().flatten() {
                     return c != container;
+                }
+                if regions.home_input.get(*site).copied().flatten().is_some() {
+                    return true;
                 }
                 match (declared, regions.active.get(&regions.sites[*site].1)) {
                     (Some(at), Some(frame)) => at < *frame,
@@ -692,7 +699,23 @@ impl Analysis<'_> {
         if !sends {
             return Vec::new();
         }
-        self.input_roots(*recv)
+        let roots = self.input_roots(*recv);
+        match self.body.expr(*recv).kind {
+            hir::ExprKind::Local(l) if roots.is_empty() && self.views_the_callers(l) => vec![l],
+            _ => roots,
+        }
+    }
+
+    /// Whether all that the view struct in the local `l` views is this body's caller's (T-1435).
+    fn views_the_callers(&self, l: LocalId) -> bool {
+        if !self.is_view(&self.body.local(l).ty) {
+            return false;
+        }
+        let Some(value) = self.state.get(&l).filter(|v| !v.unknown) else { return false };
+        let views: Vec<Origin> = value.held_views().into_iter().filter(|o| !o.lender).collect();
+        !views.is_empty()
+            && (self.led_to(&views).into_iter().chain(views))
+                .all(|o| self.body.params.contains(&self.canonical(o).target.local))
     }
 
     /// `value` less the home sites of `roots`: what goes into its own home is not refused.

@@ -137,8 +137,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             Some(Placed::Result) if self.g.takes_result(&self.body.owner) => {
                 Expr::raw(RESULT_PLACEMENT)
             }
-            Some(Placed::Home(container)) => {
-                self.home_placement(container).unwrap_or_else(|| self.heap_placement())
+            Some(Placed::Home(container, via)) => {
+                self.home_placement(container, via).unwrap_or_else(|| self.heap_placement())
             }
             Some(Placed::Arena { owner, field }) => {
                 self.arena_placement(owner, field).unwrap_or_else(|| self.heap_placement())
@@ -152,8 +152,17 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// through its parts, the first that is neither the heap nor null, else the first: a part
     /// may be on the heap, which lives longer, while the container is in a region, as after
     /// `take` (T-0564), and any part's allocator lives as long as the container.
-    pub(super) fn home_placement(&mut self, container: ExprId) -> Option<Expr> {
-        let ty = self.ty(container).clone();
+    ///
+    /// With `via`, the container is what that field of the view struct `container` refers to (T-1435).
+    pub(super) fn home_placement(&mut self, container: ExprId, via: Option<usize>) -> Option<Expr> {
+        let mut ty = self.ty(container).clone();
+        let mut field = None;
+        if let Some(index) = via {
+            let Ty::Named { sym, args } = ty.peeled_refs().clone() else { return None };
+            let s = self.g.table.struct_sig(sym)?;
+            field = Some((names::field(&s.fields.get(index)?.name), matches!(ty, Ty::Ref { .. })));
+            ty = self.g.table.field_types(sym, &args, &s.fields).get(index)?.clone();
+        }
         let paths = dz_flow::placement::home_paths(self.g.table, &ty, HOME_PARTS);
         let through = matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. });
         let reach = |base: Expr, path: &[String], arrow: bool| {
@@ -167,7 +176,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             })
         };
         let first = paths.first()?.clone();
-        let v = self.expr(container);
+        let v = match (self.expr(container), field) {
+            (v, Some((f, true))) => v.arrow(f),
+            (v, Some((f, false))) => v.field(f),
+            (v, None) => v,
+        };
         if paths.len() == 1 {
             return Some(reach(v, &first, through));
         }

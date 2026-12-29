@@ -1637,7 +1637,7 @@ impl BodyPlacement {
     pub fn region_for(&self, call: ExprId) -> Option<(usize, BlockId)> {
         match self.placed(call)? {
             (arg, Placed::Region(block)) => Some((arg, block)),
-            (_, Placed::Result | Placed::Home(_) | Placed::Arena { .. } | Placed::Shared(_)) => {
+            (_, Placed::Result | Placed::Home(..) | Placed::Arena { .. } | Placed::Shared(_)) => {
                 None
             }
         }
@@ -1651,7 +1651,7 @@ impl BodyPlacement {
             Decision::Region { block, .. } => Some((s.arg, Placed::Region(block))),
             Decision::Shared { block, .. } => Some((s.arg, Placed::Shared(block))),
             Decision::Result { .. } => Some((s.arg, Placed::Result)),
-            Decision::Home { container, .. } => Some((s.arg, Placed::Home(container))),
+            Decision::Home { container, via, .. } => Some((s.arg, Placed::Home(container, via))),
             Decision::Arena { owner, field, .. } => Some((s.arg, Placed::Arena { owner, field })),
             Decision::Heap { .. } => None,
         })
@@ -1718,7 +1718,7 @@ pub enum Decision {
     /// In the home of a container this body was lent, read from the container at run time
     /// (D-0097, T-0200 stage 4): the value is handed to it by a call whose `sends` says so.
     /// `container` is the receiver, and `name` names it for a reader.
-    Home { container: ExprId, name: String },
+    Home { container: ExprId, via: Option<usize>, name: String },
     /// In the arena the value `owner` keeps for its field `field` (by index), reset when
     /// that field is cleared (T-0120): the value is stored into it. `name` names the owner
     /// and `field_name` the field, for a reader.
@@ -1760,8 +1760,9 @@ pub enum Placed {
     Shared(BlockId),
     /// The body's own hidden result placement.
     Result,
-    /// The allocator a container keeps, reached from this expression by [`home_path`].
-    Home(ExprId),
+    /// The allocator a container keeps, reached from this expression by [`home_path`]; with a
+    /// field, the container that this field of the view struct refers to (T-1435).
+    Home(ExprId, Option<usize>),
     /// The arena the value `owner` keeps for its field `field`, by index (T-0120).
     Arena { owner: ExprId, field: usize },
 }
@@ -1907,8 +1908,9 @@ enum Target {
     Block(BlockId),
     /// The body's own result placement: the value is returned.
     Result,
-    /// The home of the container `recv`, under the input `input` (D-0097).
-    Home { recv: ExprId, input: LocalId },
+    /// The home of the container `recv`, under the input `input` (D-0097), or of the one that the
+    /// field `via` of the view struct `recv` refers to (T-1435).
+    Home { recv: ExprId, input: LocalId, via: Option<usize> },
     /// The arena the local `container`, the receiver `recv` of the call that stores the
     /// value, keeps for its field `field` (T-0120).
     Arena { container: LocalId, recv: ExprId, field: usize },
@@ -2127,10 +2129,9 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
                     }
                     Target::Block(block) => Decision::Region { block, scope: cx.scope(block) },
                     Target::Result => Decision::Result { function: cx.function() },
-                    Target::Home { recv, .. } => Decision::Home {
-                        container: recv,
-                        name: place_name(res, body, Some(table), recv),
-                    },
+                    Target::Home { recv, via, .. } => {
+                        Decision::Home { container: recv, via, name: cx.container_name(recv, via) }
+                    }
                     Target::Arena { recv, field, .. } => Decision::Arena {
                         owner: recv,
                         field,
@@ -2489,8 +2490,9 @@ enum Escape {
     Into { container: LocalId, direct: bool, kept: bool, call: ExprId, arg: usize },
     /// It is handed, by a call whose `sends` says so, to the container `recv`, which is
     /// under the input `input`: a container this body was lent (D-0097). `direct` as for
-    /// [`Escape::Into`].
-    IntoHome { recv: ExprId, input: LocalId, direct: bool },
+    /// [`Escape::Into`]. `via` is the field of `recv` that refers to the container, where `recv`
+    /// is a view struct ([`Cx::home_viewed`]).
+    IntoHome { recv: ExprId, input: LocalId, via: Option<usize>, direct: bool },
     /// It is assigned to the whole of a local the body declares, which stays (T-0146): it
     /// lives where that local does.
     Held(LocalId),
