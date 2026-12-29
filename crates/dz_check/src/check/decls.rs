@@ -282,14 +282,16 @@ fn check_member<'a>(
                     .map(|x| x.ty.clone())
                     .unwrap_or(Ty::Error);
                 let owner = BodyOwner::AssocConst { owner: sym, name: c.name.name.clone() };
-                let mut body = Body::new(cx, None, Ty::Void, owner, c.value.span);
+                // In the type, which its private constants and `Self` are (T-1549).
+                let mut body = Body::new(cx, Some(sym), Ty::Void, owner, c.value.span);
                 let checked = body.expr(&c.value, Some(&declared));
                 if !declared.is_error() {
                     body.expect(&declared, &checked.ty, c.value.span);
                     // Folded into every use, so it may not do anything a use would repeat:
                     // constants, and the address of a static — which is what lets a
                     // `thread_local` one be each thread's own (spec §7.3, §7.7).
-                    if !body.is_assoc_const_value(checked.id) {
+                    // What had an error of its own is not said to be no constant as well.
+                    if !checked.ty.is_error() && !body.is_assoc_const_value(checked.id) {
                         body.cx.error_help(
                             codes::STATIC_INITIALISER,
                             c.value.span,

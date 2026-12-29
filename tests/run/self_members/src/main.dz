@@ -140,6 +140,23 @@ union Maybe<T> {
     }
 }
 
+/// A constant of a type may use the type's others, private ones too, by `Self` or by its name, in any
+/// order: its value is written in the type (T-1549).
+struct Atlas<T> {
+    pub const ROOM: usize = Self::SIDE * Atlas::SIDE
+    const SIDE: usize = 4
+
+    pub cells: [Self::ROOM]T
+}
+
+struct Point {
+    pub x: i32
+    pub y: i32
+
+    pub const UNIT: Point = Point{ x: Self::STEP, y: -Point::STEP }
+    const STEP: i32 = 7
+}
+
 fn main() {
     let n = Node::new()
     println!("{} {} {} {}", n.n, n.other().n, n.stepped(), Node::bytes())
@@ -151,4 +168,5 @@ fn main() {
     println!("{} {}", q.a, q.b)
     println!("{} {}", Shape::unit().length(), Shape::dot().length())
     println!("{} {}", Maybe<i32>::just(3).has(), Maybe<String>::nothing().has())
+    println!("{} {} {}", Atlas<u8>{}.cells.len, Point::UNIT.x, Point::UNIT.y)
 }

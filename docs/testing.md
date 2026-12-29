@@ -298,7 +298,7 @@ a C typedef of a number's limits (T-1185)
 | `tests/run/owned_iterators`, `tests/errors/owned_iterator_ends.dz` | " | a `for` drops the iterator it took, once, however it is left, a `parallel for`'s parts too, and no view of it is used after (T-0992) |
 | `tests/run/macro_impls` | " | one macro invocation that expands to `impl`s of two traits, for several types (T-0990) |
 | `tests/errors/{compare_lent_optionals,self_outside_a_type}.dz` | `dz_driver/tests/errors.rs` | `==` of two `&T?`, and `Self` where there is no type (T-0988, T-0989) |
-| `tests/run/self_members`, `tests/errors/self_members_missing.dz` | " | `Self::` on a type's own functions, constants, variants and constructors, in the type, an `impl`, and one for `Pair<i32>` (T-0993) |
+| `tests/run/self_members`, `tests/errors/self_members_missing.dz` | " | `Self::` on a type's own functions, constants, variants and constructors, in the type, an `impl`, and one for `Pair<i32>` (T-0993); in the value of another constant of the type, private ones too (T-1549) |
 | `tests/run/fallible_main`, `tests/errors/main_*.dz` | " | a `main` that can fail and does not; one that fails is `a_main_that_fails_says_so_and_exits_with_1`; and the forms `main` may not have (T-1000) |
 | `tests/run/type_groups` | " | `(T)` as `T` in every place a type is written, and `(T,)` (T-1004) |
 | `tests/run/float_words` | " | every float `{}` writes read back, `inf`, `-inf` and `NaN` too (T-1007) |
