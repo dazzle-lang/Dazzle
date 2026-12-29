@@ -1,0 +1,23 @@
+// expect: DZ0301, DZ0301, DZ0301, DZ0301
+// An `in` on a type whose name is not found: the name is the mistake, and what it points into is not
+// asked (T-1541).
+
+struct Owner {
+    pub items: List<i32> = List<i32>()
+
+    pub fn first(&self) -> Lent in self {
+        return items[0]
+    }
+
+    pub fn all(&self) -> List<Lent> in self {
+        return List<i32>()
+    }
+}
+
+fn kept(owner: &Owner, at: Lent in owner) {
+    println!("{}", owner.items.len())
+}
+
+fn main() {
+    let f: (fn(a: &Owner) -> Lent in a)? = none
+}

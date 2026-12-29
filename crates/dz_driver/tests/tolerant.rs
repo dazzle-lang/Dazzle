@@ -45,11 +45,16 @@ fn analyse(root: &Path, text: &str, mode: Mode) -> Analysis {
 
 fn phase(code: Option<&str>) -> u8 {
     // The parser's number and ownership's, but only the types say any: the checker reports
-    // them (D-0215, spec §22.3, §6.7).
+    // them (D-0215, spec §22.3, §6.7, §6.5).
     use dz_diag::codes;
-    if [codes::CHAINED_OR, codes::PARALLEL_LOOP_SUBJECT, codes::RESULT_IN_MISSING]
-        .iter()
-        .any(|c| code == Some(*c))
+    if [
+        codes::CHAINED_OR,
+        codes::PARALLEL_LOOP_SUBJECT,
+        codes::RESULT_IN_MISSING,
+        codes::OWN_FIELD_WITHOUT_DROP,
+    ]
+    .iter()
+    .any(|c| code == Some(*c))
     {
         return 5;
     }

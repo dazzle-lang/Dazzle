@@ -228,6 +228,8 @@ pub fn check(scope: &Scope<'_>, params: &[dz_ast::Param]) -> Vec<Error> {
                 path,
                 "`@home` ends a path: it names where the value's memory is, and nothing inside it",
             )),
+            // A type with a name in it that was not found was reported there (T-1541).
+            Ok(_) if scope.sig.ret.mentions_error() => {}
             Ok(_) if !holds_view(scope.table, &scope.sig.ret, true) => {
                 let mut e = points_nowhere(scope, "the result", &scope.sig.ret, path.span);
                 if owns_memory(scope.table, &scope.sig.ret) {
@@ -270,7 +272,7 @@ pub fn check(scope: &Scope<'_>, params: &[dz_ast::Param]) -> Vec<Error> {
                 path,
                 "a parameter's `in` already allows anywhere in what it names",
             )),
-            Ok(_) if !points(&sig.ty) => {
+            Ok(_) if !sig.ty.mentions_error() && !points(&sig.ty) => {
                 out.push(points_nowhere(scope, &format!("`{}`", p.name.name), &sig.ty, path.span))
             }
             Ok(tie) if tie.root == Root::Param(i) => out.push(error(
@@ -1798,7 +1800,7 @@ fn fn_types(
             }
             for path in &sig.ret_ties {
                 match resolve(&scope, path) {
-                    Ok(_) if !holds_view(table, ret, true) => {
+                    Ok(_) if !ret.mentions_error() && !holds_view(table, ret, true) => {
                         out.push(points_nowhere(&scope, "the result", ret, path.span))
                     }
                     Ok(_) => {}
