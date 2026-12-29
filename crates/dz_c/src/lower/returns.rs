@@ -35,7 +35,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     return;
                 }
-                let x = if self.is_control(v) {
+                let x = if self.is_control(v)
+                    && self.out_value
+                    && self.g.mangle(&vty) == self.g.mangle(&self.body.ret)
+                {
+                    let place = Expr::raw(OUT_VALUE).deref();
+                    self.value_into(v, Dest::Var(place.text(), vty.clone()));
+                    place
+                } else if self.is_control(v) {
                     let c = self.g.c_ty(&vty);
                     let name = self.fresh("r");
                     self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });

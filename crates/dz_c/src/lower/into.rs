@@ -55,6 +55,36 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.made_into(e, dest);
     }
 
+    /// Lowers `e` where it is a call whose function writes a large value where it is told
+    /// ([`out_kind`]), and `dest` is where: the value of a block or of an arm, `unsafe { make() }`,
+    /// went through a copy of its own (T-1540). Nothing has read a `Dest::Var` yet, no argument of
+    /// the call either. Whether it was one.
+    fn call_into(&mut self, e: ExprId, dest: &Dest) -> bool {
+        let Dest::Var(name, to) = dest else { return false };
+        let direct = matches!(self.body.expr(e).kind, ExprKind::Call { .. })
+            && !self.body.is_clone(e)
+            && self.g.mangle(self.ty(e)) == self.g.mangle(to);
+        if !direct {
+            return false;
+        }
+        let place = Expr::raw(OUT_VALUE);
+        let place = match *name == place.clone().deref().text() {
+            true => place,
+            false => Expr::raw(name.clone()).addr(),
+        };
+        self.out_req = Some(OutReq { value: Some(OutSlot::Ptr(place)), error: None });
+        self.out_used = false;
+        let v = self.expr(e);
+        self.out_req = None;
+        if std::mem::take(&mut self.out_used) {
+            self.push(Stmt::Expr(v));
+        } else {
+            let ty = self.ty(e).clone();
+            self.put(dest, v, &ty);
+        }
+        true
+    }
+
     /// `value_into`, of `e` itself where it is copied too.
     pub(super) fn made_into(&mut self, e: ExprId, dest: Dest) {
         let ty = self.ty(e).clone();
@@ -210,6 +240,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.block_into(body, dest);
             }
             _ => {
+                if self.call_into(e, &dest) {
+                    return;
+                }
                 let v = match (&dest, &ty) {
                     (_, Ty::Never) => self.expr_or_none(e),
                     (Dest::Return, _) => self.returned(e),
