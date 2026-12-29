@@ -592,7 +592,7 @@ impl Body<'_, '_> {
                 }
                 let ty = match op {
                     UnaryOp::Not => {
-                        self.require_bool(&t, operand.span, "`!`");
+                        self.require_bool(&t, operand.span, "!");
                         Ty::Bool
                     }
                     UnaryOp::Neg => {
@@ -678,6 +678,8 @@ impl Body<'_, '_> {
                 let elem = match (s, en) {
                     (Some(a), Some(b)) => match join(&a, &b) {
                         Some(t) => t.defaulted(),
+                        // A `List<{unknown}>` has had its error where it was made.
+                        None if mentions_error(&a) || mentions_error(&b) => Ty::Error,
                         None => {
                             let (x, y) = (self.cx.name_of(&a), self.cx.name_of(&b));
                             self.cx.error(
@@ -764,7 +766,11 @@ impl Body<'_, '_> {
                 if !by_impl {
                     i = self.read_operand(i, index);
                 }
-                if !by_impl && !i.ty.is_wildcard() && !i.ty.is_integral() {
+                // A type with no `Index` at all is told so, whatever the index is.
+                let no_impl = !by_impl
+                    && matches!(b.ty.peeled_refs(), Ty::Named { sym, .. }
+                        if !matches!(self.cx.table.get(*sym), Some(ItemSig::Enum { .. })));
+                if !by_impl && !no_impl && !i.ty.is_wildcard() && !i.ty.is_integral() {
                     let n = self.cx.name_of(&i.ty);
                     self.cx.error(
                         codes::TYPE_MISMATCH,
@@ -803,12 +809,13 @@ impl Body<'_, '_> {
                             return c;
                         }
                         let n = self.cx.name_of(&b.ty);
+                        let help = self.no_index_help(*sym, &n);
                         self.cx.error_help(
                             codes::NOT_INDEXABLE,
                             base.span,
                             format!("`{n}` cannot be indexed"),
                             "no `Index` implementation",
-                            format!("implement `Index` for `{n}`, and `IndexMut` to write through it (spec §11.2)"),
+                            help,
                         );
                         return self.mk(e, Ty::Error, hir::ExprKind::Error);
                     }
@@ -1454,5 +1461,14 @@ impl Body<'_, '_> {
             self.note_main_thread_value(e.span, &ty);
         }
         self.hir.expr(e.span, ty, kind)
+    }
+}
+
+/// Whether part of `t` is not known, an error having been said of it.
+fn mentions_error(t: &Ty) -> bool {
+    match t {
+        Ty::Error => true,
+        Ty::Named { args, .. } => args.iter().any(mentions_error),
+        _ => false,
     }
 }

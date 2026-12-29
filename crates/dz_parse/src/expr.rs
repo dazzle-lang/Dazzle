@@ -934,6 +934,21 @@ impl<'a> Parser<'a> {
                 let id = self.parse_ident_or_error();
                 self.bump(); // `:`
                 Some(id)
+            } else if named && self.peek_at(1) == TokenKind::Eq {
+                // `P{ x = 1 }`, as C's and other languages' field lists write it.
+                let id = self.parse_ident_or_error();
+                let span = self.peek_token().span;
+                if self.report_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "a field is given its value with `:`",
+                    "not `=`",
+                    format!("write `{}: …` (spec §7.3)", id.name),
+                ) {
+                    self.fix_last("write `:`", span, ":");
+                }
+                self.bump();
+                Some(id)
             } else {
                 None
             };

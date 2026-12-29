@@ -102,25 +102,31 @@ pub fn closest<'a>(target: &str, candidates: impl Iterator<Item = &'a str>) -> O
     let limit = (target.chars().count() / 3).max(1) + 1;
     for c in candidates {
         let d = edit_distance(target, c);
-        if d <= limit && best.is_none_or(|best| (d, c) < best) {
+        // Never half of the name or more: `exit` is two edits from `Text`, and `int` from `List`.
+        let near = d * 2 < target.chars().count().max(c.chars().count());
+        if d <= limit && near && best.is_none_or(|best| (d, c) < best) {
             best = Some((d, c));
         }
     }
     best.map(|(_, c)| c.to_owned())
 }
 
+/// How many letters to add, drop, change, or swap with the next: `lne` is one from `len`.
 fn edit_distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
+    let mut before: Vec<usize> = Vec::new();
     let mut prev: Vec<usize> = (0..=b.len()).collect();
-    let mut cur = vec![0usize; b.len() + 1];
     for i in 1..=a.len() {
-        cur[0] = i;
+        let mut cur = vec![i; b.len() + 1];
         for j in 1..=b.len() {
             let cost = usize::from(a[i - 1] != b[j - 1]);
             cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                cur[j] = cur[j].min(before[j - 2] + 1);
+            }
         }
-        std::mem::swap(&mut prev, &mut cur);
+        before = std::mem::replace(&mut prev, cur);
     }
     prev[b.len()]
 }

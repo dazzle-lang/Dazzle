@@ -34,6 +34,7 @@ mod for_loop;
 mod format;
 mod function;
 mod generics;
+mod habits;
 mod literals;
 mod main_thread;
 mod operator_traits;

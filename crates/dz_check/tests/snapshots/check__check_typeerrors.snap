@@ -103,8 +103,6 @@ error[DZ0505]: `Vec3` has no field `w`
    │
 83 │     return v.w
    │              ^ unknown field
-   │
-   = help: did you mean `x`?
 
 error[DZ0506]: field `Counter::count` is not visible here
    ┌─ typeerrors/src/errors.dz:87:14
@@ -144,8 +142,6 @@ error[DZ0505]: `Vec3` has no field `w`
     │
 108 │     return Vec3{ x: 1, y: 2, z: 3, w: 4 }
     │                                    ^ unknown field
-    │
-    = help: did you mean `x`?
 
 error[DZ0504]: `length` expects 1 argument, found 2
     ┌─ typeerrors/src/errors.dz:112:12

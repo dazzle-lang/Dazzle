@@ -1,4 +1,4 @@
-// expect: DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0203, DZ0203, DZ0203, DZ0201
+// expect: DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0201, DZ0203, DZ0203, DZ0203, DZ0201, DZ0201
 //
 // C's and Python's statements, one error each (T-1550).
 
@@ -23,4 +23,5 @@ fn main() {
     e--
     ++e
     let f = d and d
+    let g = Point{ x = 1 }
 }

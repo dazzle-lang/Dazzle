@@ -414,6 +414,8 @@ impl Body<'_, '_> {
             self.cx.not_inherited_help(t, tr, base)
         } else if op == "+" && self.is_text(t) {
             JOINING_TEXT.to_owned()
+        } else if let Some(help) = self.held_help(t) {
+            help
         } else if matches!(t, Ty::Param(_)) {
             format!(
                 "operators are traits (spec §11.2): bound `{shown}` by it, `{shown}: \

@@ -2208,6 +2208,10 @@ impl<'a, 'w> Walker<'a, 'w> {
                      `{}!(\"…\", …)` (spec §12.9)",
                     name.name
                 )),
+            // `sqrt(x)` and `exit(1)`, as C has them.
+            _ if use_kind == PathUse::Value && c_function(&name.name).is_some() => {
+                d.with_help(c_function(&name.name).unwrap_or_default())
+            }
             // Reflection as it was spelled before r168.
             _ if removed_reflection(&name.name).is_some() => {
                 d.with_help(removed_reflection(&name.name).unwrap_or_default())
@@ -2429,6 +2433,19 @@ fn cpp_std(name: &str) -> Option<&'static str> {
         "shared_ptr" => "`Rc<T>`",
         "optional" => "`T?`, an optional, in the language itself",
         "cout" | "cerr" | "endl" | "printf" => "`println!(\"{}\", x)`",
+        _ => return None,
+    })
+}
+
+/// What `std` has for a function that is a bare name in C and other languages (T-1551).
+fn c_function(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "sqrt" | "pow" | "abs" | "min" | "max" | "sin" | "cos" | "tan" | "floor" | "ceil"
+        | "round" | "exp" | "log" => {
+            "what is done to a number is a method of it: `x.sqrt()`, `a.min(b)` (spec §14.4)"
+        }
+        "exit" => "write `Process::exit(1)` (spec §14.4)",
+        "sleep" => "write `Time::sleep(Duration::from_millis(16))` (spec §14.4)",
         _ => return None,
     })
 }

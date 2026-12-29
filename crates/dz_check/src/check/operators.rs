@@ -430,6 +430,8 @@ impl Body<'_, '_> {
                         if o == "+" && self.is_text(t) {
                             let help = operator_traits::JOINING_TEXT;
                             self.cx.error_help(codes::INVALID_OPERANDS, at.span, msg, label, help);
+                        } else if let Some(help) = self.held_help(t) {
+                            self.cx.error_help(codes::INVALID_OPERANDS, at.span, msg, label, help);
                         } else {
                             self.cx.error(codes::INVALID_OPERANDS, at.span, msg, label);
                         }

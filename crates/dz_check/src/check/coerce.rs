@@ -884,6 +884,7 @@ impl Body<'_, '_> {
         } else if let Some(help) = self
             .implicit_as_help(&expected, &actual)
             .or_else(|| self.optional_parameter_help(&expected, &actual))
+            .or_else(|| self.literal_made_into(&expected, &actual))
         {
             self.cx.error_help(
                 codes::TYPE_MISMATCH,

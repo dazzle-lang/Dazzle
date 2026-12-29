@@ -219,8 +219,13 @@ impl Body<'_, '_> {
                     format!("`{t}` has no method `{}`", name.name),
                 )
                 .at(self.cx.file, name.span, "no method by this name");
-                d = match dz_resolve::closest(&name.name, names.iter().map(String::as_str)) {
+                d = match habits::method_meant(&name.name, &names) {
                     Some(s) => d.did_you_mean(&s),
+                    None if matches!(peeled, Ty::Str | Ty::ConstStr)
+                        && matches!(name.name.as_str(), "to_string" | "to_owned" | "as_string") =>
+                    {
+                        d.with_help("`String(text)` makes a `String`, a copy of it (spec §14.2)")
+                    }
                     None if !names.is_empty() => {
                         let mut shown: Vec<&str> = names.iter().map(String::as_str).collect();
                         shown.sort_unstable();
@@ -279,6 +284,8 @@ impl Body<'_, '_> {
                 d = dz_resolve::explain_left_out(d, &name.name, found);
             } else if let Some(s) = suggestion {
                 d = d.did_you_mean(&s);
+            } else if let Some(help) = self.held_help(&peeled) {
+                d = d.with_help(help);
             }
             self.cx.diags.push(d);
             let _ = base_span;

@@ -360,8 +360,7 @@ impl Body<'_, '_> {
                             .filter_map(|s| self.cx.table.methods_sig(*s))
                             .flat_map(|s| s.overloads.keys().cloned())
                             .collect();
-                        let suggestion =
-                            dz_resolve::closest(&name.name, names.iter().map(String::as_str));
+                        let suggestion = habits::method_meant(&name.name, &names);
                         // Implemented for another instance only — `get_str` is for a map
                         // whose keys are `String` (spec §7.6, §14.2).
                         let elsewhere = self.cx.table.impl_for_other_instance(&peeled, &name.name);
@@ -414,6 +413,8 @@ impl Body<'_, '_> {
                                 );
                         } else if let Some(s) = suggestion {
                             d = d.did_you_mean(&s);
+                        } else if let Some(help) = self.held_help(&peeled) {
+                            d = d.with_help(help);
                         }
                         self.cx.diags.push(d);
                         for a in args {

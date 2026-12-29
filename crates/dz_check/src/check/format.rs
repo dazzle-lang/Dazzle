@@ -776,6 +776,7 @@ impl Body<'_, '_> {
                                                    level down: write `p^` to reach further, or \
                                                    `{:p}` for the address (spec §12.9)"
                 .to_owned(),
+            _ if self.held_help(t).is_some() => self.held_help(t).unwrap_or_default(),
             Ty::Named { .. } => format!(
                 "write `impl Format for {shown}` to give it a way to be written, or format the \
                  fields you mean (spec §12.9)"
