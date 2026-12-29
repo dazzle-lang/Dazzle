@@ -958,7 +958,7 @@ impl Analysis<'_> {
             hir::ExprKind::Binary { op, lhs, rhs } => {
                 let left = self.expr(lhs);
                 // What is compared is read and dropped, and goes nowhere.
-                let compared = self.homes.is_some() && node.ty == Ty::Bool;
+                let compared = node.ty == Ty::Bool;
                 if !compared { self.sink(lhs, &left, Refusal::Unfollowed("used by an operator")); }
                 if !self.live {
                     return Value::default();
