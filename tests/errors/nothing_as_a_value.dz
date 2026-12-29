@@ -1,0 +1,38 @@
+// A call that returns nothing, given where a value is needed (spec §5.1, T-1552): each of these
+// passed `dz check`, and the C compiler refused the program. And `void` written as the type of
+// something that is held.
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+// expect: DZ0501
+
+fn nothing() {
+}
+
+fn take<T>(x: T) -> i32 {
+    return 1
+}
+
+struct Held {
+    v: void
+}
+
+fn given(x: void) {
+}
+
+fn maybe() -> void? {
+    return none
+}
+
+fn pair() -> (i32, void)? {
+    return none
+}
+
+fn main() {
+    println!("{}", (1, nothing()).0)
+    println!("{}", [nothing()].len)
+    println!("{}", take(nothing()))
+    let r = &nothing()
+    println!("{}", nothing() == nothing())
+    let mut l = List<[2]void>()
+    // One that is wanted as something else is said once.
+    let n: (i32, i32) = (1, nothing())
+}

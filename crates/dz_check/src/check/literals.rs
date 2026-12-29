@@ -434,3 +434,25 @@ pub(super) fn default_literal(cx: &Ctx, t: &Ty) -> bool {
         matches!(&f.ty, Ty::Named { sym, .. } if cx.table.struct_sig(*sym).is_some_and(|s| !s.is_union))
     })
 }
+
+/// Something of type `void` given where a value is needed: it was the C compiler that said so
+/// (T-1552).
+pub(super) fn report_nothing_as_a_value(cx: &mut Ctx, hir: &crate::build::BodyBuilder) {
+    let file = cx.file;
+    for span in hir.nothing_as_a_value() {
+        // "expected `(i32, i32)`, found `(i32, void)`" has said it already.
+        let said = |l: &dz_diag::Label| {
+            l.file == file && l.primary && l.span.start <= span.start && span.end <= l.span.end
+        };
+        if cx.diags.iter().any(|d| d.labels.iter().any(said)) {
+            continue;
+        }
+        cx.error_help(
+            codes::TYPE_MISMATCH,
+            span,
+            "a value is needed here, and this gives none",
+            "of type `void`",
+            "a function that returns nothing is called in a statement of its own (spec §5.1)",
+        );
+    }
+}

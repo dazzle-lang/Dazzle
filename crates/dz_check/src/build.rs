@@ -501,6 +501,32 @@ impl BodyBuilder {
         past
     }
 
+    /// Where something of type `void` is given as a value: a part of a tuple, an array, a struct
+    /// or a union, an argument, an operator's side, or what a `&` is taken of (T-1552). A `let`
+    /// of one is refused where it is checked.
+    pub(crate) fn nothing_as_a_value(&self) -> Vec<Span> {
+        use hir::ExprKind as K;
+        let mut out: Vec<Span> = Vec::new();
+        for e in &self.exprs {
+            let parts: Vec<ExprId> = match &e.kind {
+                K::Tuple(parts) | K::ArrayLit(parts) | K::Call { args: parts, .. } => parts.clone(),
+                K::StructLit { fields, .. } | K::UnionVariant { payload: fields, .. } => {
+                    fields.iter().flatten().copied().collect()
+                }
+                K::Ref { place, .. } => vec![*place],
+                K::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
+                _ => continue,
+            };
+            for p in parts {
+                let part = &self.exprs[p.0 as usize];
+                if matches!(part.ty, Ty::Void) && !out.contains(&part.span) {
+                    out.push(part.span);
+                }
+            }
+        }
+        out
+    }
+
     /// Finish the body. `root` is the block the function's statements went into, and
     /// `fallible` is the signature's `!->` (spec §9.1), which the return type alone
     /// cannot say since it holds only the success case.

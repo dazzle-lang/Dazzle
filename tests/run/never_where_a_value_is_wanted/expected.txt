@@ -27,3 +27,4 @@ looped 26
   deferred
 deferred 7
 assigned 7
+10 20 3

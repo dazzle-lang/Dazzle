@@ -198,4 +198,16 @@ fn main() {
     if xs[0] == 2 {
         println!("{} {}", later(true), later_text())
     }
+    println!("{} {} {}", compared(0), compared(1), compared(2))
+}
+
+// A side of a comparison that leaves: it was accepted, and could not be built (T-1552).
+fn compared(n: i32) -> i32 {
+    if n == 0 && n != (return 10) {
+        return 1
+    }
+    if n < 2 && (return 20) < n {
+        return 2
+    }
+    return 3
 }

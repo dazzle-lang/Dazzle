@@ -2180,7 +2180,7 @@ fn check_layered<'a>(
     if let Some(r) = reuse {
         *r = cx.reuse.take();
     }
-    cx.refuse_optional_nullables();
+    cx.refuse_written_types();
     cx.diags.sort_by_position();
     cx.table.elements.freeze();
     cx.table.kept.freeze();
@@ -2280,11 +2280,13 @@ impl<'a> Ctx<'a> {
         cx
     }
 
-    /// A written `T?` whose `T` is `Nullable` (spec §5.6, D-0127): the type is already the one that
+    /// What is wrong with a type as it is written, said once it is known what implements what: a
+    /// `void` where a value is held ([`Ctx::holds_a_value`]), and
+    /// a written `T?` whose `T` is `Nullable` (spec §5.6, D-0127): the type is already the one that
     /// may hold nothing, which is what lets `if let` and `or` use it as it is. A generic's
     /// own `T?` given such a type is not written, and stays an optional like every other
     /// instance's.
-    fn refuse_optional_nullables(&mut self) {
+    fn refuse_written_types(&mut self) {
         let written = std::mem::take(&mut self.written_optionals);
         let nullable = self.prelude_trait("Nullable");
         let bound =
@@ -2293,6 +2295,17 @@ impl<'a> Ctx<'a> {
         let mut seen = HashSet::new();
         for (file, span, inner) in written {
             if !seen.insert((file, span.start, span.end)) {
+                continue;
+            }
+            if matches!(inner, Ty::Void) {
+                self.diags.push(
+                    Diagnostic::error(codes::TYPE_MISMATCH, "`void` is not the type of a value")
+                        .at(file, span, "nothing can be held here")
+                        .with_help(
+                            "`void` is what a function that returns nothing returns, and what a \
+                             `^void` points at (spec §5.1)",
+                        ),
+                );
                 continue;
             }
             // `(^T)?`: a pointer may already be null, so it is not a type (spec §5.6, D-0138
@@ -3223,7 +3236,7 @@ pub(crate) struct Ctx<'a> {
     /// Where each `impl` landed in [`TypeTable::impls`], by the same key.
     pub(crate) impl_at: HashMap<ImplKey, usize>,
     /// Each `T?` written over a named type or a parameter, checked once every `impl` is
-    /// known ([`Ctx::refuse_optional_nullables`]).
+    /// known ([`Ctx::refuse_written_types`]).
     pub(crate) written_optionals: Vec<(FileId, Span, Ty)>,
     /// The bodies an earlier check of this program kept, while the program's own layer is
     /// checked for the editor ([`check_from_reusing`]).

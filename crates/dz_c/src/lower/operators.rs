@@ -173,6 +173,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                             Expr::Unary("!", Box::new(eq))
                         }
                     }
+                    // One side never gives a value, `x == return`: it has left by now, and what
+                    // is written after it only has to be C (T-1552).
+                    Ty::Never => Expr::raw("false"),
                     other => {
                         let what = format!("comparing {other:?}");
                         self.unsupported(what)

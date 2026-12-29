@@ -62,7 +62,7 @@ use self::function::{
 };
 pub(crate) use self::generics::instantiate_self;
 use self::generics::{pointee, spread, unify, value_params};
-use self::literals::{default_literal, report_literals_past_type};
+use self::literals::{default_literal, report_literals_past_type, report_nothing_as_a_value};
 use self::or_clause::fallible_result;
 use self::places::{read_only_view, unnamed_in_c};
 use self::stmts::{needs_context, ArmEnd};
@@ -637,6 +637,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let fallible = self.fallible;
         let copies = self.copies_here();
         report_literals_past_type(self.cx, &self.hir);
+        report_nothing_as_a_value(self.cx, &self.hir);
         let mut body = self.hir.finish(root, fallible);
         warn_saved_references(self.cx, &body, &copies);
         refuse_read_before_given(self.cx, &body);

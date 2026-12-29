@@ -434,7 +434,7 @@ impl<'a> Ctx<'a> {
             TypeKind::Optional(i) => {
                 let inner = self.lower_type_inner(i.ungrouped());
                 // Whether `inner` is `Nullable` waits for every `impl` to be collected
-                // ([`Ctx::refuse_optional_nullables`]), which refuses a pointer's there too.
+                // ([`Ctx::refuse_written_types`]), which refuses a pointer's there too.
                 if matches!(
                     inner,
                     Ty::Named { .. }
@@ -445,10 +445,13 @@ impl<'a> Ctx<'a> {
                 ) {
                     self.written_optionals.push((self.file, t.span, inner.clone()));
                 }
+                self.holds_a_value(&inner, i.span);
                 Ty::Optional(Arc::new(inner))
             }
             TypeKind::Array { size, elem } => {
+                let at = elem.span;
                 let elem = Arc::new(self.lower_type_inner(elem));
+                self.holds_a_value(&elem, at);
                 match self.array_length(size) {
                     Some(len) => Ty::Array { len, elem },
                     // Not a slice: an unusable length makes the whole type unusable, and
@@ -456,7 +459,13 @@ impl<'a> Ctx<'a> {
                     None => Ty::Error,
                 }
             }
-            TypeKind::Tuple(elems) => Ty::Tuple(self.lower_type_list(elems)),
+            TypeKind::Tuple(elems) => {
+                let tys = self.lower_type_list(elems);
+                for (ty, e) in tys.iter().zip(elems) {
+                    self.holds_a_value(ty, e.span);
+                }
+                Ty::Tuple(tys)
+            }
             TypeKind::Group(inner) => self.lower_type_inner(inner),
             TypeKind::Expand(inner, _) => {
                 let shown = dz_ast::dump::type_str(inner);
@@ -561,6 +570,15 @@ impl<'a> Ctx<'a> {
 
     /// A list of types in which `..T` may stand, spliced: a tuple's, or a function type's
     /// parameters (spec §8.7).
+    /// `ty`, written at `span`, is what a field, a parameter or a part of another type holds: a
+    /// `void` there has no value (spec §5.1), which is said with the other written types
+    /// ([`Ctx::refuse_written_types`]), a signature's being lowered more than once (T-1552).
+    pub(crate) fn holds_a_value(&mut self, ty: &Ty, span: Span) {
+        if matches!(ty, Ty::Void) {
+            self.written_optionals.push((self.file, span, Ty::Void));
+        }
+    }
+
     fn lower_type_list(&mut self, ts: &[Type]) -> Vec<Ty> {
         ts.iter()
             .map(|t| match &t.kind {

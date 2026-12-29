@@ -6,7 +6,9 @@ impl<'a> Ctx<'a> {
     pub(super) fn field_sig(&mut self, of: SymbolId, f: &Field) -> FieldSig {
         // `Self` is the type the field is in, and nothing after this puts it in place (T-0925).
         let own = self.self_type_of(of);
-        let mut ty = ty::substitute_with(&self.lower_type(&f.ty), &HashMap::new(), Some(&own));
+        let lowered = self.lower_type(&f.ty);
+        self.holds_a_value(&lowered, f.ty.span);
+        let mut ty = ty::substitute_with(&lowered, &HashMap::new(), Some(&own));
         if f.is_own {
             // `own ^T` is written as a pointer; the parser records `own` separately when
             // it appears as a field modifier.
@@ -270,7 +272,11 @@ impl<'a> Ctx<'a> {
             };
             let mut ty = match &pack {
                 Some(pack) => Ty::Tuple(vec![pack.clone()]),
-                None => self.lower_type(&p.ty),
+                None => {
+                    let ty = self.lower_type(&p.ty);
+                    self.holds_a_value(&ty, p.ty.span);
+                    ty
+                }
             };
             let mut is_variadic = false;
             if p.variadic {

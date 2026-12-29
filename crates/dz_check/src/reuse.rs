@@ -4,7 +4,7 @@
 //! The editor checks the whole program on every pause in typing, and a keystroke changes
 //! one body. Checking a body reads the signatures, which the first three passes build, and
 //! writes three things: its own HIR body, its diagnostics, and the `T?`s written in it,
-//! which [`crate::Ctx::refuse_optional_nullables`] checks once every `impl` is known. So
+//! which [`crate::Ctx::refuse_written_types`] checks once every `impl` is known. So
 //! while the program's **interface** is unchanged (every file's text with the insides of
 //! its function bodies cut out, plus what the caller salts it with), a body whose own text
 //! is unchanged would be checked into the same three things, at the same offsets from its
