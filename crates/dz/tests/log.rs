@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::time::Duration;
 
 fn project(name: &str, main: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("dz-log-{name}-{}", std::process::id()));
@@ -44,6 +44,25 @@ fn dz_with(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Ran {
     let warned = ran.stderr.contains(": warning:") || ran.stderr.contains(": warning C");
     assert!(!warned, "the C compiler warned\n{}", ran.stderr);
     ran
+}
+
+/// [`dz_with`] of a program that must end by itself. One that hangs never ends, so the limit is far
+/// past what the machine may keep one waiting: a limit of 30 s, and the soonest of three runs under
+/// it, was the antivirus's to pass or fail (T-1562).
+fn ends(name: &str, dir: &Path, args: &[&str], env: &[(&'static str, &'static str)]) -> Ran {
+    let (tell, told) = std::sync::mpsc::channel();
+    let (dir, env) = (dir.to_owned(), env.to_vec());
+    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let running = std::thread::spawn(move || {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let _ = tell.send(dz_with(&dir, &args, &env));
+    });
+    match told.recv_timeout(Duration::from_secs(300)) {
+        Ok(ran) => ran,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("{name}: it hung"),
+        // It panicked, and said why.
+        Err(_) => std::panic::resume_unwind(running.join().unwrap_err()),
+    }
 }
 
 const LEVELS: &str =
@@ -249,17 +268,7 @@ fn a_panic_ends_the_program_whatever_its_function_does() {
         ),
     ] {
         let dir = project(name, &main(sink));
-        // Run once before it is timed: Windows may hold a program it has never seen for ten
-        // seconds and more, while its antivirus looks at it (T-1521).
-        let first = dz(&dir, &["run"]);
-        assert!(!first.ok, "{name}: {}", first.stderr);
-        // The soonest of three, since the machine may hold up any one of them (T-1544).
-        let mut runs = (0..3).map(|_| {
-            let started = Instant::now();
-            (dz(&dir, &["run"]), started.elapsed().as_secs())
-        });
-        let ran = runs.find(|(_, took)| *took < 30);
-        let (ran, _) = ran.unwrap_or_else(|| panic!("{name}: it hung"));
+        let ran = ends(name, &dir, &["run"], &[]);
         assert!(!ran.ok, "{name}");
         assert!(ran.stderr.starts_with("panic: while drawing 3\n"), "{name}: {}", ran.stderr);
         assert!(ran.stderr.contains(also), "{name}: {}", ran.stderr);
@@ -297,12 +306,8 @@ fn the_log_under_track_memory() {
          let p: ^mut List<i64> = unsafe { &mut a }\n    \
          unsafe { (p as ^mut usize)[2] += 1 }\n    println!(\"{}\", a.len())\n}\n",
     );
-    // Once before it is timed, as above.
-    dz_with(&dir2, &["run", "--track-memory"], &[("DZ_REGIONS", "0")]);
-    let started = Instant::now();
-    let ran = dz_with(&dir2, &["run", "--track-memory"], &[("DZ_REGIONS", "0")]);
+    let ran = ends("wrong_free", &dir2, &["run", "--track-memory"], &[("DZ_REGIONS", "0")]);
     assert!(!ran.ok && ran.stderr.contains("panic: free of 24 bytes"), "{}", ran.stderr);
-    assert!(started.elapsed().as_secs() < 60, "it hung");
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&dir2);
 }
