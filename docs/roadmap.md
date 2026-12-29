@@ -1,5 +1,5 @@
 ---
-description: Dazzle 0.6 is out. What it moved to 0.7: help for libraries made for an older Dazzle, fewer values on the heap and the threads work not built yet, then what comes after.
+description: Dazzle 0.6 is out. What 0.7 holds so far: a bigger standard library, help for libraries made for an older Dazzle, fewer values on the heap and the threads work not built yet, then what comes after.
 ---
 
 # 0.7, and what comes after
@@ -22,7 +22,7 @@ description: Dazzle 0.6 is out. What it moved to 0.7: help for libraries made fo
 
 **0.6 was released on 27 December 2026**: references checked twice, by two checkers written apart, and what the audits of safe code found fixed; a profiler that reads memory, a log, `#for` over a type's fields, conversions written with `as`, and libraries C can link. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.6.0) say what it brought.
 
-**The plan for 0.7 is not set yet.** It starts with what 0.6 moved to it, below, and the threads work not built yet. A part is done when every row in it is.
+**The plan for 0.7 is not whole yet.** It starts with a bigger standard library, what 0.6 moved to it, and the threads work not built yet. A part is done when every row in it is.
 
 The [backlog](tasks.md) has every open task.
 
@@ -34,6 +34,18 @@ A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not bu
 |---|---|
 | A keyword or spelling a release removes still works in a module made for an older one, or `dz fix` rewrites it | T-0938 |
 | Code a release gives another meaning is a warning in a module made for an older one, or keeps its old meaning there | T-0939 |
+
+## A bigger standard library
+
+| What | Tasks |
+|---|---|
+| A list, a map or a set made with its first values: `List([1, 2, 3])`, or `[1, 2, 3]` where a `List` is asked for | T-1563 |
+| JSON: read into a struct, written from one, or held as a value of any shape | T-1564 |
+| TOML and CSV, read and written the same way | T-1565 |
+| Reading what is typed, and running another program | T-0891 |
+| A lock between two programs | T-1559 |
+| Dates, base64, hashes such as SHA-256, and command-line options | T-1566 |
+| Network, compression and regular expressions, as packages beside it | T-1567 |
 
 ## Speed
 
