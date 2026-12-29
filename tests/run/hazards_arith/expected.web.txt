@@ -66,3 +66,7 @@ held 21 255
 indexed 0 254
 indexed 1 255
 edges 10
+253 65533
+false true
+126 4095 255
+-128 -32768
