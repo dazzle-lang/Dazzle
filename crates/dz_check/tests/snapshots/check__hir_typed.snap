@@ -631,67 +631,84 @@ body method BitSet::union_with -> void
             field #0: List<u64>
               local _1 other: &BitSet
           local _2 loc: SourceLocation
-    for _3 i
+    let _3 theirs: &[]u64
+      call-method List::as_slice: &[]u64
+        field #0: List<u64>
+          local _1 other: &BitSet
+    let _4 ours: &mut []u64
+      call-method SliceMut::cut_mut: &mut []u64
+        field #0: List<u64>
+          local _0 self: BitSet
+        int 0: usize
+        len: usize
+          local _3 theirs: &[]u64
+    for _5 i
       range: usize..usize
         int 0: i32
-        call-method List::len: usize
-          field #0: List<u64>
-            local _1 other: &BitSet
+        len: usize
+          local _3 theirs: &[]u64
       block
         assign =
-          call-method IndexMut::index_mut: &mut u64
-            field #0: List<u64>
-              local _0 self: BitSet
-            local _3 i: usize
+          index: u64
+            local _4 ours: &mut []u64
+            local _5 i: usize
           binary |: u64
-            deref: u64
-              call-method IndexMut::index_mut: &mut u64
-                field #0: List<u64>
-                  local _0 self: BitSet
-                local _3 i: usize
-            deref: u64
-              call-method Index::index: &u64
-                field #0: List<u64>
-                  local _1 other: &BitSet
-                local _3 i: usize
+            index: u64
+              local _4 ours: &mut []u64
+              local _5 i: usize
+            index: u64
+              local _3 theirs: &[]u64
+              local _5 i: usize
 body method BitSet::intersect_with -> void
   param _0 self: BitSet
   param _1 other: &BitSet
   block
-    for _2 i
-      range: usize..usize
-        int 0: i32
+    let _2 n: usize
+      call-method Integer::min: usize
         call-method List::len: usize
           field #0: List<u64>
             local _0 self: BitSet
+        call-method List::len: usize
+          field #0: List<u64>
+            local _1 other: &BitSet
+    let _3 theirs: &[]u64
+      call-method Slice::cut: &[]u64
+        field #0: List<u64>
+          local _1 other: &BitSet
+        int 0: usize
+        local _2 n: usize
+    let _4 ours: &mut []u64
+      call-method SliceMut::cut_mut: &mut []u64
+        field #0: List<u64>
+          local _0 self: BitSet
+        int 0: usize
+        local _2 n: usize
+    for _5 i
+      range: usize..usize
+        int 0: i32
+        local _2 n: usize
       block
         assign =
-          call-method IndexMut::index_mut: &mut u64
-            field #0: List<u64>
-              local _0 self: BitSet
-            local _2 i: usize
-          if: u64
-            binary <: bool
-              local _2 i: usize
-              call-method List::len: usize
-                field #0: List<u64>
-                  local _1 other: &BitSet
-            block
-              binary &: u64
-                deref: u64
-                  call-method IndexMut::index_mut: &mut u64
-                    field #0: List<u64>
-                      local _0 self: BitSet
-                    local _2 i: usize
-                deref: u64
-                  call-method Index::index: &u64
-                    field #0: List<u64>
-                      local _1 other: &BitSet
-                    local _2 i: usize
-            block
-              block-value: u64
-                block
-                  int 0: u64
+          index: u64
+            local _4 ours: &mut []u64
+            local _5 i: usize
+          binary &: u64
+            index: u64
+              local _4 ours: &mut []u64
+              local _5 i: usize
+            index: u64
+              local _3 theirs: &[]u64
+              local _5 i: usize
+    for _6 w
+      call-method SliceMut::cut_mut: &mut []u64
+        field #0: List<u64>
+          local _0 self: BitSet
+        local _2 n: usize
+        none: usize?
+      block
+        assign =
+          local _6 w: &mut u64
+          int 0: u64
 body method BitSet::word -> u64
   param _0 self: BitSet
   param _1 i: usize
@@ -716,46 +733,42 @@ body method BitSet::difference_with -> void
   param _1 other: &BitSet
   block
     let _2 n: usize
-      if: usize
-        binary <: bool
-          call-method List::len: usize
-            field #0: List<u64>
-              local _1 other: &BitSet
-          call-method List::len: usize
-            field #0: List<u64>
-              local _0 self: BitSet
-        block
-          call-method List::len: usize
-            field #0: List<u64>
-              local _1 other: &BitSet
-        block
-          block-value: usize
-            block
-              call-method List::len: usize
-                field #0: List<u64>
-                  local _0 self: BitSet
-    for _3 i
+      call-method Integer::min: usize
+        call-method List::len: usize
+          field #0: List<u64>
+            local _0 self: BitSet
+        call-method List::len: usize
+          field #0: List<u64>
+            local _1 other: &BitSet
+    let _3 theirs: &[]u64
+      call-method Slice::cut: &[]u64
+        field #0: List<u64>
+          local _1 other: &BitSet
+        int 0: usize
+        local _2 n: usize
+    let _4 ours: &mut []u64
+      call-method SliceMut::cut_mut: &mut []u64
+        field #0: List<u64>
+          local _0 self: BitSet
+        int 0: usize
+        local _2 n: usize
+    for _5 i
       range: usize..usize
         int 0: i32
         local _2 n: usize
       block
         assign =
-          call-method IndexMut::index_mut: &mut u64
-            field #0: List<u64>
-              local _0 self: BitSet
-            local _3 i: usize
+          index: u64
+            local _4 ours: &mut []u64
+            local _5 i: usize
           binary &: u64
-            deref: u64
-              call-method IndexMut::index_mut: &mut u64
-                field #0: List<u64>
-                  local _0 self: BitSet
-                local _3 i: usize
+            index: u64
+              local _4 ours: &mut []u64
+              local _5 i: usize
             unary ~: u64
-              deref: u64
-                call-method Index::index: &u64
-                  field #0: List<u64>
-                    local _1 other: &BitSet
-                  local _3 i: usize
+              index: u64
+                local _3 theirs: &[]u64
+                local _5 i: usize
 body impl#1 method eq -> bool
   param _0 self: BitSet
   param _1 rhs: &BitSet
@@ -1816,7 +1829,61 @@ body copy Deque -> void
         local _0 self: Deque<T>
       field #2: usize
         local _1 other: &Deque<T>
-    for _3 i
+    if: void
+      type-query T::is_trivially_copyable: bool
+      block
+        let _3 first: usize
+          call-method Integer::min: usize
+            binary -: usize
+              field #3: usize
+                local _1 other: &Deque<T>
+              field #1: usize
+                local _1 other: &Deque<T>
+            field #2: usize
+              local _1 other: &Deque<T>
+        block-value: void
+          block
+            let (_4 to, _5 from)
+              tuple: (^mut u8, ^u8)
+                cast: ^mut u8
+                  field #0: own ^mut T
+                    local _0 self: Deque<T>
+                cast: ^u8
+                  field #0: own ^mut T
+                    local _1 other: &Deque<T>
+            builtin memcpy: void
+              local _4 to: ^mut u8
+              ref: &u8
+                index: u8
+                  local _5 from: ^u8
+                  binary *: usize
+                    field #1: usize
+                      local _1 other: &Deque<T>
+                    type-query T::size: usize
+              binary *: usize
+                local _3 first: usize
+                type-query T::size: usize
+            builtin memcpy: void
+              ref mut: &mut u8
+                index: u8
+                  local _4 to: ^mut u8
+                  binary *: usize
+                    local _3 first: usize
+                    type-query T::size: usize
+              local _5 from: ^u8
+              binary *: usize
+                binary -: usize
+                  field #2: usize
+                    local _1 other: &Deque<T>
+                  local _3 first: usize
+                type-query T::size: usize
+        assign =
+          field #2: usize
+            local _0 self: Deque<T>
+          field #2: usize
+            local _1 other: &Deque<T>
+        return: !
+    for _6 i
       range: usize..usize
         int 0: i32
         field #2: usize
@@ -1828,13 +1895,13 @@ body copy Deque -> void
               index: T
                 field #0: own ^mut T
                   local _0 self: Deque<T>
-                local _3 i: usize
+                local _6 i: usize
               index: T
                 field #0: own ^mut T
                   local _1 other: &Deque<T>
                 call-method Deque::slot: usize
                   local _1 other: &Deque<T>
-                  local _3 i: usize
+                  local _6 i: usize
     assign =
       field #2: usize
         local _0 self: Deque<T>
@@ -2204,7 +2271,27 @@ body impl#15 method fill -> void
   param _0 self: List<T>
   param _1 v: T
   block
-    for _2 i
+    if: void
+      type-query T::is_trivially_copyable: bool
+      block
+        let _2 data: own ^mut T
+          field #0: own ^mut T
+            local _0 self: List<T>
+        for _3 i
+          range: usize..usize
+            int 0: i32
+            field #1: usize
+              local _0 self: List<T>
+          block
+            block-value: void
+              block
+                builtin construct: void
+                  index: T
+                    local _2 data: own ^mut T
+                    local _3 i: usize
+                  local _1 v: T
+        return: !
+    for _4 i
       range: usize..usize
         int 0: i32
         field #1: usize
@@ -2216,7 +2303,7 @@ body impl#15 method fill -> void
               index: T
                 field #0: own ^mut T
                   local _0 self: List<T>
-                local _2 i: usize
+                local _4 i: usize
               local _1 v: T
 body field-default HashMap.0 -> void
   block
@@ -2662,22 +2749,8 @@ body method HashMap::clear -> void
       field #4: usize
         local _0 self: HashMap<K, V>
       local _1 slots: usize
-    for _3 i
-      range: usize..usize
-        int 0: i32
-        binary +: usize
-          field #4: usize
-            local _0 self: HashMap<K, V>
-          const CTRL_GROUP: usize
-      block
-        block-value: void
-          block
-            assign =
-              index: u8
-                field #0: own ^mut u8
-                  local _0 self: HashMap<K, V>
-                local _3 i: usize
-              const CTRL_EMPTY: u8
+    call-method HashMap::empty_slots: void
+      local _0 self: HashMap<K, V>
     assign =
       field #5: usize
         local _0 self: HashMap<K, V>
@@ -2689,6 +2762,27 @@ body method HashMap::clear -> void
       int 0: usize
       field #4: usize
         local _0 self: HashMap<K, V>
+body method HashMap::empty_slots -> void
+  param _0 self: HashMap<K, V>
+  block
+    let _1 ctrl: own ^mut u8
+      field #0: own ^mut u8
+        local _0 self: HashMap<K, V>
+    for _2 i
+      range: usize..usize
+        int 0: i32
+        binary +: usize
+          field #4: usize
+            local _0 self: HashMap<K, V>
+          const CTRL_GROUP: usize
+      block
+        block-value: void
+          block
+            assign =
+              index: u8
+                local _1 ctrl: own ^mut u8
+                local _2 i: usize
+              const CTRL_EMPTY: u8
 body method HashMap::reserve -> void
   param _0 self: HashMap<K, V>
   param _1 additional: usize
@@ -3437,21 +3531,8 @@ body method HashMap::grow_to -> void
       field #4: usize
         local _0 self: HashMap<K, V>
       local _6 slots: usize
-    for _15 i
-      range: usize..usize
-        int 0: i32
-        binary +: usize
-          local _6 slots: usize
-          const CTRL_GROUP: usize
-      block
-        block-value: void
-          block
-            assign =
-              index: u8
-                field #0: own ^mut u8
-                  local _0 self: HashMap<K, V>
-                local _15 i: usize
-              const CTRL_EMPTY: u8
+    call-method HashMap::empty_slots: void
+      local _0 self: HashMap<K, V>
     call-method HashMap::hide: void
       local _0 self: HashMap<K, V>
       int 0: usize
@@ -3470,7 +3551,7 @@ body method HashMap::grow_to -> void
         null: ^mut u8
       block
         return: !
-    for _16 i
+    for _15 i
       range: usize..usize
         int 0: i32
         local _14 old_slots: usize
@@ -3482,36 +3563,36 @@ body method HashMap::grow_to -> void
                 block
                   index: u8
                     local _11 old_ctrl: ^mut u8
-                    local _16 i: usize
+                    local _15 i: usize
               int 128: u8
             int 0: u8
           block
-            let _17 h: u64
+            let _16 h: u64
               call key_hash: u64
                 block-value: &K
                   block
                     ref: &K
                       index: K
                         local _12 old_keys: ^mut K
-                        local _16 i: usize
-            let _18 slot: usize
+                        local _15 i: usize
+            let _17 slot: usize
               call-method HashMap::free_slot: usize
                 local _0 self: HashMap<K, V>
-                local _17 h: u64
+                local _16 h: u64
             call-method HashMap::set_ctrl: void
               local _0 self: HashMap<K, V>
-              local _18 slot: usize
+              local _17 slot: usize
               call tag_of: u8
-                local _17 h: u64
+                local _16 h: u64
             call-method HashMap::show: void
               local _0 self: HashMap<K, V>
-              local _18 slot: usize
+              local _17 slot: usize
             block-value: void
               block
                 if: void
                   type-query K::is_relocatable: bool
                   block
-                    let (_19 to, _20 from)
+                    let (_18 to, _19 from)
                       tuple: (^mut u8, ^u8)
                         cast: ^mut u8
                           field #1: own ^mut K
@@ -3521,15 +3602,15 @@ body method HashMap::grow_to -> void
                     builtin memcpy: void
                       ref mut: &mut u8
                         index: u8
-                          local _19 to: ^mut u8
+                          local _18 to: ^mut u8
                           binary *: usize
-                            local _18 slot: usize
+                            local _17 slot: usize
                             type-query K::size: usize
                       ref: &u8
                         index: u8
-                          local _20 from: ^u8
+                          local _19 from: ^u8
                           binary *: usize
-                            local _16 i: usize
+                            local _15 i: usize
                             type-query K::size: usize
                       type-query K::size: usize
                   block
@@ -3539,15 +3620,15 @@ body method HashMap::grow_to -> void
                           index: K
                             field #1: own ^mut K
                               local _0 self: HashMap<K, V>
-                            local _18 slot: usize
+                            local _17 slot: usize
                           builtin move_out: K
                             index: K
                               local _12 old_keys: ^mut K
-                              local _16 i: usize
+                              local _15 i: usize
                 if: void
                   type-query V::is_relocatable: bool
                   block
-                    let (_21 to, _22 from)
+                    let (_20 to, _21 from)
                       tuple: (^mut u8, ^u8)
                         cast: ^mut u8
                           field #2: own ^mut V
@@ -3557,15 +3638,15 @@ body method HashMap::grow_to -> void
                     builtin memcpy: void
                       ref mut: &mut u8
                         index: u8
-                          local _21 to: ^mut u8
+                          local _20 to: ^mut u8
                           binary *: usize
-                            local _18 slot: usize
+                            local _17 slot: usize
                             type-query V::size: usize
                       ref: &u8
                         index: u8
-                          local _22 from: ^u8
+                          local _21 from: ^u8
                           binary *: usize
-                            local _16 i: usize
+                            local _15 i: usize
                             type-query V::size: usize
                       type-query V::size: usize
                   block
@@ -3575,11 +3656,11 @@ body method HashMap::grow_to -> void
                           index: V
                             field #2: own ^mut V
                               local _0 self: HashMap<K, V>
-                            local _18 slot: usize
+                            local _17 slot: usize
                           builtin move_out: V
                             index: V
                               local _13 old_values: ^mut V
-                              local _16 i: usize
+                              local _15 i: usize
     call-method Allocator::free: void
       local _7 a: &mut Allocator
       local _11 old_ctrl: ^mut u8
@@ -7109,24 +7190,55 @@ body method List::resize -> void
       field #1: usize
         local _0 self: List<T>
       local _1 n: usize
-    while
-      binary <: bool
-        field #1: usize
-          local _0 self: List<T>
-        local _1 n: usize
+    if: void
+      type-query T::is_trivially_copyable: bool
+      block
+        if: void
+          binary <: bool
+            field #1: usize
+              local _0 self: List<T>
+            local _1 n: usize
+          block
+            let _3 data: own ^mut T
+              field #0: own ^mut T
+                local _0 self: List<T>
+            for _4 i
+              range: usize..usize
+                field #1: usize
+                  local _0 self: List<T>
+                local _1 n: usize
+              block
+                block-value: void
+                  block
+                    builtin construct: void
+                      index: T
+                        local _3 data: own ^mut T
+                        local _4 i: usize
+            assign =
+              field #1: usize
+                local _0 self: List<T>
+              local _1 n: usize
       block
         block-value: void
           block
-            builtin construct: void
-              index: T
-                field #0: own ^mut T
-                  local _0 self: List<T>
+            while
+              binary <: bool
                 field #1: usize
                   local _0 self: List<T>
-        assign +=
-          field #1: usize
-            local _0 self: List<T>
-          int 1: usize
+                local _1 n: usize
+              block
+                block-value: void
+                  block
+                    builtin construct: void
+                      index: T
+                        field #0: own ^mut T
+                          local _0 self: List<T>
+                        field #1: usize
+                          local _0 self: List<T>
+                assign +=
+                  field #1: usize
+                    local _0 self: List<T>
+                  int 1: usize
     call-method List::truncate: void
       local _0 self: List<T>
       local _1 n: usize
@@ -10756,31 +10868,39 @@ body method Formatter::write_str_slowly -> void
           local _0 self: Formatter
           local _1 s: &str
         return: !
-    let _4 bytes: &[]u8
+    call-method Formatter::buffer: void
+      local _0 self: Formatter
       cast: &[]u8
         local _1 s: &str
-    for _5 i
-      range: usize..usize
-        int 0: i32
+body method Formatter::buffer -> void
+  param _0 self: Formatter
+  param _1 bytes: &[]u8
+  block
+    if: void
+      binary ==: bool
         len: usize
-          local _4 bytes: &[]u8
+          local _1 bytes: &[]u8
+        int 0: usize
       block
-        assign =
-          index: u8
-            field #16: [512]u8
-              local _0 self: Formatter
-            binary +: usize
+        return: !
+    block-value: void
+      block
+        builtin memcpy: void
+          ref mut: &mut u8
+            index: u8
+              field #16: [512]u8
+                local _0 self: Formatter
               field #2: usize
                 local _0 self: Formatter
-              local _5 i: usize
-          index: u8
-            local _4 bytes: &[]u8
-            local _5 i: usize
+          data-ptr: ^u8
+            local _1 bytes: &[]u8
+          len: usize
+            local _1 bytes: &[]u8
     assign +=
       field #2: usize
         local _0 self: Formatter
       len: usize
-        local _4 bytes: &[]u8
+        local _1 bytes: &[]u8
 body method Formatter::write_char -> void
   param _0 self: Formatter
   param _1 c: char
@@ -11813,26 +11933,12 @@ body method Formatter::keep -> void
             assign -=
               local _3 n: usize
               int 1: usize
-    for _4 i
-      range: usize..usize
-        int 0: i32
+    call-method Formatter::buffer: void
+      local _0 self: Formatter
+      slice: &[]u8
+        local _2 bytes: &[]u8
+        int 0: usize
         local _3 n: usize
-      block
-        assign =
-          index: u8
-            field #16: [512]u8
-              local _0 self: Formatter
-            binary +: usize
-              field #2: usize
-                local _0 self: Formatter
-              local _4 i: usize
-          index: u8
-            local _2 bytes: &[]u8
-            local _4 i: usize
-    assign +=
-      field #2: usize
-        local _0 self: Formatter
-      local _3 n: usize
 body method Formatter::hex -> bool
   param _0 self: Formatter
   block

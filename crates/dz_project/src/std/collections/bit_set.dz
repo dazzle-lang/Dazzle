@@ -99,20 +99,26 @@ pub struct BitSet {
         if other.m_words.len() > m_words.len() {
             m_words.resize(other.m_words.len(), loc)
         }
-        for i in 0..other.m_words.len() {
-            m_words[i] = m_words[i] | other.m_words[i]
+        // Both cut to the same length first, here and below, so no index needs a check and the
+        // C compiler takes several words at a time (T-1542).
+        let theirs = other.m_words.as_slice()
+        let ours = m_words[0..theirs.len]
+        for i in 0..theirs.len {
+            ours[i] = ours[i] | theirs[i]
         }
     }
 
     /// Keep only the integers another set holds too.
     /// @param other the set whose integers to keep
     pub fn intersect_with(&mut self, other: &BitSet) {
-        for i in 0..m_words.len() {
-            m_words[i] = if i < other.m_words.len() {
-                m_words[i] & other.m_words[i]
-            } else {
-                0
-            }
+        let n = m_words.len().min(other.m_words.len())
+        let theirs = other.m_words[0..n]
+        let ours = m_words[0..n]
+        for i in 0..n {
+            ours[i] = ours[i] & theirs[i]
+        }
+        for &mut w in m_words[n..] {
+            w = 0
         }
     }
 
@@ -127,13 +133,11 @@ pub struct BitSet {
     /// Take out every integer another set holds.
     /// @param other the set whose integers to take out
     pub fn difference_with(&mut self, other: &BitSet) {
-        let n = if other.m_words.len() < m_words.len() {
-            other.m_words.len()
-        } else {
-            m_words.len()
-        }
+        let n = m_words.len().min(other.m_words.len())
+        let theirs = other.m_words[0..n]
+        let ours = m_words[0..n]
         for i in 0..n {
-            m_words[i] = m_words[i] & ~other.m_words[i]
+            ours[i] = ours[i] & ~theirs[i]
         }
     }
 }

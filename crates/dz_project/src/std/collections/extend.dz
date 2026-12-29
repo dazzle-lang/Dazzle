@@ -48,6 +48,14 @@ impl<T: Clone> Extend<T> for List<T> {
     }
 
     fn fill(&mut self, v: T) kills self[*] {
+        if T::is_trivially_copyable {
+            // Read once, as `resize` does, so the C compiler writes many at a time (T-1542).
+            let data = m_data
+            for i in 0..m_len {
+                unsafe { construct(data[i], v.clone()) }
+            }
+            return
+        }
         for i in 0..m_len {
             unsafe { m_data[i] = v.clone() }
         }

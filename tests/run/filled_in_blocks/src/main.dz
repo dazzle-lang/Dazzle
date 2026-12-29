@@ -1,0 +1,179 @@
+// Fills and copies `std` makes of a whole block at a time (T-1542), and digits two at a time (T-1543):
+// each beside the same thing done one element at a time.
+
+struct Spot {
+    pub x:  i32 = 7
+    pub y:  f32 = 1.5
+    pub on: bool = true
+}
+
+struct Named {
+    pub name: String = String("none")
+    pub n:    i32 = 3
+}
+
+// What was in the room past the end before must not be there after it.
+fn resized() {
+    let mut bytes = List<u8>()
+    let mut spots = List<Spot>()
+    let mut names = List<Named>()
+    let mut wrong = 0
+    for n in 0..70 {
+        bytes.resize(n)
+        spots.resize(n)
+        names.resize(n)
+        for i in 0..n {
+            wrong += (bytes[i] != 0) as i32
+            wrong += (spots[i].x != 7 || spots[i].y != 1.5 || !spots[i].on) as i32
+            wrong += (names[i].name.as_str() != "none" || names[i].n != 3) as i32
+            bytes[i] = 0xEE
+            spots[i] = Spot{ x: 1, y: 2.0, on: false }
+            names[i].n = 9
+        }
+        let keep = n / 3
+        bytes.resize(keep)
+        spots.resize(keep)
+        names.resize(keep)
+        for i in 0..keep {
+            wrong += (bytes[i] != 0xEE || spots[i].x != 1 || names[i].n != 9) as i32
+        }
+        bytes.clear()
+        spots.clear()
+        names.clear()
+    }
+    println!("resized: {} wrong", wrong)
+}
+
+fn filled() {
+    let mut spots = List<Spot>()
+    spots.resize(33)
+    spots.fill(Spot{ x: 4, y: 0.25, on: false })
+    let mut words = List<String>()
+    words.resize(5)
+    words.fill(String("a text too long to be kept inside the string"))
+    let mut sum = 0
+    for &s in spots {
+        sum += s.x + (s.y * 4.0) as i32 + s.on as i32
+    }
+    println!("filled: {} {} {}", sum, words[0] == words[4], words[4])
+}
+
+fn queued() {
+    let mut wrong = 0
+    for turn in 0..20 {
+        let mut q = Deque<i32>()
+        for i in 0..11 {
+            q.push_back(i)
+        }
+        for i in 0..turn {
+            let _ = q.pop_front()
+            q.push_back(100 + i)
+        }
+        for _ in 0..turn % 11 {
+            let _ = q.pop_front()
+        }
+        let copy = q.clone()
+        wrong += (copy.len() != q.len() || copy != q) as i32
+        for i in 0..q.len() {
+            wrong += (copy[i] != q[i]) as i32
+        }
+    }
+    println!("queued: {} wrong", wrong)
+}
+
+fn set_of(step: usize, end: usize) -> BitSet {
+    let mut s = BitSet()
+    let mut i: usize = step / 2
+    while i < end {
+        let _ = s.insert(i)
+        i += step
+    }
+    return s
+}
+
+fn sets() {
+    let ends: [5]usize = [1, 64, 65, 700, 2000]
+    let mut wrong = 0
+    for a in ends {
+        for b in ends {
+            let (x, y) = (set_of(3, a), set_of(5, b))
+            let (mut both, mut either, mut less) = (x.clone(), x.clone(), x.clone())
+            both.intersect_with(&y)
+            either.union_with(&y)
+            less.difference_with(&y)
+            for n in 0..2100 as usize {
+                let (p, q) = (x.contains(n), y.contains(n))
+                wrong += (both.contains(n) != (p && q)) as i32
+                wrong += (either.contains(n) != (p || q)) as i32
+                wrong += (less.contains(n) != (p && !q)) as i32
+            }
+        }
+    }
+    println!("sets: {} wrong", wrong)
+}
+
+fn maps() {
+    let mut m = HashMap<i32, i32>()
+    let mut wrong = 0
+    for turn in 0..6 {
+        for i in 0..300 {
+            m.insert(i * 7 + turn, i)
+        }
+        wrong += (m.len() != 300) as i32
+        for i in 0..300 {
+            wrong += ((m.get(&(i * 7 + turn)) or &-1) != i) as i32
+        }
+        m.clear()
+        for i in 0..2400 {
+            wrong += m.contains(&i) as i32
+        }
+    }
+    println!("maps: {} wrong", wrong)
+}
+
+// The buffer a print fills is 512 bytes: pieces that end just before, at and just after its end.
+fn printed() {
+    for n in 508..516 as usize {
+        let long = "x".repeat(n)
+        println!("{}{}{}{}|", long, "", "ab", n)
+    }
+}
+
+fn digits() {
+    let mut n: u64 = 1
+    let mut wrong = 0
+    for _ in 0..20 {
+        for v in [n - 1, n, n + 1, n * 9, n + n / 2] {
+            let text = format!("{}", v)
+            let mut back: u64 = 0
+            for c in text.as_str().as_bytes() {
+                back = back * 10 + (c - "0".as_bytes()[0]) as u64
+            }
+            wrong += (back != v || text.byte_len() > 1 && text.as_str().starts_with("0")) as i32
+        }
+        n *= 10
+    }
+    println!("digits: {} wrong, {} {} {} {}", wrong, i64::MIN, i64::MAX, u64::MAX, -100)
+}
+
+fn floats() {
+    println!("{} {} {} {} {}", 0.1, 0.5, 1.5, 100.0, 1234567.125)
+    println!("{} {} {} {}", 0.00001, 0.0000123, 0.0000001, 0.00000001)
+    println!("{} {} {} {}", 1e14, 123456789012345.6, 1e15, 9007199254740993.0)
+    println!("{} {} {} {}", 1e19, 1e20, 1e21, 12345678901234567890123.0)
+    println!("{} {} {}", 1.7976931348623157e308 / 1e300, 5e-324 * 1e300, 1.0 / 3.0)
+    println!("{} {} {}", -0.0, -2.5, -1.0 / 3.0)
+    let (a, b, c): (f32, f32, f32) = (0.1, 16777216.0, 3.4028235e38)
+    println!("{} {} {}", a, b, c)
+}
+
+fn main() {
+    resized()
+    filled()
+    queued()
+    sets()
+    maps()
+    printed()
+    digits()
+    floats()
+}

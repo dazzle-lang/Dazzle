@@ -373,6 +373,17 @@ impl<view T: Clone> Clone for Deque<T> {
             a.alloc(other.m_len * sizeof(T), alignof(T)) as ^mut T
         }
         m_cap = other.m_len
+        if T::is_trivially_copyable {
+            // The ring as its two runs of bytes, as `grow_to` moves it (T-1542).
+            let first = (other.m_cap - other.m_head).min(other.m_len)
+            unsafe {
+                let (to, from) = (m_data as ^mut u8, other.m_data as ^u8)
+                memcpy(to, &from[other.m_head * sizeof(T)], first * sizeof(T))
+                memcpy(&mut to[first * sizeof(T)], from, (other.m_len - first) * sizeof(T))
+            }
+            m_len = other.m_len
+            return
+        }
         for i in 0..other.m_len {
             unsafe {
                 construct(m_data[i], other.m_data[other.slot(i)].clone())

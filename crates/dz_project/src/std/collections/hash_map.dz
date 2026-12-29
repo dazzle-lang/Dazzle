@@ -250,13 +250,19 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             }
         }
         m_slots = slots
-        for i in 0..m_slots + CTRL_GROUP {
-            unsafe {
-                m_ctrl[i] = CTRL_EMPTY
-            }
-        }
+        self.empty_slots()
         m_growth_left = usable_slots(m_slots)
         self.hide(0, m_slots)
+    }
+
+    /// Say every slot is empty. The control bytes and their count are read once, so the C
+    /// compiler writes them all with one `memset`: read again for each, it wrote them one by
+    /// one, since a write of a byte could be to either (T-1542).
+    fn empty_slots(&mut self) {
+        let ctrl = m_ctrl
+        for i in 0..m_slots + CTRL_GROUP {
+            unsafe { ctrl[i] = CTRL_EMPTY }
+        }
     }
 
     /// Make room for more entries without growing again.
@@ -554,11 +560,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             a.alloc(value_bytes, alignof(V), loc) as ^mut V
         }
         m_slots = slots
-        for i in 0..slots + CTRL_GROUP {
-            unsafe {
-                m_ctrl[i] = CTRL_EMPTY
-            }
-        }
+        self.empty_slots()
         self.hide(0, slots)
         m_growth_left = usable_slots(slots) - m_len
         if old_ctrl == null {

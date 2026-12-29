@@ -363,6 +363,8 @@ tests/run/files
   src/main.dz:135:9 String  heap: not kept by `let`
   src/main.dz:162:13 Directory::list  heap: not kept by `let`
   src/main.dz:164:9 List<Path>  heap: not kept by `let`
+tests/run/filled_in_blocks
+  src/main.dz:53:16 String  heap: passed to `words.fill`
 tests/run/formatting
   src/main.dz:146:27 String  heap: passed to `address.eq`
 tests/run/gathered_references
@@ -1185,4 +1187,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-427 programs, 49 importing C++ or fetching with git left out
+428 programs, 49 importing C++ or fetching with git left out

@@ -152,10 +152,18 @@ pub struct Formatter {
             self.send(s)
             return
         }
-        let bytes = s as &[]u8
-        for i in 0..bytes.len {
-            m_buf[m_used + i] = bytes[i]
+        self.buffer(s as &[]u8)
+    }
+
+    /// Copy bytes to the end of `m_buf`, which has room for them, in one go: one at a time,
+    /// `m_used` was read again for each, since a write of a byte could be to it (T-1542).
+    #[inline]
+    fn buffer(&mut self, bytes: &[]u8) {
+        // `m_buf[512]` is past its end, and a full buffer is given no bytes.
+        if bytes.len == 0 {
+            return
         }
+        unsafe { memcpy(&mut m_buf[m_used], bytes.ptr, bytes.len) }
         m_used += bytes.len
     }
 
@@ -586,10 +594,7 @@ pub struct Formatter {
                 n -= 1
             }
         }
-        for i in 0..n {
-            m_buf[m_used + i] = bytes[i]
-        }
-        m_used += n
+        self.buffer(bytes[0..n])
     }
 
     /// Whether the placeholder was `{:x}` or `{:X}`: an integer is written in hex.

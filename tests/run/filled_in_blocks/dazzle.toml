@@ -1,0 +1,9 @@
+[module]
+name    = "filled_in_blocks"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

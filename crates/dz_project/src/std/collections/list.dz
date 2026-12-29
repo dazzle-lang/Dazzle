@@ -708,9 +708,22 @@ pub struct List<view T> {
             self.grow_to_count(n, loc)
         }
         self.show(m_len, n)
-        while m_len < n {
-            unsafe { construct(m_data[m_len]) }
-            m_len += 1
+        if T::is_trivially_copyable {
+            // The array and the length read once: with a write of an element between them, which
+            // could be to either as far as the C compiler knows, a list of bytes was cleared one
+            // byte at a time. So written, it is one `memset` (T-1542).
+            if m_len < n {
+                let data = m_data
+                for i in m_len..n {
+                    unsafe { construct(data[i]) }
+                }
+                m_len = n
+            }
+        } else {
+            while m_len < n {
+                unsafe { construct(m_data[m_len]) }
+                m_len += 1
+            }
         }
         self.truncate(n)
     }
