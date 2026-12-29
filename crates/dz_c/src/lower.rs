@@ -509,7 +509,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str, unguarded: HashSet<ExprId
         .unwrap_or_default();
     let location_file = g.location_path(body.file);
     // Placed as it was checked, before its `#for` loops were written out (spec §13.6).
-    let placement = g.placements.and_then(|p| p.body(body.checked_as()));
+    let placement = g.placements.and_then(|p| p.body_for_code(body.checked_as()));
     let placement = placement.map(|p| match body.copies.is_empty() {
         true => Cow::Borrowed(p),
         false => Cow::Owned(p.with_copies(&body.copies)),

@@ -14,8 +14,9 @@
 //! what its bodies answer other bodies' placement, which `Rc` handles its calls may replace, whether it read the type table, its
 //! *facts*, and its ownership warnings.
 //!
-//! **Only the modules whose sources changed are placed** (T-0291), with every generic body,
-//! with those an interface's change reaches, while every module's declarations are as its
+//! **Only the modules whose sources changed are placed** (T-0291), with every generic body and
+//! every other one that another module writes again in its own C, a default or a constant
+//! (`dz_mono::is_emitted_elsewhere`), with those an interface's change reaches, while every module's declarations are as its
 //! record says ([`Records::plan`]): its interface, leaving out where its items are, which
 //! moves only the C's `#line`s and locations. Placing a body reads of other bodies only a few answers (`dz_flow::release::answers`): whether a function
 //! builds its result whole, whether it keeps what it is lent, whether a type's drop only
@@ -293,7 +294,6 @@ impl Records {
             }
             if self.verify {
                 self.verify_placed(c, placed, &facts);
-                c.place_all.set(true);
             }
         }
         let mut changed: HashSet<ModuleId> = HashSet::new();

@@ -594,6 +594,14 @@ and a file of `tests/errors` that is fixed has no more errors than before.
 python3 tools/fuzz_tools.py target/release/dz --count 1000              # some three minutes
 ```
 
+**`tools/fuzz_incremental.py`** (T-1545) edits projects of several modules at random, as a person does, builds each in place and from nothing, and asks for the same C, the same
+messages and the same output. Run it after a change to what a build keeps from the last one.
+
+```bash
+python3 tools/fuzz_incremental.py target/release/dz --count 40 --jobs 6
+python3 tools/fuzz_incremental.py target/release/dz --seed 125 --count 1 --keep   # one again
+```
+
 **`tools/fuzz_mix.py`** (T-0984) is the one to run first. It writes programs that mix ordinary features,
 containers, `Rc`, unions, defaults and named arguments, `or`, `defer`, loops, closures, traits and moves, and
 checks them against no model: each value says when it is made and when it is dropped, so what a program

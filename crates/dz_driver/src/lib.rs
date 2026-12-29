@@ -193,7 +193,6 @@ impl<'a> Planning<'a> {
         &'b self,
         placements: &'b dz_flow::placement::Placements,
         placed: Option<&'b HashSet<ModuleId>>,
-        place_all: &'b std::cell::Cell<bool>,
     ) -> Checked<'b> {
         Checked {
             ws: self.ws,
@@ -204,7 +203,6 @@ impl<'a> Planning<'a> {
             table: self.table,
             placements,
             placed,
-            place_all,
         }
     }
 }
@@ -220,9 +218,6 @@ pub struct Checked<'a> {
     pub placements: &'a dz_flow::placement::Placements,
     /// The modules whose bodies were placed, when not all were ([`Selector::plan`]).
     pub placed: Option<&'a HashSet<ModuleId>>,
-    /// Set to have every body placed after all, keeping the modules chosen:
-    /// `DZ_INCREMENTAL=verify` does, to build the whole program to compare with.
-    pub place_all: &'a std::cell::Cell<bool>,
 }
 
 /// Load a project from disk and run every analysis phase that the previous one left viable.
@@ -552,7 +547,6 @@ pub fn analyse_selecting(
                 let planning = Planning { ws: &ws, map: &map, files: &files, res: &r, hir, table };
                 let plan =
                     select.plan(&planning).filter(|_| !dz_flow::no_heap::any_marked(hir, table));
-                let place_all = std::cell::Cell::new(false);
                 let first = match &plan {
                     Some(plan) => {
                         let files_placed: HashSet<FileId> = plan
@@ -561,7 +555,9 @@ pub fn analyse_selecting(
                             .flat_map(|m| files.get(m).into_iter().flatten().map(|f| f.file))
                             .collect();
                         let places = |b: &dz_hir::Body| {
-                            files_placed.contains(&b.file) || dz_mono::is_template(table, &b.owner)
+                            files_placed.contains(&b.file)
+                                || dz_mono::is_template(table, &b.owner)
+                                || dz_mono::is_emitted_elsewhere(b)
                         };
                         let whole = |o: &dz_hir::BodyOwner| plan.whole.contains(&format!("{o:?}"));
                         let partly = dz_flow::placement::Partly { places: &places, whole: &whole };
@@ -570,11 +566,9 @@ pub fn analyse_selecting(
                     None => dz_flow::placement::place(hir, table, &r),
                 };
                 let modules = plan.as_ref().map(|p| &p.modules);
-                finished = select.select(&planning.placed(&first, modules, &place_all));
+                finished = select.select(&planning.placed(&first, modules));
                 let placed = match modules {
                     None => first,
-                    // Verifying: the modules chosen stand, placed with everything.
-                    Some(_) if place_all.get() => dz_flow::placement::place(hir, table, &r),
                     Some(m) if finished.as_ref().is_some_and(|f| f.is_subset(m)) => {
                         placed_modules = Some(m.clone());
                         first
@@ -583,7 +577,7 @@ pub fn analyse_selecting(
                     // changed: every body is placed, and the choice made again.
                     Some(_) => {
                         let all = dz_flow::placement::place(hir, table, &r);
-                        finished = select.select(&planning.placed(&all, None, &place_all));
+                        finished = select.select(&planning.placed(&all, None));
                         all
                     }
                 };

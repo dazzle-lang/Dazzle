@@ -80,6 +80,10 @@ pub struct Placements {
     inherited: HashMap<BodyOwner, BodyOwner>,
     /// The functions that take a hidden result placement ([`result_functions`]).
     results: HashSet<BodyOwner>,
+    /// The bodies a build that places only some left out ([`Partly`]).
+    left_out: HashSet<BodyOwner>,
+    /// Whether the C of one of those was asked for ([`Placements::missed`]).
+    missed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The by-value parameters that stay in the call ([`Staying`]).
     staying: Staying,
     /// The fields whose owner keeps an arena for them (T-0120).
@@ -101,6 +105,22 @@ impl Placements {
 
     pub fn body(&self, owner: &BodyOwner) -> Option<&BodyPlacement> {
         self.bodies.get(owner).or_else(|| self.bodies.get(self.inherited.get(owner)?))
+    }
+
+    /// [`Placements::body`], for writing the body's C: a body that was left out is noted, since
+    /// without its placement every value it makes would go to the heap ([`Placements::missed`]).
+    pub fn body_for_code(&self, owner: &BodyOwner) -> Option<&BodyPlacement> {
+        let left_out = |o: &BodyOwner| self.left_out.contains(o);
+        if left_out(owner) || self.inherited.get(owner).is_some_and(left_out) {
+            self.missed.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.body(owner)
+    }
+
+    /// Whether the C of a body that this placed nothing in was asked for: what was written is
+    /// wrong, and is written again with every body placed (T-1545).
+    pub fn missed(&self) -> bool {
+        self.missed.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&BodyOwner, &BodyPlacement)> {
@@ -1809,6 +1829,10 @@ fn place_inner(
     let bodies: Vec<&Body> = (hir.bodies().map(|(_, body)| body))
         .filter(|body| partly.is_none_or(|p| (p.places)(body)))
         .collect();
+    if let Some(p) = partly {
+        let left_out = hir.bodies().map(|(_, body)| body).filter(|body| !(p.places)(body));
+        out.left_out = left_out.map(|body| body.owner.clone()).collect();
+    }
     let cx = Inputs { hir, table, res, results: &results, staying: &staying, arenas: &arenas };
     let placed =
         dz_span::share::on_each(&bodies, |b| b.exprs.len(), |b| place_body(&cx, b, proposer));

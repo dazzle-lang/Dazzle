@@ -1246,7 +1246,7 @@ pub fn write(
         let placed = analysis.placements.as_ref()?;
         match (&analysis.placed, lower) {
             (None, _) => Some(placed),
-            (Some(only), Some(lower)) if lower.is_subset(only) => Some(placed),
+            (Some(only), Some(lower)) if lower.is_subset(only) && !placed.missed() => Some(placed),
             (Some(_), _) => Some(full.get_or_init(|| dz_flow::placement::place(hir, table, res))),
         }
     };
@@ -1332,6 +1332,14 @@ pub fn write(
                 eprintln!("note: DZ_INCREMENTAL=verify: every module's instances were made");
             }
             again = Some(dz_mono::monomorphize_only(res, table, hir, None));
+            continue;
+        }
+        // They write a body again that no change reached, and that was not placed: the same
+        // modules, with every body placed (T-1545). Once is enough, since that leaves none out.
+        if full.get().is_none() && analysis.placements.as_ref().is_some_and(|p| p.missed()) {
+            if r.verify {
+                eprintln!("note: DZ_INCREMENTAL=verify: every body was placed");
+            }
             continue;
         }
         if lowered.reflects() {

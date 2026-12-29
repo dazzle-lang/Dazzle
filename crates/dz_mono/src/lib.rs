@@ -629,6 +629,33 @@ pub fn is_template(table: &TypeTable, owner: &BodyOwner) -> bool {
     is_generic_method(table, owner)
 }
 
+/// Whether other modules may emit `body` again, in their own C, though it is no template: what a
+/// field, a payload or a parameter left out is given, and a constant's value. A build that places
+/// only some modules places these of every module, as it does the templates (T-1545).
+pub fn is_emitted_elsewhere(body: &Body) -> bool {
+    use dz_hir::ExprKind;
+    let plain = |d: &dz_hir::ExprId| {
+        matches!(
+            body.expr(*d).kind,
+            ExprKind::Int(_)
+                | ExprKind::Float(_)
+                | ExprKind::Bool(_)
+                | ExprKind::Char(_)
+                | ExprKind::Str(_)
+                | ExprKind::Null
+                | ExprKind::NoneOpt
+        )
+    };
+    matches!(
+        body.owner,
+        BodyOwner::FieldDefault { .. }
+            | BodyOwner::PayloadDefault { .. }
+            | BodyOwner::TraitDefaults { .. }
+            | BodyOwner::Const(_)
+            | BodyOwner::AssocConst { .. }
+    ) || body.param_defaults.iter().flatten().any(|d| !plain(d))
+}
+
 /// A type's method with type parameters of its own (spec §8.1): a template even in a
 /// non-generic type, and instantiated per call rather than with its type.
 pub fn is_generic_method(table: &TypeTable, owner: &BodyOwner) -> bool {
