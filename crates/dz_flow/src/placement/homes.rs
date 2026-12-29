@@ -3,6 +3,7 @@
 use dz_resolve::SymbolKind;
 
 use super::*;
+use crate::ties::element_of;
 
 impl<'a> Cx<'a> {
     /// How many blocks enclose `block`.
@@ -134,15 +135,87 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// The parameter of this body that what the reference `r` refers to is under, by fields,
+    /// elements and what a method hands out of its receiver: `self`, for the `u` of
+    /// `for &mut u in m_units`, of `let u = self.unit_mut(3)` and of `if let &mut u = m_units.last_mut()`
+    /// (T-1546). Only proposed: the check follows what `r` may refer to.
+    fn lent_from_input(&self, r: LocalId, depth: u32) -> Option<LocalId> {
+        if depth > 8 || !matches!(self.body.local(r).ty, Ty::Ref { .. }) {
+            return None;
+        }
+        let walked = || {
+            self.body.stmts.iter().find_map(|s| match &s.kind {
+                hir::StmtKind::For { bindings, subject, .. } if bindings.contains(&Some(r)) => {
+                    Some(*subject)
+                }
+                _ => None,
+            })
+        };
+        let mut e = self.bound_from(r).or_else(walked)?;
+        loop {
+            // What is behind a handle that others may hold is no one's input.
+            if is_shared_handle(self.res, self.body.ty(e)) {
+                return None;
+            }
+            match &self.body.expr(e).kind {
+                hir::ExprKind::Local(l) if self.body.params.contains(l) => return Some(*l),
+                hir::ExprKind::Local(l) => return self.lent_from_input(*l, depth + 1),
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Index { base, .. }
+                | hir::ExprKind::Deref(base)
+                | hir::ExprKind::Ref { place: base, .. }
+                | hir::ExprKind::Call { callee: Callee::Method { recv: base, .. }, .. } => {
+                    e = *base
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// Whether the index `index` is the same after `arg` is made as before it, and does nothing
+    /// itself, so that the element may be read once more: numbers and locals alone, none of which
+    /// `arg` may change (T-1547).
+    fn stays(&self, index: ExprId, arg: ExprId) -> bool {
+        use hir::ExprKind as K;
+        let changed = |l: LocalId| {
+            // A closure made before may change it when it is called.
+            if !self.body.closures.is_empty() {
+                return true;
+            }
+            let given: Vec<ExprId> = hir::walk::subtree(self.body, arg);
+            let names = |e: ExprId| matches!(self.body.expr(e).kind, K::Local(x) if x == l);
+            given.iter().any(|e| match self.body.expr(*e).kind {
+                K::Ref { mutable: true, place, .. } => names(place),
+                _ => hir::walk::blocks_of(self.body, *e).into_iter().any(|b| {
+                    hir::walk::block_stmts(self.body, b).into_iter().any(|s| {
+                        matches!(self.body.stmt(s).kind,
+                            hir::StmtKind::Assign { target, .. } if names(target))
+                    })
+                }),
+            })
+        };
+        hir::walk::subtree(self.body, index).into_iter().all(|e| match self.body.expr(e).kind {
+            K::Int(_) | K::Cast { .. } | K::Binary { .. } => true,
+            K::Local(l) => {
+                let local = self.body.local(l);
+                !matches!(local.ty, Ty::Ref { .. }) && (!local.mutable || !changed(l))
+            }
+            _ => false,
+        })
+    }
+
     /// The input a call's receiver is under, when the call hands its argument `arg` to the
     /// receiver by its `sends` clause (`sends v to self`), the receiver is a path of a
     /// parameter or `self` through fields alone, and its type keeps an allocator to build in
     /// ([`home_path`]): a container this body was lent, whose home a value may be built in
-    /// (D-0097, T-0150).
+    /// (D-0097, T-0150). For a path of a `&mut` into what the body was lent, it is that reference
+    /// (T-1546): it refers to one thing, as a parameter does.
     pub(super) fn home_receiver(
         &self,
         recv: ExprId,
         callee: &Callee,
+        args: &[ExprId],
         arg: usize,
     ) -> Option<LocalId> {
         if self.receiver_local(recv).is_some() {
@@ -152,10 +225,20 @@ impl<'a> Cx<'a> {
         let input = loop {
             match self.body.expr(e).kind {
                 hir::ExprKind::Local(l) if self.body.params.contains(&l) => break l,
+                hir::ExprKind::Local(l) => {
+                    self.lent_from_input(l, 0)?;
+                    break l;
+                }
                 hir::ExprKind::Field { base, .. }
                 | hir::ExprKind::TupleIndex { base, .. }
                 | hir::ExprKind::Deref(base) => e = base,
-                _ => return None,
+                _ => {
+                    let (base, index) = element_of(self.res, self.body, e)?;
+                    if !args.iter().all(|a| self.stays(index, *a)) {
+                        return None;
+                    }
+                    e = base;
+                }
             }
         };
         let (_, owner) = callee_owner(self.res, callee)?;

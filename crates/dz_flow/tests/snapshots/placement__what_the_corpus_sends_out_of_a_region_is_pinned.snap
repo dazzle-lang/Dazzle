@@ -588,6 +588,11 @@ tests/run/last_statement_drops
   src/main.dz:276:26 make  heap: passed to `Rc<Loud>`
 tests/run/length_of_a_call
   src/main.dz:75:12 Rc<Row>  heap: a `Weak` can outlive the scope
+tests/run/lent_homes_by_reference
+  src/main.dz:50:28 next  heap: passed to `self.units[…].pack.push`
+  src/main.dz:69:13 long  heap: passed to `ns.push`
+  src/main.dz:80:13 long  heap: passed to `ns.push`
+  src/main.dz:87:13 long  heap: passed to `ns.push`
 tests/run/lent_part
   src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
   src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
@@ -1190,4 +1195,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-429 programs, 50 importing C++ or fetching with git left out
+430 programs, 50 importing C++ or fetching with git left out

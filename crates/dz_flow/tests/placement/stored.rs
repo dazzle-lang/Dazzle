@@ -901,3 +901,40 @@ fn main() {
     let skipping = decisions(&a, &p, "skipping");
     assert!(skipping[1].contains("heap: "), "{skipping:?}");
 }
+
+/// A value pushed into a list of the caller's is built where that list lives, however the list is
+/// reached: through a view struct made over it (T-1435), a reference or a plain index (T-1547).
+/// Not where the list may be this function's own, nor where making the value may change which
+/// list it is: the programs are run by `dz`'s tests, under every compiler.
+#[test]
+fn a_value_for_a_list_reached_through_a_reference_is_built_in_its_home() {
+    let kinds = |program: &str, function: &str| -> Vec<String> {
+        let path = format!("{}/../../tests/run/{program}/src/main.dz", env!("CARGO_MANIFEST_DIR"));
+        let a = analyse(&std::fs::read_to_string(path).unwrap());
+        let res = a.resolution.as_ref().unwrap();
+        let named = |owner: &BodyOwner| match owner {
+            BodyOwner::Fn(s) => {
+                res.symbol(*s).module != res.prelude && res.symbol(*s).name == function
+            }
+            BodyOwner::Method { owner, name } => {
+                res.symbol(*owner).module != res.prelude && name == function
+            }
+            _ => false,
+        };
+        let (_, body) = a.placements.as_ref().unwrap().iter().find(|(o, _)| named(o)).unwrap();
+        body.sites
+            .iter()
+            .filter(|s| ["long", "next", "String"].contains(&s.callee.as_str()))
+            .map(|s| s.decision.label().split(": ").next().unwrap().to_owned())
+            .collect()
+    };
+    let by_reference = "lent_homes_by_reference";
+    let mut work = vec!["home"; 7];
+    work.insert(4, "heap"); // `units[i].pack.push(next(&mut i))`
+    assert_eq!(kinds(by_reference, "work"), work);
+    assert_eq!(kinds(by_reference, "either"), ["heap"], "one of the two lists is its own");
+    let views = "view_struct_homes";
+    assert_eq!(kinds(views, "lent"), ["home"]);
+    assert_eq!(kinds(views, "between"), ["home", "home"]);
+    assert_eq!(kinds(views, "later"), ["heap", "home"], "the first is made before `m` changes");
+}

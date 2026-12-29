@@ -1931,3 +1931,8 @@ same list named directly, as it had been placed since 0.4, did it too, and no pr
 
 Each reuse of a freed block lost what it had over, and since a block is freed by the size it was asked for, nothing later could know. The fix is what any allocator does, split and join, and the question was only when: the
 bump that is nearly every allocation is as it was, and joining waits until the region would grow while half of it is free. So `json`, which frees 680 thousand small blocks and reuses few, never does it.
+
+## A list reached by a reference (T-1547; 2026-12-29)
+
+T-1435 was one text in one test. The question it answers, whether the home read as the text is made is that of the list the push finds, has the same answer for a `&mut` and for a plain index, and those are how a game reaches
+nearly every list it has. They were never on a list of heap sites because the count of T-0398 is made on our own programs, written by those who know what goes where.

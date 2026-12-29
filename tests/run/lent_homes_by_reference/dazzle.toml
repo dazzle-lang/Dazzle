@@ -1,0 +1,9 @@
+[module]
+name = "lent_homes_by_reference"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

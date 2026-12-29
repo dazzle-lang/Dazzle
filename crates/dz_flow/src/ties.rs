@@ -1100,6 +1100,27 @@ pub(crate) fn given_views(ty: &Ty, table: &TypeTable) -> bool {
             && dz_check::ties::holds_view(table, ty, false)
 }
 
+/// What the element `e` is of, and its index: of an array or a slice, or of a container of the
+/// standard library, whose `index` does nothing but find it (T-1547).
+pub(crate) fn element_of(
+    res: &dz_resolve::Resolution,
+    body: &dz_hir::Body,
+    e: dz_hir::ExprId,
+) -> Option<(dz_hir::ExprId, dz_hir::ExprId)> {
+    use dz_hir::{Callee, ExprKind};
+    let std = |ty: &Ty| matches!(ty.peeled_refs(), Ty::Named { sym, .. } if res.symbol(*sym).module == res.prelude);
+    match &body.expr(e).kind {
+        ExprKind::Index { base, index } => Some((*base, *index)),
+        ExprKind::Call { callee: Callee::Method { recv, name, .. }, args }
+            if matches!(name.as_str(), "index" | "index_mut") && std(body.ty(*recv)) =>
+        {
+            let [index] = args[..] else { return None };
+            Some((*recv, index))
+        }
+        _ => None,
+    }
+}
+
 /// Whether a value of `ty` may hold a view somewhere inside it, other than through a
 /// pointer field, which stays unchecked (spec §6.7). A type parameter may.
 pub(crate) fn contains_views(ty: &Ty, table: &TypeTable) -> bool {

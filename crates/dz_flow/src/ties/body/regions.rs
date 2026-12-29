@@ -699,14 +699,31 @@ impl Analysis<'_> {
         if !sends {
             return Vec::new();
         }
-        let roots = self.input_roots(*recv);
-        match self.body.expr(*recv).kind {
-            hir::ExprKind::Local(l) if roots.is_empty() && self.views_the_callers(l) => vec![l],
-            _ => roots,
+        let mut roots = self.input_roots(*recv);
+        // A view struct, or a reference to something of the caller's (T-1435, T-1546).
+        let mut at = *recv;
+        loop {
+            at = match self.body.expr(at).kind {
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Deref(base) => base,
+                hir::ExprKind::Local(l) => {
+                    let callers = self.body.params.contains(&l) || self.views_the_callers(l);
+                    if !roots.contains(&l) && callers {
+                        roots.push(l);
+                    }
+                    return roots;
+                }
+                _ => match crate::ties::element_of(self.res, self.body, at) {
+                    Some((base, _)) => base,
+                    None => return roots,
+                },
+            }
         }
     }
 
-    /// Whether all that the view struct in the local `l` views is this body's caller's (T-1435).
+    /// Whether all that the view struct or the `&mut` in the local `l` views is this body's
+    /// caller's (T-1435).
     fn views_the_callers(&self, l: LocalId) -> bool {
         if !self.is_view(&self.body.local(l).ty) {
             return false;

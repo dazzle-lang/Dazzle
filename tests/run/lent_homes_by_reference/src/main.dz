@@ -1,0 +1,119 @@
+// A value pushed into a list reached through a reference or an index is built where that list lives,
+// when the list is the caller\x27s (spec §14.6, T-1547). Each text is too long to be kept inline, and
+// the lists live in different regions of `main`, so one built in the wrong region is read after it
+// is freed. What each case is decided to be is pinned in `dz_flow`\x27s placement tests.
+
+struct Unit {
+    pub name: String
+    pub pack: List<String>
+}
+
+fn unit(name: &str) -> Unit {
+    return Unit{ name: String(name), pack: List() }
+}
+
+fn long(what: &str, n: usize) -> String {
+    return format!("{} {}, which is too long to be kept inline", what, n)
+}
+
+/// Says a text and moves the index on.
+fn next(i: &mut usize) -> String {
+    i += 1
+    return long("a text that moved the index to", i)
+}
+
+struct World {
+    pub units: List<Unit>
+    pub names: List<String>
+
+    pub World() {}
+
+    pub fn unit_mut(&mut self, i: usize) -> &mut Unit in self@* {
+        return &mut units[i]
+    }
+
+    pub fn work(&mut self) kills self {
+        let hero = self.unit_mut(0)
+        hero.pack.push(long("through a let", 0))
+        for &mut u in units {
+            u.pack.push(long("through a for", 1))
+        }
+        for i in 0..units.len() {
+            units[i].pack.push(long("through an index", i))
+        }
+        let mut i: usize = 0
+        while i < units.len() {
+            units[i].pack.push(long("through a changing index", i))
+            i += 1
+        }
+        i = 0
+        units[i].pack.push(next(&mut i))
+        if let &mut last = units.last_mut() {
+            last.pack.push(long("through an if let", 2))
+            let pack = &mut last.pack
+            pack.push(long("through two references", 3))
+        }
+        let ns = &mut names
+        ns.push(long("a name", 4))
+    }
+}
+
+/// The reference is to a list of this function\x27s, or to the caller\x27s.
+fn either(theirs: &mut List<String>, flag: bool) -> usize kills theirs {
+    let mut mine = List<String>()
+    let ns = if flag {
+        &mut mine
+    } else {
+        &mut theirs
+    }
+    ns.push(long("one of two lists", 5))
+    return mine.len()
+}
+
+/// To one or the other of two of the callers\x27.
+fn between(one: &mut List<String>, two: &mut List<String>, flag: bool) kills one, two {
+    let ns = if flag {
+        &mut one
+    } else {
+        &mut two
+    }
+    ns.push(long("either of two lists", 6))
+}
+
+/// Taken out of a list of this function\x27s, and moved into the caller\x27s.
+fn moved(theirs: &mut List<String>) kills theirs {
+    let mut mine = List<String>()
+    let ns = &mut mine
+    ns.push(long("moved out of another list", 7))
+    if let text = mine.pop() {
+        theirs.push(text)
+    }
+}
+
+fn show(names: &List<String>) {
+    for &n in names {
+        println!("{}", n)
+    }
+}
+
+fn main() {
+    let mut kept = List<String>()
+    {
+        let mut world = World()
+        world.units.push(unit("the first"))
+        world.units.push(unit("the second"))
+        world.work()
+        for &u in world.units {
+            println!("{}", u.name)
+            show(&u.pack)
+        }
+        show(&world.names)
+        between(&mut kept, &mut world.names, true)
+        between(&mut kept, &mut world.names, false)
+        println!("{} names", world.names.len())
+    }
+    println!("{} of its own", either(&mut kept, true))
+    println!("{} of its own", either(&mut kept, false))
+    moved(&mut kept)
+    show(&kept)
+}

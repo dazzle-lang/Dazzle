@@ -133,7 +133,7 @@ impl<'a> Cx<'a> {
     ) -> Option<Escape> {
         let i = args.iter().position(|a| *a == e)?;
         if let Callee::Method { recv, .. } = callee {
-            if let Some(input) = self.home_receiver(*recv, callee, i) {
+            if let Some(input) = self.home_receiver(*recv, callee, args, i) {
                 let direct = depth == 0;
                 return Some(Escape::IntoHome { recv: *recv, input, via: None, direct });
             }
@@ -398,7 +398,7 @@ impl<'a> Cx<'a> {
     /// What the reference local `r` was bound to: a `let`'s value, an `if let`'s operand
     /// (the handle, for a `Box`'s guarded pointer), or a `switch`'s subject for a `case`'s
     /// binding.
-    fn bound_from(&self, r: LocalId) -> Option<ExprId> {
+    pub(super) fn bound_from(&self, r: LocalId) -> Option<ExprId> {
         for stmt in &self.body.stmts {
             if let hir::StmtKind::Let { local: Some(l), init: Some(init) } = stmt.kind {
                 if l == r {

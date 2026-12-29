@@ -1,0 +1,19 @@
+the first
+through a let 0, which is too long to be kept inline
+through a for 1, which is too long to be kept inline
+through an index 0, which is too long to be kept inline
+through a changing index 0, which is too long to be kept inline
+a text that moved the index to 1, which is too long to be kept inline
+the second
+through a for 1, which is too long to be kept inline
+through an index 1, which is too long to be kept inline
+through a changing index 1, which is too long to be kept inline
+through an if let 2, which is too long to be kept inline
+through two references 3, which is too long to be kept inline
+a name 4, which is too long to be kept inline
+2 names
+1 of its own
+0 of its own
+either of two lists 6, which is too long to be kept inline
+one of two lists 5, which is too long to be kept inline
+moved out of another list 7, which is too long to be kept inline
