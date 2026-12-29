@@ -49,7 +49,7 @@
 //! whether a function builds its result whole) is caught by comparing every body's placement
 //! instead. Where an item's position can reach another module's C (a generic's `#line`s, a
 //! default's), its line is part of the interface too, apart from the rest: what is lowered
-//! into instances, generic items, traits, defaults and a type's constants, is *copied*, and
+//! into instances, generic items, traits, defaults and constants, is *copied*, and
 //! reaches only the modules that reach those instances; anything else, a macro or a `#if`
 //! among a type's members, is *positioned*, and reaches every module above.
 //!
@@ -203,7 +203,7 @@ impl Records {
     /// for planning and choosing: every module above one whose declarations changed, or
     /// where a piece is that may reach any module's C (a macro, a `#if` among a type's
     /// members); and where only the lines of what is computed by an instance moved (a
-    /// generic item, a trait, a default, a type's constant), the modules whose own functions,
+    /// generic item, a trait, a default, a constant), the modules whose own functions,
     /// in the last build's pieces, reach that module's instances (`dz_c::Pieces::cites`): the
     /// pieces kept for them were written with those lines. With no pieces to read, every
     /// module above. A module with no record is not here: it is changed.
@@ -804,7 +804,7 @@ enum At {
     Here,
     /// Its line reaches only the C of the modules whose functions reach the instances made
     /// of it (`dz_c::Pieces::cites`): a generic item or a trait, and a default argument, a
-    /// field's default or a type's constant, each computed by a function of its own, an
+    /// field's default or a constant, a type's or not, each computed by a function of its own, an
     /// instance in its module's file, where it is not a literal.
     Copied,
 }
@@ -852,9 +852,9 @@ impl Interface<'_> {
             ItemKind::Struct(s) if s.generics.is_empty() => self.members(item.span, &s.members),
             ItemKind::Union(u) if u.generics.is_empty() => self.members(item.span, &u.methods),
             ItemKind::Impl(i) if i.generics.is_empty() => self.members(item.span, &i.items),
-            ItemKind::Enum(_) | ItemKind::Const(_) | ItemKind::Static(_) => {
-                self.whole(item.span, At::Nowhere)
-            }
+            ItemKind::Enum(_) | ItemKind::Static(_) => self.whole(item.span, At::Nowhere),
+            // Its value is a function in the C of whatever module uses it (T-1554).
+            ItemKind::Const(_) => self.whole(item.span, At::Copied),
             // Generic items and traits, whose bodies other modules instantiate or inherit,
             // and macros: all of it, where it is.
             kind => {

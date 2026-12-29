@@ -236,7 +236,7 @@ def case(a, seed, all_programs):
                             ignore=shutil.ignore_patterns("build", "expected.txt"))
         folder = os.path.normpath(os.path.join(top, os.path.relpath(folders[0], common)))
     env = {k: v for k, v in os.environ.items() if not k.startswith("DZ_")}
-    build = [a.dz, "build", folder] + (["--cc", a.cc] if a.cc else [])
+    build = [a.dz, "build", folder] + (["--cc", a.cc] if a.cc else []) + ["--release"] * a.release
     files = fm.sources(top)
     history = {f: [read(f)] for f in files}
     counts = {"edits": 0, "built": 0, "refused": 0, "ran": 0}
@@ -312,6 +312,7 @@ def main():
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--cc", default="")
+    p.add_argument("--release", action="store_true", help="optimised builds, which take several times as long")
     p.add_argument("--keep", action="store_true", help="leave the projects where they were built")
     p.add_argument("--work", default=os.path.join(tempfile.gettempdir(), "dz_incremental"))
     a = p.parse_args()

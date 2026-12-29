@@ -375,6 +375,15 @@ const SCENARIOS: &[Scenario] = &[
         edit: &[Replace(M000, "pub fn div0() -> i64 {", "// moved\npub fn div0() -> i64 {")],
         ..ONE_EDIT
     },
+    // A constant of a module, whose value is a function in the C of the module that uses it: a
+    // line above it left the old line there (T-1554).
+    Scenario {
+        name: "constant_moves",
+        project: Run("case_of_a_blocks_constant"),
+        setup: &[],
+        edit: &[Replace("libs/keys/src/keys.dz", "pub const LEFT", "// moved\npub const LEFT")],
+        ..ONE_EDIT
+    },
     Scenario {
         name: "drop_body",
         project: Scale,
