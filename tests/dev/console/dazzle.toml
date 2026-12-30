@@ -1,0 +1,13 @@
+[module]
+name    = "console"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "typed" }
+
+[cpp.libs.typed]
+root         = "vendor"
+include_dirs = ["."]
+sources      = ["typed.c"]
+import       = ["typed.h"]

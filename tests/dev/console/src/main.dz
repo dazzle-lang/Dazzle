@@ -1,0 +1,30 @@
+// A program that reads what is typed (T-1580): `crates/dz/tests/dev.rs` runs it under `dz dev`,
+// which has no words of its own. `std` reads no input yet (T-0891), so a C function does.
+
+struct Talk {
+    pub lines: i32 = 0
+}
+
+on start() -> Talk {
+    println!("ready")
+    return Talk{}
+}
+
+on tick(talk: &mut Talk) -> Flow {
+    let mut line = String()
+    loop {
+        let c = c::typed_next()
+        if c < 0 {
+            return .Stop
+        }
+        if c == 10 {
+            break
+        }
+        if c != 13 {
+            line.push(c as u8 as char)
+        }
+    }
+    talk.lines += 1
+    println!("v1 {} {}", talk.lines, line)
+    return .Continue
+}

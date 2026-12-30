@@ -223,9 +223,10 @@ Every rule in this document should end up with at least one test.
 ## 17.6 Hot reload
 
 **`dz dev` runs a program and puts new code in it as it runs, its state kept.** (D-0282, D-0012) It builds the
-program, runs it, and stays. A reload is asked for by `r` and Enter in its window, by `dz dev reload` from
-another terminal, which waits and prints the build's errors or what became of it, so a script or an agent can
-ask too, or by a save, with `--watch`. `dz dev restart`, `stop` and `status` do as they say. `dz run`, `dz build` and
+program, runs it, and stays. A reload is asked for by `dz dev reload` from another terminal,
+which waits and prints the build's errors or what became of it, so a script or an agent can ask too, or by a
+save, with `--watch`. `dz dev restart`, `stop` and `status` do as they say. What is typed in the window of `dz dev` is the
+program's, all of it. `dz run`, `dz build` and
 a release build have none of it.
 
 **New code is taken between two ticks** (§3.1), where no code of the program's is running but its threads'. The state

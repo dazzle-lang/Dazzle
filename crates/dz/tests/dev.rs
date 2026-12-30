@@ -4,7 +4,7 @@
 //! line, and asks for what it wants from a second process, as an agent does.
 
 use std::collections::HashMap;
-use std::io::BufRead;
+use std::io::{BufRead, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -51,6 +51,15 @@ fn no_compiler() -> bool {
 
 impl Dev {
     fn new(project: &str, name: &str, flags: &[&str]) -> Dev {
+        Dev::start(project, name, flags, Stdio::null())
+    }
+
+    /// One whose keyboard is the test's.
+    fn reading(project: &str, name: &str) -> Dev {
+        Dev::start(project, name, &[], Stdio::piped())
+    }
+
+    fn start(project: &str, name: &str, flags: &[&str], typed: Stdio) -> Dev {
         // A letter that is not English's: a user's own folder may have any.
         let dir = std::env::temp_dir().join(format!("dz_dév_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -59,7 +68,7 @@ impl Dev {
             .arg("dev")
             .arg(&dir)
             .args(flags)
-            .stdin(Stdio::null())
+            .stdin(typed)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -375,4 +384,38 @@ fn a_program_ends_where_its_dz_dev_is_killed() {
     dev.child.kill().unwrap();
     dev.wait("the end", |l| l.contains("`dz dev` has gone"));
     dev.wait("the state's drop", |l| l == "dropped");
+}
+
+/// What is typed is the program's, all of it: `dz dev` kept `r`, `s` and `q` for itself, and a
+/// program that asked its user a question never got those answers (spec §17.6, D-0282).
+#[test]
+fn what_is_typed_is_the_programs() {
+    if no_compiler() {
+        return;
+    }
+    let mut dev = Dev::reading("console", "console");
+    let mut typed = dev.child.stdin.take().unwrap();
+    dev.wait("the question", |l| l == "ready");
+    let mut say = |line: &str| {
+        typed.write_all(format!("{line}\n").as_bytes()).unwrap();
+        typed.flush().unwrap();
+    };
+    for (i, line) in ["r", "s", "q", "reload"].into_iter().enumerate() {
+        say(line);
+        let heard = format!("v1 {} {line}", i + 1);
+        dev.wait(&heard, |l| l == heard);
+    }
+    // Its tick waits for a line, so the new code goes in once one has come.
+    dev.edit(&[("v1 {}", "v2 {}")]);
+    std::thread::scope(|s| {
+        let asked = s.spawn(|| dev.ask("reload"));
+        while !asked.is_finished() {
+            say("more");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let (good, said) = asked.join().unwrap();
+        assert!(good && said.contains("swapped in"), "{said}\n{}", dev.all());
+    });
+    say("r");
+    dev.wait("the new code", |l| l.starts_with("v2 ") && l.ends_with(" r"));
 }

@@ -1,8 +1,9 @@
 //! `dz dev`: runs a program and swaps its code while it runs (T-1580).
 //!
 //! The process stays. It builds the program as `hot.rs` says, starts it, and waits to be asked
-//! for the new code: `r` typed in its window, `dz dev reload` from another one, which is how an
-//! agent asks and which gives back what the build said, or, with `--watch`, a source file saved.
+//! for the new code: by `dz dev reload` from another terminal, which is how an agent asks and which
+//! gives back what the build said, or, with `--watch`, by a source file saved. What is typed in its
+//! own window is the program's, all of it: a word kept for `dz dev` is one the program never gets.
 //! Each time it builds, in a process of its own so that nothing a build does can end this one,
 //! and tells the program, which takes the new code between two ticks, or, where its types have
 //! changed, ends and is started again.
@@ -11,7 +12,6 @@
 //! library to run, `answer` is what became of it, and `ask/<n>` is a question from another
 //! process, whose answer goes to `ask/<n>.answer`.
 
-use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc;
@@ -25,11 +25,6 @@ const PATIENCE: Duration = Duration::from_secs(5);
 /// How long its `start` may take: a game loads what it needs there, and one that fails has to be
 /// told of by the reload that asked for it.
 const START_PATIENCE: Duration = Duration::from_secs(30);
-
-const HELP: &str = "\
-r   take the changes: build, and swap the running program's code
-s   start the program again from its beginning
-q   stop";
 
 pub fn command(args: &[String]) -> ExitCode {
     let asks = ["reload", "restart", "stop", "status"];
@@ -171,7 +166,6 @@ struct Given {
 }
 
 enum Event {
-    Line(String),
     /// Another process's question, and where its answer goes.
     Ask(String, PathBuf),
     Saved(PathBuf),
@@ -184,9 +178,6 @@ struct Session {
     build: Vec<String>,
     program_args: Vec<String>,
     child: Option<Child>,
-    /// The program's input, where `dz dev` reads the keyboard for both.
-    typed: Option<std::process::ChildStdin>,
-    forwards: bool,
     /// How many libraries have been given out, each under a name of its own.
     given: usize,
     /// The library and the base as the program last took them.
@@ -223,37 +214,24 @@ fn serve(args: &[String]) -> ExitCode {
     if !flags.contains(&b.path) {
         flags.insert(0, b.path.clone());
     }
-    let keyboard = std::io::IsTerminal::is_terminal(&std::io::stdin());
     let mut s = Session {
         dir: dir.canonicalize().map(plain).unwrap_or(dir),
         root: root.clone(),
         build: flags,
         program_args: b.program_args.clone(),
         child: None,
-        typed: None,
-        forwards: keyboard,
         given: 0,
         code: None,
         base: None,
         waits: None,
     };
     let (send, events) = mpsc::channel();
-    if keyboard {
-        eprintln!("{HELP}");
-        let send = send.clone();
-        std::thread::spawn(move || {
-            for line in std::io::stdin().lock().lines() {
-                let Ok(line) = line else { break };
-                if send.send(Event::Line(line)).is_err() {
-                    break;
-                }
-            }
-        });
-    }
     listen(&s.dir, send.clone());
     if watch {
         watch_sources(root, send);
     }
+    let how = if watch { "each save" } else { "`dz dev reload` in another terminal" };
+    eprintln!("{how} puts your changes in the program as it runs; `dz dev stop` ends it");
     let (_, said) = s.reload();
     eprintln!("{said}");
     let code = s.run(&events);
@@ -360,23 +338,6 @@ impl Session {
     fn run(&mut self, events: &mpsc::Receiver<Event>) -> ExitCode {
         loop {
             match events.recv_timeout(Duration::from_millis(50)) {
-                Ok(Event::Line(line)) => match line.trim() {
-                    "r" | "R" => {
-                        let (_, said) = self.reload();
-                        eprintln!("{said}");
-                    }
-                    "s" | "S" => {
-                        let (_, said) = self.restart();
-                        eprintln!("{said}");
-                    }
-                    "q" | "Q" => return self.stop(),
-                    _ => {
-                        use std::io::Write as _;
-                        if let Some(input) = &mut self.typed {
-                            let _ = writeln!(input, "{line}").and_then(|()| input.flush());
-                        }
-                    }
-                },
                 Ok(Event::Saved(path)) => {
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
                     let (_, said) = self.reload();
@@ -429,8 +390,7 @@ impl Session {
         let status = self.child.as_mut()?.try_wait().ok()??;
         self.waits = None;
         self.child = None;
-        self.typed = None;
-        let next = "`r` builds it and starts it again";
+        let next = "`dz dev reload` in another terminal starts it again";
         Some(match (status.code(), crate::build::crash(status)) {
             (Some(0), _) => format!("the program has ended; {next}"),
             (_, Some(what)) => format!("the program crashed: {what}; {next}"),
@@ -590,12 +550,8 @@ impl Session {
         let mut c = std::process::Command::new(&files.host);
         // In the project's folder, where the files it names are.
         c.args(&self.program_args).current_dir(&self.root).env("DZ_DEV", &self.dir);
-        if self.forwards {
-            c.stdin(Stdio::piped());
-        }
         match c.spawn() {
-            Ok(mut child) => {
-                self.typed = child.stdin.take();
+            Ok(child) => {
                 self.child = Some(child);
                 self.wait_answer()
             }
@@ -615,7 +571,6 @@ impl Session {
 
     fn wait_child(&mut self) {
         let Some(mut child) = self.child.take() else { return };
-        self.typed = None;
         let asked = Instant::now();
         while matches!(child.try_wait(), Ok(None)) {
             if asked.elapsed() > PATIENCE {
