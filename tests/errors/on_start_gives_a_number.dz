@@ -1,0 +1,7 @@
+// A number `on start` gives back is the state, not the exit code, and with no `on tick` nothing
+// uses it (spec §3.1, T-1593). A warning.
+// expect: DZ0941
+
+on start() -> i32 {
+    return 3
+}

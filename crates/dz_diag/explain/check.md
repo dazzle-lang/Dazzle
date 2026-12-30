@@ -3351,3 +3351,22 @@ impl Reload for Room {
     }
 }
 ```
+
+## DZ0941
+
+What `on start` gives back is the program's state, which `on tick` is lent (spec §3.1). It is not an exit code, as `main`'s number is in C:
+with no `on tick` nothing uses it, and the program ends with 0. `Process::exit(code)` ends it with another.
+
+```dz
+on start() -> i32 {
+    println!("no such file")
+    return 3
+}
+```
+
+```dz
+on start() {
+    println!("no such file")
+    Process::exit(3)
+}
+```

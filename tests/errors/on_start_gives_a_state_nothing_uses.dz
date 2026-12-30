@@ -1,0 +1,17 @@
+// A state that is no number is not mistaken for an exit code: its drop may be the use of it
+// (spec §3.1, T-1593).
+// expect: (none)
+
+struct Open {
+    pub name: String
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        println!("closed {}", name)
+    }
+}
+
+on start() -> Open {
+    return Open{ name: String("a") }
+}

@@ -57,6 +57,7 @@ impl Body<'_, '_> {
         }
         if f.name.name == EVENT_START {
             self.check_start(sig, library, &bad);
+            self.warn_of_a_number(f, sig, library);
         } else {
             self.check_tick(f, sig, library, &bad);
         }
@@ -202,6 +203,26 @@ impl Body<'_, '_> {
                 "give back a type that owns what it holds (spec §3.1, §6.7)",
             );
         }
+    }
+
+    /// `on start() -> i32` with no `on tick`: written as C's `main` is, for an exit code that it
+    /// does not give (T-1593).
+    fn warn_of_a_number(&mut self, f: &FnDecl, sig: &FnSig, library: bool) {
+        let tick = self.cx.res.lookup(self.cx.ws.root, EVENT_TICK);
+        if library || tick.is_some() || !matches!(sig.ret, Ty::Int(_) | Ty::Float(_)) {
+            return;
+        }
+        let at = f.ret.as_ref().map_or(f.name.span, |t| t.span);
+        let d = Diagnostic::warning(
+            codes::NUMBER_IS_NOT_THE_EXIT_CODE,
+            "what `on start` gives back is not the exit code",
+        )
+        .at(self.cx.file, at, "the program's state, which nothing uses")
+        .with_help(
+            "to end the program with a code, call `Process::exit(code)`; to end it with 0, give \
+             nothing back (spec §3.1)",
+        );
+        self.cx.diags.push(d);
     }
 
     fn check_tick(

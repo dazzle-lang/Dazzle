@@ -1,0 +1,6 @@
+// As `on_start_gives_a_number`, of one that can fail: only a failure's exit code is not 0.
+// expect: DZ0941
+
+on start() !-> i32 {
+    return error("no")
+}

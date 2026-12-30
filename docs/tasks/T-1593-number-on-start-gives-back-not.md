@@ -2,7 +2,7 @@
 id: T-1593
 title: "A number `on start` gives back is not the exit code, and nothing says so"
 milestone: M12
-status: open
+status: done
 kind: feature
 area: checker
 filed: 2026-12-30
@@ -18,10 +18,11 @@ on start() -> i32 {
 
 Met 2026-12-30 in a test of our own (T-1590), whose checks of its exit code passed whatever it did. `Process::exit(3)` is what gives a code.
 
-Proposed, the owner's to decide: a warning where `on start` gives back a number and there is no `on tick`, which says to write `Process::exit(code)`. A state that nothing uses is otherwise harmless, and one with a `drop` has a use.
+**Done** (2026-12-30, the user's yes, r544): a warning, `DZ0941`, where `on start` gives back an integer or a float and there is no `on tick`, which says to write `Process::exit(code)`. Any other state that nothing uses is left alone: one with a `drop` has a use.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
-| the rules of the two events | `crates/dz_check/src/check/events.rs` |
+| the rules of the two events, `warn_of_a_number` | `crates/dz_check/src/check/events.rs` |
+| tests | `tests/errors/on_start_gives_a_*` |

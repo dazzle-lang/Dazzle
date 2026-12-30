@@ -1,0 +1,15 @@
+// A number is a state like any other where `on tick` is lent it (spec §3.1, T-1593).
+// expect: (none)
+
+on start() -> i32 {
+    return 3
+}
+
+on tick(left: &mut i32) -> Flow {
+    left -= 1
+    println!("{}", left)
+    if left == 0 {
+        return .Stop
+    }
+    return .Continue
+}

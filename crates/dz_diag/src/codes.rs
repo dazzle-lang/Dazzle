@@ -746,6 +746,9 @@ pub const BAD_EVENT: &str = "DZ0938";
 pub const MAIN_REMOVED: &str = "DZ0939";
 /// A `reload` that ends what an `Rc` shares and its value may be in (spec §3.1, T-1582).
 pub const RELOAD_ENDS_HOLDER: &str = "DZ0940";
+/// A warning: `on start` gives back a number and there is no `on tick`. It is the state, which nothing
+/// is then lent, and not the exit code it is of `main` in C (spec §3.1, T-1593).
+pub const NUMBER_IS_NOT_THE_EXIT_CODE: &str = "DZ0941";
 /// A construct the code generator does not handle yet.
 pub const CODEGEN_UNSUPPORTED: &str = "DZ0801";
 /// The project has no `on start`, so nothing begins it.

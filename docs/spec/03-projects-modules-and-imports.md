@@ -131,7 +131,8 @@ impl Drop for Shop {
 - **The end** is the state's drop, then the statics'. There is no event for it: `impl Drop` is it (§6.1).
 - **An `on start` that can fail** is written `on start() !-> Shop`, or `!-> void`. A failure prints its error and
   where it was made to standard error, and the program's exit code is 1; one that ends any other way gives 0,
-  and `Process::exit(code)` ends it with another code. `on tick` cannot fail: it handles the error.
+  and `Process::exit(code)` ends it with another code. `on tick` cannot fail: it handles the error. A number
+  `on start` gives back is the state and no exit code, and with no `on tick` to use it is a warning (`DZ0941`).
 
 No code calls an event, so it is never `pub`, and each has one handler. `on` is a name everywhere else. An event
 by another name or of another form is an error (`DZ0938`). A library
