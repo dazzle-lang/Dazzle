@@ -1,0 +1,105 @@
+// A part read of a clone, `a.clone().d`, is a part of the clone: what it was cloned from keeps its
+// own, and each value is dropped once (T-1576).
+
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        // One left empty by a move says nothing.
+        if name.byte_len() != 0 {
+            print!("[{}]", name)
+        }
+    }
+}
+
+impl Clone for Loud {
+    fn clone(&mut self, other: &Self) {
+        self.name = format!("{}'", other.name)
+    }
+}
+
+struct Pack {
+    pub name:  String
+    pub items: List<String>
+    pub d:     Loud
+}
+
+fn loud(n: i32) -> Loud {
+    return Loud{ name: format!("n{}", n) }
+}
+
+fn pack(n: i32) -> Pack {
+    let mut items = List<String>()
+    items.push(format!("the first item of pack number {}", n))
+    items.push(format!("the second item of pack number {}", n))
+    return Pack{ name: format!("p{}", n), items: items, d: loud(n) }
+}
+
+fn still_there() {
+    let a = pack(1)
+    let b = a.clone().d
+    println!("{} and {}", a.d.name, b.name)
+}
+
+fn over_its_own() {
+    let mut a = pack(2)
+    a.d = a.clone().d
+    a.name = a.clone().name
+    println!("{} of {}", a.d.name, a.name)
+}
+
+fn in_a_loop() {
+    let a = pack(3)
+    for i in 0..2 {
+        let b = a.clone().d
+        println!("{} {}", i, b.name)
+    }
+    println!("{}", a.d.name)
+}
+
+fn of_a_tuple() {
+    let t = (loud(4), loud(5))
+    let b = t.clone().0
+    println!("{} {} {}", t.0.name, t.1.name, b.name)
+}
+
+fn of_an_element() {
+    let mut l = List<Pack>()
+    l.push(pack(6))
+    let b = l[0].clone().d
+    let items = l[0].clone().items
+    println!("{} {} {}", l[0].d.name, b.name, items[1])
+}
+
+fn of_an_optional() {
+    let a: Pack? = pack(7)
+    let b = (a.clone() or pack(8)).d
+    if let &p = a {
+        println!("{} {}", p.d.name, b.name)
+    }
+}
+
+fn only_read() {
+    let a = pack(9)
+    let n = a.clone().items.len()
+    println!("{} {}", n, a.clone().d.name)
+}
+
+fn main() {
+    still_there()
+    println!("")
+    over_its_own()
+    println!("")
+    in_a_loop()
+    println!("")
+    of_a_tuple()
+    println!("")
+    of_an_element()
+    println!("")
+    of_an_optional()
+    println!("")
+    only_read()
+    println!("")
+}

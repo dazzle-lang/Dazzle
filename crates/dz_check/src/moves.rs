@@ -32,6 +32,7 @@ use crate::TypeTable;
 
 /// Write a `Move` around every by-value read of an owned place whose type is not plain.
 pub(crate) fn insert(body: &mut hir::Body, table: &TypeTable) {
+    part_from_clones(body, table);
     let mut w = Walk { body, table, wrap: Vec::new() };
     for root in w.body.roots() {
         match root {
@@ -48,6 +49,36 @@ pub(crate) fn insert(body: &mut hir::Body, table: &TypeTable) {
         let inner = ExprId(w.body.exprs.len() as u32);
         w.body.exprs.push(node);
         w.body.exprs[e.index()].kind = hir::ExprKind::Move(inner);
+    }
+}
+
+/// Give each clone a part is read of, `a.clone().d`, a block of its own around it.
+///
+/// A clone is the place itself, listed in [`hir::Body::clones`], so what climbs from a part to
+/// what it is a part of would come to `a`, and take the part out of that: `a` was then moved
+/// from, its own `d` never dropped (T-1576). A block's value is one that nothing holds.
+fn part_from_clones(body: &mut hir::Body, table: &TypeTable) {
+    let mut of_clones: Vec<ExprId> = Vec::new();
+    for node in &body.exprs {
+        if let hir::ExprKind::Field { base, .. } | hir::ExprKind::TupleIndex { base, .. } =
+            node.kind
+        {
+            if body.is_clone(base) && !table.plain(body.ty(base)) && !of_clones.contains(&base) {
+                of_clones.push(base);
+            }
+        }
+    }
+    for e in of_clones {
+        let node = body.exprs[e.index()].clone();
+        let span = node.span;
+        let copy = ExprId(body.exprs.len() as u32);
+        body.exprs.push(node);
+        body.clones.iter_mut().filter(|c| **c == e).for_each(|c| *c = copy);
+        let stmt = StmtId(body.stmts.len() as u32);
+        body.stmts.push(hir::Stmt { span, kind: hir::StmtKind::Expr(copy) });
+        let block = BlockId(body.blocks.len() as u32);
+        body.blocks.push(hir::Block { span, stmts: vec![stmt] });
+        body.exprs[e.index()].kind = hir::ExprKind::Block(block);
     }
 }
 

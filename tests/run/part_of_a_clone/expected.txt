@@ -1,0 +1,16 @@
+n1 and n1'
+[n1'][n1]
+[n2][n2'']n2' of p2
+[n2']
+0 n3'
+[n3']1 n3'
+[n3']n3
+[n3]
+[n5']n4 n5 n4'
+[n4'][n5][n4]
+[n6']n6 n6' the second item of pack number 6
+[n6'][n6]
+n7 n7'
+[n7'][n7]
+[n9']2 n9'
+[n9'][n9]
