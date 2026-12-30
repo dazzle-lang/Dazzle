@@ -744,6 +744,8 @@ pub const EXPORT_NOT_C: &str = "DZ0713";
 pub const BAD_EVENT: &str = "DZ0938";
 /// `fn main()` in a program with no `on start`, which it was until r538 (spec §3.1, D-0282).
 pub const MAIN_REMOVED: &str = "DZ0939";
+/// A `reload` that ends what an `Rc` shares and its value may be in (spec §3.1, T-1582).
+pub const RELOAD_ENDS_HOLDER: &str = "DZ0940";
 /// A construct the code generator does not handle yet.
 pub const CODEGEN_UNSUPPORTED: &str = "DZ0801";
 /// The project has no `on start`, so nothing begins it.

@@ -95,6 +95,8 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "rc_count_release" => "bool dz_native_rc_count_release(size_t* count);",
         "rc_count_load" => "size_t dz_native_rc_count_load(const size_t* count);",
         "rc_count_add_unless_zero" => "bool dz_native_rc_count_add_unless_zero(size_t* count);",
+        // Defined for a program whose code can be swapped alone, as nothing else asks (`hot.c`).
+        "reload_first" => "bool dz_native_reload_first(uint8_t* at);",
         "monotonic_nanos" => "uint64_t dz_native_monotonic_nanos(void);",
         "unix_nanos" => "uint64_t dz_native_unix_nanos(void);",
         "sleep_nanos" => "void dz_native_sleep_nanos(uint64_t nanos);",

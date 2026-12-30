@@ -450,3 +450,70 @@ fn what_is_typed_is_the_programs() {
     say("r");
     dev.wait("the new code", |l| l.starts_with("v2 ") && l.ends_with(" r"));
 }
+
+/// The lines `reload` printed since the `skip`th there is, once new code has made its first tick.
+fn reloaded(dev: &Dev, version: &str, skip: usize) -> Vec<String> {
+    dev.first(version);
+    let said = dev.said.lock().unwrap();
+    said.iter().filter(|l| l.starts_with("reload ")).skip(skip).cloned().collect()
+}
+
+/// `Reload` runs once for each value that has one, wherever it is kept: the statics' and then the
+/// state's, a value's parts before it, and before the next tick (spec §17.6, T-1582).
+#[test]
+fn each_reload_runs_once_and_what_is_held_goes_first() {
+    if no_compiler() {
+        return;
+    }
+    let order = |times: i32, by: &str, text: &str| -> Vec<String> {
+        let part = |name: &str| format!("reload {name} {times} by {by}");
+        let mut all: Vec<String> =
+            ["a static", "in a static list", "behind a lock", "left", "right"].map(part).into();
+        all.push(format!("reload pair {times} {times} {text}"));
+        let held = ["one", "two", "queued", "mapped", "of a shape", "of a square"];
+        all.extend(held.map(part));
+        all.push(format!("reload square {times}"));
+        let held = ["an optional", "a tuple", "first of two", "second of two", "a", "b", "shared"];
+        all.extend(held.map(part));
+        all.push("reload a generic one".to_owned());
+        all
+    };
+    let split = |mut lines: Vec<String>| {
+        let last = lines.pop().unwrap_or_default();
+        (lines, last)
+    };
+    let dev = Dev::new("reload", "reload", &[]);
+    dev.first("v1");
+    assert_eq!(reloaded(&dev, "v1", 0), Vec::<String>::new(), "a start reloads nothing");
+
+    dev.edit(&[("v1 n=", "v2 n="), ("by v1", "by v2")]);
+    dev.swap();
+    let (held, game) = split(reloaded(&dev, "v2", 0));
+    assert_eq!(held, order(1, "v2", "+"));
+    // Between two ticks: the last the old code made is the one it says.
+    let tick: i64 =
+        game.strip_prefix("reload game, tick ").expect("the state last").parse().unwrap();
+    assert_eq!(number(&dev.first("v2"), "n"), tick + 1);
+    let so_far = held.len() + 1;
+
+    // One more, which only the new code has, and another that is gone.
+    dev.edit(&[
+        ("v2 n=", "v3 n="),
+        ("by v2", "by v3"),
+        (
+            "impl<T> Reload for Of<T> {",
+            "impl Reload for Holder {\n    fn reload(&mut self) {\n        println!(\"reload holder\")\n    \
+             }\n}\n\nimpl<T> Other for Of<T> {",
+        ),
+        ("struct Of<T> {", "trait Other {\n    fn reload(&mut self)\n}\n\nstruct Of<T> {"),
+    ]);
+    dev.swap();
+    let (held, _) = split(reloaded(&dev, "v3", so_far));
+    let mut now = order(2, "v3", "++");
+    now.pop();
+    for part in ["one", "two"] {
+        let at = now.iter().position(|l| l.starts_with(&format!("reload {part} "))).unwrap();
+        now.insert(at + 1, "reload holder".to_owned());
+    }
+    assert_eq!(held, now);
+}

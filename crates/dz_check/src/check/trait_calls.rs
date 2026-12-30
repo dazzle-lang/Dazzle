@@ -207,21 +207,23 @@ impl Body<'_, '_> {
         let trait_named = match name.name.as_str() {
             "drop" => "Drop",
             "clone" => "Clone",
+            "reload" => "Reload",
             _ => return false,
         };
         let Some(special) = self.cx.prelude_trait(trait_named) else { return false };
         self.cx.table.traits_of(ty).iter().any(|r| r.trait_sym == special)
     }
 
-    /// Is `sym` `Drop` or `Clone`, whose one method nothing calls by name? Asked of the trait
+    /// Is `sym` `Drop`, `Clone` or `Reload`, whose one method nothing calls by name? Asked of the trait
     /// a bound, a trait object or a type's own name led to (T-0838).
     pub(super) fn is_special_trait(&self, sym: SymbolId) -> bool {
         let sym = Some(sym);
-        sym == self.cx.prelude_trait("Drop") || sym == self.cx.prelude_trait("Clone")
+        ["Drop", "Clone", "Reload"].iter().any(|t| sym == self.cx.prelude_trait(t))
     }
 
     /// `x.drop()` or `x.clone(y)`: both run by themselves — at the end of the scope, and on
-    /// every clone (spec §6.4, §6.5) — so calling one would run it twice.
+    /// every clone (spec §6.4, §6.5) — so calling one would run it twice. And `x.reload()`, which
+    /// needs no `kills` for what it ends of `x`, as nothing that has a view of that calls it (§17.6).
     pub(super) fn special_member_called(
         &mut self,
         name: &Ident,
@@ -231,6 +233,9 @@ impl Body<'_, '_> {
         let help = if name.name == "drop" {
             "a value's `drop` runs by itself at the end of its scope; to end its life early, \
              write `let _ = x`, which moves it nowhere and drops it there (spec §6.5)"
+        } else if name.name == "reload" {
+            "`dz dev` runs it, once it has put new code in the program; what it does and other \
+             code needs too goes in a method of the type's own, which both call (spec §17.6)"
         } else {
             "an `impl Clone`'s `clone` fills in a value at its defaults, and runs by itself: \
              write `a.clone()`, with no argument, for a copy of `a` (spec §6.3)"

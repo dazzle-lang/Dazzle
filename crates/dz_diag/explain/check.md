@@ -3311,3 +3311,43 @@ on start() {
     println!("hello")
 }
 ```
+
+## DZ0940
+
+`dz dev` runs `reload` for each value where that is kept, one after another (spec §17.6). One that ends what an `Rc` shares,
+where the value may be itself, would free what it is run from, and the values after it. Do it in `on tick`, or implement
+`Reload` for the type that holds the values.
+
+```dz
+struct Room {
+    pub lamps: List<Lamp> = List<Lamp>()
+}
+
+struct Lamp {
+    pub room: Weak<Room>
+}
+
+impl Reload for Lamp {
+    fn reload(&mut self) {
+        if let &mut room = self.room {
+            room.lamps.clear()
+        }
+    }
+}
+```
+
+```dz
+struct Room {
+    pub lamps: List<Lamp> = List<Lamp>()
+}
+
+struct Lamp {
+    pub on: bool = false
+}
+
+impl Reload for Room {
+    fn reload(&mut self) {
+        self.lamps.clear()
+    }
+}
+```

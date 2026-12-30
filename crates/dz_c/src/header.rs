@@ -223,7 +223,7 @@ impl Gen<'_> {
             let _ = writeln!(out, "typedef struct {c} {c};");
         }
         out.push_str(&h.defs);
-        let setup = if has_main { " and runs its `main`" } else { "" };
+        let setup = if has_main { " and runs its `on start`" } else { "" };
         let _ = write!(
             out,
             "\n// Sets the library up: builds its statics{setup}. Call it once, before anything \

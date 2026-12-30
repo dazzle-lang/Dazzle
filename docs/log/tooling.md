@@ -5277,3 +5277,10 @@ nothing, and what was left was to never show it: each message, the editor, `dz a
 came from trying an engine on a window rather than from the design: a library that hands on another's `on tick` is not a second one, and it asks of the state the events of that one it leaves to the program. And one hole was found by reading, before it landed: a
 handler that cleared a static let a program's own `on tick` keep a reference into that static over `win::tick(game)`. A handler's clause now names the statics it ends, and each call that runs handlers ends
 those (`dz_flow/src/steps/ties/calls.rs`, `handled`); in a library, where they are not known, it ends what every static holds.
+
+## `Reload` (T-1582; 2026-12-30)
+
+What a type does after a swap is a trait rather than an event, so a library's device can have one and the order is the one the fields are written in. It is a drop run the other way: the same walk over a type, parts first
+instead of last. The parts only a container's own code can find are reached by a second trait that `std` keeps to itself. None of it is in a build that is not `dz dev`'s, whose C is the same as before.
+The hole was in the design and not the code: `reload` runs from the list its value is in, so one that cleared that list through a static or an `Rc` would have gone on in freed memory. A static is refused as it is for `drop`;
+for an `Rc` the compiler already knew, for each function, which shared values it ends.

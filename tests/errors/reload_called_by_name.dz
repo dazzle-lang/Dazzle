@@ -1,0 +1,18 @@
+// `reload` runs by itself, once `dz dev` put new code in, as `drop` does at the end (spec §17.6).
+// expect: DZ0520
+
+struct Tone {
+    pub hz: f32 = 440.0
+}
+
+impl Reload for Tone {
+    fn reload(&mut self) {
+        self.hz = 220.0
+    }
+}
+
+on start() {
+    let mut t = Tone{}
+    t.reload()
+    println!("{}", t.hz)
+}

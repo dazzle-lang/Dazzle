@@ -308,7 +308,7 @@ pub fn analyse_selecting(
         timings.add("manifests", loaded_at - started);
     }
     let mut lap = loaded_at;
-    let Some(ws) = loaded else {
+    let Some(mut ws) = loaded else {
         return Analysis {
             map,
             ws: None,
@@ -332,6 +332,7 @@ pub fn analyse_selecting(
             profile: options.profile,
         };
     };
+    ws.hot = options.hot;
 
     let mut files: HashMap<ModuleId, Vec<ParsedFile>> = HashMap::new();
     let mut std_trees = std_trees();

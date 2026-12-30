@@ -1181,8 +1181,8 @@ pub fn report(
         // Written here, the clause would only be the next error, `DZ0573`.
         _ if beyond.is_some() => {
             let of = beyond.as_deref().unwrap_or_default();
-            // The help says it for a `drop`.
-            if of == "Drop::drop" {
+            // The help says it for a `drop` and a `reload`.
+            if of == "Drop::drop" || of == "Reload::reload" {
                 return d;
             }
             d.with_note(format!(
@@ -1253,6 +1253,11 @@ pub fn report(
             "`Drop::drop` takes no `kills`: whoever drops the value is told nothing of it, so it may \
              end nothing of theirs, a static's memory or what a `&mut` in a field refers to. Do it \
              in a method that the program calls, whose `kills` says so (spec §6.7)"
+                .to_owned()
+        } else if beyond.as_deref() == Some("Reload::reload") {
+            "new code runs `reload` for each value where that is kept, which may be in this static, so \
+             it ends nothing a static holds: implement `Reload` for the type of what the static \
+             holds, or do it in `on tick` (spec §17.6)"
                 .to_owned()
         } else {
             format!(
@@ -1376,11 +1381,14 @@ fn beyond_trait(
         _ => return None,
     };
     let of = table.trait_method(&imp.trait_ref, &imp.self_ty, name)?;
-    let position =
-        |s: &FnSig, root: &str| s.params.iter().position(|p| p.name == root).map_or(0, |i| i + 1);
+    // Which of what it is given a path starts at, `self` first; none for a static.
+    let position = |s: &FnSig, root: &str| match root {
+        "self" => Some(0),
+        _ => s.params.iter().position(|p| p.name == root).map(|i| i + 1),
+    };
     let mine = position(sig, &path.root.name);
     // The handler of an event says itself what it ends of a static, and callers see it (§3.1).
-    if sig.entry_point && mine == 0 {
+    if sig.entry_point && mine.is_none() {
         return None;
     }
     let steps = |p: &dz_ast::TiePath| {
@@ -1390,6 +1398,7 @@ fn beyond_trait(
     let allowed = of.kills.iter().any(|p| {
         p.module.is_empty()
             && position(&of, &p.root.name) == mine
+            && (mine.is_some() || p.root.name == path.root.name)
             && steps(path).starts_with(&steps(p))
     });
     (!allowed).then(|| format!("{}::{name}", res.symbol(imp.trait_ref.trait_sym).name))

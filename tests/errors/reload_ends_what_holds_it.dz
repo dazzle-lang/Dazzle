@@ -1,0 +1,44 @@
+// `dz dev` runs `reload` for each value where it is kept (spec §17.6), so one ends neither what a static
+// holds nor what an `Rc` shares,
+// where the value may be. No `kills` of what it changes in its own value is asked for.
+// expect: DZ0415
+// expect: DZ0940
+
+static LAMPS: List<Lamp> = List<Lamp>()
+
+struct Room {
+    pub lamps: List<Lamp> = List<Lamp>()
+}
+
+struct Lamp {
+    pub room: Weak<Room>
+    pub name: String
+}
+
+impl Reload for Lamp {
+    fn reload(&mut self) {
+        // Its own is fine, and what is shared and holds no lamp.
+        self.name = String("lit")
+        LAMPS.clear()
+        if let &mut room = self.room {
+            room.lamps.clear()
+        }
+    }
+}
+
+struct Note {
+    pub text: Rc<String>
+}
+
+impl Reload for Note {
+    fn reload(&mut self) {
+        if let &mut text = self.text {
+            text.push_str("more")
+        }
+    }
+}
+
+on start() {
+    let n = Note{ text: Rc<String>(String("a")) }
+    println!("{} {}", LAMPS.len(), n.text.count())
+}

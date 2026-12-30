@@ -48,6 +48,7 @@ mod num;
 mod pieces;
 mod poly;
 mod reflect;
+mod reload;
 mod runtime;
 pub mod sizes;
 mod types;
@@ -265,6 +266,8 @@ pub struct Gen<'a> {
     statics: String,
     /// Every static: its getter, and what drops it at exit, if anything does.
     static_list: Vec<(SymbolId, String, Option<String>)>,
+    /// What reloads each static that has anything to, in a program whose code can be swapped.
+    static_reloads: Vec<(SymbolId, String)>,
     /// The statics C sets itself, to constants (`lower::constant_static`): their C names,
     /// their definitions in `dz_glue.c`, and their declarations in the header.
     constant_statics: HashSet<String>,
@@ -397,6 +400,7 @@ impl<'a> Gen<'a> {
             line_directives: false,
             statics: String::new(),
             static_list: Vec::new(),
+            static_reloads: Vec::new(),
             constant_statics: HashSet::new(),
             static_globals: String::new(),
             static_externs: Vec::new(),
@@ -555,6 +559,10 @@ pub fn lower(
     g.forced_spans = forced_inline(hir, &g.inline_spans);
     let runs = mode == Mode::Program && !ws.module(root).is_library();
     let events = if runs { g.events() } else { None };
+    // What reloads the state, asked for while there are functions still to lower (`hot_tail`).
+    if let Some(e) = events.as_ref().filter(|_| ws.hot) {
+        g.reload_glue(&e.state);
+    }
     // As they were asked for, and those they ask for after them; all there are at a time, so that
     // what is found of a body alone is found on several threads (T-1505).
     while !g.queue.is_empty() {
@@ -685,6 +693,10 @@ pub fn lower(
         tail.push_str("}\n");
     }
     if ws.hot && mode == Mode::Program {
+        let mut reloads = g.static_reloads.clone();
+        reloads.sort_by_key(|(sym, _)| rank.get(sym).copied().unwrap_or(usize::MAX));
+        let reloads: String = reloads.iter().map(|(_, r)| format!("    {r}\n")).collect();
+        let _ = write!(tail, "\nstatic void dz_statics_reload(void) {{\n{reloads}}}\n");
         tail.push_str(&hot);
     } else if library {
         let text = g.library_tail(entry.as_deref());

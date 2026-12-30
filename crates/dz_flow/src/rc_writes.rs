@@ -70,6 +70,11 @@ const FREED_STEPS: usize = 6;
 const FREED_PATHS: usize = 24;
 
 impl Writes {
+    /// Of which `Rc`s it ends what is in the value; none where it is not known.
+    pub(crate) fn ends(&self) -> Option<impl Iterator<Item = &Ty>> {
+        (!self.every).then(|| self.frees.iter().map(|(t, ..)| t))
+    }
+
     /// Whether it writes no `Rc`'s value.
     pub fn is_empty(&self) -> bool {
         !self.every && self.rcs.is_empty()
@@ -737,6 +742,11 @@ impl RcWrites {
         };
         found.sort_by_key(|s| s.0);
         found.into_iter().map(BodyOwner::Drop).collect()
+    }
+
+    /// What the body of `owner` writes, with all that it calls.
+    pub(crate) fn of_body(&self, owner: &BodyOwner) -> Option<&Writes> {
+        self.by_owner.get(owner)
     }
 
     /// Whether dropping a `ty` runs the destructor of a C++ class.

@@ -43,6 +43,7 @@ mod shared;
 mod signatures;
 
 mod moves;
+mod reload;
 pub mod reuse;
 mod sigs;
 pub mod storage;
@@ -673,6 +674,8 @@ pub struct TypeTable {
     /// copy constructor, so each struct has at most one of each and they are found by struct.
     drop_impls: HashMap<SymbolId, usize>,
     copy_impls: HashMap<SymbolId, usize>,
+    /// What runs after new code came in, in a build that takes it (`reload.rs`).
+    reloads: Option<reload::Reloads>,
     /// The standard library's traits by name, for the ones the primitives implement
     /// (spec §11.2, §14.4).
     prelude_names: HashMap<SymbolId, String>,
@@ -2193,6 +2196,10 @@ fn check_layered<'a>(
     cx.diags.sort_by_position();
     cx.table.elements.freeze();
     cx.table.kept.freeze();
+    if ws.hot {
+        let of = ["Reload", "ReloadItems"].map(|t| cx.prelude_trait(t));
+        cx.table.reloads = reload::Reloads::of(&cx.table, of);
+    }
     CheckResult { table: cx.table.into_inner(), hir: cx.hir, diagnostics: cx.diags }
 }
 
@@ -2243,6 +2250,7 @@ impl<'a> Ctx<'a> {
                 impls_by_head: HashMap::new(),
                 drop_impls: HashMap::new(),
                 copy_impls: HashMap::new(),
+                reloads: None,
                 prelude_names: HashMap::new(),
                 std_structs: std::collections::HashSet::new(),
                 view_structs: std::collections::HashSet::new(),

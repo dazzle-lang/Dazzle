@@ -12557,6 +12557,142 @@ body fn passed_message -> String
       call-assoc String::from: String
         call-method String::as_str: &str
           local _0 message: &String
+body fn reload_first -> bool
+  param _0 at: ^mut u8
+  block
+    (empty)
+body impl#83 method reload_items -> void
+  param _0 self: List<T>
+  block
+    for _1 i
+      range: usize..usize
+        int 0: i32
+        field #1: usize
+          local _0 self: List<T>
+      block
+        block-value: void
+          block
+            builtin reload_value: void
+              ref mut: &mut T
+                index: T
+                  field #0: own ^mut T
+                    local _0 self: List<T>
+                  local _1 i: usize
+body impl#84 method reload_items -> void
+  param _0 self: Deque<T>
+  block
+    for _1 i
+      range: usize..usize
+        int 0: i32
+        field #2: usize
+          local _0 self: Deque<T>
+      block
+        block-value: void
+          block
+            builtin reload_value: void
+              ref mut: &mut T
+                index: T
+                  field #0: own ^mut T
+                    local _0 self: Deque<T>
+                  call-method Deque::slot: usize
+                    local _0 self: Deque<T>
+                    local _1 i: usize
+body impl#85 method reload_items -> void
+  param _0 self: HashMap<K, V>
+  block
+    let _1 walk: HashMapWalk
+      struct-lit HashMapWalk: HashMapWalk
+        #0 (default)
+        #1 (default)
+        #2 (default)
+    call-method HashMapWalk::step<K, V>: void
+      local _1 walk: HashMapWalk
+      ref: &HashMap<K, V>
+        local _0 self: HashMap<K, V>
+    while
+      binary <: bool
+        field #0: usize
+          local _1 walk: HashMapWalk
+        field #4: usize
+          local _0 self: HashMap<K, V>
+      block
+        block-value: void
+          block
+            builtin reload_value: void
+              ref mut: &mut V
+                index: V
+                  field #2: own ^mut V
+                    local _0 self: HashMap<K, V>
+                  field #0: usize
+                    local _1 walk: HashMapWalk
+        call-method HashMapWalk::step<K, V>: void
+          local _1 walk: HashMapWalk
+          ref: &HashMap<K, V>
+            local _0 self: HashMap<K, V>
+body impl#86 method reload_items -> void
+  param _0 self: Box<T>
+  block
+    if: void
+      binary !=: bool
+        field #0: own ^mut T
+          local _0 self: Box<T>
+        null: own ^mut T
+      block
+        block-value: void
+          block
+            builtin reload_value: void
+              cast: ^mut T
+                field #0: own ^mut T
+                  local _0 self: Box<T>
+body impl#87 method reload_items -> void
+  param _0 self: Rc<T>
+  block
+    if: void
+      binary ==: bool
+        field #0: ^mut RcHeader
+          local _0 self: Rc<T>
+        null: ^mut RcHeader
+      block
+        return: !
+    if: void
+      binary &&: bool
+        type-query T::counted_across_threads: bool
+        binary >: bool
+          binary +: usize
+            call-method Rc::count: usize
+              local _0 self: Rc<T>
+            call-method Rc::weak_count: usize
+              local _0 self: Rc<T>
+          int 1: usize
+      block
+        return: !
+    if: void
+      block-value: bool
+        block
+          call reload_first: bool
+            cast: ^mut u8
+              field #0: ^mut RcHeader
+                local _0 self: Rc<T>
+      block
+        let _1 _keep: Rc<T>
+          local _0 self: Rc<T>
+        block-value: void
+          block
+            builtin reload_value: void
+              field #1: ^mut T
+                local _0 self: Rc<T>
+body impl#88 method reload_items -> void
+  param _0 self: Mutex<T>
+  block
+    call-method Mutex::acquire: void
+      local _0 self: Mutex<T>
+    block-value: void
+      block
+        builtin reload_value: void
+          call-method Mutex::value: ^mut T
+            local _0 self: Mutex<T>
+    call-method Mutex::release: void
+      local _0 self: Mutex<T>
 body fn replace -> T
   param _0 x: &mut T
   param _1 v: T
@@ -12580,7 +12716,7 @@ body fn replace -> T
             local _1 v: T
     return: !
       local _3 old: T
-body impl#83 method eq -> bool
+body impl#89 method eq -> bool
   param _0 self: Reverse<T>
   param _1 rhs: &Reverse<T>
   block
@@ -12591,7 +12727,7 @@ body impl#83 method eq -> bool
         ref: &T
           field #0: T
             local _1 rhs: &Reverse<T>
-body impl#84 method cmp -> Ordering
+body impl#90 method cmp -> Ordering
   param _0 self: Reverse<T>
   param _1 rhs: &Reverse<T>
   block
@@ -14297,7 +14433,7 @@ body method Path::is_dir -> bool
       call path_is_dir: bool
         call-method Path::as_str: &str
           local _0 self: Path
-body impl#86 method div -> Path
+body impl#92 method div -> Path
   param _0 self: Path
   param _1 rhs: &str
   block
@@ -14305,7 +14441,7 @@ body impl#86 method div -> Path
       call-method Path::join: Path
         local _0 self: Path
         local _1 rhs: &str
-body impl#87 method eq -> bool
+body impl#93 method eq -> bool
   param _0 self: Path
   param _1 rhs: &Path
   block
@@ -14315,7 +14451,7 @@ body impl#87 method eq -> bool
           local _0 self: Path
         call-method Path::as_str: &str
           local _1 rhs: &Path
-body impl#88 method cmp -> Ordering
+body impl#94 method cmp -> Ordering
   param _0 self: Path
   param _1 rhs: &Path
   block
@@ -14327,7 +14463,7 @@ body impl#88 method cmp -> Ordering
         cast: &[]u8
           call-method Path::as_str: &str
             local _1 rhs: &Path
-body impl#89 method format -> void
+body impl#95 method format -> void
   param _0 self: Path
   param _1 f: &mut Formatter
   block
@@ -14335,14 +14471,14 @@ body impl#89 method format -> void
       local _1 f: &mut Formatter
       call-method Path::as_str: &str
         local _0 self: Path
-body impl#90 method hash -> u64
+body impl#96 method hash -> u64
   param _0 self: Path
   block
     return: !
       call-method Hash::hash: u64
         call-method Path::as_str: &str
           local _0 self: Path
-body impl#91 method convert -> &cstr
+body impl#97 method convert -> &cstr
   param _0 self: Path
   block
     return: !
@@ -14551,7 +14687,7 @@ body const E -> void
 body const PI_F64 -> void
   block
     float 3.141592653589793: f64
-body impl#93 method to_bits -> u32
+body impl#99 method to_bits -> u32
   param _0 self: f32
   block
     let _1 value: f32
@@ -14565,7 +14701,7 @@ body impl#93 method to_bits -> u32
           deref: u32
             cast: ^u32
               local _2 at: ^f32
-body impl#93 method from_bits -> f32
+body impl#99 method from_bits -> f32
   param _0 bits: u32
   block
     let _1 at: ^u32
@@ -14577,7 +14713,7 @@ body impl#93 method from_bits -> f32
           deref: f32
             cast: ^f32
               local _1 at: ^u32
-body impl#94 method to_bits -> u64
+body impl#100 method to_bits -> u64
   param _0 self: f64
   block
     let _1 value: f64
@@ -14591,7 +14727,7 @@ body impl#94 method to_bits -> u64
           deref: u64
             cast: ^u64
               local _2 at: ^f64
-body impl#94 method from_bits -> f64
+body impl#100 method from_bits -> f64
   param _0 bits: u64
   block
     let _1 at: ^u64
@@ -16758,7 +16894,7 @@ body method Mat4::inverse -> Mat4?
                           int 2: usize
                       local _1 s0: f32
                   local _14 inv: f32
-body impl#95 method mul -> Mat4
+body impl#101 method mul -> Mat4
   param _0 self: Mat4
   param _1 rhs: Mat4
   block
@@ -16790,7 +16926,7 @@ body impl#95 method mul -> Mat4
                 field #0: [4]Vec4
                   local _1 rhs: Mat4
                 int 3: usize
-body impl#96 method mul -> Vec4
+body impl#102 method mul -> Vec4
   param _0 self: Mat4
   param _1 v: Vec4
   block
@@ -16826,7 +16962,7 @@ body impl#96 method mul -> Vec4
             int 3: usize
           field #3: f32
             local _1 v: Vec4
-body impl#97 method eq -> bool
+body impl#103 method eq -> bool
   param _0 self: Mat4
   param _1 rhs: &Mat4
   block
@@ -16874,7 +17010,7 @@ body impl#97 method eq -> bool
               field #0: [4]Vec4
                 local _1 rhs: &Mat4
               int 3: usize
-body impl#98 method add -> Mat4
+body impl#104 method add -> Mat4
   param _0 self: Mat4
   param _1 rhs: Mat4
   block
@@ -16918,7 +17054,7 @@ body impl#98 method add -> Mat4
                 field #0: [4]Vec4
                   local _1 rhs: Mat4
                 int 3: usize
-body impl#99 method sub -> Mat4
+body impl#105 method sub -> Mat4
   param _0 self: Mat4
   param _1 rhs: Mat4
   block
@@ -16962,7 +17098,7 @@ body impl#99 method sub -> Mat4
                 field #0: [4]Vec4
                   local _1 rhs: Mat4
                 int 3: usize
-body impl#100 method mul -> Mat4
+body impl#106 method mul -> Mat4
   param _0 self: Mat4
   param _1 rhs: f32
   block
@@ -16994,7 +17130,7 @@ body impl#100 method mul -> Mat4
                   local _0 self: Mat4
                 int 3: usize
               local _1 rhs: f32
-body impl#101 method mul -> Mat4
+body impl#107 method mul -> Mat4
   param _0 self: f32
   param _1 rhs: Mat4
   block
@@ -17002,7 +17138,7 @@ body impl#101 method mul -> Mat4
       call-method Mul::mul: Mat4
         local _1 rhs: Mat4
         local _0 self: f32
-body impl#102 method neg -> Mat4
+body impl#108 method neg -> Mat4
   param _0 self: Mat4
   block
     return: !
@@ -18208,7 +18344,7 @@ body method Quat::to_mat4 -> Mat4
                 float 0: f32
               #3
                 float 1: f32
-body impl#103 method mul -> Quat
+body impl#109 method mul -> Quat
   param _0 self: Quat
   param _1 rhs: Quat
   block
@@ -18310,7 +18446,7 @@ body impl#103 method mul -> Quat
                 local _0 self: Quat
               field #2: f32
                 local _1 rhs: Quat
-body impl#104 method mul -> Vec3
+body impl#110 method mul -> Vec3
   param _0 self: Quat
   param _1 rhs: Vec3
   block
@@ -18318,7 +18454,7 @@ body impl#104 method mul -> Vec3
       call-method Quat::rotate: Vec3
         local _0 self: Quat
         local _1 rhs: Vec3
-body impl#105 method add -> Quat
+body impl#111 method add -> Quat
   param _0 self: Quat
   param _1 rhs: Quat
   block
@@ -18348,7 +18484,7 @@ body impl#105 method add -> Quat
               local _0 self: Quat
             field #3: f32
               local _1 rhs: Quat
-body impl#106 method sub -> Quat
+body impl#112 method sub -> Quat
   param _0 self: Quat
   param _1 rhs: Quat
   block
@@ -18378,7 +18514,7 @@ body impl#106 method sub -> Quat
               local _0 self: Quat
             field #3: f32
               local _1 rhs: Quat
-body impl#107 method mul -> Quat
+body impl#113 method mul -> Quat
   param _0 self: Quat
   param _1 rhs: f32
   block
@@ -18404,7 +18540,7 @@ body impl#107 method mul -> Quat
             field #3: f32
               local _0 self: Quat
             local _1 rhs: f32
-body impl#108 method neg -> Quat
+body impl#114 method neg -> Quat
   param _0 self: Quat
   block
     return: !
@@ -18425,7 +18561,7 @@ body impl#108 method neg -> Quat
           unary -: f32
             field #3: f32
               local _0 self: Quat
-body impl#109 method eq -> bool
+body impl#115 method eq -> bool
   param _0 self: Quat
   param _1 rhs: &Quat
   block
@@ -19069,7 +19205,7 @@ body method Vec2::to_vec2i -> Vec2i
           cast: i32
             field #1: f32
               local _0 self: Vec2
-body impl#110 method add -> Vec2
+body impl#116 method add -> Vec2
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19087,7 +19223,7 @@ body impl#110 method add -> Vec2
               local _0 self: Vec2
             field #1: f32
               local _1 rhs: Vec2
-body impl#111 method sub -> Vec2
+body impl#117 method sub -> Vec2
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19105,7 +19241,7 @@ body impl#111 method sub -> Vec2
               local _0 self: Vec2
             field #1: f32
               local _1 rhs: Vec2
-body impl#112 method mul -> Vec2
+body impl#118 method mul -> Vec2
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19123,7 +19259,7 @@ body impl#112 method mul -> Vec2
               local _0 self: Vec2
             field #1: f32
               local _1 rhs: Vec2
-body impl#113 method mul -> Vec2
+body impl#119 method mul -> Vec2
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -19139,7 +19275,7 @@ body impl#113 method mul -> Vec2
             field #1: f32
               local _0 self: Vec2
             local _1 rhs: f32
-body impl#114 method div -> Vec2
+body impl#120 method div -> Vec2
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -19155,7 +19291,7 @@ body impl#114 method div -> Vec2
             field #1: f32
               local _0 self: Vec2
             local _1 rhs: f32
-body impl#115 method neg -> Vec2
+body impl#121 method neg -> Vec2
   param _0 self: Vec2
   block
     return: !
@@ -19168,7 +19304,7 @@ body impl#115 method neg -> Vec2
           unary -: f32
             field #1: f32
               local _0 self: Vec2
-body impl#116 method eq -> bool
+body impl#122 method eq -> bool
   param _0 self: Vec2
   param _1 rhs: &Vec2
   block
@@ -19184,7 +19320,7 @@ body impl#116 method eq -> bool
             local _0 self: Vec2
           field #1: f32
             local _1 rhs: &Vec2
-body impl#117 method div -> Vec2
+body impl#123 method div -> Vec2
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19202,7 +19338,7 @@ body impl#117 method div -> Vec2
               local _0 self: Vec2
             field #1: f32
               local _1 rhs: Vec2
-body impl#118 method mul -> Vec2
+body impl#124 method mul -> Vec2
   param _0 self: f32
   param _1 rhs: Vec2
   block
@@ -19210,7 +19346,7 @@ body impl#118 method mul -> Vec2
       call-method Mul::mul: Vec2
         local _1 rhs: Vec2
         local _0 self: f32
-body impl#119 method add_assign -> void
+body impl#125 method add_assign -> void
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19230,7 +19366,7 @@ body impl#119 method add_assign -> void
           local _0 self: Vec2
         field #1: f32
           local _1 rhs: Vec2
-body impl#120 method sub_assign -> void
+body impl#126 method sub_assign -> void
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19250,7 +19386,7 @@ body impl#120 method sub_assign -> void
           local _0 self: Vec2
         field #1: f32
           local _1 rhs: Vec2
-body impl#121 method mul_assign -> void
+body impl#127 method mul_assign -> void
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19270,7 +19406,7 @@ body impl#121 method mul_assign -> void
           local _0 self: Vec2
         field #1: f32
           local _1 rhs: Vec2
-body impl#122 method mul_assign -> void
+body impl#128 method mul_assign -> void
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -19288,7 +19424,7 @@ body impl#122 method mul_assign -> void
         field #1: f32
           local _0 self: Vec2
         local _1 rhs: f32
-body impl#123 method div_assign -> void
+body impl#129 method div_assign -> void
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -19308,7 +19444,7 @@ body impl#123 method div_assign -> void
           local _0 self: Vec2
         field #1: f32
           local _1 rhs: Vec2
-body impl#124 method div_assign -> void
+body impl#130 method div_assign -> void
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -19510,7 +19646,7 @@ body method Vec2i::chebyshev -> i32
               local _1 to: Vec2i
             field #1: i32
               local _0 self: Vec2i
-body impl#125 method add -> Vec2i
+body impl#131 method add -> Vec2i
   param _0 self: Vec2i
   param _1 rhs: Vec2i
   block
@@ -19528,7 +19664,7 @@ body impl#125 method add -> Vec2i
               local _0 self: Vec2i
             field #1: i32
               local _1 rhs: Vec2i
-body impl#126 method sub -> Vec2i
+body impl#132 method sub -> Vec2i
   param _0 self: Vec2i
   param _1 rhs: Vec2i
   block
@@ -19546,7 +19682,7 @@ body impl#126 method sub -> Vec2i
               local _0 self: Vec2i
             field #1: i32
               local _1 rhs: Vec2i
-body impl#127 method mul -> Vec2i
+body impl#133 method mul -> Vec2i
   param _0 self: Vec2i
   param _1 rhs: i32
   block
@@ -19562,7 +19698,7 @@ body impl#127 method mul -> Vec2i
             field #1: i32
               local _0 self: Vec2i
             local _1 rhs: i32
-body impl#128 method neg -> Vec2i
+body impl#134 method neg -> Vec2i
   param _0 self: Vec2i
   block
     return: !
@@ -19575,7 +19711,7 @@ body impl#128 method neg -> Vec2i
           unary -: i32
             field #1: i32
               local _0 self: Vec2i
-body impl#129 method eq -> bool
+body impl#135 method eq -> bool
   param _0 self: Vec2i
   param _1 rhs: &Vec2i
   block
@@ -19591,7 +19727,7 @@ body impl#129 method eq -> bool
             local _0 self: Vec2i
           field #1: i32
             local _1 rhs: &Vec2i
-body impl#130 method hash -> u64
+body impl#136 method hash -> u64
   param _0 self: Vec2i
   block
     return: !
@@ -19602,7 +19738,7 @@ body impl#130 method hash -> u64
         call-method Hash::hash: u64
           field #1: i32
             local _0 self: Vec2i
-body impl#131 method mul -> Vec2i
+body impl#137 method mul -> Vec2i
   param _0 self: Vec2i
   param _1 rhs: Vec2i
   block
@@ -19620,7 +19756,7 @@ body impl#131 method mul -> Vec2i
               local _0 self: Vec2i
             field #1: i32
               local _1 rhs: Vec2i
-body impl#132 method div -> Vec2i
+body impl#138 method div -> Vec2i
   param _0 self: Vec2i
   param _1 rhs: i32
   block
@@ -19636,7 +19772,7 @@ body impl#132 method div -> Vec2i
             field #1: i32
               local _0 self: Vec2i
             local _1 rhs: i32
-body impl#133 method mul -> Vec2i
+body impl#139 method mul -> Vec2i
   param _0 self: i32
   param _1 rhs: Vec2i
   block
@@ -19644,7 +19780,7 @@ body impl#133 method mul -> Vec2i
       call-method Mul::mul: Vec2i
         local _1 rhs: Vec2i
         local _0 self: i32
-body impl#134 method add_assign -> void
+body impl#140 method add_assign -> void
   param _0 self: Vec2i
   param _1 rhs: Vec2i
   block
@@ -19664,7 +19800,7 @@ body impl#134 method add_assign -> void
           local _0 self: Vec2i
         field #1: i32
           local _1 rhs: Vec2i
-body impl#135 method sub_assign -> void
+body impl#141 method sub_assign -> void
   param _0 self: Vec2i
   param _1 rhs: Vec2i
   block
@@ -19684,7 +19820,7 @@ body impl#135 method sub_assign -> void
           local _0 self: Vec2i
         field #1: i32
           local _1 rhs: Vec2i
-body impl#136 method mul_assign -> void
+body impl#142 method mul_assign -> void
   param _0 self: Vec2i
   param _1 rhs: i32
   block
@@ -20598,7 +20734,7 @@ body method Vec3::to_vec3i -> Vec3i
           cast: i32
             field #2: f32
               local _0 self: Vec3
-body impl#137 method add -> Vec3
+body impl#143 method add -> Vec3
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20622,7 +20758,7 @@ body impl#137 method add -> Vec3
               local _0 self: Vec3
             field #2: f32
               local _1 rhs: Vec3
-body impl#138 method sub -> Vec3
+body impl#144 method sub -> Vec3
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20646,7 +20782,7 @@ body impl#138 method sub -> Vec3
               local _0 self: Vec3
             field #2: f32
               local _1 rhs: Vec3
-body impl#139 method mul -> Vec3
+body impl#145 method mul -> Vec3
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20670,7 +20806,7 @@ body impl#139 method mul -> Vec3
               local _0 self: Vec3
             field #2: f32
               local _1 rhs: Vec3
-body impl#140 method mul -> Vec3
+body impl#146 method mul -> Vec3
   param _0 self: Vec3
   param _1 rhs: f32
   block
@@ -20691,7 +20827,7 @@ body impl#140 method mul -> Vec3
             field #2: f32
               local _0 self: Vec3
             local _1 rhs: f32
-body impl#141 method div -> Vec3
+body impl#147 method div -> Vec3
   param _0 self: Vec3
   param _1 rhs: f32
   block
@@ -20712,7 +20848,7 @@ body impl#141 method div -> Vec3
             field #2: f32
               local _0 self: Vec3
             local _1 rhs: f32
-body impl#142 method neg -> Vec3
+body impl#148 method neg -> Vec3
   param _0 self: Vec3
   block
     return: !
@@ -20729,7 +20865,7 @@ body impl#142 method neg -> Vec3
           unary -: f32
             field #2: f32
               local _0 self: Vec3
-body impl#143 method eq -> bool
+body impl#149 method eq -> bool
   param _0 self: Vec3
   param _1 rhs: &Vec3
   block
@@ -20751,7 +20887,7 @@ body impl#143 method eq -> bool
             local _0 self: Vec3
           field #2: f32
             local _1 rhs: &Vec3
-body impl#144 method div -> Vec3
+body impl#150 method div -> Vec3
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20775,7 +20911,7 @@ body impl#144 method div -> Vec3
               local _0 self: Vec3
             field #2: f32
               local _1 rhs: Vec3
-body impl#145 method mul -> Vec3
+body impl#151 method mul -> Vec3
   param _0 self: f32
   param _1 rhs: Vec3
   block
@@ -20783,7 +20919,7 @@ body impl#145 method mul -> Vec3
       call-method Mul::mul: Vec3
         local _1 rhs: Vec3
         local _0 self: f32
-body impl#146 method add_assign -> void
+body impl#152 method add_assign -> void
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20811,7 +20947,7 @@ body impl#146 method add_assign -> void
           local _0 self: Vec3
         field #2: f32
           local _1 rhs: Vec3
-body impl#147 method sub_assign -> void
+body impl#153 method sub_assign -> void
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20839,7 +20975,7 @@ body impl#147 method sub_assign -> void
           local _0 self: Vec3
         field #2: f32
           local _1 rhs: Vec3
-body impl#148 method mul_assign -> void
+body impl#154 method mul_assign -> void
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20867,7 +21003,7 @@ body impl#148 method mul_assign -> void
           local _0 self: Vec3
         field #2: f32
           local _1 rhs: Vec3
-body impl#149 method mul_assign -> void
+body impl#155 method mul_assign -> void
   param _0 self: Vec3
   param _1 rhs: f32
   block
@@ -20892,7 +21028,7 @@ body impl#149 method mul_assign -> void
         field #2: f32
           local _0 self: Vec3
         local _1 rhs: f32
-body impl#150 method div_assign -> void
+body impl#156 method div_assign -> void
   param _0 self: Vec3
   param _1 rhs: Vec3
   block
@@ -20920,7 +21056,7 @@ body impl#150 method div_assign -> void
           local _0 self: Vec3
         field #2: f32
           local _1 rhs: Vec3
-body impl#151 method div_assign -> void
+body impl#157 method div_assign -> void
   param _0 self: Vec3
   param _1 rhs: f32
   block
@@ -21210,7 +21346,7 @@ body method Vec3i::chebyshev -> i32
                 local _1 to: Vec3i
               field #2: i32
                 local _0 self: Vec3i
-body impl#152 method add -> Vec3i
+body impl#158 method add -> Vec3i
   param _0 self: Vec3i
   param _1 rhs: Vec3i
   block
@@ -21234,7 +21370,7 @@ body impl#152 method add -> Vec3i
               local _0 self: Vec3i
             field #2: i32
               local _1 rhs: Vec3i
-body impl#153 method sub -> Vec3i
+body impl#159 method sub -> Vec3i
   param _0 self: Vec3i
   param _1 rhs: Vec3i
   block
@@ -21258,7 +21394,7 @@ body impl#153 method sub -> Vec3i
               local _0 self: Vec3i
             field #2: i32
               local _1 rhs: Vec3i
-body impl#154 method mul -> Vec3i
+body impl#160 method mul -> Vec3i
   param _0 self: Vec3i
   param _1 rhs: i32
   block
@@ -21279,7 +21415,7 @@ body impl#154 method mul -> Vec3i
             field #2: i32
               local _0 self: Vec3i
             local _1 rhs: i32
-body impl#155 method neg -> Vec3i
+body impl#161 method neg -> Vec3i
   param _0 self: Vec3i
   block
     return: !
@@ -21296,7 +21432,7 @@ body impl#155 method neg -> Vec3i
           unary -: i32
             field #2: i32
               local _0 self: Vec3i
-body impl#156 method eq -> bool
+body impl#162 method eq -> bool
   param _0 self: Vec3i
   param _1 rhs: &Vec3i
   block
@@ -21318,7 +21454,7 @@ body impl#156 method eq -> bool
             local _0 self: Vec3i
           field #2: i32
             local _1 rhs: &Vec3i
-body impl#157 method hash -> u64
+body impl#163 method hash -> u64
   param _0 self: Vec3i
   block
     return: !
@@ -21333,7 +21469,7 @@ body impl#157 method hash -> u64
         call-method Hash::hash: u64
           field #2: i32
             local _0 self: Vec3i
-body impl#158 method mul -> Vec3i
+body impl#164 method mul -> Vec3i
   param _0 self: Vec3i
   param _1 rhs: Vec3i
   block
@@ -21357,7 +21493,7 @@ body impl#158 method mul -> Vec3i
               local _0 self: Vec3i
             field #2: i32
               local _1 rhs: Vec3i
-body impl#159 method div -> Vec3i
+body impl#165 method div -> Vec3i
   param _0 self: Vec3i
   param _1 rhs: i32
   block
@@ -21378,7 +21514,7 @@ body impl#159 method div -> Vec3i
             field #2: i32
               local _0 self: Vec3i
             local _1 rhs: i32
-body impl#160 method mul -> Vec3i
+body impl#166 method mul -> Vec3i
   param _0 self: i32
   param _1 rhs: Vec3i
   block
@@ -21386,7 +21522,7 @@ body impl#160 method mul -> Vec3i
       call-method Mul::mul: Vec3i
         local _1 rhs: Vec3i
         local _0 self: i32
-body impl#161 method add_assign -> void
+body impl#167 method add_assign -> void
   param _0 self: Vec3i
   param _1 rhs: Vec3i
   block
@@ -21414,7 +21550,7 @@ body impl#161 method add_assign -> void
           local _0 self: Vec3i
         field #2: i32
           local _1 rhs: Vec3i
-body impl#162 method sub_assign -> void
+body impl#168 method sub_assign -> void
   param _0 self: Vec3i
   param _1 rhs: Vec3i
   block
@@ -21442,7 +21578,7 @@ body impl#162 method sub_assign -> void
           local _0 self: Vec3i
         field #2: i32
           local _1 rhs: Vec3i
-body impl#163 method mul_assign -> void
+body impl#169 method mul_assign -> void
   param _0 self: Vec3i
   param _1 rhs: i32
   block
@@ -22063,7 +22199,7 @@ body method Vec4::abs -> Vec4
           call-method Float::abs: f32
             field #3: f32
               local _0 self: Vec4
-body impl#164 method add -> Vec4
+body impl#170 method add -> Vec4
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22093,7 +22229,7 @@ body impl#164 method add -> Vec4
               local _0 self: Vec4
             field #3: f32
               local _1 rhs: Vec4
-body impl#165 method sub -> Vec4
+body impl#171 method sub -> Vec4
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22123,7 +22259,7 @@ body impl#165 method sub -> Vec4
               local _0 self: Vec4
             field #3: f32
               local _1 rhs: Vec4
-body impl#166 method mul -> Vec4
+body impl#172 method mul -> Vec4
   param _0 self: Vec4
   param _1 rhs: f32
   block
@@ -22149,7 +22285,7 @@ body impl#166 method mul -> Vec4
             field #3: f32
               local _0 self: Vec4
             local _1 rhs: f32
-body impl#167 method div -> Vec4
+body impl#173 method div -> Vec4
   param _0 self: Vec4
   param _1 rhs: f32
   block
@@ -22175,7 +22311,7 @@ body impl#167 method div -> Vec4
             field #3: f32
               local _0 self: Vec4
             local _1 rhs: f32
-body impl#168 method neg -> Vec4
+body impl#174 method neg -> Vec4
   param _0 self: Vec4
   block
     return: !
@@ -22196,7 +22332,7 @@ body impl#168 method neg -> Vec4
           unary -: f32
             field #3: f32
               local _0 self: Vec4
-body impl#169 method eq -> bool
+body impl#175 method eq -> bool
   param _0 self: Vec4
   param _1 rhs: &Vec4
   block
@@ -22224,7 +22360,7 @@ body impl#169 method eq -> bool
             local _0 self: Vec4
           field #3: f32
             local _1 rhs: &Vec4
-body impl#170 method mul -> Vec4
+body impl#176 method mul -> Vec4
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22254,7 +22390,7 @@ body impl#170 method mul -> Vec4
               local _0 self: Vec4
             field #3: f32
               local _1 rhs: Vec4
-body impl#171 method div -> Vec4
+body impl#177 method div -> Vec4
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22284,7 +22420,7 @@ body impl#171 method div -> Vec4
               local _0 self: Vec4
             field #3: f32
               local _1 rhs: Vec4
-body impl#172 method mul -> Vec4
+body impl#178 method mul -> Vec4
   param _0 self: f32
   param _1 rhs: Vec4
   block
@@ -22292,7 +22428,7 @@ body impl#172 method mul -> Vec4
       call-method Mul::mul: Vec4
         local _1 rhs: Vec4
         local _0 self: f32
-body impl#173 method add_assign -> void
+body impl#179 method add_assign -> void
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22328,7 +22464,7 @@ body impl#173 method add_assign -> void
           local _0 self: Vec4
         field #3: f32
           local _1 rhs: Vec4
-body impl#174 method sub_assign -> void
+body impl#180 method sub_assign -> void
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22364,7 +22500,7 @@ body impl#174 method sub_assign -> void
           local _0 self: Vec4
         field #3: f32
           local _1 rhs: Vec4
-body impl#175 method mul_assign -> void
+body impl#181 method mul_assign -> void
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22400,7 +22536,7 @@ body impl#175 method mul_assign -> void
           local _0 self: Vec4
         field #3: f32
           local _1 rhs: Vec4
-body impl#176 method mul_assign -> void
+body impl#182 method mul_assign -> void
   param _0 self: Vec4
   param _1 rhs: f32
   block
@@ -22432,7 +22568,7 @@ body impl#176 method mul_assign -> void
         field #3: f32
           local _0 self: Vec4
         local _1 rhs: f32
-body impl#177 method div_assign -> void
+body impl#183 method div_assign -> void
   param _0 self: Vec4
   param _1 rhs: Vec4
   block
@@ -22468,7 +22604,7 @@ body impl#177 method div_assign -> void
           local _0 self: Vec4
         field #3: f32
           local _1 rhs: Vec4
-body impl#178 method div_assign -> void
+body impl#184 method div_assign -> void
   param _0 self: Vec4
   param _1 rhs: f32
   block
@@ -22741,7 +22877,7 @@ body copy Box -> void
           call-ctor Box#0: Box<T>
             deref: T
               local _3 value: &T
-body impl#181 method is_null -> bool
+body impl#187 method is_null -> bool
   param _0 self: Box<T>
   block
     return: !
@@ -22749,7 +22885,7 @@ body impl#181 method is_null -> bool
         field #0: own ^mut T
           local _0 self: Box<T>
         null: own ^mut T
-body impl#181 method guard -> Unguarded<T>
+body impl#187 method guard -> Unguarded<T>
   param _0 self: Box<T>
   block
     let _1 p: ^mut T
@@ -22775,7 +22911,7 @@ body impl#181 method guard -> Unguarded<T>
                 index: T
                   local _1 p: ^mut T
                   int 0: usize
-body impl#181 method ptr -> ^mut T
+body impl#187 method ptr -> ^mut T
   param _0 self: Box<T>
   block
     return: !
@@ -23153,7 +23289,7 @@ body fn pages_small -> void
 body const HEAP_ALIGN -> void
   block
     int 8: usize
-body impl#182 method alloc -> ^mut u8
+body impl#188 method alloc -> ^mut u8
   param _0 self: Heap
   param _1 size: usize
   param _2 align: usize
@@ -23210,7 +23346,7 @@ body impl#182 method alloc -> ^mut u8
       block-value: ^mut u8
         block
           local _7 p: ^mut u8
-body impl#182 method realloc -> ^mut u8
+body impl#188 method realloc -> ^mut u8
   param _0 self: Heap
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -23268,7 +23404,7 @@ body impl#182 method realloc -> ^mut u8
           local _5 loc: SourceLocation
     return: !
       local _6 q: ^mut u8
-body impl#182 method free -> void
+body impl#188 method free -> void
   param _0 self: Heap
   param _1 p: ^mut u8
   param _2 size: usize
@@ -23504,7 +23640,7 @@ body copy Rc -> void
           ref mut: &mut usize
             field #0: usize
               local _2 h: &mut RcHeader
-body impl#185 method is_null -> bool
+body impl#191 method is_null -> bool
   param _0 self: Rc<T>
   block
     return: !
@@ -23512,12 +23648,12 @@ body impl#185 method is_null -> bool
         field #0: ^mut RcHeader
           local _0 self: Rc<T>
         null: ^mut RcHeader
-body impl#185 method guard -> Rc<T>
+body impl#191 method guard -> Rc<T>
   param _0 self: Rc<T>
   block
     return: !
       local _0 self: Rc<T>
-body impl#185 method ptr -> ^mut T
+body impl#191 method ptr -> ^mut T
   param _0 self: Rc<T>
   block
     return: !
@@ -24080,7 +24216,7 @@ body method OwnerArena::alloc_slow -> ^mut u8
       block-value: ^mut u8
         block
           local _5 p: ^mut u8
-body impl#186 method alloc -> ^mut u8
+body impl#192 method alloc -> ^mut u8
   param _0 self: OwnerArena
   param _1 size: usize
   param _2 align: usize
@@ -24134,7 +24270,7 @@ body impl#186 method alloc -> ^mut u8
             local _1 size: usize
             local _2 align: usize
             local _3 loc: SourceLocation
-body impl#186 method realloc -> ^mut u8
+body impl#192 method realloc -> ^mut u8
   param _0 self: OwnerArena
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -24188,7 +24324,7 @@ body impl#186 method realloc -> ^mut u8
           local _5 loc: SourceLocation
     return: !
       local _6 q: ^mut u8
-body impl#186 method free -> void
+body impl#192 method free -> void
   param _0 self: OwnerArena
   param _1 p: ^mut u8
   param _2 size: usize
@@ -24252,7 +24388,7 @@ body impl#186 method free -> void
     let _: _
       field #2: u32
         local _4 loc: SourceLocation
-body impl#186 method resize_in_place -> bool
+body impl#192 method resize_in_place -> bool
   param _0 self: OwnerArena
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -24321,7 +24457,7 @@ body impl#186 method resize_in_place -> bool
         local _3 new_size: usize
     return: !
       bool true: bool
-body impl#186 method scoped -> bool
+body impl#192 method scoped -> bool
   param _0 self: OwnerArena
   block
     return: !
@@ -26365,7 +26501,7 @@ body method ScopeArena::release -> void
               static SCOPE_POOL: ScopePool
               field #3: usize
                 local _0 self: ScopeArena
-body impl#187 method alloc -> ^mut u8
+body impl#193 method alloc -> ^mut u8
   param _0 self: ScopeArena
   param _1 size: usize
   param _2 align: usize
@@ -26422,7 +26558,7 @@ body impl#187 method alloc -> ^mut u8
             local _4 size: usize
             local _2 align: usize
             local _3 loc: SourceLocation
-body impl#187 method realloc -> ^mut u8
+body impl#193 method realloc -> ^mut u8
   param _0 self: ScopeArena
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -26623,7 +26759,7 @@ body impl#187 method realloc -> ^mut u8
           local _5 loc: SourceLocation
     return: !
       local _12 q: ^mut u8
-body impl#187 method free -> void
+body impl#193 method free -> void
   param _0 self: ScopeArena
   param _1 p: ^mut u8
   param _2 size: usize
@@ -26722,7 +26858,7 @@ body impl#187 method free -> void
     let _: _
       field #2: u32
         local _4 loc: SourceLocation
-body impl#187 method resize_in_place -> bool
+body impl#193 method resize_in_place -> bool
   param _0 self: ScopeArena
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -26862,7 +26998,7 @@ body impl#187 method resize_in_place -> bool
         local _6 new_size: usize
     return: !
       bool true: bool
-body impl#187 method scoped -> bool
+body impl#193 method scoped -> bool
   param _0 self: ScopeArena
   block
     return: !
@@ -29504,7 +29640,7 @@ body method SharedArena::resize_locked -> bool
           bool true: bool
     return: !
       bool false: bool
-body impl#190 method alloc -> ^mut u8
+body impl#196 method alloc -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
   param _2 align: usize
@@ -29524,7 +29660,7 @@ body impl#190 method alloc -> ^mut u8
       block-value: ^mut u8
         block
           local _4 p: ^mut u8
-body impl#190 method realloc -> ^mut u8
+body impl#196 method realloc -> ^mut u8
   param _0 self: SharedArena
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -29617,7 +29753,7 @@ body impl#190 method realloc -> ^mut u8
       local _0 self: SharedArena
     return: !
       local _8 q: ^mut u8
-body impl#190 method free -> void
+body impl#196 method free -> void
   param _0 self: SharedArena
   param _1 p: ^mut u8
   param _2 size: usize
@@ -29639,7 +29775,7 @@ body impl#190 method free -> void
       local _3 align: usize
     call-method SharedArena::unlock: void
       local _0 self: SharedArena
-body impl#190 method resize_in_place -> bool
+body impl#196 method resize_in_place -> bool
   param _0 self: SharedArena
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -29666,7 +29802,7 @@ body impl#190 method resize_in_place -> bool
       local _0 self: SharedArena
     return: !
       local _5 done: bool
-body impl#190 method scoped -> bool
+body impl#196 method scoped -> bool
   param _0 self: SharedArena
   block
     return: !
@@ -29770,7 +29906,7 @@ body drop SharedArena -> void
 body field-default Unguarded.0 -> void
   block
     none: (&mut T)?
-body impl#192 method is_null -> bool
+body impl#198 method is_null -> bool
   param _0 self: Unguarded<T>
   block
     return: !
@@ -29778,12 +29914,12 @@ body impl#192 method is_null -> bool
         field #0: (&mut T)?
           local _0 self: Unguarded<T>
         none: (&mut T)?
-body impl#192 method guard -> Unguarded<T>
+body impl#198 method guard -> Unguarded<T>
   param _0 self: Unguarded<T>
   block
     return: !
       local _0 self: Unguarded<T>
-body impl#192 method ptr -> ^mut T
+body impl#198 method ptr -> ^mut T
   param _0 self: Unguarded<T>
   block
     let _1 v: &mut T
@@ -29890,7 +30026,7 @@ body copy Weak -> void
           ref mut: &mut usize
             field #1: usize
               local _2 h: &mut RcHeader
-body impl#195 method is_null -> bool
+body impl#201 method is_null -> bool
   param _0 self: Weak<T>
   block
     let _1 h: &mut RcHeader
@@ -29910,7 +30046,7 @@ body impl#195 method is_null -> bool
                 field #0: usize
                   local _1 h: &mut RcHeader
         int 0: usize
-body impl#195 method guard -> Rc<T>
+body impl#201 method guard -> Rc<T>
   param _0 self: Weak<T>
   block
     let _1 r: Rc<T>
@@ -29946,7 +30082,7 @@ body impl#195 method guard -> Rc<T>
         local _0 self: Weak<T>
     return: !
       local _1 r: Rc<T>
-body impl#195 method ptr -> ^mut T
+body impl#201 method ptr -> ^mut T
   param _0 self: Weak<T>
   block
     let _1 h: &mut RcHeader
@@ -30793,7 +30929,7 @@ body method Type::value_of -> ^u8
                   field #5: &[]FieldInfo
                     local _3 row: &TypeRow
                   int 0: usize
-body impl#196 method eq -> bool
+body impl#202 method eq -> bool
   param _0 self: Type
   param _1 rhs: &Type
   block
@@ -30803,7 +30939,7 @@ body impl#196 method eq -> bool
           local _0 self: Type
         field #0: u32
           local _1 rhs: &Type
-body impl#197 method hash -> u64
+body impl#203 method hash -> u64
   param _0 self: Type
   block
     return: !
@@ -31015,7 +31151,7 @@ body method Atomic::target -> ^mut u8
               ref: &T
                 field #0: T
                   local _0 self: Atomic<T>
-body impl#219 method add -> T
+body impl#225 method add -> T
   param _0 self: Atomic<T>
   param _1 value: T
   block
@@ -31037,7 +31173,7 @@ body impl#219 method add -> T
       call atomic_result: T
         ref: &u64
           local _2 out: u64
-body impl#219 method sub -> T
+body impl#225 method sub -> T
   param _0 self: Atomic<T>
   param _1 value: T
   block
@@ -31846,7 +31982,7 @@ body method Chars::offset -> usize
     return: !
       field #1: usize
         local _0 self: Chars
-body impl#240 method valid -> bool
+body impl#246 method valid -> bool
   param _0 self: Chars
   block
     return: !
@@ -31856,7 +31992,7 @@ body impl#240 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: Chars
-body impl#240 method get -> char
+body impl#246 method get -> char
   param _0 self: Chars
   block
     let _1 first: u8
@@ -31883,7 +32019,7 @@ body impl#240 method get -> char
           local _0 self: Chars
     return: !
       local _2 c: char
-body impl#240 method advance -> void
+body impl#246 method advance -> void
   param _0 self: Chars
   block
     if: void
@@ -32100,7 +32236,7 @@ body fn is_utf8_boundary -> bool
               local _1 at: usize
           int 192: u32
         int 128: u32
-body impl#241 method join -> String
+body impl#247 method join -> String
   param _0 self: &[]&str
   param _1 separator: &str
   block
@@ -32127,7 +32263,7 @@ body impl#241 method join -> String
             local _3 i: usize
     return: !
       local _2 out: String
-body impl#242 method join -> String
+body impl#248 method join -> String
   param _0 self: List<&str>
   param _1 separator: &str
   block
@@ -32136,7 +32272,7 @@ body impl#242 method join -> String
         call-method List::as_slice: &[]&str
           local _0 self: List<&str>
         local _1 separator: &str
-body impl#243 method join -> String
+body impl#249 method join -> String
   param _0 self: List<const &str>
   param _1 separator: &str
   block
@@ -32164,7 +32300,7 @@ body impl#243 method join -> String
               local _3 i: usize
     return: !
       local _2 out: String
-body impl#244 method join -> String
+body impl#250 method join -> String
   param _0 self: List<String>
   param _1 separator: &str
   block
@@ -33511,7 +33647,7 @@ body copy String -> void
       local _0 self: String
       call-method String::as_str: &str
         local _1 other: &String
-body impl#247 method eq -> bool
+body impl#253 method eq -> bool
   param _0 self: String
   param _1 rhs: &String
   block
@@ -33521,7 +33657,7 @@ body impl#247 method eq -> bool
           local _0 self: String
         call-method String::as_str: &str
           local _1 rhs: &String
-body impl#248 method cmp -> Ordering
+body impl#254 method cmp -> Ordering
   param _0 self: String
   param _1 rhs: &String
   block
@@ -33533,32 +33669,32 @@ body impl#248 method cmp -> Ordering
         cast: &[]u8
           call-method String::as_str: &str
             local _1 rhs: &String
-body impl#249 method iter -> Chars
+body impl#255 method iter -> Chars
   param _0 self: String
   block
     return: !
       call-method Text::chars: Chars
         local _0 self: String
-body impl#250 method convert -> &cstr
+body impl#256 method convert -> &cstr
   param _0 self: String
   block
     return: !
       call-method String::as_cstr: &cstr
         local _0 self: String
-body impl#252 method convert -> &str
+body impl#258 method convert -> &str
   param _0 self: String
   block
     return: !
       call-method String::as_str: &str
         local _0 self: String
-body impl#254 method add_assign -> void
+body impl#260 method add_assign -> void
   param _0 self: String
   param _1 rhs: &str
   block
     call-method String::push_str: void
       local _0 self: String
       local _1 rhs: &str
-body impl#255 method add_assign -> void
+body impl#261 method add_assign -> void
   param _0 self: String
   param _1 rhs: String
   block
@@ -33566,21 +33702,21 @@ body impl#255 method add_assign -> void
       local _0 self: String
       call-method String::as_str: &str
         local _1 rhs: String
-body impl#256 method add_assign -> void
+body impl#262 method add_assign -> void
   param _0 self: String
   param _1 rhs: char
   block
     call-method String::push: void
       local _0 self: String
       local _1 rhs: char
-body impl#257 method hash -> u64
+body impl#263 method hash -> u64
   param _0 self: String
   block
     return: !
       call-method Hash::hash: u64
         call-method String::as_str: &str
           local _0 self: String
-body impl#258 method format -> void
+body impl#264 method format -> void
   param _0 self: String
   param _1 f: &mut Formatter
   block
@@ -34985,18 +35121,18 @@ body fn cut_bytes_failed -> const &str
               local _7 arg·: SourceLocation
     return: !
       str "": const &str
-body impl#261 method text -> &str
+body impl#267 method text -> &str
   param _0 self: &str
   block
     return: !
       local _0 self: &str
-body impl#262 method iter -> Chars
+body impl#268 method iter -> Chars
   param _0 self: &str
   block
     return: !
       call-ctor Chars#0: Chars
         local _0 self: &str
-body impl#263 method text -> &str
+body impl#269 method text -> &str
   param _0 self: String
   block
     return: !
@@ -35189,14 +35325,14 @@ body method Split::find_end -> void
               len: usize
                 field #0: &str
                   local _0 self: Split
-body impl#264 method valid -> bool
+body impl#270 method valid -> bool
   param _0 self: Split
   block
     return: !
       unary !: bool
         field #4: bool
           local _0 self: Split
-body impl#264 method get -> &str
+body impl#270 method get -> &str
   param _0 self: Split
   block
     return: !
@@ -35207,7 +35343,7 @@ body impl#264 method get -> &str
           local _0 self: Split
         field #3: usize
           local _0 self: Split
-body impl#264 method advance -> void
+body impl#270 method advance -> void
   param _0 self: Split
   block
     if: void
@@ -35281,7 +35417,7 @@ body method Lines::find_end -> void
               len: usize
                 field #0: &str
                   local _0 self: Lines
-body impl#265 method valid -> bool
+body impl#271 method valid -> bool
   param _0 self: Lines
   block
     return: !
@@ -35291,7 +35427,7 @@ body impl#265 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: Lines
-body impl#265 method get -> &str
+body impl#271 method get -> &str
   param _0 self: Lines
   block
     let _1 end: usize
@@ -35330,7 +35466,7 @@ body impl#265 method get -> &str
         field #1: usize
           local _0 self: Lines
         local _1 end: usize
-body impl#265 method advance -> void
+body impl#271 method advance -> void
   param _0 self: Lines
   block
     assign =
@@ -35406,7 +35542,7 @@ body method SplitWhitespace::find_word -> void
       field #2: usize
         local _0 self: SplitWhitespace
       local _3 i: usize
-body impl#266 method valid -> bool
+body impl#272 method valid -> bool
   param _0 self: SplitWhitespace
   block
     return: !
@@ -35416,7 +35552,7 @@ body impl#266 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: SplitWhitespace
-body impl#266 method get -> &str
+body impl#272 method get -> &str
   param _0 self: SplitWhitespace
   block
     return: !
@@ -35427,7 +35563,7 @@ body impl#266 method get -> &str
           local _0 self: SplitWhitespace
         field #2: usize
           local _0 self: SplitWhitespace
-body impl#266 method advance -> void
+body impl#272 method advance -> void
   param _0 self: SplitWhitespace
   block
     call-method SplitWhitespace::find_word: void
@@ -36048,7 +36184,7 @@ body fn nanos_in -> u64
           local _0 n: u64
           local _1 each: u64
         int 18446744073709551615: u64
-body impl#267 method add -> Duration
+body impl#273 method add -> Duration
   param _0 self: Duration
   param _1 rhs: Duration
   block
@@ -36060,7 +36196,7 @@ body impl#267 method add -> Duration
               local _0 self: Duration
             field #0: u64
               local _1 rhs: Duration
-body impl#268 method sub -> Duration
+body impl#274 method sub -> Duration
   param _0 self: Duration
   param _1 rhs: Duration
   block
@@ -36072,7 +36208,7 @@ body impl#268 method sub -> Duration
               local _0 self: Duration
             field #0: u64
               local _1 rhs: Duration
-body impl#269 method eq -> bool
+body impl#275 method eq -> bool
   param _0 self: Duration
   param _1 rhs: &Duration
   block
@@ -36082,7 +36218,7 @@ body impl#269 method eq -> bool
           local _0 self: Duration
         field #0: u64
           local _1 rhs: &Duration
-body impl#270 method cmp -> Ordering
+body impl#276 method cmp -> Ordering
   param _0 self: Duration
   param _1 rhs: &Duration
   block
@@ -36093,7 +36229,7 @@ body impl#270 method cmp -> Ordering
         ref: &u64
           field #0: u64
             local _1 rhs: &Duration
-body impl#271 method hash -> u64
+body impl#277 method hash -> u64
   param _0 self: Duration
   block
     return: !
@@ -36129,7 +36265,7 @@ body method Instant::since -> Duration
             local _0 self: Instant
           field #0: u64
             local _1 earlier: Instant
-body impl#272 method sub -> Duration
+body impl#278 method sub -> Duration
   param _0 self: Instant
   param _1 rhs: Instant
   block
@@ -36137,7 +36273,7 @@ body impl#272 method sub -> Duration
       call-method Instant::since: Duration
         local _0 self: Instant
         local _1 rhs: Instant
-body impl#273 method add -> Instant
+body impl#279 method add -> Instant
   param _0 self: Instant
   param _1 rhs: Duration
   block
@@ -36149,7 +36285,7 @@ body impl#273 method add -> Instant
               local _0 self: Instant
             call-method Duration::as_nanos: u64
               local _1 rhs: Duration
-body impl#274 method eq -> bool
+body impl#280 method eq -> bool
   param _0 self: Instant
   param _1 rhs: &Instant
   block
@@ -36159,7 +36295,7 @@ body impl#274 method eq -> bool
           local _0 self: Instant
         field #0: u64
           local _1 rhs: &Instant
-body impl#275 method cmp -> Ordering
+body impl#281 method cmp -> Ordering
   param _0 self: Instant
   param _1 rhs: &Instant
   block
@@ -36231,7 +36367,7 @@ body method Profile::log -> List<ProfileLogLine>
       local _0 most: usize
     return: !
       local _1 out: List<ProfileLogLine>
-body impl#276 method sub -> Profile
+body impl#282 method sub -> Profile
   param _0 self: Profile
   param _1 rhs: Profile
   block
@@ -36928,7 +37064,7 @@ body fn log_stderr -> void
   param _2 at: SourceLocation
   block
     (empty)
-body impl#277 method format -> void
+body impl#283 method format -> void
   param _0 self: LogLevel
   param _1 f: &mut Formatter
   block
@@ -36998,13 +37134,13 @@ body method Time::unix -> Duration
     return: !
       call-assoc Duration::from_nanos: Duration
         call unix_nanos: u64
-body impl#278 method give -> String
+body impl#284 method give -> String
   param _0 self: i32
   block
     return: !
       call-ctor String#0: String
         str "given": &str
-body impl#279 method give -> List<T>
+body impl#285 method give -> List<T>
   param _0 self: GivesOwn<T>
   block
     let _1 xs: List<T>
@@ -37661,7 +37797,7 @@ body method Measure::zero -> void
           index: f::Type
             local _0 self: Self
             field: usize
-body impl#280 method measure -> i32
+body impl#286 method measure -> i32
   param _0 self: i32
   param _1 by: i32
   block
@@ -37669,7 +37805,7 @@ body impl#280 method measure -> i32
       binary +: i32
         local _0 self: i32
         local _1 by: i32
-body impl#280 method zero -> void
+body impl#286 method zero -> void
   param _0 self: i32
   block
     assign =
@@ -38439,7 +38575,7 @@ body fn local_functions::add -> i32
       binary +: i32
         local _0 a: i32
         local _1 b: i32
-body impl#282 method before -> bool
+body impl#288 method before -> bool
   param _0 self: Smaller<T>
   param _1 a: &T
   param _2 b: &T
@@ -38493,7 +38629,7 @@ body drop Crossing -> void
   block
     let _1 _none: Crossing<T>?
       none: Crossing<T>?
-body impl#284 method beside -> usize
+body impl#290 method beside -> usize
   param _0 self: i32
   param _1 c: &Crossing<i32>
   block
@@ -38557,7 +38693,7 @@ body field-default Point2.0 -> void
 body field-default Point2.1 -> void
   block
     int 0: i32
-body impl#285 method eq -> bool
+body impl#291 method eq -> bool
   param _0 self: Point2
   param _1 rhs: &Point2
   block
@@ -38576,7 +38712,7 @@ body impl#285 method eq -> bool
 body field-default Point3.2 -> void
   block
     int 0: i32
-body impl#286 method eq -> bool
+body impl#292 method eq -> bool
   param _0 self: Point3
   param _1 rhs: &Point3
   block
@@ -38592,7 +38728,7 @@ body impl#286 method eq -> bool
             local _0 self: Point3
           field #2: i32
             local _1 rhs: &Point3
-body impl#287 method surface -> i32
+body impl#293 method surface -> i32
   param _0 self: Point2
   block
     return: !
@@ -38601,7 +38737,7 @@ body impl#287 method surface -> i32
           local _0 self: Point2
         field #1: i32
           local _0 self: Point2
-body impl#288 method whole_sum -> i32
+body impl#294 method whole_sum -> i32
   param _0 self: Point2
   block
     return: !
@@ -38610,7 +38746,7 @@ body impl#288 method whole_sum -> i32
           local _0 self: Point2
         field #1: i32
           local _0 self: Point2
-body impl#289 method whole_sum -> i32
+body impl#295 method whole_sum -> i32
   param _0 self: Point3
   block
     return: !
@@ -40126,12 +40262,12 @@ body ctor Crate#0 -> void
       field #0: i32
         local _0 self: Crate
       local _1 w: i32
-body impl#293 method describe -> const &str
+body impl#299 method describe -> const &str
   param _0 self: Crate
   block
     return: !
       str "crate": const &str
-body impl#294 method weight -> i32
+body impl#300 method weight -> i32
   param _0 self: Crate
   block
     return: !
@@ -40275,7 +40411,7 @@ body fn enum_variants_without_naming_the_type -> bool
         binary ==: bool
           local _0 l: Layer
           local _2 b: Layer
-body impl#295 method eq -> bool
+body impl#301 method eq -> bool
   param _0 self: Score
   param _1 rhs: &Score
   block
@@ -40285,7 +40421,7 @@ body impl#295 method eq -> bool
           local _0 self: Score
         field #0: i32
           local _1 rhs: &Score
-body impl#296 method cmp -> Ordering
+body impl#302 method cmp -> Ordering
   param _0 self: Score
   param _1 rhs: &Score
   block
@@ -40403,7 +40539,7 @@ body fn comparing_writable_with_read_only -> bool
         binary ==: bool
           local _5 w: ^mut i32
           local _6 r: ^i32
-body impl#297 method add -> Vec2
+body impl#303 method add -> Vec2
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -40421,7 +40557,7 @@ body impl#297 method add -> Vec2
               local _0 self: Vec2
             field #1: f32
               local _1 rhs: Vec2
-body impl#298 method mul -> Vec2
+body impl#304 method mul -> Vec2
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -40447,7 +40583,7 @@ body fn vector_arithmetic -> Vec2
         call-method Mul::mul: Vec2
           local _1 b: Vec2
           float 3: f32
-body impl#299 method mul -> Vec2
+body impl#305 method mul -> Vec2
   param _0 self: f32
   param _1 rhs: Vec2
   block
@@ -40455,7 +40591,7 @@ body impl#299 method mul -> Vec2
       call-method Mul::mul: Vec2
         local _1 rhs: Vec2
         local _0 self: f32
-body impl#300 method mul_assign -> void
+body impl#306 method mul_assign -> void
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -40473,7 +40609,7 @@ body impl#300 method mul_assign -> void
         field #1: f32
           local _0 self: Vec2
         local _1 rhs: f32
-body impl#301 method mul_assign -> void
+body impl#307 method mul_assign -> void
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -40880,7 +41016,7 @@ body fn widths -> void
         call-method Formatter::finish: void
           local _15 fmt·: Formatter
           str "\n": &str
-body impl#302 method valid -> bool
+body impl#308 method valid -> bool
   param _0 self: Upto
   block
     return: !
@@ -40889,13 +41025,13 @@ body impl#302 method valid -> bool
           local _0 self: Upto
         field #1: i32
           local _0 self: Upto
-body impl#302 method get -> i32
+body impl#308 method get -> i32
   param _0 self: Upto
   block
     return: !
       field #0: i32
         local _0 self: Upto
-body impl#302 method advance -> void
+body impl#308 method advance -> void
   param _0 self: Upto
   block
     assign +=
@@ -41121,7 +41257,7 @@ body fn copies -> i32
           local _0 t: (i32, i32)
         tuple-index #1: i32
           local _0 t: (i32, i32)
-body impl#303 method mul -> Scale
+body impl#309 method mul -> Scale
   param _0 self: Scale
   param _1 rhs: f32
   block
@@ -41132,7 +41268,7 @@ body impl#303 method mul -> Scale
             field #0: f32
               local _0 self: Scale
             local _1 rhs: f32
-body impl#304 method mul -> f32
+body impl#310 method mul -> f32
   param _0 self: Scale
   param _1 rhs: Scale
   block
@@ -41174,7 +41310,7 @@ body method Label::shout -> const &str
     return: !
       call-method Label::label: const &str
         local _0 self: Self
-body impl#305 method label -> const &str
+body impl#311 method label -> const &str
   param _0 self: f32
   block
     return: !
@@ -41185,7 +41321,7 @@ body fn labels -> const &str
     return: !
       call-method Label::shout: const &str
         local _0 x: f32
-body impl#306 method label -> const &str
+body impl#312 method label -> const &str
   param _0 self: Wrap<T>
   block
     return: !
@@ -41198,7 +41334,7 @@ body fn wrapped -> const &str
     return: !
       call-method Label::label: const &str
         local _0 w: Wrap<f32>
-body impl#307 method shout -> const &str
+body impl#313 method shout -> const &str
   param _0 self: f32
   block
     return: !
@@ -41721,7 +41857,7 @@ body method Circle::depth_and_scale -> i32
             local _0 self: Circle
         field #2: i32
           local _0 self: Circle
-body impl#310 method size2 -> i32
+body impl#316 method size2 -> i32
   param _0 self: Circle
   block
     return: !
@@ -41851,7 +41987,7 @@ body fn shares_an_abstract -> usize
         cast: usize
           call-method Nullable::is_null: bool
             local _2 watch: Weak<Drawable>
-body impl#311 method measure -> i32
+body impl#317 method measure -> i32
   param _0 self: Drawable
   block
     return: !
@@ -41869,7 +42005,7 @@ body method Square::area -> i32
           local _0 self: Square
         field #2: i32
           local _0 self: Square
-body impl#312 method measure -> i32
+body impl#318 method measure -> i32
   param _0 self: Square
   block
     return: !
@@ -42304,7 +42440,7 @@ body field-default Tile.0 -> void
 body field-default Tile.1 -> void
   block
     int 0: i32
-body impl#313 method eq -> bool
+body impl#319 method eq -> bool
   param _0 self: Tile
   param _1 rhs: &Tile
   block
@@ -42320,7 +42456,7 @@ body impl#313 method eq -> bool
             local _0 self: Tile
           field #1: i32
             local _1 rhs: &Tile
-body impl#314 method hash -> u64
+body impl#320 method hash -> u64
   param _0 self: Tile
   block
     return: !
@@ -42331,7 +42467,7 @@ body impl#314 method hash -> u64
         call-method Hash::hash: u64
           field #1: i32
             local _0 self: Tile
-body impl#315 method eq -> bool
+body impl#321 method eq -> bool
   param _0 self: TileRef
   param _1 rhs: &TileRef
   block
@@ -42341,7 +42477,7 @@ body impl#315 method eq -> bool
           local _0 self: TileRef
         field #0: ^Tile
           local _1 rhs: &TileRef
-body impl#316 method hash -> u64
+body impl#322 method hash -> u64
   param _0 self: TileRef
   block
     return: !
@@ -42423,7 +42559,7 @@ body fn optionals -> i32
 body field-default Heading.0 -> void
   block
     int 0: i32
-body impl#317 method neg -> Heading
+body impl#323 method neg -> Heading
   param _0 self: Heading
   block
     return: !
@@ -42432,7 +42568,7 @@ body impl#317 method neg -> Heading
           unary -: i32
             field #0: i32
               local _0 self: Heading
-body impl#318 method eq -> bool
+body impl#324 method eq -> bool
   param _0 self: Heading
   param _1 rhs: &Heading
   block
@@ -42476,7 +42612,7 @@ body fn total_of -> i32
           local _3 x: i32
     return: !
       local _2 t: i32
-body impl#319 method named -> &str
+body impl#325 method named -> &str
   param _0 self: Heading
   block
     return: !
@@ -42619,7 +42755,7 @@ body ctor Sides#1 -> void
       binary +: i32
         local _1 w: i32
         local _2 h: i32
-body impl#320 method scaled -> i32
+body impl#326 method scaled -> i32
   param _0 self: Sides
   param _1 factor: i32
   block
@@ -42680,7 +42816,7 @@ body fn named_anywhere -> i32
         call scaled_through: i32
           ref: &Sides
             local _5 t: Sides
-body impl#321 method format -> void
+body impl#327 method format -> void
   param _0 self: Heading
   param _1 f: &mut Formatter
   block
@@ -44177,14 +44313,14 @@ body fn count_items -> i32
           int 1: i32
     return: !
       local _2 n: i32
-body impl#322 method valid -> bool
+body impl#328 method valid -> bool
   param _0 self: Flagged<I>
   block
     return: !
       call-method Iterate::valid: bool
         field #0: I
           local _0 self: Flagged<I>
-body impl#322 method get -> (I::Item, bool)
+body impl#328 method get -> (I::Item, bool)
   param _0 self: Flagged<I>
   block
     return: !
@@ -44193,7 +44329,7 @@ body impl#322 method get -> (I::Item, bool)
           field #0: I
             local _0 self: Flagged<I>
         bool true: bool
-body impl#322 method advance -> void
+body impl#328 method advance -> void
   param _0 self: Flagged<I>
   block
     call-method Iterate::advance: void
@@ -44224,7 +44360,7 @@ body fn seen_all -> i32
     return: !
       field #1: i32
         local _0 c: &mut Cursor<I>
-body impl#323 method steps -> SliceIter<String>
+body impl#329 method steps -> SliceIter<String>
   param _0 self: Roster
   block
     return: !
@@ -44274,13 +44410,13 @@ body fn projections -> i32
         call count_items: i32
           local _0 xs: &List<i32>
           fn-item ignore_int: fn(&i32) -> void
-body impl#324 method mul -> Scale
+body impl#330 method mul -> Scale
   param _0 self: f32
   param _1 rhs: Scale
   block
     return: !
       local _1 rhs: Scale
-body impl#325 method convert -> Grams
+body impl#331 method convert -> Grams
   param _0 self: f32
   block
     return: !
@@ -44326,14 +44462,14 @@ body fn conversions -> f32
             cast: f32
               call-method String::byte_len: usize
                 local _1 owned: String
-body impl#327 method convert -> f64
+body impl#333 method convert -> f64
   param _0 self: Grams
   block
     return: !
       cast: f64
         field #0: f32
           local _0 self: Grams
-body impl#328 method convert -> &str
+body impl#334 method convert -> &str
   param _0 self: Grams
   block
     return: !
@@ -44677,7 +44813,7 @@ body drop Bookshelf -> void
   param _0 self: Bookshelf
   block
     (empty)
-body impl#331 method index -> &String
+body impl#337 method index -> &String
   param _0 self: Bookshelf
   param _1 i: usize
   param _2 loc: SourceLocation
@@ -44689,7 +44825,7 @@ body impl#331 method index -> &String
             field #0: List<String>
               local _0 self: Bookshelf
             local _1 i: usize
-body impl#332 method cut -> &[]String
+body impl#338 method cut -> &[]String
   param _0 self: Bookshelf
   param _1 from: usize
   param _2 to: usize?
@@ -44788,7 +44924,7 @@ body drop Rack -> void
   param _0 self: Rack
   block
     (empty)
-body impl#334 method iter -> SliceIter<i32>
+body impl#340 method iter -> SliceIter<i32>
   param _0 self: Rack
   block
     return: !
@@ -45236,7 +45372,7 @@ body fn dispatch -> void
           local _2 out: &mut List<String>
           move: String
             local _1 v: String
-body impl#335 method lay -> void
+body impl#341 method lay -> void
   param _0 self: Mailbox
   param _1 letter: String
   block
@@ -45244,7 +45380,7 @@ body impl#335 method lay -> void
       local _0 self: Mailbox
       move: String
         local _1 letter: String
-body impl#335 method lift -> String?
+body impl#341 method lift -> String?
   param _0 self: Mailbox
   block
     return: !
@@ -45253,7 +45389,7 @@ body impl#335 method lift -> String?
 body field-default Blank.0 -> void
   block
     int 0: i32
-body impl#336 method lay -> void
+body impl#342 method lay -> void
   param _0 self: Blank
   param _1 letter: String
   block
@@ -45263,7 +45399,7 @@ body impl#336 method lay -> void
       cast: i32
         call-method String::byte_len: usize
           local _1 letter: String
-body impl#336 method lift -> String?
+body impl#342 method lift -> String?
   param _0 self: Blank
   block
     assign -=
@@ -45451,7 +45587,7 @@ body method Recorder::record_twice -> void
 body field-default Tape.0 -> void
   block
     int 0: i32
-body impl#337 method record -> void
+body impl#343 method record -> void
   param _0 self: Tape
   param _1 value: V
   block
@@ -45459,7 +45595,7 @@ body impl#337 method record -> void
       field #0: i32
         local _0 self: Tape
       int 1: i32
-body impl#337 method total -> i32
+body impl#343 method total -> i32
   param _0 self: Tape
   block
     return: !
@@ -46695,7 +46831,7 @@ body fn xs_seen -> usize
 body field-default PackPair.0 -> void
   block
     int 0: i32
-body impl#338 method length -> usize
+body impl#344 method length -> usize
   param _0 self: PackPair<..A>
   block
     return: !
@@ -46917,7 +47053,7 @@ body method Vacant::blank_twice -> Self
 body field-default VacantSlot.0 -> void
   block
     int 0: i32
-body impl#339 method blank -> VacantSlot
+body impl#345 method blank -> VacantSlot
   block
     return: !
       struct-lit VacantSlot: VacantSlot
@@ -46981,11 +47117,11 @@ body fn ref_parameters -> i32
       field #0: i32
         field #0: &Spot
           local _4 v: Viewing<&Spot>
-body impl#340 method width -> usize
+body impl#346 method width -> usize
   block
     return: !
       int 1: usize
-body impl#341 method width -> usize
+body impl#347 method width -> usize
   block
     return: !
       int 2: usize
@@ -47179,7 +47315,7 @@ body fn enum_both_ways -> usize
               local _5 f: Gate
     return: !
       local _2 total: usize
-body impl#342 method add_assign -> void
+body impl#348 method add_assign -> void
   param _0 self: Meters
   param _1 rhs: Meters
   block
@@ -48015,7 +48151,7 @@ body fn typed_flags -> bool
 body field-default Rook.0 -> void
   block
     int 0: i32
-body impl#343 method eq -> bool
+body impl#349 method eq -> bool
   param _0 self: Rook
   param _1 rhs: &Rook
   block
@@ -48085,7 +48221,7 @@ body ctor Field#0 -> void
       field #0: List<i32>
         local _0 self: Field
       int 0: i32
-body impl#344 method index -> &i32
+body impl#350 method index -> &i32
   param _0 self: Field
   param _1 p: Plot
   param _2 _loc: SourceLocation
@@ -48099,7 +48235,7 @@ body impl#344 method index -> &i32
             cast: usize
               field #0: i32
                 local _1 p: Plot
-body impl#345 method index_mut -> &mut i32
+body impl#351 method index_mut -> &mut i32
   param _0 self: Field
   param _1 p: Plot
   param _2 _loc: SourceLocation

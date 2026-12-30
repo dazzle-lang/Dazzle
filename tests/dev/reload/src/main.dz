@@ -1,0 +1,146 @@
+// What new code runs once it is in (spec §17.6, T-1582): `reload` for all that the statics and the state
+// hold, each one\x27s parts before it. `crates/dz/tests/dev.rs` runs this under `dz dev`, asks for new code
+// and reads the lines, one for each `reload`, in their order.
+
+struct Part {
+    pub name:  const &str
+    pub times: i32 = 0
+}
+
+impl Reload for Part {
+    fn reload(&mut self) {
+        self.times += 1
+        println!("reload {} {} by v1", self.name, self.times)
+    }
+}
+
+// Two parts and itself, after them.
+struct Pair {
+    pub left:  Part
+    pub right: Part
+    pub text:  String
+}
+
+impl Reload for Pair {
+    fn reload(&mut self) {
+        // What it owns it may change as it likes.
+        self.text = format!("{}+", self.text)
+        println!("reload pair {} {}{}", self.left.times, self.right.times, self.text)
+    }
+}
+
+// Only its parts have anything to do.
+struct Holder {
+    pub part: Part
+}
+
+struct Shape {
+    pub part: Part = Part{ name: "of a shape" }
+
+    pub virtual fn area(&self) -> i32 {
+        return 0
+    }
+}
+
+struct Square : Shape {
+    pub side: Part = Part{ name: "of a square" }
+
+    pub override fn area(&self) -> i32 {
+        return self.side.times
+    }
+}
+
+impl Reload for Square {
+    fn reload(&mut self) {
+        println!("reload square {}", self.side.times)
+    }
+}
+
+union Slot {
+    Empty {}
+    One { part: Part }
+    Two { a: Part, b: Part }
+}
+
+struct Link {
+    pub part: Part
+    pub next: Rc<Link>
+}
+
+impl<T> Reload for Of<T> {
+    fn reload(&mut self) {
+        println!("reload a generic one")
+    }
+}
+
+struct Of<T> {
+    pub x: T
+}
+
+static FIRST: Part = Part{ name: "a static" }
+
+static MANY: List<Part> = List<Part>()
+
+static LOCKED: Mutex<List<Part>> = Mutex<List<Part>>(List<Part>())
+
+struct Game {
+    pub pair:  Pair
+    pub list:  List<Holder>
+    pub queue: Deque<Part> = Deque<Part>()
+    pub map:   HashMap<i32, Part> = HashMap<i32, Part>()
+    pub shape: Box<Shape>
+    pub maybe: Part? = Part{ name: "an optional" }
+    pub gone:  Part?
+    pub tuple: (i32, Part) = (1, Part{ name: "a tuple" })
+    pub array: [2]Part = [Part{ name: "first of two" }, Part{ name: "second of two" }]
+    pub slot:  Slot = .Two{ a: Part{ name: "a" }, b: Part{ name: "b" } }
+    pub ring:  Rc<Link>
+    pub again: Rc<Link>
+    pub empty: Rc<Link>
+    pub weak:  Weak<Link>
+    pub of:    Of<i32>
+    pub n:     i32 = 0
+}
+
+impl Reload for Game {
+    fn reload(&mut self) {
+        println!("reload game, tick {}", self.n)
+    }
+}
+
+on start() -> Game {
+    MANY.push(Part{ name: "in a static list" })
+    {
+        let mut locked = LOCKED.lock()
+        locked.get_mut().push(Part{ name: "behind a lock" })
+    }
+    let mut ring = Rc<Link>(Link{ part: Part{ name: "shared" }, next: null })
+    if let &mut link = ring {
+        link.next = ring.clone()
+    }
+    let mut game = Game{
+        pair: Pair{ left: Part{ name: "left" }, right: Part{ name: "right" }, text: String(" ") },
+        list: [Holder{ part: Part{ name: "one" } }, Holder{ part: Part{ name: "two" } }],
+        shape: Box<Square>(Square{}),
+        weak: Weak<Link>(&ring),
+        again: ring.clone(),
+        ring: ring,
+        of: Of<i32>{ x: 1 },
+    }
+    game.queue.push_back(Part{ name: "queued" })
+    game.map.insert(5, Part{ name: "mapped" })
+    return game
+}
+
+on tick(game: &mut Game) -> Flow {
+    game.n += 1
+    println!("v1 n={} greet=x", game.n)
+    Time::sleep(Duration::from_millis(10))
+    return .Continue
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        println!("dropped")
+    }
+}

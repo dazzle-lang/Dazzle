@@ -16,6 +16,37 @@
 static const dz_hot_code* dz_hot_codes[DZ_HOT_MOST];
 static size_t dz_hot_count;
 
+// What `Rc`s share and has been reloaded since the last swap, in a table by address: there may be a
+// thousand handles to one value, and a thousand values.
+static const void** dz_hot_met;
+static size_t dz_hot_met_count, dz_hot_met_room;
+
+bool dz_native_reload_first(uint8_t* at) {
+    if (dz_hot_met_count == 0 && dz_hot_met_room != 0) {
+        memset(dz_hot_met, 0, dz_hot_met_room * sizeof *dz_hot_met);
+    }
+    if (dz_hot_met_count * 2 >= dz_hot_met_room) {
+        const void** old = dz_hot_met;
+        const size_t had = dz_hot_met_room;
+        dz_hot_met_room = had == 0 ? 256 : had * 2;
+        dz_hot_met = calloc(dz_hot_met_room, sizeof *dz_hot_met);
+        if (dz_hot_met == NULL) { dz_panic("no memory left to reload the program in"); }
+        dz_hot_met_count = 0;
+        for (size_t i = 0; i < had; i++) {
+            if (old[i] != NULL) { (void)dz_native_reload_first((uint8_t*)(uintptr_t)old[i]); }
+        }
+        free(old);
+    }
+    size_t i = ((uintptr_t)at >> 4) * 11400714819323198485u % dz_hot_met_room;
+    while (dz_hot_met[i] != NULL) {
+        if (dz_hot_met[i] == at) { return false; }
+        i = (i + 1) % dz_hot_met_room;
+    }
+    dz_hot_met[i] = at;
+    dz_hot_met_count++;
+    return true;
+}
+
 // The newest code's: a thread's own statics are one, whichever version made them.
 void dz_thread_statics_drop(void) {
     if (dz_hot_count != 0) { dz_hot_codes[dz_hot_count - 1]->thread_statics_drop(); }
@@ -386,6 +417,8 @@ int dz_hot_main(int argc, char** argv) {
                 } else {
                     dz_hot_join(new);
                     code = new;
+                    dz_hot_met_count = 0;
+                    code->reload(state);
                     dz_hot_say(folder, "swapped", path, "");
                     continue;
                 }

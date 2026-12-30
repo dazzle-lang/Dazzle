@@ -509,7 +509,7 @@ This section lists what the standard library holds beyond its containers (§14.2
 handles (§14.5).
 
 The standard library is **one module, `std`**, carried by the compiler as Dazzle source:
-the language's traits (`Drop`, `Clone`, `Eq`, `Ord`, the operators, `Iterate`, `Format`,
+the language's traits (`Drop`, `Clone`, `Reload`, `Eq`, `Ord`, the operators, `Iterate`, `Format`,
 `As`, `ImplicitAs`), its allocators, the containers, and the math, time, text, file and process
 types below. Its names are flat (`std::String`, `std::List`, `std::Vec2`), with one
 declaration to a file, as any project may organise itself (§3.1). A module names it in its

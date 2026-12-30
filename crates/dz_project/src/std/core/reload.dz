@@ -1,0 +1,105 @@
+/// What a type does when new code has taken the place of its program's, which `dz dev` runs (spec §17.6):
+/// opens a device again, or builds again what it made from numbers that are written in the code.
+///
+/// It runs once for each, between two ticks: for a value's fields, top to bottom, and then for the
+/// value, so that what it holds is ready. `drop` goes the other way. Most types need none, as the
+/// program keeps all it had. Nothing calls it by name, and a program that `dz run` or `dz build`
+/// makes never runs it.
+///
+/// It may change all of its value, and nobody writes so in a clause. It ends nothing that a static
+/// holds, or that an `Rc` shares and its value may be in: that is where it is run from (§17.6).
+///
+/// ```dz
+/// impl Reload for Shader {
+///     fn reload(&mut self) {
+///         self.id = compile(SOURCE)
+///     }
+/// }
+/// ```
+#[not_inherited]
+pub trait Reload {
+    #[main_thread]
+    fn reload(&mut self) kills self
+}
+
+/// A type whose values are where only its own code finds them, which runs the `reload` of each.
+trait ReloadItems {
+    fn reload_items(&mut self)
+}
+
+/// Whether what an `Rc` shares, whose counts are at `at`, has not been met since the code was
+/// swapped: it has as many handles as it likes, and is reloaded once.
+extern fn reload_first(at: ^mut u8) -> bool
+
+impl<view T> ReloadItems for List<T> {
+    fn reload_items(&mut self) {
+        for i in 0..m_len {
+            unsafe {
+                reload_value(&mut m_data[i])
+            }
+        }
+    }
+}
+
+impl<view T> ReloadItems for Deque<T> {
+    fn reload_items(&mut self) {
+        for i in 0..m_len {
+            unsafe {
+                reload_value(&mut m_data[self.slot(i)])
+            }
+        }
+    }
+}
+
+// A key is never changed in its map, and so is not reloaded.
+impl<view K: Hash + Eq, view V> ReloadItems for HashMap<K, V> {
+    fn reload_items(&mut self) {
+        let mut walk = HashMapWalk{}
+        walk.step(&self)
+        while walk.slot < m_slots {
+            unsafe {
+                reload_value(&mut m_values[walk.slot])
+            }
+            walk.step(&self)
+        }
+    }
+}
+
+impl<T> ReloadItems for Box<T> {
+    fn reload_items(&mut self) {
+        if m_ptr != null {
+            unsafe {
+                reload_value(m_ptr as ^mut T)
+            }
+        }
+    }
+}
+
+impl<T> ReloadItems for Rc<T> {
+    fn reload_items(&mut self) {
+        if m_header == null {
+            return
+        }
+        // Another thread may be reading it.
+        if counted_across_threads(T) && self.count() + self.weak_count() > 1 {
+            return
+        }
+        if unsafe { reload_first(m_header as ^mut u8) } {
+            // Its own `reload` may let go of this handle.
+            let _keep = self.clone()
+            unsafe {
+                reload_value(m_value)
+            }
+        }
+    }
+}
+
+impl<T> ReloadItems for Mutex<T> {
+    fn reload_items(&mut self) {
+        self.acquire()
+        unsafe {
+            reload_value(self.value())
+        }
+        self.release()
+    }
+}

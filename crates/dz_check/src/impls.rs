@@ -289,6 +289,20 @@ impl Ctx<'_> {
             }
             s.ret = ty::substitute_with(&s.ret, &empty, Some(&self_ty));
             let name = f.name.name.clone();
+            // What new code runs may change all of its value, between two ticks of the main thread,
+            // and nobody writes either (spec §17.6).
+            if self.prelude_trait("Reload") == Some(self.table.impls[idx].trait_ref.trait_sym) {
+                s.main_thread = true;
+                if !s.kills.iter().any(|k| k.steps.is_empty() && k.root.name == "self") {
+                    let (span, root) = (f.name.span, dz_ast::Ident::new(f.name.span, "self"));
+                    s.kills.push(dz_ast::TiePath {
+                        span,
+                        module: Vec::new(),
+                        root,
+                        steps: Vec::new(),
+                    });
+                }
+            }
             if self.table.impls[idx].methods.contains_key(&name) {
                 self.error_help(
                     codes::DUPLICATE_METHOD,

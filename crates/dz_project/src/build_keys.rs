@@ -186,7 +186,7 @@ impl<'a> Loader<'a> {
             let refusal = if cfg.output == OutputKind::Executable {
                 Some((
                     format!("`{key}` names a library's C function, and this builds a program"),
-                    "a program is set up before its `main`",
+                    "a program is set up before its `on start`",
                     "set `output = \"static-lib\"` or `\"shared-lib\"` for a library, or remove \
                      this (spec §15.5)",
                 ))

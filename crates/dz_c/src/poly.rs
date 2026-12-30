@@ -106,6 +106,10 @@ impl Gen<'_> {
         let mut def = format!(
             "struct {name} {{\n    size_t dz_size;\n    size_t dz_align;\n    void (*dz_drop)(void* self);\n"
         );
+        // There whether it has one or not: a `Reload` written while the program runs changes no table.
+        if self.ws.hot {
+            def.push_str("    void (*dz_reload)(void* self);\n");
+        }
         for (decl, key) in self.poly_slots(sym) {
             let (ret, params) = self.poly_slot_sig(sym, args, decl, &key);
             let mut all = vec!["void* self".to_owned()];
@@ -133,14 +137,16 @@ impl Gen<'_> {
         let c = self.c_ty(&t);
         let mut fields =
             vec![format!(".dz_size = sizeof({c})"), format!(".dz_align = _Alignof({c})")];
-        if let Some(g) = self.exact_drop_glue(&t) {
-            let thunk = format!("{name}__drop");
+        let runs = [("drop", self.exact_drop_glue(&t)), ("reload", self.exact_reload_glue(&t))];
+        for (what, g) in runs {
+            let Some(g) = g else { continue };
+            let thunk = format!("{name}__{what}");
             let _ = writeln!(self.helper_protos, "static void {thunk}(void* self);");
             let _ = write!(
                 self.helper_defs,
                 "static void {thunk}(void* self) {{\n    {g}(({c}*)self);\n}}\n\n"
             );
-            fields.push(format!(".dz_drop = {thunk}"));
+            fields.push(format!(".dz_{what} = {thunk}"));
         }
         for (decl, key) in self.poly_slots(sym) {
             let imp = self.table.with_bases(sym).into_iter().find(|s| {

@@ -590,8 +590,16 @@ pub const BUILTIN_FNS: &[&str] = &[
 /// depends on the whole program, so a library that branched on it could behave differently
 /// in each program using it: `std`'s counts only change speed. `compared_by_bytes(T)` is
 /// whether equal values are equal bytes (T-1536), which `std` asks for speed too.
-pub const STD_BUILTIN_FNS: &[&str] =
-    &["dyn_sizeof", "dyn_alignof", "dz_type_row", "counted_across_threads", "compared_by_bytes"];
+/// `reload_value(p)` runs what is to run at `p` after new code came in, `Reload` for all that is
+/// there (spec §17.6, T-1582).
+pub const STD_BUILTIN_FNS: &[&str] = &[
+    "dyn_sizeof",
+    "dyn_alignof",
+    "dz_type_row",
+    "counted_across_threads",
+    "compared_by_bytes",
+    "reload_value",
+];
 
 /// The compile-time queries every type answers through `::` (spec §5.5), so resolution can
 /// accept `T::size` and `Vec3::is_copyable` without mistaking them for members.

@@ -38,6 +38,8 @@ pub struct BuildOptions {
     pub log: Option<Log>,
     /// `dz expand`: keep each file as its macros left it ([`crate::Analysis::expanded`]).
     pub keep_expanded: bool,
+    /// `dz dev`: a build whose code another may take the place of (`Workspace::hot`).
+    pub hot: bool,
 }
 
 /// The least a program's log says (spec §12.9).

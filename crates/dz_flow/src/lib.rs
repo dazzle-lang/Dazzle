@@ -41,6 +41,7 @@ pub mod no_heap;
 pub mod placement;
 pub mod rc_writes;
 pub mod release;
+mod reload;
 pub mod steps;
 pub(crate) mod storing;
 pub(crate) mod thread_reads;
@@ -144,6 +145,7 @@ fn check_files_with(
             cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
         }
         diags.extend(found);
+        reload::check(body, table, res, &writes, &mut diags);
         // A trait method's parameters are declarations, not bindings anything could read:
         // its body exists only to hold their defaults (spec §7.6). A function awaiting
         // review has a body that stands in for the one its review writes (D-0173). A

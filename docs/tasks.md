@@ -524,10 +524,9 @@ milestones' open tasks come after.
 - **[T-1567](tasks/T-1567-official-packages.md)** Network, compression and regular expressions as packages of their own · feature, stdlib
 - **[T-1569](tasks/T-1569-unused-in-this-build-alone.md)** A name only another build reads is warned of as unused · feature, diagnostics
 
-## M13 — Hot reload (§17.6) (5 open)
+## M13 — Hot reload (§17.6) (4 open)
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
-- **[T-1582](tasks/T-1582-the-reload-trait.md)** "`Reload`: what a type does after its program's code was swapped" · feature, language
 - **[T-1583](tasks/T-1583-a-changed-state-kept-by-name.md)** A state whose type changed is kept, its fields matched by name · feature, tooling
 - **[T-1584](tasks/T-1584-on-tick-in-a-page-without-asyncify.md)** "`on tick` in a page built with `asyncify = false`" · feature, codegen
 - **[T-1585](tasks/T-1585-sdl3-raylib-bindings-declare-events.md)** SDL3's and raylib's bindings declare events · feature, bindings

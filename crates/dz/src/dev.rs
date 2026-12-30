@@ -45,14 +45,15 @@ fn build_code(args: &[String]) -> ExitCode {
     dz_driver::analyse_once();
     let mut given = vec!["build".to_owned()];
     given.extend(args.iter().cloned());
-    let b = match crate::build_args(&given) {
+    let mut b = match crate::build_args(&given) {
         Ok(b) => b,
         Err(code) => return code,
     };
+    b.options.hot = true;
     let c_dir = folder(&b.path).join("c");
     let _held = crate::native::TreeLock::of_build(&c_dir);
     let everything = dz_driver::Everything;
-    let mut analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
+    let analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
         &b.path,
         &b.options,
         b.compilers(),
@@ -63,9 +64,6 @@ fn build_code(args: &[String]) -> ExitCode {
     }
     if analysis.diags.has_errors() {
         return crate::failure(&analysis.diags);
-    }
-    if let Some(ws) = &mut analysis.ws {
-        ws.hot = true;
     }
     let mut timings = analysis.timings.clone();
     let built = crate::cbuild::build(

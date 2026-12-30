@@ -1164,7 +1164,8 @@ fn builtin_arity(name: &str) -> Option<(usize, usize)> {
         | "dyn_sizeof"
         | "dyn_alignof"
         | "counted_across_threads"
-        | "compared_by_bytes" => (1, 1),
+        | "compared_by_bytes"
+        | "reload_value" => (1, 1),
         // `construct(dst)` default-constructs; `construct(dst, v)` copies or moves in.
         "construct" => (1, 2),
         "memcpy" | "memmove" => (3, 3),

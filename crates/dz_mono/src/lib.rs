@@ -1090,6 +1090,12 @@ impl Worklist<'_> {
             }
         }
         let at = self.asked();
+        // What new code runs for it once it is in (spec §17.6).
+        if self.table.holds_reload(&self_ty) {
+            for (of, method) in self.table.reload_traits().into_iter().flatten() {
+                self.want_impl(of, &self_ty, method, None, None, at);
+            }
+        }
         self.out.types.push(Instance { sym, args, bodies, at });
     }
 

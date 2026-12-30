@@ -353,7 +353,20 @@ on tick<T>(state: &mut T) -> Flow {
 ```
 
 `dz dev` runs such a program and stays: `dz dev reload`, from another terminal, builds what has changed, puts
-it in between two ticks with the state kept, and prints the build's errors or what became of it.
+it in between two ticks with the state kept, and prints the build's errors or what became of it. A type that has
+something to do then, such as building a shader again from the text in the code, says so, and most need nothing:
+
+```dz
+struct Tone {
+    pub hz: f32
+}
+
+impl Reload for Tone {
+    fn reload(&mut self) {
+        self.hz = 440.0
+    }
+}
+```
 
 ## Enums, unions and `switch`
 

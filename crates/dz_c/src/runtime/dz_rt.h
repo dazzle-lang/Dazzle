@@ -99,6 +99,8 @@ extern const dz_SourceLocation dz_loc_none;
 // The head of every polymorphic struct's table (`poly.rs`): what the type it was made as
 // is, for `dyn_sizeof`, and how to drop it.
 typedef struct dz_ptable_head { size_t dz_size; size_t dz_align; void (*dz_drop)(void* self); } dz_ptable_head;
+// The same in a program whose code can be swapped, with what new code runs for it (`reload.rs`).
+typedef struct dz_ptable_reload { size_t dz_size; size_t dz_align; void (*dz_drop)(void* self); void (*dz_reload)(void* self); } dz_ptable_reload;
 // A `view fn` of any signature (spec §7.8): a closure's function, which takes `env` first,
 // or with `env` null, a plain function converted, which takes only its own parameters. A
 // call casts `code` to whichever it is. Function pointers convert to one another in C, so
@@ -645,6 +647,7 @@ typedef struct dz_hot_code {
     int (*start)(void* state);
     bool (*tick)(void* state);
     void (*drop)(void* state);
+    void (*reload)(void* state);
     const void* (*type_row)(uint32_t id);
 } dz_hot_code;
 int dz_hot_main(int argc, char** argv);

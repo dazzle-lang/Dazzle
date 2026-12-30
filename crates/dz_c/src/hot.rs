@@ -150,6 +150,15 @@ impl<'a> Gen<'a> {
     pub(crate) fn hot_tail(&mut self, events: &Events) -> String {
         let Events { text, state, c, tick, drop } = events;
         let mut out = text.clone();
+        // The statics first, which the state's may use.
+        let reload = match self.reload_glue(state) {
+            Some(g) => format!("{g}(({c}*)state);"),
+            None => "(void)state;".to_owned(),
+        };
+        let _ = write!(
+            out,
+            "\nstatic void dz_on_reload(void* state) {{\n    dz_statics_reload();\n    {reload}\n}}\n"
+        );
         let types = self.hot_types(state);
         let fns: Vec<(String, String, u64)> = (self.hot_fns.clone().into_iter())
             .map(|(f, ty)| (f, self.c_ty(&ty), self.hot_digest(&ty)))
@@ -207,7 +216,7 @@ impl<'a> Gen<'a> {
              static const dz_hot_code code = {{\n        \"{}\", sizeof({c}), _Alignof({c}),\n        \
              {types},\n        {statics},\n        {fns},\n        {tables},\n        \
              dz_statics_init, dz_statics_drop, dz_thread_statics_drop,\n        \
-             dz_on_start, {tick}, {drop}, dz_tt_row\n    }};\n    return &code;\n}}\n",
+             dz_on_start, {tick}, {drop}, dz_on_reload, dz_tt_row\n    }};\n    return &code;\n}}\n",
             q(c),
         );
         out

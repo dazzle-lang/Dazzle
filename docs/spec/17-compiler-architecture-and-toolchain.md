@@ -242,6 +242,30 @@ and what is running runs on.
 Limits: a tick that takes long keeps the new code waiting; a static's changed first value waits for a start; and
 code that was replaced stays loaded, some hundred KiB for each reload.
 
-Not built yet: a trait `Reload`, for what a type does after its code changed (T-1582), and fields matched by name
-where a type of the state changed (T-1583).
+**`impl Reload for T` is what a `T` does once new code is in**, before the next tick (D-0282). Most types need none, as the
+program keeps all it had: it is for one that made something from what is written in the code, as a shader from its text.
+
+```dz
+struct Tone {
+    pub hz: f32
+}
+
+impl Reload for Tone {
+    fn reload(&mut self) {
+        self.hz = 440.0
+    }
+}
+```
+
+It runs once for every `T` that the statics hold, in the order they are built, and then for every one in the state. A
+value's fields go first, top to bottom, then the value itself, so what it holds is ready: `drop` goes the other way. A
+list's items go first to last, a base's part before what is added to it, and what several `Rc`s share once. What is in a map
+goes in the map's order, and its keys are left alone; what only a `Weak`, a `^`, a closure, a channel or a `#[thread_local]`
+static leads to is not looked for, nor what an `Rc` shares with another thread.
+
+Nothing calls `reload` by name (`DZ0520`): it may change all of its value and use plain
+statics, and says neither. It ends nothing that a static holds (`DZ0415`), nor what an `Rc` shares where its value may be
+(`DZ0940`), since that is where it is run from. `dz run` and a release build never run one.
+
+Not built yet: fields matched by name where a type of the state changed (T-1583).
 

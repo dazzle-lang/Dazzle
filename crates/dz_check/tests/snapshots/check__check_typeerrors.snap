@@ -1116,7 +1116,7 @@ error[DZ0553]: `STARTS_AT_RUN_TIME` must be built from constants
 1034 │ static STARTS_AT_RUN_TIME: i32 = a_runtime_value()
      │                                  ^^^^^^^^^^^^^^^^^ computed when the program starts
      │
-     = help: a `static` starts as a literal, a `const`, `null`, `none`, a struct, array or variant literal of those, or a constructor called with them, `List<T>()`; fill it in from `main` if it needs more (spec §7.7)
+     = help: a `static` starts as a literal, a `const`, `null`, `none`, a struct, array or variant literal of those, or a constructor called with them, `List<T>()`; fill it in from `on start` if it needs more (spec §7.7)
 
 error[DZ0563]: `ACCOUNTS` is less visible than `records`, whose callers must see it
      ┌─ typeerrors/src/errors.dz:1045:30
@@ -2557,7 +2557,7 @@ error[DZ0553]: `ATOMIC_FROM_A_CALL` must be built from constants
 2054 │ static ATOMIC_FROM_A_CALL: Atomic<i32> = Atomic<i32>(a_runtime_value())
      │                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ computed when the program starts
      │
-     = help: a `static` starts as a literal, a `const`, `null`, `none`, a struct, array or variant literal of those, or a constructor called with them, `List<T>()`; fill it in from `main` if it needs more (spec §7.7)
+     = help: a `static` starts as a literal, a `const`, `null`, `none`, a struct, array or variant literal of those, or a constructor called with them, `List<T>()`; fill it in from `on start` if it needs more (spec §7.7)
 
 error[DZ0507]: cannot assign to `value`
      ┌─ typeerrors/src/errors.dz:2060:5
@@ -2573,7 +2573,7 @@ error[DZ0553]: `MUTEX_FROM_A_CALL` must be built from constants
 2063 │ static MUTEX_FROM_A_CALL: Mutex<i32> = Mutex<i32>(a_runtime_value())
      │                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ computed when the program starts
      │
-     = help: a `static` starts as a literal, a `const`, `null`, `none`, a struct, array or variant literal of those, or a constructor called with them, `List<T>()`; fill it in from `main` if it needs more (spec §7.7)
+     = help: a `static` starts as a literal, a `const`, `null`, `none`, a struct, array or variant literal of those, or a constructor called with them, `List<T>()`; fill it in from `on start` if it needs more (spec §7.7)
 
 error[DZ0592]: `touches_a_plain_static` runs on the main thread only, and does not say so
      ┌─ typeerrors/src/errors.dz:2071:5

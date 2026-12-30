@@ -1718,7 +1718,10 @@ impl<'a> Gen<'a> {
                 if let Some(init) = crate::lower::constant_static(self, body) {
                     let tls = if self.table.is_thread_local(sym) { "_Thread_local " } else { "" };
                     if self.ws.hot {
-                        self.hot_static(&name, &shown, &c, tls, &format!(" = {init}"));
+                        let at = self.hot_static(&name, &shown, &c, tls, &format!(" = {init}"));
+                        if let Some(g) = self.reload_glue(&ty).filter(|_| tls.is_empty()) {
+                            self.static_reloads.push((sym, format!("{g}(&{at});")));
+                        }
                         self.hot_places.insert(name.clone(), (c, !tls.is_empty()));
                         return Some(name);
                     }
@@ -1749,6 +1752,10 @@ impl<'a> Gen<'a> {
             };
             self.built_once(&name, &place, &shown, &c, register, body);
             let (name, state) = place;
+            if let Some(g) = self.reload_glue(&ty).filter(|_| tls.is_empty()) {
+                let reload = format!("if ({state} == 2) {{ {g}(&{name}); }}");
+                self.static_reloads.push((sym, reload));
+            }
             let drop = self.drop_glue(&ty).map(|g| {
                 format!(
                     "if ({state} == 2) {{ {state} = 3; {g}(&{name}); memset(&{name}, 0, sizeof {name}); }}"

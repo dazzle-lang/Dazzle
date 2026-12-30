@@ -155,6 +155,18 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(&target);
                 Expr::raw(if size { format!("sizeof({c})") } else { format!("_Alignof({c})") })
             }
+            // What is there runs its `reload`, or nothing does: `std`'s containers ask it of their
+            // elements (T-1582).
+            "reload_value" => {
+                let at = vals.into_iter().next().unwrap_or(Expr::raw("0"));
+                let of = args.first().map(|a| pointee(self.ty(*a)).clone());
+                let glue = of.and_then(|t| self.g.reload_glue(&t));
+                self.push(Stmt::Expr(match glue {
+                    Some(glue) => Expr::call(glue, vec![at]),
+                    None => Expr::cast("void".to_owned(), at),
+                }));
+                Expr::raw("0")
+            }
             // `error(…)`: the checker built its `Error`, whose message is placed as any
             // `String` is (spec §9.2, T-0617); failing with it is the `return`'s.
             "error" => vals.into_iter().next().unwrap_or(Expr::raw("0")),

@@ -97,7 +97,7 @@ pub(crate) fn item<'a>(cx: &mut Ctx<'a>, it: &'a Item) {
                         "computed when the program starts",
                         "a `static` starts as a literal, a `const`, `null`, `none`, a struct, \
                          array or variant literal of those, or a constructor called with them, \
-                         `List<T>()`; fill it in from `main` if it needs more (spec §7.7)",
+                         `List<T>()`; fill it in from `on start` if it needs more (spec §7.7)",
                     );
                 }
                 if crate::lift::converts(&declared, &checked.ty) {
