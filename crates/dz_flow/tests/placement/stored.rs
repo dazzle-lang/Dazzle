@@ -938,3 +938,22 @@ fn a_value_for_a_list_reached_through_a_reference_is_built_in_its_home() {
     assert_eq!(kinds(views, "between"), ["home", "home"]);
     assert_eq!(kinds(views, "later"), ["heap", "home"], "the first is made before `m` changes");
 }
+
+/// What a generic call gives, taken out of its `or`, may own memory: it is where it goes, never in the
+/// region of the function that gives it back (T-1594).
+#[test]
+fn a_generic_value_out_of_an_or_is_not_in_the_functions_region() {
+    let path =
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/run/generic_out_of_or/src/main.dz");
+    let a = analyse(&std::fs::read_to_string(path).unwrap());
+    let p = a.placements.as_ref().unwrap();
+    let calls = |function: &str| -> Vec<String> {
+        decisions(&a, p, function).into_iter().filter(|s| s.starts_with("read")).collect()
+    };
+    for f in ["returned", "kept", "with_the_error", "in_a_tuple", "the_last"] {
+        let found = calls(f);
+        assert!(found.len() == 1 && found[0].contains("heap: "), "`{f}`: {found:?}");
+    }
+    let pushed = calls("pushed");
+    assert!(pushed.len() == 1 && pushed[0].contains("result: "), "{pushed:?}");
+}

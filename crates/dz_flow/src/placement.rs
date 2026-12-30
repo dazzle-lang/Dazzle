@@ -366,6 +366,15 @@ pub(crate) fn self_field(body: &Body, e: ExprId) -> bool {
     matches!(body.expr(e).kind, hir::ExprKind::Field { base, .. } if root(body, base))
 }
 
+/// Whether a fallible call whose value is an `inner` builds nothing but its error, whatever its instance:
+/// a `T` may be a type that owns memory. [`keeps_allocator`] says that it keeps none, since that is asked of
+/// a signature, and answered so here `return read<T>() or return none` put what it returned in its own region,
+/// which ends with it (T-1594).
+pub(crate) fn builds_only_error(table: &TypeTable, res: &Resolution, inner: &Ty) -> bool {
+    let refers = matches!(inner, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. });
+    refers || !inner.has_params() && !inner.mentions_self() && !keeps_allocator(table, res, inner)
+}
+
 /// Whether `call` is a fallible call whose value owns no memory under `or return`: it
 /// builds only its error, and only on the path that hands it on and leaves the body, so it
 /// adds to its placement at most once however many passes its loop has run (T-0617). Asked
@@ -377,7 +386,7 @@ pub(crate) fn error_returned_at_once(
     call: ExprId,
 ) -> bool {
     let Ty::Fallible(inner) = body.ty(call) else { return false };
-    if keeps_allocator(table, res, inner) {
+    if !builds_only_error(table, res, inner) {
         return false;
     }
     body.exprs.iter().any(|x| match &x.kind {
@@ -2655,7 +2664,7 @@ impl<'a> Cx<'a> {
     /// ([`error_returned_at_once`]).
     fn error_fate(&self, e: ExprId) -> Option<(Escape, Option<(LocalId, BlockId)>)> {
         let Ty::Fallible(inner) = self.body.ty(e) else { return None };
-        if keeps_allocator(self.table, self.res, inner) {
+        if !builds_only_error(self.table, self.res, inner) {
             return None;
         }
         let Some(Up::Expr(p)) = self.up.get(&e) else { return None };

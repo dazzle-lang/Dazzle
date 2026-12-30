@@ -1,0 +1,9 @@
+[module]
+name    = "generic_out_of_or"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

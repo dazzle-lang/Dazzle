@@ -1,0 +1,11 @@
+200
+returned: 3, a name that is long enough to have memory of its own, 2
+kept: 3, a name that is long enough to have memory of its own, 2
+with the error: 3, a name that is long enough to have memory of its own, 2
+pushed: 3, a name that is long enough to have memory of its own, 2
+in a tuple: 3, a name that is long enough to have memory of its own, 2
+the last: 3, a name that is long enough to have memory of its own, 2
+made: 3, a name that is long enough to have memory of its own, 2
+no -1 names
+true
+5 4

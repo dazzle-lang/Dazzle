@@ -536,7 +536,7 @@ impl Analysis<'_> {
                 };
                 // A value that owns nothing carries none of the error's memory on.
                 if let Ty::Fallible(inner) = self.body.ty(operand) {
-                    if !crate::placement::keeps_allocator(self.table, self.res, inner) {
+                    if crate::placement::builds_only_error(self.table, self.res, inner) {
                         value.owned.clear();
                     }
                 }

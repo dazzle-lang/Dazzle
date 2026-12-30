@@ -430,6 +430,13 @@ tests/run/gathered_references
 tests/run/generic_arrays
   src/main.dz:80:22 String  heap: stored in `m` on every pass of a loop
   src/main.dz:80:72 String  heap: stored in `m` on every pass of a loop
+tests/run/generic_out_of_or
+  src/main.dz:9:16 Self::make  heap: returned
+  src/main.dz:41:12 read  heap: returned
+  src/main.dz:45:13 read  heap: returned (line 46)
+  src/main.dz:50:12 read  heap: returned
+  src/main.dz:65:13 read  heap: returned
+  src/main.dz:71:17 read  heap: returned (line 74)
 tests/run/guard_in_a_condition
   src/main.dz:54:17 Rc<Noisy>  heap: a `Weak` can outlive the scope
   src/main.dz:57:13 Rc<Noisy>  heap: a `Weak` can outlive the scope
@@ -948,6 +955,7 @@ tests/run/relocate
   src/main.dz:136:23 String::from  heap: stored in `named` on every pass of a loop
   src/main.dz:139:53 String::from  heap: stored in `named` on every pass of a loop
 tests/run/resource_cache
+  src/main.dz:70:20 a function value  heap: passed to `Rc<T>` (line 71)
   src/main.dz:71:18 Rc<T>  heap: a `Weak` can outlive the scope
   src/main.dz:130:20 List<u8>  heap: assigned to `x.pixels`, which is not a local of this body nor a field of one
 tests/run/retain_closures
@@ -1292,4 +1300,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-445 programs, 52 importing C++ or fetching with git left out
+446 programs, 52 importing C++ or fetching with git left out

@@ -3294,3 +3294,11 @@ The roguelike's check had grown to 1.6 times what 0.5.0 takes, and nearly half o
 - **A binding of C is the program that has them.** SDL gives a surface by a plain pointer and frees it with the renderer. Its programs that must be refused found this on the day they were run with this compiler; they had
   not been since 0.6.0.
 - **A tool that says nothing says that all is well.** `fuzz_kills` counted a program that would not start, for a DLL it did not find, with those that ran. It is a finding now.
+
+## A generic value that was taken for one that owns nothing (T-1594; 2026-12-30)
+
+Two questions had one function. "Does this signature take a place to build its result in?" has to be answered alike for every instance, so a `T` is said to keep no allocator. "Does this call build anything but its error?" is
+about a value, and there a `T` may be anything. Asked with the first's answer, the value of `read<T>() or return none` was placed as an error is: used by the clause and dropped, so in the region at hand.
+
+The check that stands behind the proposer did not refuse it, since it asked the same function. That is the thing to look for in the others that a proposer and its check share. The programs had not found it because
+a `T?` made of a fallible `T` is what a library writes and ours are programs; the first library function that did it, `json::read`, crashed on the first text.

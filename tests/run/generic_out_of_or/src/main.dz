@@ -1,0 +1,108 @@
+// A value of a type parameter taken out of an `or` lives as long as what it goes into (T-1594): it was built in
+// the region of the function that gives it back, as if it owned nothing, and was freed memory to the caller.
+
+trait Make {
+    fn make(n: i32) !-> Self
+
+    // `Self` may own memory as a type parameter may.
+    fn made(n: i32) -> Self? {
+        return Self::make(n) or return none
+    }
+}
+
+struct Names {
+    pub all: List<String> = List<String>()
+}
+
+impl Make for Names {
+    fn make(n: i32) !-> Names {
+        if n < 0 {
+            return error("no {} names", n)
+        }
+        let mut names = Names{}
+        for i in 0..n {
+            names.all.push(format!("a name that is long enough to have memory of its own, {}", i))
+        }
+        return names
+    }
+}
+
+impl Make for i32 {
+    fn make(n: i32) !-> i32 {
+        return n
+    }
+}
+
+fn read<T: Make>(n: i32) !-> T {
+    return T::make(n) or return
+}
+
+fn returned<T: Make>(n: i32) -> T? {
+    return read<T>(n) or return none
+}
+
+fn kept<T: Make>(n: i32) -> T? {
+    let x = read<T>(n) or return none
+    return x
+}
+
+fn with_the_error<T: Make>(n: i32) -> T? {
+    return read<T>(n) or { e ->
+        println!("{}", e.message)
+        return none
+    }
+}
+
+fn pushed<T: Make>(n: i32) -> List<T> {
+    let mut all = List<T>()
+    for i in 0..n {
+        all.push(read<T>(i) or return all)
+    }
+    return all
+}
+
+fn in_a_tuple<T: Make>(n: i32) -> (T, i32)? {
+    return (read<T>(n) or return none, n)
+}
+
+fn the_last<T: Make>(n: i32) -> T? {
+    let mut last: T? = none
+    for i in 0..n {
+        let x = read<T>(i) or return none
+        last = x
+    }
+    return last
+}
+
+/// Writes over memory that was given back.
+fn stir() -> usize {
+    let mut texts = List<String>()
+    for i in 0..200 {
+        texts.push(format!("other text, over what is no one's any more: {}", i))
+    }
+    return texts.len()
+}
+
+fn show(what: &str, names: &Names) {
+    println!("{}: {}, {}", what, names.all.len(), names.all[names.all.len() - 1])
+}
+
+on start() {
+    let a = returned<Names>(3) or Names{}
+    let b = kept<Names>(3) or Names{}
+    let c = with_the_error<Names>(3) or Names{}
+    let d = pushed<Names>(4)
+    let e = in_a_tuple<Names>(3) or (Names{}, 0)
+    let f = the_last<Names>(4) or Names{}
+    let g = Names::made(3) or Names{}
+    println!("{}", stir())
+    show("returned", &a)
+    show("kept", &b)
+    show("with the error", &c)
+    show("pushed", &d[3])
+    show("in a tuple", &e.0)
+    show("the last", &f)
+    show("made", &g)
+    println!("{}", with_the_error<Names>(-1) == none)
+    println!("{} {}", returned<i32>(5) or 0, the_last<i32>(5) or 0)
+}
