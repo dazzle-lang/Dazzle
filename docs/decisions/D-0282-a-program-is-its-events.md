@@ -29,7 +29,8 @@ The user's calls, 2026-12-30, after several shapes were turned down.
 5. **`dz dev`** stays running. A reload is asked for from another terminal, `dz dev reload`, which an agent can send; a save
    does it only with `--watch`. The keyboard is the program's, all of it: `dz dev` took `r`, `s` and `q` typed in its window at
    first, which a program that reads its input then never got (the user, 2026-12-30). `dz run` and a release build have none of it.
-6. **A state the new code cannot use starts the program again**, and says why. Fields matched by name come later (T-1583).
+6. **A state the new code cannot use starts the program again**, and says why. Where a type of it changed, its fields are matched by
+   name and type: a new one takes its default, and one that is gone is dropped (T-1583).
 
 Turned down before: a struct with a `Program` trait; events over statics; `fn main` beside events; `#[on_reload]`; a library's
 own `fn main`, which left a console program with no reload; and a `tick` that every program writes.

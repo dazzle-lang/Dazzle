@@ -1,0 +1,176 @@
+// A state whose types change as it runs (spec §17.6, T-1583): `crates/dz/tests/dev.rs` takes fields away
+// from `Unit` and gives it others, and reads that every one there is has kept the rest, wherever it is.
+
+enum Mood {
+    Calm
+    Angry
+    Lost
+}
+
+union Weapon {
+    Fists {}
+    Bow { arrows: i32 }
+    Sword { name: String, edge: i64 }
+}
+
+/// Says when it goes.
+struct Loud {
+    pub id: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("loud {} goes", self.id)
+    }
+}
+
+struct Unit {
+    pub name:   String
+    pub gone:   Loud
+    pub hp:     i32 = 1
+    pub mood:   Mood = .Lost
+    pub weapon: Weapon = .Fists{}
+    pub tags:   List<String> = List<String>()
+}
+
+struct Level {
+    pub units: List<Unit> = List<Unit>()
+}
+
+struct State {
+    pub n:       i32 = 0
+    pub greet:   String
+    pub first:   Unit
+    pub levels:  List<Level> = List<Level>()
+    pub waiting: Deque<Unit> = Deque<Unit>()
+    pub named:   HashMap<String, Unit> = HashMap<String, Unit>()
+    pub slots:   SlotMap<Unit> = SlotMap<Unit>()
+    pub slot:    Key<Unit>
+    pub boxed:   Box<Unit>
+    pub maybe:   Unit?
+    pub nobody:  Unit? = none
+    pub pair:    (u8, Unit)
+    pub two:     [2]Unit
+    pub shared:  Rc<String>
+    pub acts:    List<fn(&mut State)>
+    pub acted:   i32 = 0
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        println!("ended")
+    }
+}
+
+fn unit(id: i32) -> Unit {
+    let weapon: Weapon = if id % 2 == 0 {
+        .Bow{ arrows: id }
+    } else {
+        .Sword{ name: format!("sword {}", id), edge: id as i64 * 100 }
+    }
+    return Unit{
+        name: format!("unit {}", id),
+        gone: Loud{ id: id },
+        hp: id * 10,
+        mood: .Angry,
+        weapon: weapon,
+        tags: [format!("tag {}", id), String("t")],
+    }
+}
+
+on start() -> State {
+    let mut slots = SlotMap<Unit>()
+    let slot = slots.insert(unit(1))
+    let mut s = State{
+        greet: String("made-by-v1"),
+        first: unit(2),
+        slots: slots,
+        slot: slot,
+        boxed: Box<Unit>(unit(3)),
+        maybe: unit(4),
+        pair: (9, unit(5)),
+        two: [unit(6), unit(7)],
+        shared: Rc<String>(String("shared")),
+        acts: [count],
+    }
+    let mut level = Level{}
+    level.units.push(unit(8))
+    level.units.push(unit(9))
+    s.levels.push(level)
+    // Round the end of its buffer.
+    for i in 10..14 {
+        s.waiting.push_back(unit(i))
+    }
+    let _ = s.waiting.pop_front()
+    let _ = s.waiting.pop_front()
+    s.waiting.push_back(unit(14))
+    s.waiting.push_back(unit(15))
+    for i in 16..40 {
+        s.named.insert(format!("unit {}", i), unit(i))
+    }
+    let _ = s.named.remove_str("unit 20")
+    return s
+}
+
+/// Kept in the state as a value.
+fn count(s: &mut State) {
+    s.acted += 1
+}
+
+/// What a unit is, in one number, and whether all of it is right.
+fn check(u: &Unit, id: i32) -> bool {
+    let armed = switch u.weapon {
+        case Bow(b) { b.arrows == id && id % 2 == 0 }
+        case Sword(&s) {
+            s.name == format!("sword {}", id) && s.edge == id as i64 * 100
+        }
+        case Fists { false }
+    }
+    let tagged = u.tags.len() == 2 && u.tags[0] == format!("tag {}", id)
+    return armed && tagged && u.name == format!("unit {}", id) && u.mood == .Angry && u.hp == id * 10
+}
+
+on tick(s: &mut State) -> Flow {
+    s.n += 1
+    let mut good = 0
+    let mut all = 0
+    let mut one = fn(u: &Unit, id: i32) {
+        all += 1
+        if check(u, id) {
+            good += 1
+        }
+    }
+    if let &u = s.slots.get(s.slot) {
+        one(u, 1)
+    }
+    one(&s.first, 2)
+    if let &u = s.boxed {
+        one(u, 3)
+    }
+    if let &u = s.maybe {
+        one(u, 4)
+    }
+    one(&s.pair.1, 5)
+    one(&s.two[0], 6)
+    one(&s.two[1], 7)
+    one(&s.levels[0].units[0], 8)
+    one(&s.levels[0].units[1], 9)
+    for i in 0..s.waiting.len() {
+        one(&s.waiting[i], 12 + i as i32)
+    }
+    for &name, &u in s.named {
+        one(u, (name.cut_bytes(5, name.byte_len()).parse_i64() or 0) as i32)
+    }
+    let act = s.acts[0]
+    act(s)
+    all += 1
+    if s.acted == s.n {
+        good += 1
+    }
+    let shared = s.shared or return .Stop
+    let boxed = s.boxed or return .Stop
+    let more = boxed.hp
+    println!("v1 n={} good={} all={} nobody={} pair={} shared={} more={} greet={}", s.n, good, all, s.nobody == none, s.pair.0, shared, more, s.greet)
+    Time::sleep(Duration::from_millis(2))
+    return .Continue
+}

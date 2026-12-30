@@ -50,6 +50,7 @@ mod poly;
 mod reflect;
 mod reload;
 mod runtime;
+mod shape;
 pub mod sizes;
 mod types;
 mod wrap;
@@ -563,6 +564,7 @@ pub fn lower(
     if let Some(e) = events.as_ref().filter(|_| ws.hot) {
         g.reload_glue(&e.state);
     }
+    let shapes = events.as_ref().filter(|_| ws.hot).map(|e| g.hot_shapes(&e.state));
     // As they were asked for, and those they ask for after them; all there are at a time, so that
     // what is found of a body alone is found on several threads (T-1505).
     while !g.queue.is_empty() {
@@ -575,7 +577,11 @@ pub fn lower(
         }
     }
     // What the runtime asks a library whose code can be swapped for names more of the program.
-    let hot = events.as_ref().filter(|_| ws.hot).map(|e| g.hot_tail(e)).unwrap_or_default();
+    let hot = events
+        .as_ref()
+        .filter(|_| ws.hot)
+        .map(|e| g.hot_tail(e, shapes.unwrap_or_default()))
+        .unwrap_or_default();
     // The type table, once every `typeof` is known; the types it holds are defined with the
     // rest.
     let type_table = reflect::table(&mut g);

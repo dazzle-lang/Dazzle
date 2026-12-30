@@ -1,0 +1,117 @@
+/// A type whose values are where only its own code finds them, which can keep them in new code where a
+/// value has other fields (spec §17.6): it writes each anew, in memory for `T` as it is now, and gives
+/// back the old. `dz dev` alone has it run, on what the code before made: `old_size` and `old_align` are
+/// of a value there, and all else about the type is the same. The last of its type arguments is the one
+/// whose values change.
+trait ReshapeItems {
+    fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self
+}
+
+/// Writes the value at `from`, as the code before had it, at `to` as this one does. `from` holds nothing
+/// after. `how` says what the two are.
+extern fn reshape_value(how: ^mut void, from: ^mut u8, to: ^mut u8)
+
+impl<view T> ReshapeItems for List<T> {
+    fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
+        if m_data == null {
+            return
+        }
+        unsafe {
+            let a = m_allocator or panic!("a List with no allocator")
+            let old = m_data as ^mut u8
+            let bytes = m_cap * old_size
+            if memory_checking() {
+                memory_unpoison(old, bytes)
+            }
+            let fresh = a.alloc(array_bytes(m_cap, sizeof(T), #location), alignof(T))
+            for i in 0..m_len {
+                reshape_value(how, &mut old[i * old_size], &mut fresh[i * sizeof(T)])
+            }
+            a.free(old, bytes, old_align)
+            m_data = fresh as ^mut T
+        }
+        self.hide_from(m_len)
+    }
+}
+
+impl<view T> ReshapeItems for Deque<T> {
+    fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
+        if m_data == null {
+            return
+        }
+        unsafe {
+            let a = m_allocator or panic!("a Deque with no allocator")
+            let old = m_data as ^mut u8
+            let bytes = m_cap * old_size
+            if memory_checking() {
+                memory_unpoison(old, bytes)
+            }
+            let fresh = a.alloc(array_bytes(m_cap, sizeof(T), #location), alignof(T))
+            for i in 0..m_len {
+                let at = self.slot(i)
+                reshape_value(how, &mut old[at * old_size], &mut fresh[at * sizeof(T)])
+            }
+            a.free(old, bytes, old_align)
+            m_data = fresh as ^mut T
+        }
+        for i in m_len..m_cap {
+            self.hide(self.slot(i), 1)
+        }
+    }
+}
+
+// The values alone: a key is where its hash said, so a map whose keys changed is not kept.
+impl<view K: Hash + Eq, view V> ReshapeItems for HashMap<K, V> {
+    fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
+        if m_values == null {
+            return
+        }
+        unsafe {
+            let a = m_allocator or panic!("a HashMap with no allocator")
+            let old = m_values as ^mut u8
+            let bytes = m_slots * old_size
+            if memory_checking() {
+                memory_unpoison(old, bytes)
+            }
+            let fresh = a.alloc(array_bytes(m_slots, sizeof(V), #location), alignof(V))
+            if memory_checking() {
+                memory_poison(fresh, m_slots * sizeof(V))
+            }
+            let mut walk = HashMapWalk{}
+            walk.step(&self)
+            while walk.slot < m_slots {
+                let to = &mut fresh[walk.slot * sizeof(V)]
+                if memory_checking() {
+                    memory_unpoison(to, sizeof(V))
+                }
+                reshape_value(how, &mut old[walk.slot * old_size], to)
+                walk.step(&self)
+            }
+            a.free(old, bytes, old_align)
+            m_values = fresh as ^mut V
+        }
+    }
+}
+
+impl<T> ReshapeItems for Box<T> {
+    fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
+        if m_ptr == null {
+            return
+        }
+        unsafe {
+            let old = m_ptr as usize
+            let allocator = ((old - sizeof(BoxHeader)) as ^mut BoxHeader)[0].allocator
+            let a = allocator or panic!("a Box with no allocator")
+            // As its constructor lays it out, and its `drop` for the old size.
+            let align = alignof(T).max(alignof(BoxHeader))
+            let header = sizeof(BoxHeader).max(align)
+            let start = a.alloc(header + sizeof(T), align) as usize
+            construct(((start + header - sizeof(BoxHeader)) as ^mut BoxHeader)[0], BoxHeader{ allocator: allocator })
+            reshape_value(how, old as ^mut u8, (start + header) as ^mut u8)
+            let was_align = old_align.max(alignof(BoxHeader))
+            let was_header = sizeof(BoxHeader).max(was_align)
+            a.free((old - was_header) as ^mut u8, was_header + old_size, was_align)
+            m_ptr = (start + header) as ^mut T
+        }
+    }
+}

@@ -143,9 +143,10 @@ impl Dev {
     }
 
     /// Asks for the new code, and checks that it says it is swapped.
-    fn swap(&self) {
+    fn swap(&self) -> String {
         let (good, said) = self.ask("reload");
         assert!(good && said.contains("swapped in"), "{said}\n{}", self.all());
+        said
     }
 
     /// Asks for code the state does not fit, and checks that it says so by `why`.
@@ -246,8 +247,12 @@ fn a_state_the_new_code_cannot_use_starts_again_and_says_why() {
         assert_eq!(number(&t, "n"), 1, "{t:?}");
     };
 
-    dev.edit(&[("v1 n=", "v2 n="), ("    Calm\n    Angry", "    Angry\n    Calm")]);
-    dev.again("`Mood`");
+    dev.edit(&[
+        ("v1 n=", "v2 n="),
+        ("    Calm\n    Angry", "    Angry\n    Quiet"),
+        (".Calm", ".Quiet"),
+    ]);
+    dev.again("`Mood` no longer has `Calm`");
     from_the_start("v2");
 
     dev.edit(&[("v2 n=", "v3 n="), ("pub hp: i32 = 77", "pub hp: i64 = 77")]);
@@ -266,6 +271,119 @@ fn a_state_the_new_code_cannot_use_starts_again_and_says_why() {
     let text = std::fs::read_to_string(&c).unwrap();
     std::fs::write(&c, text.replace("* 1000 + steps", "* 3000 + steps")).unwrap();
     dev.again("C library");
+}
+
+/// The state's types change as it runs (T-1583): each value of one keeps the fields that are still there,
+/// wherever it is.
+#[test]
+fn a_state_whose_types_changed_is_kept_field_by_field() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("kept", "kept", &[]);
+    // `start` lets go of three more.
+    let (units, early) = (36, 3);
+    // And whether a function that is kept is the newest.
+    let checks = units + 1;
+    let right = |version: &str| {
+        let t = dev.first(version);
+        assert_eq!((number(&t, "good"), number(&t, "all")), (checks, checks), "{t:?}");
+        let rest = (&*t["nobody"], &*t["pair"], &*t["shared"], &*t["greet"]);
+        assert_eq!(rest, ("true", "9", "shared", "made-by-v1"), "{t:?}");
+        (number(&t, "n"), t["more"].clone())
+    };
+    let gone = |n: usize| {
+        let said = dev.said.lock().unwrap();
+        assert_eq!(said.iter().filter(|l| l.starts_with("loud ")).count(), n);
+    };
+    right("v1");
+
+    // In another place, with two fields more; an enum's variants in another order, and one more.
+    dev.edit(&[
+        ("v1 n=", "v2 n="),
+        ("    Calm\n    Angry\n    Lost", "    Lost\n    Tired\n    Angry\n    Calm"),
+        (
+            "    pub name:   String\n",
+            "    pub speed: f64 = 1.5\n    pub notes: List<String> = [String(\"new\")]\n",
+        ),
+        ("    pub hp:     i32 = 1\n", "    pub hp:     i32 = 1\n    pub name:   String\n"),
+        ("let more = boxed.hp", "let more = format!(\"{}{}\", s.pair.1.speed, boxed.notes[0])"),
+    ]);
+    let said = dev.swap();
+    assert!(said.contains("`Unit.speed` is new and starts at its default"), "{said}");
+    let (n, more) = right("v2");
+    assert!(n > 1, "it went on where it was");
+    assert_eq!(more, "1.5new");
+    gone(early);
+
+    // A field gone, which is dropped in each; a union's variants, and what one holds, in another order.
+    dev.edit(&[
+        ("v2 n=", "v3 n="),
+        ("    pub gone:   Loud\n", ""),
+        ("        gone: Loud{ id: id },\n", ""),
+        (
+            "    Fists {}\n    Bow { arrows: i32 }\n    Sword { name: String, edge: i64 }",
+            "    Sword { edge: i64, name: String }\n    Spear { long: bool }\n    Fists {}\n    Bow { arrows: i32 }",
+        ),
+        ("        case Fists { false }", "        case Fists { false }\n        case Spear { false }"),
+    ]);
+    let said = dev.swap();
+    assert!(said.contains("`Unit.gone` is gone"), "{said}");
+    let (three, more) = right("v3");
+    assert!(three > n);
+    assert_eq!(more, "1.5new");
+    gone(early + units as usize);
+
+    // The state itself, and a field of another type, which starts again.
+    dev.edit(&[
+        ("v3 n=", "v4 n="),
+        (
+            "    pub greet:   String\n",
+            "    pub moves:   List<i32> = [4, 5]\n    pub greet:   String\n",
+        ),
+        ("pub speed: f64 = 1.5", "pub speed: i32 = 8"),
+        ("s.pair.1.speed, boxed.notes[0]", "s.pair.1.speed, s.moves[0]"),
+        ("    s.acted += 1\n", "    s.acted += 1\n    s.moves[0] = 7\n"),
+    ]);
+    let said = dev.swap();
+    assert!(
+        said.contains("`Unit.speed` was `f64` and is `i32`, so it starts at its default"),
+        "{said}"
+    );
+    assert!(said.contains("`State.moves` is new"), "{said}");
+    let (four, more) = right("v4");
+    assert!(four > three);
+    assert_eq!(more, "87");
+
+    // One with nothing to start at.
+    dev.edit(&[
+        ("v4 n=", "v5 n="),
+        ("    pub speed: i32 = 8\n", "    pub speed: i32 = 8\n    pub team: i32\n"),
+        ("return Unit{\n", "return Unit{\n        team: 3,\n"),
+    ]);
+    dev.again("`Unit` now has `team: i32`, which has no default to start at");
+    assert_eq!(right("v5").0, 1);
+
+    // One that is shared, and one that a static holds: neither is moved.
+    dev.edit(&[
+        ("v5 n=", "v6 n="),
+        (
+            "    pub shared:  Rc<String>\n",
+            "    pub shared:  Rc<String>\n    pub alone:   Rc<Level> = Rc<Level>(Level{})\n",
+        ),
+    ]);
+    dev.swap();
+    right("v6");
+    dev.edit(&[
+        ("v6 n=", "v7 n="),
+        ("struct Level {\n", "struct Level {\n    pub wide: i32 = 4\n"),
+    ]);
+    dev.again("`Level` now has `wide: i32`, and a `Rc<Level>` points at one");
+    right("v7");
+
+    dev.ask("stop");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!dev.said.lock().unwrap().iter().any(|l| l.contains("leak")), "{}", dev.all());
 }
 
 /// Memory made as one type and used as another, each of which happened: the new code was held

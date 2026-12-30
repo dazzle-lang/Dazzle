@@ -527,9 +527,9 @@ milestones' open tasks come after.
 ## M13 — Hot reload (§17.6) (4 open)
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
-- **[T-1583](tasks/T-1583-a-changed-state-kept-by-name.md)** A state whose type changed is kept, its fields matched by name · feature, tooling
 - **[T-1584](tasks/T-1584-on-tick-in-a-page-without-asyncify.md)** "`on tick` in a page built with `asyncify = false`" · feature, codegen
 - **[T-1585](tasks/T-1585-sdl3-raylib-bindings-declare-events.md)** SDL 3's binding runs a program by SDL's callbacks, and raylib's by `on start` and `on tick` · feature, bindings
+- **[T-1588](tasks/T-1588-dz-dev-keeps-state-where-changed.md)** dz dev keeps the state where a changed type is shared or a static's · feature, tooling
 
 ## M14 — `dz test` — tests as a language feature (3 open)
 

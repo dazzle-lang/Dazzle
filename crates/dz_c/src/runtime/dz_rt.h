@@ -636,6 +636,21 @@ typedef struct dz_hot_type { const char* name; const char* shown; const char* is
 typedef struct dz_hot_static { const char* name; const char* type; void** at; } dz_hot_static;
 typedef struct dz_hot_fn { const char* name; const char* type; dz_hot_any* slot; dz_hot_any here; } dz_hot_fn;
 typedef struct dz_hot_table { const char* name; const char* type; void* at; size_t size; } dz_hot_table;
+typedef struct dz_hot_part { const char* name; const char* shown; const char* type; size_t at; void (*make)(void* at); } dz_hot_part;
+typedef struct dz_hot_shape {
+    const char* name;
+    const char* shown;
+    const char* fixed;
+    uint64_t is;
+    int kind;
+    size_t size;
+    size_t align;
+    size_t count;
+    const dz_hot_part* parts;
+    size_t part_count;
+    void (*drop)(void* at);
+    void (*items)(void* at, size_t old_size, size_t old_align, void* how);
+} dz_hot_shape;
 typedef struct dz_hot_code {
     const char* state;
     size_t state_size;
@@ -648,6 +663,8 @@ typedef struct dz_hot_code {
     size_t fn_count;
     const dz_hot_table* tables;
     size_t table_count;
+    const dz_hot_shape* shapes;
+    size_t shape_count;
     void (*statics_init)(void);
     void (*statics_drop)(void);
     void (*thread_statics_drop)(void);

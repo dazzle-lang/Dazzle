@@ -676,6 +676,7 @@ pub struct TypeTable {
     copy_impls: HashMap<SymbolId, usize>,
     /// What runs after new code came in, in a build that takes it (`reload.rs`).
     reloads: Option<reload::Reloads>,
+    reshapes: Option<reload::Reshapes>,
     /// The standard library's traits by name, for the ones the primitives implement
     /// (spec §11.2, §14.4).
     prelude_names: HashMap<SymbolId, String>,
@@ -2199,6 +2200,8 @@ fn check_layered<'a>(
     if ws.hot {
         let of = ["Reload", "ReloadItems"].map(|t| cx.prelude_trait(t));
         cx.table.reloads = reload::Reloads::of(&cx.table, of);
+        let of = cx.prelude_trait("ReshapeItems");
+        cx.table.reshapes = reload::Reshapes::of(&cx.table, of);
     }
     CheckResult { table: cx.table.into_inner(), hir: cx.hir, diagnostics: cx.diags }
 }
@@ -2251,6 +2254,7 @@ impl<'a> Ctx<'a> {
                 drop_impls: HashMap::new(),
                 copy_impls: HashMap::new(),
                 reloads: None,
+                reshapes: None,
                 prelude_names: HashMap::new(),
                 std_structs: std::collections::HashSet::new(),
                 view_structs: std::collections::HashSet::new(),

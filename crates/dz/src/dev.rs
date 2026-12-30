@@ -497,7 +497,8 @@ impl Session {
                 "started" => (true, "the program has started".to_owned()),
                 "swapped" => {
                     self.code = code;
-                    (true, format!("swapped in {took:.2} s"))
+                    let kept = if why.is_empty() { String::new() } else { format!(": {why}") };
+                    (true, format!("swapped in {took:.2} s{kept}"))
                 }
                 "again" => {
                     self.wait_child();

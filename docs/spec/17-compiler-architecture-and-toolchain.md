@@ -230,14 +230,33 @@ program's, all of it. `dz run`, `dz build` and
 a release build have none of it.
 
 **New code is taken between two ticks** (§3.1), or in `Program::goes_on()` where a library's `on run` runs the program, where no code of the program's is running but its threads'. The state
-stays where it is, and so do the statics, the C and C++ libraries with all they hold, and the threads, each of
+stays, and so do the statics, the C and C++ libraries with all they hold, and the threads, each of
 which goes on with the code it started with. A function kept as a value, and a `virtual` or trait method, is the
 new one from then on. A closure kept in the state is not.
 
-**A state the new code cannot use starts the program again**, and what changed is said: "`Shop` now has
-`open: bool`". That is any change to the fields, variants, base, methods called through a table, `Hash`, `Eq` or
-`Ord` of a type the state or a static holds, however deep, or to a C library. A mistake in the program is told,
-and what is running runs on.
+**A type of the state may change, and the state is kept, a field at a time** (T-1583). A field is the same if it has the same
+name and type, wherever it is written:
+
+- a **new field** starts at its default (§7.3);
+- one that **is gone** is dropped, by the code that made it;
+- one that **has another type** is both: what it held is dropped, and it starts at its default;
+- an **enum**'s variants and a **union**'s are the same by name too, and there may be more of them than there were.
+
+So it is for each value of the type that the state holds: in a field, an optional, a tuple, an array, a `List`, a `Deque`, a
+`SlotMap`, a `BinaryHeap`, a `Box`, or as a value of a `HashMap`. `dz dev` says what a type gained and lost.
+
+**A state the new code cannot use starts the program again**, and why is said: "`Unit` now has `team: i32`, which has no
+default to start at". It is one where
+
+- a new field has no default, or a variant is gone;
+- a type that changed is where its values cannot be written anew: held by a static, shared by an `Rc`, in the keys of a map, or
+  behind any other pointer or a trait's object;
+- a function kept as a value is lent one, and a function of that type is no longer used as a value;
+- a type with `virtual` methods changed, or a `#[packed]` one, or the `Hash`, `Eq` or `Ord` of a type;
+- a C library changed, or `on start` gives a state by another name.
+
+A mistake in the program is told, and what is running runs on. **A pointer that C keeps to a value of a type that changes is
+not known of**: a `Box` or a `List` has its values in other memory after.
 
 Limits: a tick that takes long keeps the new code waiting; a static's changed first value waits for a start; and
 code that was replaced stays loaded, some hundred KiB for each reload.
@@ -267,5 +286,5 @@ Nothing calls `reload` by name (`DZ0520`): it may change all of its value and us
 statics, and says neither. It ends nothing that a static holds (`DZ0415`), nor what an `Rc` shares where its value may be
 (`DZ0940`), since that is where it is run from. `dz run` and a release build never run one.
 
-Not built yet: fields matched by name where a type of the state changed (T-1583).
+Not built yet: a type that changed where a static or an `Rc` has it (T-1588).
 

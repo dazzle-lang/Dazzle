@@ -17,7 +17,8 @@
 //! The runtime does all that only if the values the old code made are what the new code takes
 //! them for: each library says what its types are ([`Gen::hot_tail`]), as the checker knows them
 //! and not as C does, which has no names for an enum's variants. A type both libraries have and
-//! say differently is a program that has to start again.
+//! say differently has its values in the state written anew (`shape.rs`), or is a program that has to
+//! start again.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
@@ -27,6 +28,7 @@ use dz_check::ItemSig;
 use dz_hir::ty::Ty;
 use dz_resolve::{SymbolId, SymbolKind};
 
+use crate::shape::Shapes;
 use crate::Gen;
 
 /// A static, as the library tells the runtime of it.
@@ -139,7 +141,7 @@ impl<'a> Gen<'a> {
     /// `t` and every type it is made of, in one number: two versions of the code that have the
     /// same one can use each other's. Of a type the state does not reach, which a thread may have
     /// all the same.
-    fn hot_digest(&mut self, t: &Ty) -> u64 {
+    pub(crate) fn hot_digest(&mut self, t: &Ty) -> u64 {
         let mut out = BTreeMap::new();
         self.hot_type(t, &mut out, &mut HashSet::new());
         out.iter().fold(0, |h, (name, (_, is))| fnv1a(&format!("{h:x} {name} {is}")))
@@ -147,7 +149,7 @@ impl<'a> Gen<'a> {
 
     /// What the library is asked for by name, `dz_hot_code_here`: everything the runtime needs to
     /// run it and to put it in another's place.
-    pub(crate) fn hot_tail(&mut self, events: &Events) -> String {
+    pub(crate) fn hot_tail(&mut self, events: &Events, shapes: Shapes) -> String {
         let Events { text, state, c, tick, run, drop } = events;
         let mut out = text.clone();
         // The statics first, which the state's may use.
@@ -206,6 +208,8 @@ impl<'a> Gen<'a> {
         let statics = list("const dz_hot_static", "dz_hot_statics", statics);
         let fns = list("const dz_hot_fn", "dz_hot_fns", fns);
         let tables = list("const dz_hot_table", "dz_hot_tables", tables);
+        let (text, shapes) = self.hot_shape_rows(shapes);
+        out.push_str(&text);
         let _ = write!(
             out,
             "\n#if defined(_WIN32)\n#define DZ_HOT_EXPORT __declspec(dllexport)\n#else\n\
@@ -214,7 +218,7 @@ impl<'a> Gen<'a> {
              DZ_HOT_EXPORT const dz_hot_code* dz_hot_code_here(void);\n\
              DZ_HOT_EXPORT const dz_hot_code* dz_hot_code_here(void) {{\n    \
              static const dz_hot_code code = {{\n        \"{}\", sizeof({c}), _Alignof({c}),\n        \
-             {types},\n        {statics},\n        {fns},\n        {tables},\n        \
+             {types},\n        {statics},\n        {fns},\n        {tables},\n        {shapes},\n        \
              dz_statics_init, dz_statics_drop, dz_thread_statics_drop,\n        \
              dz_on_start, {tick}, {run}, {drop}, dz_on_reload, dz_tt_row\n    }};\n    return &code;\n}}\n",
             q(c),
@@ -312,7 +316,7 @@ impl<'a> Gen<'a> {
     }
 
     /// What the named type `sym` at `args` is, and what it holds, into `todo`.
-    fn hot_named(&mut self, sym: SymbolId, args: &[Ty], todo: &mut Vec<Ty>) -> String {
+    pub(crate) fn hot_named(&mut self, sym: SymbolId, args: &[Ty], todo: &mut Vec<Ty>) -> String {
         let mut is = String::new();
         // As the program writes the type, then by the name C has for it, which says its module.
         let line = |g: &Self, is: &mut String, name: &str, t: &Ty| {
@@ -389,7 +393,7 @@ fn long_literal(text: &str) -> String {
     parts.join(" ")
 }
 
-fn fnv1a(text: &str) -> u64 {
+pub(crate) fn fnv1a(text: &str) -> u64 {
     text.bytes()
         .fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3))
 }

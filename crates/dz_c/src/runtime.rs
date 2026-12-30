@@ -17,6 +17,8 @@ pub const RT_C: &str = concat!(
     include_str!("runtime/clock_and_pages.c"),
     include_str!("runtime/profile.c"),
     include_str!("runtime/hot.c"),
+    include_str!("runtime/reshape.c"),
+    include_str!("runtime/swap.c"),
     include_str!("runtime/program.c"),
 );
 
@@ -102,6 +104,9 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "rc_count_add_unless_zero" => "bool dz_native_rc_count_add_unless_zero(size_t* count);",
         // Defined for a program whose code can be swapped alone, as nothing else asks (`hot.c`).
         "reload_first" => "bool dz_native_reload_first(uint8_t* at);",
+        "reshape_value" => {
+            "void dz_native_reshape_value(void* how, uint8_t* from, uint8_t* to);"
+        }
         "monotonic_nanos" => "uint64_t dz_native_monotonic_nanos(void);",
         "unix_nanos" => "uint64_t dz_native_unix_nanos(void);",
         "sleep_nanos" => "void dz_native_sleep_nanos(uint64_t nanos);",

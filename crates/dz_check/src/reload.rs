@@ -32,7 +32,35 @@ impl Reloads {
     }
 }
 
+/// `std`'s types that write what they hold anew where one of its types has changed (T-1583).
+#[derive(Clone)]
+pub(crate) struct Reshapes {
+    of: SymbolId,
+    keepers: HashSet<SymbolId>,
+}
+
+impl Reshapes {
+    pub(crate) fn of(table: &TypeTable, of: Option<SymbolId>) -> Option<Reshapes> {
+        let of = of?;
+        let impls = table.impls().iter().filter(|i| i.trait_ref.trait_sym == of);
+        Some(Reshapes { of, keepers: impls.filter_map(|i| i.self_ty.named()).collect() })
+    }
+}
+
 impl TypeTable {
+    /// The trait `ReshapeItems`, in a build whose code can be swapped, where `sym` is one of `std`'s
+    /// types that have it.
+    pub fn reshapes(&self, sym: SymbolId) -> Option<SymbolId> {
+        self.reshapes.as_ref().filter(|r| r.keepers.contains(&sym)).map(|r| r.of)
+    }
+
+    /// Its implementation for `sym` at `args`.
+    pub fn reshape_impl(&self, sym: SymbolId, args: &[Ty]) -> Option<(usize, HashMap<u32, Ty>)> {
+        let of = self.reshapes(sym)?;
+        let t = Ty::Named { sym, args: args.to_vec() };
+        self.resolve_impl(of, &t, "reshape_items", None, None)
+    }
+
     /// The two traits a `t` may have to run after new code came in, each with its method.
     pub fn reload_traits(&self) -> Option<[(SymbolId, &'static str); 2]> {
         let r = self.reloads.as_ref()?;

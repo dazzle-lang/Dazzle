@@ -5293,3 +5293,19 @@ at once, and said nothing. The library makes the state now, by an event, so ther
 `on tick<T>` is a loop of `dz`'s, and SDL 3 has one of its own on every system, with callbacks. Handing those over took less than expected, as the pieces were there: a generic function of the state's type is a C function, `same_thread` lets
 a C function call what needs the main thread, and a function kept as a value was already the newest one after a swap. What was missing was who owns the state. It is still the runtime, in both builds, and the library asks it through `Program`:
 so `dz dev` puts code in between two of SDL's frames as between two ticks. SDL may also call from within an event, where the program asks for its events itself, which would lend the state twice. The binding keeps those for when the first is done.
+
+## The state is kept where one of its types changed (T-1583; 2026-12-30)
+
+Adding a field to a struct of the state started the program again, which is most of what one does to a game as it is made. Each build of a program that `dz dev` runs now has a row for each type of its state, and the
+runtime writes the state anew from the old rows and the new.
+
+**What cannot be moved is found before anything is.** The walk down the state goes by value as far as it can, and on behind every pointer with rows that say only what is there. A type that changed and was met behind one cannot be written anew, as
+something still has its old address, so the program starts again. A type may be met both ways, and one is enough.
+
+The first form of it had a hole that a test of T-1580 found: a `TypeMap`'s value is in a `Box` of a base, which was met by value, and what may really be in it was not asked. The new code was put in with a value of the old layout behind it. Such a base
+leads to all that may be there now, and besides, every type the old check knew to be reachable must have been met: what the rows do not account for starts the program again, whatever the reason they do not.
+
+The state is written back to where it was, in room made for it to grow, since SDL has its address from the start.
+
+A plain `fn` kept in the state, a button's `click: fn(&mut Game)`, is an address in the old code. It would have gone on running that, on a state of the new layout. It becomes the function of the same name in the new code, and
+where there is none, the program starts again.
