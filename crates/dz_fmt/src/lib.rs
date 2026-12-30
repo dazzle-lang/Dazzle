@@ -96,6 +96,7 @@ fn format_expanded_with(
         comment_end: usize::MAX,
         opened_end: usize::MAX,
         in_head: Cell::new(false),
+        in_events: false,
         ends: u32::MAX,
         style,
     };
@@ -175,6 +176,8 @@ struct Printer<'a> {
     /// Whether a head is being printed, `if … {`, where a `{` begins the block: a struct
     /// literal keeps its parentheses there, `if let &x = (Pair{ a: 1 }).a {` (T-0918).
     in_head: Cell<bool>,
+    /// Among a library's events, which are functions written with no `fn`.
+    in_events: bool,
     /// Where the block being printed ends: a comment after it is not one of its own.
     ends: u32,
     /// The project's `[fmt]`: the width lines break at, and whether short arms stay on one line.
@@ -688,6 +691,12 @@ impl<'a> Printer<'a> {
                 }
                 self.close(item.span);
             }
+            ItemKind::Events(e) => {
+                let head = format!("{vis}events{} {{", generics_str(&e.generics));
+                self.in_events = true;
+                self.braced(&head, item.span, &e.items);
+                self.in_events = false;
+            }
             ItemKind::Trait(t) => {
                 let head = format!(
                     "{vis}trait {}{}{} {{",
@@ -896,16 +905,19 @@ impl<'a> Printer<'a> {
     }
 
     fn fn_decl(&mut self, vis: &str, f: &FnDecl) {
+        // Not in its body, which may hold a function of its own.
+        let event = std::mem::take(&mut self.in_events);
         let head = format!(
             "{vis}{}{}{}{}{}{}",
             if f.is_extern { "extern " } else { "" },
             dispatch_str(f.dispatch),
             if f.is_unsafe { "unsafe " } else { "" },
-            if f.is_event() { "" } else { "fn " },
+            if f.is_event() || event { "" } else { "fn " },
             f.name.name,
             generics_str(&f.generics)
         );
         self.signature(&head, f);
+        self.in_events = event;
     }
 
     fn special_member(&mut self, vis: &str, f: &FnDecl) {
@@ -1682,6 +1694,7 @@ impl<'a> Printer<'a> {
             comment_end: usize::MAX,
             opened_end: usize::MAX,
             in_head: Cell::new(false),
+            in_events: false,
             ends: b.span.end,
             style: self.style,
         };

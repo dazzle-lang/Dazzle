@@ -5,7 +5,7 @@ use super::*;
 pub(crate) fn item<'a>(cx: &mut Ctx<'a>, it: &'a Item) {
     match &it.kind {
         // Removed by the driver before this phase (spec §12.10).
-        ItemKind::CfgIf(_) => {}
+        ItemKind::CfgIf(_) | ItemKind::Events(_) => {}
         // A generic body is checked **once**, here, against its bounds and nothing else —
         // not once per instantiation (spec §8.1, §8.6). Its parameters go into scope first
         // so that `T` inside it is `Ty::Param` rather than a hole.

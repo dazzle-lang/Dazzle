@@ -216,6 +216,13 @@ impl<'a> Parser<'a> {
                 }
                 ItemKind::Fn(self.parse_fn())
             }
+            // `events` is a word of the language only here, as `on` is.
+            TokenKind::Ident
+                if self.cur_text() == "events"
+                    && matches!(self.peek_at(1), TokenKind::Lt | TokenKind::LBrace) =>
+            {
+                ItemKind::Events(self.parse_events())
+            }
             TokenKind::Mut if self.peek_at(1) == TokenKind::Fn => ItemKind::Fn(self.parse_fn()),
             TokenKind::Unsafe if self.at_unsafe_fn() => ItemKind::Fn(self.parse_fn()),
             TokenKind::Extern if self.peek_at(1) == TokenKind::Fn => ItemKind::Fn(self.parse_fn()),
@@ -625,6 +632,17 @@ impl<'a> Parser<'a> {
             self.bump(); // `fn`
             self.parse_fn_name()
         };
+        self.parse_fn_after_name(start, is_unsafe, is_extern, dispatch, name)
+    }
+
+    fn parse_fn_after_name(
+        &mut self,
+        start: u32,
+        is_unsafe: bool,
+        is_extern: bool,
+        dispatch: Dispatch,
+        name: Ident,
+    ) -> FnDecl {
         let generics = self.parse_generics();
         let (self_param, params) = self.parse_params();
         // `!->` in place of `->` marks the signature fallible (spec §9). A fallible
@@ -1741,6 +1759,79 @@ impl Parser<'_> {
         let supertraits = self.parse_trait_list();
         let items = self.parse_members(&name.name, false);
         TraitDecl { span: self.span_from(start), name, generics, supertraits, items }
+    }
+
+    /// `events<T> { frame(state: &mut T) -> Flow   input(state: &mut T, ev: &Event) {} }`: each a
+    /// function with no `fn` before it, as nothing here is one until a program writes it.
+    fn parse_events(&mut self) -> EventsDecl {
+        let start = self.start();
+        let word = self.bump();
+        let name = Ident::new(word.span, "events");
+        let generics = self.parse_generics();
+        let mut items = Vec::new();
+        if self.open_brace("to begin the events") {
+            loop {
+                self.skip_terminators();
+                if self.at(TokenKind::RBrace) || self.at_end() || self.at_next_declaration() {
+                    break;
+                }
+                if self.stalled() {
+                    continue;
+                }
+                items.push(self.parse_library_event());
+                self.eat(TokenKind::Comma);
+            }
+            self.expect_in(TokenKind::RBrace, "to close the events");
+        }
+        EventsDecl { span: self.span_from(start), name, generics, items }
+    }
+
+    /// `frame(state: &mut T) -> Flow`, or an `#if FLAG { … }` around some (spec §12.10).
+    fn parse_library_event(&mut self) -> Member {
+        let start = self.start();
+        let docs = self.eat_docs();
+        if self.at_cfg_if_after(&docs) {
+            let c = self.parse_cfg_if("an event", &mut |p| {
+                let e = p.parse_library_event();
+                p.eat(TokenKind::Comma);
+                Some(e)
+            });
+            return Member {
+                span: self.span_from(start),
+                docs: Vec::new(),
+                attrs: Vec::new(),
+                vis: Vis::Private,
+                kind: MemberKind::CfgIf(c),
+                file: None,
+            };
+        }
+        let attrs = self.parse_attrs();
+        self.skip_terminators();
+        if self.at(TokenKind::Fn) {
+            let t = self.bump();
+            if self.report_help(
+                codes::EXPECTED_TOKEN,
+                t.span,
+                "an event is written without `fn`",
+                "remove this `fn`",
+                "the program that uses the library writes the function: here is only its name and \
+                 what it is given, `frame(state: &mut T) -> Flow` (spec §3.1)",
+            ) {
+                let to = self.peek_token().span.start;
+                self.fix_last("remove `fn`", Span { start: t.span.start, end: to }, "");
+            }
+        }
+        let at = self.start();
+        let name = self.parse_ident_or_error();
+        let f = self.parse_fn_after_name(at, false, false, Dispatch::Static, name);
+        Member {
+            span: self.span_from(start),
+            docs,
+            attrs,
+            vis: Vis::Private,
+            kind: MemberKind::Fn(f),
+            file: None,
+        }
     }
 
     // --- constants --------------------------------------------------------

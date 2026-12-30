@@ -602,7 +602,7 @@ impl<'a, 'w> Walker<'a, 'w> {
         self.awaiting_review(item);
         match &item.kind {
             // Removed by the driver before resolution runs (spec §12.10).
-            ItemKind::CfgIf(_) => {}
+            ItemKind::CfgIf(_) | ItemKind::Events(_) => {}
             ItemKind::Fn(f) => {
                 // How the standard library reaches the operating system: the body is the
                 // compiler's C++ (spec §7.2, 18.65). A program's own way out is `import cpp`.
@@ -2385,6 +2385,20 @@ impl<'a, 'w> Walker<'a, 'w> {
         let decl_span = symbol.span;
         let owner_module = self.ws.module(symbol.module).name.clone();
         let file = self.file;
+        let event = self.r.lookup(symbol.module, &format!("{}{name}", dz_ast::EVENT));
+        if event.is_some_and(|e| self.r.symbol(e).span == decl_span) {
+            let message = format!("`{name}` is an event of `{owner_module}`, which calls it");
+            self.error(
+                Diagnostic::error(codes::PRIVATE_ITEM, message)
+                    .at(file, span, "a program handles it")
+                    .with_label(dz_diag::Label::secondary(decl_file, decl_span, "declared here"))
+                    .with_help(format!(
+                        "write its handler, `on {owner_module}::{name}(…)`; to run the library's \
+                         events, call `{owner_module}::tick(state)` (spec §3.1)"
+                    )),
+            );
+            return false;
+        }
         self.error(
             Diagnostic::error(codes::PRIVATE_ITEM, format!("{kind} `{name}` is private"))
                 .at(file, span, format!("not exported from module `{owner_module}`"))

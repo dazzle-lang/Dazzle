@@ -118,6 +118,7 @@ impl Walk<'_> {
         for (_, kind, q, _) in &kills {
             self.happens(st, at, *kind, *q, "a call ends what it is in");
         }
+        self.handled(st, at, &sig, &bind);
         self.call_runs(st, at, callee, args, &bind, &kills);
         self.frees(st, at, &sig, &bind);
 
@@ -303,6 +304,51 @@ impl Walk<'_> {
             }
         }
         out
+    }
+
+    /// What the program's handlers end of its statics, where the callee says that it calls them (spec
+    /// §3.1). In a library, which does not know whose they are, that is all that any static holds.
+    fn handled(&self, st: &mut State, at: At<'_>, sig: &Sig, bind: &Bind) {
+        let mut todo = sig.runs.clone();
+        let mut done: Vec<(dz_resolve::SymbolId, Ty)> = Vec::new();
+        while let Some((event, of)) = todo.pop() {
+            if done.contains(&(event, of.clone())) {
+                continue;
+            }
+            done.push((event, of.clone()));
+            let mut kills = Vec::new();
+            let is_known = !of.has_params();
+            if is_known {
+                let methods = self.table().struct_sig(event).map(|t| t.method_keys.clone());
+                for m in methods.unwrap_or_default() {
+                    let Some(handler) = self.handler_sig(event, &of, &m) else { continue };
+                    for path in &handler.sig.kills {
+                        let of_static = (self.clause(&handler, path).ok())
+                            .is_some_and(|tie| matches!(tie.root, ties::Root::Static(_)));
+                        if of_static {
+                            for n in self.named(st, &handler, &Bind::default(), path) {
+                                let found = self.kills_of(st, &handler, &n);
+                                kills
+                                    .extend(found.into_iter().map(|(k, q, via)| (None, k, q, via)));
+                            }
+                        }
+                    }
+                    todo.extend(handler.runs.iter().cloned());
+                }
+            } else {
+                for q in self.places.statics() {
+                    kills.push((None, Kind::Written, q, Vec::new()));
+                    let found = self.all_beneath(st, sig, q, q);
+                    kills.extend(found.into_iter().map(|(k, q, via)| (None, k, q, via)));
+                }
+            }
+            self.apart(st, at, bind, &kills, By::Clause);
+            // Whoever calls a library's function that may run a handler is told so by its bound.
+            let at = At { vouched: at.vouched || !is_known, ..at };
+            for (_, kind, q, _) in &kills {
+                self.happens(st, at, *kind, *q, "a handler of the program's ends what it is in");
+            }
+        }
     }
 
     /// The argument whose value has the slot `slot`.

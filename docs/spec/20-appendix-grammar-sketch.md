@@ -25,7 +25,7 @@ path          = ident { "::" ident } ;
 declaration   = { attribute } [ visibility ] item
               | cfg_if<declaration>
               | decl_macro_call ;
-item          = fn_decl | event_decl | struct_decl | impl_decl | union_decl | enum_decl | trait_decl
+item          = fn_decl | event_decl | events_decl | struct_decl | impl_decl | union_decl | enum_decl | trait_decl
               | const_decl | static_decl | macro_decl ;
 visibility    = "pub" [ "(" "module" ")" ]
               | "protected" ;                       (* a member's only, §4 *)
@@ -40,7 +40,10 @@ fn_decl       = [ "extern" ] [ "virtual" | "override" ] [ "unsafe" ] "fn" ident 
                 { fn_clause } [ block ] ;
                 (* no body: an `extern fn`, a trait method without a default, or a
                    body-less `virtual fn`; §7.2, §7.3, §7.6 *)
-event_decl    = "on" path "(" [ params ] ")" [ ( "->" | "!->" ) type ] block ;    (* §3.1 *)
+event_decl    = "on" path [ generics ] "(" [ params ] ")" [ ( "->" | "!->" ) type ] block ;    (* §3.1 *)
+events_decl   = "events" generics "{" { event [ "," ] } "}" ;                 (* a library's, §3.1 *)
+event         = { attribute } ident "(" params ")" [ ( "->" | "!->" ) type ] [ block ]
+              | cfg_if<event> ;
 fn_clause     = "kills" tie_list                    (* §6.7 *)
               | "sends" send_list                   (* §6.7 *)
               | "lends" tie_list ;                  (* parameters, §22.12 *)

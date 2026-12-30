@@ -5269,3 +5269,11 @@ Hot reload was "a first-class goal" with no design since 0.1. What made it possi
 its code is running. The alternative kept coming back as a loop in each library, and a console program had none. Swapping was tried by hand first, with a C host and two shared libraries, before the compiler was touched: it
 showed that statics and functions kept as values were the two that went wrong, and both are a pointer more in that build alone. The holes that came later were all of one kind, memory taken for another type, and were found by asking who
 else may still hold what the last build made: an earlier build, a thread, a map's buckets. Each is in `crates/dz/tests/dev.rs`.
+
+## A library's events (T-1581; 2026-12-30)
+
+An event is a trait of one function, and its handler the implementation of it for the program's state, written as that before names are resolved. So generics, ownership, both backends and `dz dev` needed
+nothing, and what was left was to never show it: each message, the editor, `dz api` and a stack trace say `on win::frame`. Which library's `on tick` runs a program follows from whose events are handled. Two things
+came from trying an engine on a window rather than from the design: a library that hands on another's `on tick` is not a second one, and it asks of the state the events of that one it leaves to the program. And one hole was found by reading, before it landed: a
+handler that cleared a static let a program's own `on tick` keep a reference into that static over `win::tick(game)`. A handler's clause now names the statics it ends, and each call that runs handlers ends
+those (`dz_flow/src/steps/ties/calls.rs`, `handled`); in a library, where they are not known, it ends what every static holds.

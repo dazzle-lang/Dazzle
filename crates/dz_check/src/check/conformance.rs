@@ -298,6 +298,10 @@ fn check_impl_conformance(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &st
             }
             Some(got) => {
                 if let Some(why) = signature_differs(cx, &want, got) {
+                    if method.starts_with(dz_ast::EVENT) {
+                        cx.event_mismatch(r.trait_sym, &want, got.span, &why);
+                        continue;
+                    }
                     let shown = signature_of(cx, method, &want);
                     cx.diags.push(
                         Diagnostic::error(
@@ -675,7 +679,17 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
         through: format!("`{trait_name}`"),
         declared: None,
     };
-    clauses_within(cx, &ceiling, want, got);
+    if !got.entry_point {
+        return clauses_within(cx, &ceiling, want, got);
+    }
+    // A handler says of the program's statics what no library can: whoever calls what may run it reads
+    // that of the handler (`steps/ties/calls.rs`, spec §3.1).
+    let mut of_args = got.clone();
+    of_args.kills.retain(|p| {
+        p.module.is_empty()
+            && (p.root.name == "self" || got.params.iter().any(|x| x.name == p.root.name))
+    });
+    clauses_within(cx, &ceiling, want, &of_args);
 }
 
 /// An override's clauses promise no more than the method it overrides (spec §6.7, §7.3,
@@ -907,12 +921,14 @@ fn signature_differs(cx: &Ctx, want: &FnSig, got: &FnSig) -> Option<String> {
         return Some(format!("takes {g} {}, but the trait declares {w}", plural(g, "parameter")));
     }
     for (i, (w, g)) in want.params.iter().zip(&got.params).enumerate() {
-        if w.ty != g.ty || !ty::same_clauses(&w.ty, &g.ty) {
+        // One that names no type was reported where it is written.
+        if !g.ty.mentions_error() && (w.ty != g.ty || !ty::same_clauses(&w.ty, &g.ty)) {
             let (wn, gn) = (type_name(cx.res, &w.ty), type_name(cx.res, &g.ty));
             return Some(format!("parameter {} is `{gn}`, but the trait declares `{wn}`", i + 1));
         }
     }
-    if want.ret != got.ret || !ty::same_clauses(&want.ret, &got.ret) {
+    let known = !got.ret.mentions_error();
+    if known && (want.ret != got.ret || !ty::same_clauses(&want.ret, &got.ret)) {
         let (wn, gn) = (type_name(cx.res, &want.ret), type_name(cx.res, &got.ret));
         return Some(format!("returns `{gn}`, but the trait declares `{wn}`"));
     }

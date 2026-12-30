@@ -47,6 +47,9 @@ pub(crate) struct Sig {
     pub only_given: RefCell<Vec<(Ty, bool)>>,
     /// The same with more said of the types written, where a call knows them (`Walk::spelled_out`).
     pub spelled_out: OnceCell<Option<Rc<Sig>>>,
+    /// The events of a library that it says it may call, by the bounds of its type parameters, each
+    /// with the type whose handler runs (spec §3.1).
+    pub runs: Vec<(SymbolId, Ty)>,
 }
 
 fn open_params(sig: &FnSig) -> Vec<bool> {
@@ -131,6 +134,12 @@ impl Walk<'_> {
         }
     }
 
+    /// What handles `event` for the state `of`: the program's, or the library's own body for one that
+    /// may be left out.
+    pub(super) fn handler_sig(&self, event: SymbolId, of: &Ty, method: &str) -> Option<Sig> {
+        self.trait_sig(event, of, method, None, None)
+    }
+
     /// `method` of `trait_sym` on an `of`: the implementation's own, where that is known.
     fn trait_sig(
         &self,
@@ -144,6 +153,7 @@ impl Walk<'_> {
         if let Some((index, map)) = table.resolve_impl(trait_sym, of, method, arg, ret) {
             let imp = &table.impls()[index];
             if let Some(sig) = imp.methods.get(method) {
+                let runs = self.events_of(&imp.generics, &map);
                 return Some(Sig {
                     sig: Rc::new(self.at_types(sig, &map, Some(of))),
                     module: imp.module,
@@ -157,6 +167,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    runs,
                     open: open_params(sig),
                     written: written_types(sig),
                     written_ret: sig.ret.clone(),
@@ -183,8 +194,27 @@ impl Walk<'_> {
             clauses: RefCell::default(),
             only_given: RefCell::default(),
             spelled_out: OnceCell::new(),
+            runs: Vec::new(),
             open: Vec::new(),
         })
+    }
+
+    /// The events that the bounds of `params` name, each with what `map` has for the parameter.
+    fn events_of(
+        &self,
+        params: &[dz_check::ParamDef],
+        map: &HashMap<u32, Ty>,
+    ) -> Vec<(SymbolId, Ty)> {
+        let mut out = Vec::new();
+        for p in params {
+            let Some(of) = map.get(&p.param.id) else { continue };
+            for b in self.table().bounds_of(&p.param) {
+                if self.places.res.symbol(b.trait_sym).name.starts_with(dz_ast::EVENT) {
+                    out.push((b.trait_sym, of.clone()));
+                }
+            }
+        }
+        out
     }
 
     /// The arguments a parameter's bound gives the trait.
@@ -253,6 +283,8 @@ impl Walk<'_> {
                 table.type_params(home).iter().map(|p| p.param.id).zip(type_args).collect();
             map.extend(sig.generics.iter().map(|p| p.param.id).zip(method_args.iter().cloned()));
             let any_body = is_trait(home) || sig.dispatch != dz_ast::Dispatch::Static;
+            let mut runs = self.events_of(table.type_params(home), &map);
+            runs.extend(self.events_of(&sig.generics, &map));
             Sig {
                 sig: Rc::new(self.at_types(sig, &map, self_ty.as_ref())),
                 module: self.places.res.symbol(home).module,
@@ -266,6 +298,7 @@ impl Walk<'_> {
                 clauses: RefCell::default(),
                 only_given: RefCell::default(),
                 spelled_out: OnceCell::new(),
+                runs,
                 open: open_params(sig),
                 written: written_types(sig),
                 written_ret: sig.ret.clone(),
@@ -361,6 +394,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    runs: Vec::new(),
                     // It may be of a function that knows nothing of what it is given.
                     open: vec![true; params.len()],
                     written: params.to_vec(),
@@ -394,6 +428,7 @@ impl Walk<'_> {
             clauses: RefCell::default(),
             only_given: RefCell::default(),
             spelled_out: OnceCell::new(),
+            runs: Vec::new(),
             open: Vec::new(),
             written: written_types(sig),
             written_ret: sig.ret.clone(),
@@ -440,6 +475,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    runs: Vec::new(),
                     open: Vec::new(),
                     written: written_types(sig),
                     written_ret: sig.ret.clone(),
@@ -471,6 +507,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    runs: Vec::new(),
                     open: Vec::new(),
                     written: params.clone(),
                     written_ret: ret.clone(),

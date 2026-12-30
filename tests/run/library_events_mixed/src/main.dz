@@ -1,0 +1,26 @@
+// Handlers in several files, of two libraries that each have an event `frame`, and one of them runs
+// its own from a method the program calls (spec §3.1, D-0282).
+
+struct Bag<V> {
+    pub all: List<V>
+}
+
+struct Game {
+    pub bag: Bag<String>
+    pub n:   i32 = 0
+}
+
+on start() -> Game {
+    return Game{ bag: Bag<String>{ all: [String("x")] } }
+}
+
+on tick(g: &mut Game) -> Flow {
+    let r = bee::Runner{}
+    println!("sum {}", r.run(g))
+    return a::tick(g)
+}
+
+on bee::frame(g: &mut Game, done: view fn(i32) -> i32) -> i32 {
+    g.n += 1
+    return done(g.n)
+}

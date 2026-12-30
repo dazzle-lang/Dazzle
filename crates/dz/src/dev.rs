@@ -395,7 +395,8 @@ impl Session {
             (Some(0), _) => format!("the program has ended; {next}"),
             (_, Some(what)) => format!("the program crashed: {what}; {next}"),
             (Some(n), None) => format!("the program ended with {n}; {next}"),
-            (None, None) => format!("the program was stopped; {next}"),
+            // Off Windows a panic ends it by a signal, as someone who stops it does.
+            (None, None) => format!("the program ended with {status}; {next}"),
         })
     }
 

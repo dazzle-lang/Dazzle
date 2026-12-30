@@ -1,0 +1,13 @@
+sum 30
+macro 2
+named x
+named y
+picked 2
+big 1 2
+sum 70
+macro 4
+named x
+named y
+named y
+picked 2
+big 2 3

@@ -821,7 +821,9 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   kills are no caller's own: every caller names them in its clause too, up to an entry point
   (`on start`, a `#[test]` or a `#[bench]`), which needs no clause for them because nothing called
   it. A function's clause names only a static every caller can see, so a `pub` function's
-  names a `pub` static (`DZ0563`). A result tied to one says so with `in`:
+  names a `pub` static (`DZ0563`). The handler of a library's event (§3.1) names them as well, whether
+  `pub` or not: a call that runs the program's handlers kills what their clauses name of statics.
+  A result tied to one says so with `in`:
   `fn first() -> &i32 in SCORES.list@items`. A kill of a static inside `unsafe` is vouched for
   there, and is no kill a clause must name. (D-0094) The function given to `spawn` (§22.11) is an
   entry point too, for the kills of `#[thread_local]` statics alone: they are the new thread's own,

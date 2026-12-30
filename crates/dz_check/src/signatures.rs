@@ -56,10 +56,11 @@ impl<'a> Ctx<'a> {
         sig.part_left_out = f.part_left_out;
         sig.no_return = attrs.iter().any(|a| a.name.name == "no_return");
         sig.no_heap = attrs.iter().find(|a| a.name.name == "no_heap").map(|a| a.span);
-        // Only a function at module level can be one; its caller passes its symbol.
-        sig.entry_point = sym.is_some()
-            && (f.is_event()
-                || attrs.iter().any(|a| matches!(a.name.name.as_str(), "test" | "bench")));
+        // Only a function at module level can be a test; its caller passes its symbol. The handler
+        // of a library's event is in the implementation it was made.
+        sig.entry_point = f.is_event()
+            || sym.is_some()
+                && attrs.iter().any(|a| matches!(a.name.name.as_str(), "test" | "bench"));
         sig
     }
 

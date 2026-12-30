@@ -89,6 +89,10 @@ fn item_kind<H: Hooks>(h: &mut H, item: &mut Item) {
                 }
             }
         }
+        ItemKind::Events(e) => {
+            generics(h, &mut e.generics);
+            members(h, &mut e.items);
+        }
         ItemKind::Trait(t) => {
             generics(h, &mut t.generics);
             for p in &mut t.supertraits {

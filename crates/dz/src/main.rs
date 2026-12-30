@@ -847,7 +847,10 @@ fn cmd_placements(
             let Some(file) = map.try_get(body.file).filter(|f| f.path().is_file()) else {
                 continue;
             };
-            sites.extend(body.sites.iter().map(|s| (file, s)));
+            // Not the call a library's event is to its handler, which nobody wrote.
+            let to_a_handler = format!("::{}", dz_ast::EVENT);
+            let written = body.sites.iter().filter(|s| !s.callee.contains(&to_a_handler));
+            sites.extend(written.map(|s| (file, s)));
         }
     }
     sites.sort_by_key(|(file, s)| (file.name(), s.span.start));

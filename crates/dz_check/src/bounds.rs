@@ -228,6 +228,12 @@ impl Ctx<'_> {
             if self.table.implements(chosen, &wanted) {
                 continue;
             }
+            // What a library's `on tick` and its events ask of the state they are lent. All of them
+            // are missing, or none.
+            if self.res.symbol(bound.trait_sym).name.starts_with(dz_ast::EVENT) {
+                self.no_handlers(def, chosen, span);
+                return false;
+            }
             let t = self.name_of(chosen);
             let shown = self.trait_ref_name(&wanted);
             let p = def.name();

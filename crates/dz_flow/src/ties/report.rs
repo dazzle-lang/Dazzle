@@ -1113,7 +1113,10 @@ pub fn report(
     let mut new_ties = NewTies::default();
     let mut tied: Option<Vec<String>> = Some(Vec::new());
     let mut beyond = None;
-    for p in &needed {
+    // The handler of an event ends all it is lent, and nobody writes so (§3.1).
+    let lent =
+        |p: &Place| sig.entry_point && p.steps.is_empty() && super::static_of(p.local).is_none();
+    for p in needed.iter().filter(|p| !lent(p)) {
         let (path, held) = tie_path_held(table, res, body, p);
         beyond = beyond.or_else(|| beyond_trait(body, table, res, sig, &path));
         let s = dz_ast::dump::tie_path_str(&path);
@@ -1376,6 +1379,10 @@ fn beyond_trait(
     let position =
         |s: &FnSig, root: &str| s.params.iter().position(|p| p.name == root).map_or(0, |i| i + 1);
     let mine = position(sig, &path.root.name);
+    // The handler of an event says itself what it ends of a static, and callers see it (§3.1).
+    if sig.entry_point && mine == 0 {
+        return None;
+    }
     let steps = |p: &dz_ast::TiePath| {
         let shown = dz_ast::dump::tie_path_str(p);
         shown.strip_prefix(p.root.name.as_str()).unwrap_or(&shown).to_owned()

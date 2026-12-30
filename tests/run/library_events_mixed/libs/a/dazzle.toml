@@ -1,0 +1,9 @@
+[module]
+name    = "a"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[flags]
+QUIET = false

@@ -336,6 +336,22 @@ on tick(game: &mut Game) -> Flow {
 }
 ```
 
+A library may have events of its own. `on sdl::frame(game: &mut Game) -> Flow { … }` handles the event `frame` of the
+library `sdl`, whose `on tick` then runs the program, so it writes none. `dz api sdl` lists them, each with what it is
+given; one shown with `{}` may be left out. A library declares them so:
+
+```dz
+pub events<T> {
+    frame(state: &mut T) -> Flow
+    resized(state: &mut T, w: i32, h: i32) {}
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    resized(state, 80, 60)
+    return frame(state)
+}
+```
+
 `dz dev` runs such a program and stays: `dz dev reload`, from another terminal, builds what has changed, puts
 it in between two ticks with the state kept, and prints the build's errors or what became of it.
 

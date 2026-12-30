@@ -1,0 +1,13 @@
+import a::{ Kind }
+
+on a::frame(g: &mut Game, k: Kind, info: &a::Info<i32>) -> Flow {
+    let big = switch k {
+        case Small { "small" }
+        case Big { "big" }
+    }
+    println!("{} {} {}", big, info.v, g.bag.all.len())
+    if info.v == 2 {
+        return .Stop
+    }
+    return .Continue
+}

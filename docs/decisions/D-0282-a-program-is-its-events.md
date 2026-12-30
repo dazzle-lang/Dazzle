@@ -16,6 +16,9 @@ The user's calls, 2026-12-30, after several shapes were turned down.
 4. **A library declares events**, `pub events<T> { frame(state: &mut T) -> Flow  input(state: &mut T, ev: &Event) {} }`, `T` being
    the program's state, and brings the `on tick` that calls them. A program handles them by the library's name, `on
    sdl::frame(game: &mut Game) -> Flow { … }`. Where two libraries both bring an `on tick`, the program writes its own (T-1581).
+   What was settled in building it: an event may take and give back anything, and fail; a library built on another handles
+   that one's for any state, `on sdl::frame<T>(…)`, and a program that uses both runs on the one `on tick` they share; and
+   a library's own function that calls an event says so of its type parameter, `fn poll<T: events>(state: &mut T)`.
 5. **`dz dev`** stays running. A reload is asked for from another terminal, `dz dev reload`, which an agent can send; a save
    does it only with `--watch`. The keyboard is the program's, all of it: `dz dev` took `r`, `s` and `q` typed in its window at
    first, which a program that reads its input then never got (the user, 2026-12-30). `dz run` and a release build have none of it.

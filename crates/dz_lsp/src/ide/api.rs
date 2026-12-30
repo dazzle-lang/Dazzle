@@ -100,7 +100,7 @@ pub fn api_modules(a: &Analysis) -> Vec<ApiModule> {
 
 /// Whether another module may name it. `with_vis` has put the visibility on every header.
 fn public(d: &Decl) -> bool {
-    d.header.starts_with("pub ")
+    d.header.starts_with("pub ") || (d.header.starts_with(dz_ast::EVENT) && !d.name.contains(' '))
 }
 
 fn item(file: FileId, d: &Decl) -> ApiItem {
@@ -196,7 +196,7 @@ impl Query<'_> {
         for imp in self.table.map(|t| t.impls()).unwrap_or_default() {
             if matches!(imp.self_ty, Ty::Named { sym, .. } if sym == owner) {
                 let name = self.res.symbol(imp.trait_ref.trait_sym).name.clone();
-                if !out.contains(&name) {
+                if !out.contains(&name) && !name.starts_with(dz_ast::EVENT) {
                     out.push(name);
                 }
             }

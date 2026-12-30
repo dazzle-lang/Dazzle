@@ -1538,7 +1538,7 @@ fn member_sort(kind: SymbolKind) -> MemberSort {
 fn describe_item(item: &Item) -> Option<(&Ident, SymbolKind, Vec<MemberSymbol>)> {
     Some(match &item.kind {
         // Removed by the driver before resolution runs (spec §12.10).
-        ItemKind::CfgIf(_) => return None,
+        ItemKind::CfgIf(_) | ItemKind::Events(_) => return None,
         ItemKind::Fn(f) => (&f.name, SymbolKind::Fn, Vec::new()),
         ItemKind::Const(c) => (&c.name, SymbolKind::Const, Vec::new()),
         ItemKind::Static(s) => (&s.name, SymbolKind::Static, Vec::new()),

@@ -229,6 +229,15 @@ impl<'a> Places<'a> {
         p
     }
 
+    /// Every static the body has met so far.
+    pub fn statics(&self) -> Vec<Place> {
+        let roots = self.roots.borrow();
+        let mut met: Vec<Place> =
+            (roots.iter()).filter(|(r, _)| matches!(r, Root::Static(_))).map(|(_, p)| *p).collect();
+        met.sort_by_key(|p| p.0);
+        met
+    }
+
     pub fn forever(&self) -> Place {
         self.root(Root::Forever, &Ty::Error, false)
     }

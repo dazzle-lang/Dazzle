@@ -99,6 +99,7 @@ impl Walk<'_> {
                 clauses: RefCell::default(),
                 only_given: RefCell::default(),
                 spelled_out: OnceCell::new(),
+                runs: sig.runs.clone(),
             }))
         };
         sig.spelled_out.get_or_init(find).clone()

@@ -723,7 +723,7 @@ impl<'a> Ctx<'a> {
         };
         match &item.kind {
             // Removed by the driver before this phase (spec §12.10).
-            ItemKind::CfgIf(_) => {}
+            ItemKind::CfgIf(_) | ItemKind::Events(_) => {}
             ItemKind::Struct(s) => {
                 // A type's parameters are in scope for every one of its members (§8.1).
                 self.push_declared_params(sym);

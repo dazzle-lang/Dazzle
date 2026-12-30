@@ -1219,7 +1219,8 @@ fn static_root(scope: &Scope<'_>, path: &TiePath) -> Option<SymbolId> {
 fn static_visible(scope: &Scope<'_>, sym: SymbolId, path: &TiePath) -> Result<Ty, Error> {
     let s = scope.res.symbol(sym);
     let vis = if s.vis == Vis::Public { Vis::Public } else { Vis::Module };
-    if !Walker::of(scope).sees_item(s.module, vis) {
+    // Nothing calls the handler of an event but its library, which names nothing of the program (§3.1).
+    if !scope.sig.entry_point && !Walker::of(scope).sees_item(s.module, vis) {
         return Err(error(
             codes::TIE_PATH_NOT_VISIBLE,
             path.root.span,

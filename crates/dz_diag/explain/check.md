@@ -3257,6 +3257,11 @@ A program has two events, written in its own module (spec §3.1). `on start` mak
 the program. The state may be of any type that holds no reference, since it lives as long as the program. `on tick`
 cannot fail, as nobody would have its error: it handles it, and goes on or stops.
 
+A library may declare more, `pub events<T> { frame(state: &mut T) -> Flow }`, and a program handles each by the
+library's name, `on win::frame(game: &mut Game) -> Flow { … }`: once, of the form the library calls it with. The ones
+with no body in the library must be handled. The library's own `on tick` then runs the program; where two libraries bring
+one, write yours and call each, `win::tick(game)`.
+
 ```dz
 struct Game {
     pub score: i32 = 0

@@ -1,0 +1,5 @@
+frame 1
+line 1 after 1 frames
+resized to 80x60, and nobody minds
+frame 2
+line 2 after 2 frames

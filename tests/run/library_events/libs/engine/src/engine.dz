@@ -1,0 +1,29 @@
+// Built on the window: it handles that one's `frame`, and has events of its own. It brings no
+// `on tick`, so a program that handles its events runs on the window's.
+
+/// What the engine asks of the state it is lent.
+pub trait Named {
+    fn name(&self) -> String
+}
+
+pub events<T: Named> {
+    /// What takes time to load, and may fail.
+    load(state: &mut T, what: &str) !-> i32
+    update(state: &mut T, dt: f32, loaded: &mut List<i32>) -> Flow
+}
+
+static AT: i32 = 0
+
+on win::frame<T: Named>(state: &mut T) -> Flow {
+    AT += 1
+    let mut loaded = List<i32>()
+    let what = format!("level {}", AT)
+    let n = load(state, what.as_str()) or { e ->
+        println!("{} has no {}: {}", state.name(), what, e.message)
+        0
+    }
+    loaded.push(n)
+    let flow = update(state, 0.5, &mut loaded)
+    println!("{} parts, the last {}", loaded.len(), loaded[loaded.len() - 1])
+    return flow
+}

@@ -1,0 +1,8 @@
+[module]
+name    = "library_events_mixed"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+a = { path = "libs/a" }
+bee = { path = "libs/b" }

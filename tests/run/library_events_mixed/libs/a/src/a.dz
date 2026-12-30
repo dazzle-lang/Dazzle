@@ -1,0 +1,54 @@
+pub struct Info<V> {
+    pub v: V
+}
+
+pub enum Kind {
+    Small
+    Big
+}
+
+macro shout -> stmt {
+    pattern { ( $e: expr ) }
+    expand {
+        println!("macro {}", $e)
+    }
+}
+
+/// Events within an `#if`, one with a macro in what it does by itself, and some that give back more
+/// than a `Flow`.
+pub events<T> {
+    /// Comes at each step.
+    frame(state: &mut T, k: Kind, info: &Info<i32>) -> Flow
+    #if !QUIET {
+        checked(state: &mut T, n: i32) {
+            shout!(n * 2)
+        }
+    } #else {
+        checked(state: &mut T, n: i32) {
+            println!("release {}", n * 2)
+        }
+    }
+    names(state: &mut T) -> List<String> {
+        return [String("none of its own")]
+    }
+    pick(state: &mut T, xs: &List<i32>) -> i32? {
+        return none
+    }
+}
+
+static STEP: i32 = 0
+
+on tick<T>(state: &mut T) -> Flow {
+    STEP += 1
+    checked(state, STEP)
+    for &n in names(state) {
+        println!("named {}", n)
+    }
+    let xs: List<i32> = [1, 2, 3]
+    if let v = pick(state, &xs) {
+        println!("picked {}", v)
+    } else {
+        println!("nothing picked")
+    }
+    return frame(state, .Big, &Info<i32>{ v: STEP })
+}

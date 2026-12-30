@@ -175,9 +175,11 @@ fn decl_name(kind: &ItemKind) -> Option<&Ident> {
         ItemKind::Const(c) => Some(&c.name),
         ItemKind::Static(s) => Some(&s.name),
         ItemKind::Macro(m) => Some(&m.name),
-        ItemKind::Impl(_) | ItemKind::CfgIf(_) | ItemKind::MacroInvocation(_) | ItemKind::Error => {
-            None
-        }
+        ItemKind::Impl(_)
+        | ItemKind::Events(_)
+        | ItemKind::CfgIf(_)
+        | ItemKind::MacroInvocation(_)
+        | ItemKind::Error => None,
     }
 }
 

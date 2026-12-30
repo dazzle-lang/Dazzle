@@ -1,0 +1,12 @@
+on a::names(g: &mut Game) -> List<String> {
+    g.bag.all.push(String("y"))
+    let mut out = List<String>()
+    for &s in g.bag.all {
+        out.push(s.clone())
+    }
+    return out
+}
+
+on a::pick(_g: &mut Game, xs: &List<i32>) -> i32? {
+    return xs[1]
+}

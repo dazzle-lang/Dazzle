@@ -28,8 +28,10 @@ pub(crate) struct Own {
     first: RefCell<State>,
     /// What it may end.
     kills: Vec<(Kind, Place)>,
-    /// Whether nothing that has a view into a static calls it: `main`, a test, a bench.
+    /// Whether the caller has no view of what it lends: an event, a test, a bench.
     is_entry: bool,
+    /// Whether nothing that has a view into a static calls it: one of those that no library's is.
+    is_uncalled: bool,
 }
 
 impl Walk<'_> {
@@ -63,7 +65,10 @@ impl Walk<'_> {
                 }
             }
             let is_entry = sig.as_ref().is_some_and(|s| s.sig.entry_point);
-            Own { sig, bind, first: RefCell::new(first), kills, is_entry }
+            // A library's function calls the handler of its event, and may be called by one that has a
+            // view of a static.
+            let is_uncalled = is_entry && matches!(self.body.owner, BodyOwner::Fn(_));
+            Own { sig, bind, first: RefCell::new(first), kills, is_entry, is_uncalled }
         })
     }
 
@@ -82,7 +87,7 @@ impl Walk<'_> {
             // An event's is lent the program's state, which nothing else has a view of (§3.1).
             Root::Caller(_) if !own.is_entry => {}
             // What `unsafe` does to a static is vouched for there (D-0094).
-            Root::Static(_) if !own.is_entry && !at.is_unsafe => {}
+            Root::Static(_) if !own.is_uncalled && !at.is_unsafe => {}
             _ => return,
         }
         // What an `Rc` refers to is reached through a guard, which keeps it (spec §14.5): to let

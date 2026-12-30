@@ -134,9 +134,78 @@ impl Drop for Shop {
   and `Process::exit(code)` ends it with another code. `on tick` cannot fail: it handles the error.
 
 No code calls an event, so it is never `pub`, and each has one handler. `on` is a name everywhere else. An event
-by another name, of another form, or in a module that is not the program's is an error (`DZ0938`). A library
+by another name or of another form is an error (`DZ0938`). A library
 that C uses may have an `on start` that gives nothing and cannot fail, which its init runs (§15.5), and no
 `on tick`. `fn main`, where a program started until r538, is an error (`DZ0939`), and `dz fix` rewrites it.
+
+**A library declares events of its own**, which a program that uses it handles by the library's name. The
+library says when each happens, and never knows what the state is: it calls it `T`. (D-0282)
+
+```dz
+// The library `win`.
+pub struct Event {
+    pub key: i32
+}
+
+pub events<T> {
+    /// A key was pressed.
+    input(state: &mut T, ev: &Event) {}
+    /// It is time to draw.
+    frame(state: &mut T) -> Flow
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    let ev = Event{ key: 32 }
+    input(state, &ev)
+    return frame(state)
+}
+```
+
+```dz
+// A program that uses it.
+struct Game {
+    pub jumps: i32 = 0
+}
+
+on start() -> Game {
+    return Game{}
+}
+
+on win::input(game: &mut Game, ev: &win::Event) {
+    if ev.key == 32 {
+        game.jumps += 1
+    }
+}
+
+on win::frame(game: &mut Game) -> Flow {
+    println!("{} jumps", game.jumps)
+    return .Stop
+}
+```
+
+```text output
+1 jumps
+```
+
+- **`pub events<T> { … }`**, one block to a library, lists them. Each is lent the state first, as `&mut T`, and
+  may take and give back anything a function may, a failure too (`!->`). One with a body, `{}` or what it does
+  by itself, may be left out by the program; one without must be handled. An `#if` may stand around some.
+- **The library calls an event by its own name**, `frame(state)`. Only its `on tick<T>` can, and a function that
+  says its `T` is such a state, `fn poll<T: events>(state: &mut T)`.
+- **`on tick<T>(state: &mut T) -> Flow`** in a library is the `on tick` of a program that handles its events and
+  writes none. Where the handled events are of two libraries that each bring one, the program writes its own, and
+  calls each in the order it wants, `win::tick(game)`; leaving it out is an error that shows it.
+- **A library built on another** handles that one's events for any state, `on win::frame<T>(state: &mut T) -> Flow`,
+  and may have its own beside them. A program uses it with nothing said of the first. `events<T: Named>` asks more
+  of the state, a trait the program implements for it (§8.1).
+- **An event may do anything to the state**, so no reference into it lives across one (§6.7), and all of them run on the
+  main thread (§22.5).
+- **A handler that ends what a static holds says so**, `-> Flow kills NAMES`, as a function does (§6.7). A program that
+  calls `win::tick(game)` itself then keeps no reference into `NAMES` over the call. A library cannot know what its
+  handlers end, so it keeps no reference into any static over an event. What calls events is called, and never kept as
+  a value (`DZ0938`).
+
+A handler of an event the library does not have, a second one, or one of another form is `DZ0938` too.
 
 **`dazzle` says which versions of Dazzle a module is for**, and one read by another is an error
 (`DZ0011`), before anything else is said of the program. `"0.5"` is 0.5.0 or

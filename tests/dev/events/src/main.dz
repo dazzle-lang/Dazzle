@@ -1,0 +1,18 @@
+// Runs on a library's `on tick` (spec §3.1, §17.6): `crates/dz/tests/dev.rs` changes a handler, adds
+// one the library did without, and changes the library.
+
+struct State {
+    pub n:     i32 = 0
+    pub sum:   i32 = 0
+    pub greet: String
+}
+
+on start() -> State {
+    return State{ greet: String("made-by-v1") }
+}
+
+on pace::beat(s: &mut State, tick: i32) -> Flow {
+    s.n += 1
+    println!("v1 n={} tick={} sum={} greet={}", s.n, tick, s.sum, s.greet)
+    return .Continue
+}

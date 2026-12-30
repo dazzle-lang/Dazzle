@@ -386,6 +386,37 @@ fn a_program_ends_where_its_dz_dev_is_killed() {
     dev.wait("the state's drop", |l| l == "dropped");
 }
 
+/// A handler, one the library did without until now, and the library that calls them (T-1581).
+#[test]
+fn a_library_s_events_are_new_code_too() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("events", "events", &[]);
+    let one = dev.first("v1");
+    assert_eq!((&*one["sum"], &*one["tick"]), ("0", &*one["n"]), "{one:?}");
+
+    dev.edit(&[
+        ("v1 n=", "v2 n="),
+        (
+            "on pace::beat(",
+            "on pace::left_out(s: &mut State, by: i32) {\n    s.sum += by\n}\n\non pace::beat(",
+        ),
+    ]);
+    dev.swap();
+    let two = dev.first("v2");
+    assert!(number(&two, "n") > 1 && number(&two, "sum") >= 5, "{two:?}");
+    assert_eq!((&*two["greet"], &*two["tick"]), ("made-by-v1", &*two["n"]), "{two:?}");
+
+    let library = dev.dir.join("libs/pace/src/pace.dz");
+    let text = std::fs::read_to_string(&library).unwrap();
+    std::fs::write(&library, text.replace("TICKS * 1", "TICKS * 1000")).unwrap();
+    dev.edit(&[("v2 n=", "v3 n=")]);
+    dev.swap();
+    let three = dev.first("v3");
+    assert_eq!(number(&three, "tick"), number(&three, "n") * 1000, "{three:?}");
+}
+
 /// What is typed is the program's, all of it: `dz dev` kept `r`, `s` and `q` for itself, and a
 /// program that asked its user a question never got those answers (spec §17.6, D-0282).
 #[test]

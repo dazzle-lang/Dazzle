@@ -682,11 +682,20 @@ fn profile_name(g: &Gen<'_>, owner: &BodyOwner) -> Option<String> {
         BodyOwner::Ctor { owner, .. } => format!("{}::constructor", path(*owner)),
         BodyOwner::Copy(s) => format!("{}::copy", path(*s)),
         BodyOwner::Drop(s) => format!("{}::drop", path(*s)),
-        BodyOwner::ImplMethod { imp, name } => match &g.table.impls().get(*imp as usize)?.self_ty {
-            Ty::Named { sym, .. } => format!("{}::{name}", path(*sym)),
-            // A built-in type's, `str::text`, by the type as it is written.
-            ty => format!("{}::{name}", dz_check::type_name(g.res, ty)),
-        },
+        BodyOwner::ImplMethod { imp, name } => {
+            let imp = g.table.impls().get(*imp as usize)?;
+            match (&imp.self_ty, name.strip_prefix(dz_ast::EVENT)) {
+                // The handler of a library's event, `game::on sdl::frame` (spec §3.1).
+                (_, Some(event)) => {
+                    let module = |m| &g.ws.module(m).name;
+                    let of = module(g.res.symbol(imp.trait_ref.trait_sym).module);
+                    format!("{}::{}{of}::{event}", module(imp.module), dz_ast::EVENT)
+                }
+                (Ty::Named { sym, .. }, None) => format!("{}::{name}", path(*sym)),
+                // A built-in type's, `str::text`, by the type as it is written.
+                (ty, None) => format!("{}::{name}", dz_check::type_name(g.res, ty)),
+            }
+        }
         BodyOwner::Closure { parent, index } => {
             format!("{}::{{closure {index}}}", profile_name(g, parent)?)
         }

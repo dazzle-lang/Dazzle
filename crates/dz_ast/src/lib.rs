@@ -164,6 +164,9 @@ pub enum ItemKind {
     /// kept here, for the formatter and the editor; the driver keeps only the active one
     /// before resolution.
     CfgIf(CfgIf<Item>),
+    /// `pub events<T> { frame(state: &mut T) -> Flow }`: what a library calls and the program
+    /// that uses it writes (spec §3.1). Traits and functions take its place before resolution.
+    Events(EventsDecl),
     /// `macro machine -> decl { … }` (spec §12.1).
     Macro(MacroDecl),
     /// `#machine Foo(…) { … }` — replaced by its expansion before resolution (spec §12.5).
@@ -527,6 +530,17 @@ pub struct TraitDecl {
     pub generics: Generics,
     /// `trait Ord : Eq`
     pub supertraits: Vec<Path>,
+    pub items: Vec<Member>,
+}
+
+#[derive(Clone, Debug)]
+pub struct EventsDecl {
+    pub span: Span,
+    /// `events`, the word, where a diagnostic about the whole points.
+    pub name: Ident,
+    /// `<T>`, the program's state, which the library does not know.
+    pub generics: Generics,
+    /// Each event, a function by its own name; one with a body may be left out by a program.
     pub items: Vec<Member>,
 }
 

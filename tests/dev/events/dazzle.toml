@@ -1,0 +1,7 @@
+[module]
+name    = "events"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+pace = { path = "libs/pace" }

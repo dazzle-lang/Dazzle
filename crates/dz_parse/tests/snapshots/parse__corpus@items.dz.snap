@@ -271,6 +271,32 @@ fn caption(s: const str, fallback: const str) -> const str
   block
     return
       path s
+pub events<T: Named>
+  fn input(state: &mut T, ev: &Event)
+    block
+  fn frame(state: &mut T) -> Flow
+  fn load(state: &mut T, what: &str) !-> i32
+  #if TOUCH
+    fn touch(state: &mut T, x: f32, y: f32)
+      block
+event on tick<T>(state: &mut T) -> Flow
+  block
+    let events
+      int 1
+    return
+      call
+        path frame
+        path state
+fn poll<T: events>(state: &mut T)
+  block
+event on sdl::frame(game: &mut Game) -> Flow
+  block
+    return
+      .Stop
+event on win::frame<T: Named>(state: &mut T) -> Flow
+  block
+    return
+      .Stop
 
 === DIAGNOSTICS ===
 (none)

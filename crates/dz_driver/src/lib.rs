@@ -441,6 +441,13 @@ pub fn analyse_selecting(
         HashMap::new()
     };
 
+    // A library's events, and what handles them, become the traits and functions they are.
+    if !diags.has_errors() {
+        dz_macro::write_events(&ws, &mut files, &mut diags);
+    } else if mode == Mode::Editor {
+        dz_macro::write_events(&ws, &mut files, &mut quiet);
+    }
+
     // Declarations in a body go to module level, once `#if` and macros have written every
     // one there will be, so resolution and everything after see them only there (D-0172).
     let lifted = if mode == Mode::Editor || !diags.has_errors() {

@@ -364,6 +364,7 @@ impl Stripper<'_> {
         match &mut item.kind {
             ItemKind::Fn(f) => self.fn_decl(f),
             ItemKind::Struct(s) => s.members = self.members(std::mem::take(&mut s.members)),
+            ItemKind::Events(e) => e.items = self.members(std::mem::take(&mut e.items)),
             ItemKind::Trait(t) => t.items = self.members(std::mem::take(&mut t.items)),
             ItemKind::Impl(i) => i.items = self.members(std::mem::take(&mut i.items)),
             ItemKind::Const(c) => self.expr(&mut c.value),

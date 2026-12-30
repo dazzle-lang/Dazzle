@@ -230,7 +230,70 @@ pub fn decls(text: &str, ast: &SourceFileAst) -> Vec<Decl> {
             &mut items,
         );
     }
-    items.into_iter().filter_map(|item| item_decl(text, item)).collect()
+    // A library's event is a trait and the function that calls it, of one name (spec §3.1): one
+    // declaration, as it was written.
+    let events: HashSet<Span> = items
+        .iter()
+        .filter_map(|i| match &i.kind {
+            ItemKind::Trait(t) if is_event(&t.name) => Some(t.name.span),
+            _ => None,
+        })
+        .collect();
+    let calls = |i: &Item| matches!(&i.kind, ItemKind::Fn(f) if events.contains(&f.name.span));
+    items.into_iter().filter(|i| !calls(i)).filter_map(|item| item_decl(text, item)).collect()
+}
+
+fn is_event(name: &Ident) -> bool {
+    name.name.starts_with(dz_ast::EVENT)
+}
+
+/// What a library's event and its handler are written as, where `item` is what is made of one:
+/// `Some(None)` for what nobody wrote.
+fn event_decl(text: &str, item: &Item) -> Option<Option<Decl>> {
+    let written = |at: Span| {
+        let src = text.get(at.start as usize..at.end as usize).unwrap_or_default();
+        src.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let of = |m: &Member, name: String, before: &str| {
+        let MemberKind::Fn(f) = &m.kind else { return None };
+        let mut d = fn_decl(text, f, DeclKind::Function, doc_text(text, &m.docs));
+        (d.name, d.span) = (name, m.span);
+        d.header.insert_str(0, before);
+        Some(d)
+    };
+    match &item.kind {
+        ItemKind::Trait(t) if is_event(&t.name) => {
+            let m = t.items.first()?;
+            let mut d = of(m, written(t.name.span), dz_ast::EVENT)?;
+            // One a program may leave out says so as its declaration does.
+            if matches!(&m.kind, MemberKind::Fn(f) if f.body.is_some()) {
+                d.header.push_str(" {}");
+            }
+            Some(Some(d))
+        }
+        ItemKind::Impl(i) => {
+            let event = i.trait_path.as_ref()?.segments.last()?;
+            if !is_event(&event.name) {
+                return None;
+            }
+            Some(i.items.first().and_then(|m| of(m, written(event.name.span), "")))
+        }
+        ItemKind::Fn(f) => match (f.name.name.as_str(), written(f.name.span).as_str()) {
+            // What a program's own `on tick` calls a library's by.
+            ("tick", dz_ast::EVENT_TICK) => {
+                let mut d = fn_decl(text, f, DeclKind::Function, doc_text(text, &item.docs));
+                let end = f.ret.as_ref().map_or(f.name.span.end, |r| r.span.end);
+                d.header = format!("pub fn tick{}", header(text, f.name.span.end, end));
+                Some(Some(d))
+            }
+            // The one a program is given for the library whose event it handles.
+            (dz_ast::EVENT_TICK, w) if w.starts_with(dz_ast::EVENT) && w.contains("::") => {
+                Some(None)
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// A declaration, or — for an `#if` — the declarations in every one of its branches, so the
@@ -263,6 +326,12 @@ fn every_branch<'a, T>(
 }
 
 fn item_decl(text: &str, item: &Item) -> Option<Decl> {
+    if let Some(event) = event_decl(text, item) {
+        return event.map(|mut d| {
+            with_vis(&mut d, item.vis);
+            d
+        });
+    }
     let docs = doc_text(text, &item.docs);
     let mut d = match &item.kind {
         // Expanded by `decls` before it gets here.
@@ -310,6 +379,12 @@ fn item_decl(text: &str, item: &Item) -> Option<Decl> {
                     Decl::new(DeclKind::Variant, &v.name, v.span, header, doc_text(text, &v.docs))
                 })
                 .collect();
+            d
+        }
+        ItemKind::Events(e) => {
+            let header = braced_header(text, e.span, e.name.span);
+            let mut d = Decl::new(DeclKind::Trait, &e.name, e.span, header, docs);
+            d.children = members(text, &e.items);
             d
         }
         ItemKind::Trait(t) => {
@@ -408,7 +483,7 @@ fn with_vis(d: &mut Decl, vis: Vis) {
         Vis::Module => "pub(module) ",
         Vis::Public => "pub ",
     };
-    if !d.header.starts_with("pub") && !d.header.starts_with("protected") {
+    if !["pub", "protected", dz_ast::EVENT].iter().any(|w| d.header.starts_with(w)) {
         d.header.insert_str(0, prefix);
     }
 }
@@ -1351,6 +1426,8 @@ pub fn prepare_rename(a: &Analysis, file: FileId, offset: u32) -> Result<Span, S
             && s.file == file
             && s.span.start <= tok.span.start
             && tok.span.end <= s.span.end
+            // Of `on sdl::frame`, `sdl` is a dependency's name like any other.
+            && !text[tok.span.end as usize..s.span.end as usize].starts_with("::")
     };
     if q.res.symbols.iter().any(is_event) {
         return Err(format!("`{name}` is an event, run by that name (spec §3.1)"));
@@ -1359,6 +1436,13 @@ pub fn prepare_rename(a: &Analysis, file: FileId, offset: u32) -> Result<Span, S
         .target_at(file, &tokens, text, i)
         .and_then(|t| q.key(&t))
         .ok_or_else(|| format!("`{name}` does not name anything declared in this project"))?;
+    // From where it is called or handled: every program that handles it has the name too.
+    let event = |s: &dz_resolve::Symbol| {
+        s.name.starts_with(dz_ast::EVENT) && (s.file, s.span) == (key.0, key.1)
+    };
+    if q.res.symbols.iter().any(event) {
+        return Err(format!("`{name}` is an event, run by that name (spec §3.1)"));
+    }
     let declared = a.map.get(key.0).path();
     if is_pseudo(declared) {
         return Err(format!("`{name}` is declared by the prelude, which cannot be edited"));
@@ -2383,6 +2467,14 @@ pub fn completion(
     }
     if let Some(rest) = lead.strip_suffix("::") {
         let segments = path_segments(rest);
+        // `on sdl::`, a declaration: the events to handle (spec §3.1).
+        let line = rest.rsplit('\n').next().unwrap_or_default();
+        if line.strip_prefix(dz_ast::EVENT).is_some_and(|l| !l.contains([' ', '('])) {
+            for (q, file) in &analyses {
+                q.complete_handlers(*file, &segments, &mut out);
+            }
+            return CompletionSet { items: out.items, incomplete: false };
+        }
         for (q, file) in &analyses {
             q.complete_path(*file, &segments, &mut out);
             if let [f] = segments[..] {

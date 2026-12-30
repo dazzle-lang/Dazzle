@@ -127,6 +127,14 @@ impl<'a> Dumper<'a> {
                     }
                 });
             }
+            ItemKind::Events(e) => {
+                self.line(format_args!("{vis}events{}", generics_str(&e.generics)));
+                self.nest(|d| {
+                    for m in &e.items {
+                        d.member(m);
+                    }
+                });
+            }
             ItemKind::Trait(t) => {
                 self.line(format_args!(
                     "{vis}trait {}{}{}",

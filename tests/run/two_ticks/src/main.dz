@@ -1,0 +1,31 @@
+// Two libraries that each run a program: this one writes the `on tick`, and calls both in the order
+// it wants (spec §3.1, D-0282).
+
+struct State {
+    pub frames: i32 = 0
+}
+
+on start() -> State {
+    return State{}
+}
+
+on win::frame(s: &mut State) -> Flow {
+    s.frames += 1
+    println!("frame {}", s.frames)
+    return .Continue
+}
+
+on term::line(s: &mut State, text: &str) -> Flow {
+    println!("{} after {} frames", text, s.frames)
+    if s.frames == 2 {
+        return .Stop
+    }
+    return .Continue
+}
+
+on tick(s: &mut State) -> Flow {
+    if win::tick(s) == .Stop {
+        return .Stop
+    }
+    return term::tick(s)
+}

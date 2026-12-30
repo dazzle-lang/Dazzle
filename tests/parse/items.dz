@@ -217,3 +217,25 @@ pub struct Sign {
 fn caption(s: const str, fallback: const str) -> const str {
     return s
 }
+
+// A library's events, and the handlers of a program: `events` is a name everywhere else (spec §3.1).
+pub events<T: Named> {
+    /// May be left out.
+    input(state: &mut T, ev: &Event) {},
+    frame(state: &mut T) -> Flow
+    load(state: &mut T,   what: &str) !-> i32
+    #if TOUCH {
+        touch(state: &mut T, x: f32, y: f32) {}
+    }
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    let events = 1
+    return frame(state)
+}
+
+fn poll<T: events>(state: &mut T) {}
+
+on sdl::frame(game: &mut Game) -> Flow { return .Stop }
+
+on win::frame<T: Named>(state: &mut T) -> Flow { return .Stop }

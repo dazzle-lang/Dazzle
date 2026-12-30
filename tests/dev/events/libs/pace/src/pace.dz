@@ -1,0 +1,16 @@
+// A library that runs the program that handles its events: what it calls, and how often, is new
+// code as well once it is changed.
+
+static TICKS: i32 = 0
+
+pub events<T> {
+    beat(state: &mut T, tick: i32) -> Flow
+    left_out(state: &mut T, by: i32) {}
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    TICKS += 1
+    left_out(state, 5)
+    Time::sleep(Duration::from_millis(5))
+    return beat(state, TICKS * 1)
+}

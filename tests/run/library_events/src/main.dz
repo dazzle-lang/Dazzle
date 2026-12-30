@@ -1,0 +1,49 @@
+// A program on an engine on a window (spec §3.1, D-0282): it handles the events of both, and the
+// window's `on tick` runs it.
+
+struct Game {
+    pub names: List<String>
+    pub time:  f32 = 0.0
+}
+
+impl engine::Named for Game {
+    fn name(&self) -> String {
+        return String("the game")
+    }
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        println!("closed at {} with {}", self.time, self.names.len())
+    }
+}
+
+on start() !-> Game {
+    return Game{ names: List<String>() }
+}
+
+on engine::load(game: &mut Game, what: &str) !-> i32 {
+    if what == "level 2" {
+        return error("not written yet")
+    }
+    game.names.push(String(what))
+    return what.len() as i32
+}
+
+on engine::update(game: &mut Game, dt: f32, loaded: &mut List<i32>) -> Flow {
+    // A type of its own, as any function may have.
+    struct Part {
+        pub n: i32
+    }
+    let part = Part{ n: loaded[0] + 100 }
+    loaded.push(part.n)
+    game.time += dt
+    if game.time > 1.4 {
+        return .Stop
+    }
+    return .Continue
+}
+
+on win::input(game: &mut Game, ev: &win::Event) {
+    println!("{} hears key {}", game.names.len(), ev.key)
+}

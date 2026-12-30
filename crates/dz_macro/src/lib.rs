@@ -15,6 +15,7 @@ use dz_project::{ModuleId, Workspace};
 use dz_resolve::ParsedFile;
 use dz_span::{FileId, Span};
 
+mod events;
 mod hygiene;
 mod locals;
 mod matcher;
@@ -23,6 +24,7 @@ mod table;
 mod template;
 mod walk;
 
+pub use events::write_events;
 pub use hygiene::is_hygienic;
 pub use table::MacroKind;
 

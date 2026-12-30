@@ -3897,7 +3897,10 @@ impl<'a> Ctx<'a> {
             ItemKind::Const(c) => &c.name,
             ItemKind::Static(s) => &s.name,
             ItemKind::Macro(m) => &m.name,
-            ItemKind::Impl(_) | ItemKind::MacroInvocation(_) | ItemKind::Error => return None,
+            ItemKind::Impl(_)
+            | ItemKind::Events(_)
+            | ItemKind::MacroInvocation(_)
+            | ItemKind::Error => return None,
         };
         let sym = self.res.lookup(self.module, &name.name)?;
         if self.res.redefined.contains(&sym) {

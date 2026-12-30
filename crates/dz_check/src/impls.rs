@@ -126,7 +126,10 @@ impl Ctx<'_> {
         let me = self.name_of(&imp.self_ty);
         let is_drop = Some(trait_sym) == self.prelude_trait("Drop");
         let special = is_drop || Some(trait_sym) == self.prelude_trait("Clone");
-        if let Ty::Param(_) = imp.self_ty {
+        // An event has one handler, seen to where it is written (`dz_macro::write_events`), and one a
+        // library handles is handled for whatever state its program has.
+        let event = trait_name.starts_with(dz_ast::EVENT);
+        if let (Ty::Param(_), false) = (&imp.self_ty, event) {
             self.error_help(
                 codes::ORPHAN_IMPL,
                 imp.span,
@@ -200,7 +203,7 @@ impl Ctx<'_> {
             }
             return true;
         }
-        if !self.impl_is_local(imp) {
+        if !event && !self.impl_is_local(imp) {
             let (label, help) = if imp.trait_ref.args.is_empty() {
                 (
                     "neither is declared in this module",
@@ -814,12 +817,14 @@ impl TypeTable {
                 return true;
             }
         }
-        let direct = if ty::is_abstract(t) {
-            self.abstract_bounds(t)
+        let leads = |x| self.requires(x, r.trait_sym);
+        let direct: Vec<TraitRef> = if ty::is_abstract(t) {
+            // And what is implemented for every type, which only an event a library handles is.
+            let every = self.impls_of(t, leads).into_iter().map(|(_, r, _)| r);
+            self.abstract_bounds(t).into_iter().chain(every).collect()
         } else {
             // Only what leads to `r`: `List<List<i32>>` asked about each trait a `List` has, each
             // of which asks the same of its elements, took four times as long a level (T-1457).
-            let leads = |x| self.requires(x, r.trait_sym);
             self.impls_of(t, leads).into_iter().map(|(_, r, _)| r).collect()
         };
         self.trait_closure(&direct, t)

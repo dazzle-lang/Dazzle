@@ -7,7 +7,8 @@
 //! own business. A block is held to what it can be held to:
 //!
 //! - a whole program, one with `on start`, must pass `dz check` — unless it names a library
-//!   (raylib's `rl::`), whose binding the example projects check instead;
+//!   (raylib's `rl::`), whose binding the example projects check instead. A block that begins
+//!   ``// The library `win`.`` is the library of the program right after it, which names `win::`;
 //! - anything else must parse, as declarations or as the statements of a function body;
 //! - a block fenced ```` ```dz error=DZ0401 ```` shows a mistake, and must be refused with
 //!   that code: by `dz check` if it is a program, by the parser if not;
@@ -46,6 +47,8 @@ struct Example {
     text: String,
     /// What a ```` ```text output ```` block right after it says the program prints.
     output: Option<String>,
+    /// The name and the text of the library the block before it is, which it uses.
+    library: Option<(String, String)>,
 }
 
 /// What a line of a sample says of itself, in a comment (T-0608).
@@ -102,7 +105,7 @@ fn read(path: &Path) -> String {
 /// The ```` ```dz ```` blocks of `lines`, each line already stripped of whatever prefixes it
 /// (`///` in a source file). A fence may be indented, under a list item; its body loses the
 /// same indentation.
-fn blocks(name: &str, lines: &[(usize, &str)], out: &mut Vec<Example>) {
+fn blocks(file: &str, lines: &[(usize, &str)], out: &mut Vec<Example>) {
     let mut open: Option<(usize, String, &str, Vec<String>)> = None;
     for (k, &(number, line)) in lines.iter().enumerate() {
         let trimmed = line.trim_start();
@@ -111,7 +114,7 @@ fn blocks(name: &str, lines: &[(usize, &str)], out: &mut Vec<Example>) {
             None => {
                 // GitHub has no colours for Dazzle, so the README's samples are fenced as Rust,
                 // and are Dazzle all the same (T-0871).
-                let fenced = if name == "README.md" { "```rust" } else { "```dz" };
+                let fenced = if file == "README.md" { "```rust" } else { "```dz" };
                 if let Some(info) = trimmed.strip_prefix(fenced) {
                     if info.is_empty() || info.starts_with(' ') {
                         open = Some((number, indent.to_string(), info, Vec::new()));
@@ -121,12 +124,20 @@ fn blocks(name: &str, lines: &[(usize, &str)], out: &mut Vec<Example>) {
             Some((start, fence_indent, info, body)) => {
                 if trimmed.trim_end() == "```" {
                     let words: Vec<&str> = info.split_whitespace().collect();
+                    let text = body.join("\n") + "\n";
+                    let library = out.last().and_then(|e| {
+                        let name = e.text.strip_prefix("// The library `")?.split_once("`.")?.0;
+                        let used = e.place.starts_with(&format!("{file}:"))
+                            && text.contains(&format!("{name}::"));
+                        used.then(|| (name.to_owned(), e.text.clone()))
+                    });
                     out.push(Example {
-                        place: format!("{name}:{start}"),
+                        place: format!("{file}:{start}"),
                         sketch: words.contains(&"sketch"),
                         error: words.iter().find_map(|w| w.strip_prefix("error=")).map(Into::into),
-                        text: body.join("\n") + "\n",
+                        text,
                         output: output_after(&lines[k + 1..]),
+                        library,
                     });
                     open = None;
                 } else {
@@ -135,7 +146,7 @@ fn blocks(name: &str, lines: &[(usize, &str)], out: &mut Vec<Example>) {
             }
         }
     }
-    assert!(open.is_none(), "{name}: a ```dz block is never closed");
+    assert!(open.is_none(), "{file}: a ```dz block is never closed");
 }
 
 /// The text of a ```` ```text output ```` block that is the next thing after a sample, past
@@ -228,12 +239,19 @@ fn fragment_errors(place: &str, text: &str) -> Option<String> {
 
 fn write_project(dir: &Path, text: &str) {
     let _ = std::fs::remove_dir_all(dir.join("build"));
+    let libraries = std::fs::read_dir(dir.join("libs")).into_iter().flatten().flatten();
+    let names = libraries.map(|l| l.file_name().to_string_lossy().into_owned());
+    let deps: String = names.map(|n| format!("{n} = {{ path = \"libs/{n}\" }}\n")).collect();
+    write_module(dir, "example", &deps, text);
+}
+
+fn write_module(dir: &Path, name: &str, deps: &str, text: &str) {
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(
-        dir.join("dazzle.toml"),
-        "[module]\nname = \"example\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-    )
-    .unwrap();
+    let toml = format!(
+        "[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+         std = {{ open = true }}\n{deps}"
+    );
+    std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
     std::fs::write(dir.join("src/main.dz"), text).unwrap();
 }
 
@@ -402,6 +420,9 @@ enum Held {
 fn judge(dir: &Path, ex: &Example) -> (Held, Option<String>) {
     if ex.sketch {
         return (Held::Sketch, None);
+    }
+    if let Some((name, text)) = &ex.library {
+        write_module(&dir.join("libs").join(name), name, "", text);
     }
     let program = ex.text.lines().any(|l| l.starts_with("on start("));
     let library = LIBRARIES.iter().any(|l| ex.text.contains(l));

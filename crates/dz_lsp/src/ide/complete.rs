@@ -511,6 +511,42 @@ impl<'a> Query<'a> {
         }
     }
 
+    /// After `on sdl::`: the library's events, each written as its handler, for the state the
+    /// program's `on start` makes (spec §3.1).
+    pub(super) fn complete_handlers(&self, file: FileId, lib: &[&str], out: &mut Completions) {
+        let Some((module, used)) = self.res.module_prefix(file, lib) else { return };
+        let (Some(table), true) = (self.table, used == lib.len()) else { return };
+        let root = self.a.ws.as_ref().map(|ws| ws.root);
+        let start = root.and_then(|r| self.res.lookup(r, dz_ast::EVENT_START));
+        let state = match start.and_then(|s| table.get(s)) {
+            Some(ItemSig::Fn(f)) => type_name_in_file(self.res, file, &f.ret),
+            _ => "T".to_owned(),
+        };
+        for (name, s) in self.res.module_items(module) {
+            let Some(event) = name.strip_prefix(dz_ast::EVENT) else { continue };
+            let Some(sig) = table.struct_sig(s).and_then(|t| t.methods.get(name)) else { continue };
+            let mut params = vec![format!("state: &mut {state}")];
+            params.extend(
+                sig.params
+                    .iter()
+                    .skip(1)
+                    .map(|p| format!("{}: {}", p.name, type_name_in_file(self.res, file, &p.ty))),
+            );
+            let ret = match (&sig.ret, sig.fallible) {
+                (Ty::Void, false) => String::new(),
+                (Ty::Void, true) => " !->".to_owned(),
+                (t, fails) => {
+                    let arrow = if fails { "!->" } else { "->" };
+                    format!(" {arrow} {}", type_name_in_file(self.res, file, t))
+                }
+            };
+            let written = format!("{event}({}){ret}", params.join(", "));
+            let detail = Some(format!("{}{written}", dz_ast::EVENT));
+            let insert = format!("{written} {{\n}}");
+            out.push_written(event, CompletionKind::Function, detail, &insert);
+        }
+    }
+
     /// After `head::` — a module's items, or a type's members and compile-time queries.
     /// What can follow a `::`, given every segment written before it.
     ///

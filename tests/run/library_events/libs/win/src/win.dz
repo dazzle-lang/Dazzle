@@ -1,0 +1,36 @@
+// A stand-in for a window: a library that calls what the program writes (spec §3.1, D-0282).
+
+/// A key that went down.
+pub struct Event {
+    pub key: i32
+}
+
+static FRAMES: i32 = 0
+
+/// What a window tells the program.
+pub events<T> {
+    /// A key was pressed.
+    input(state: &mut T, ev: &Event) {}
+    /// It is time to draw.
+    frame(state: &mut T) -> Flow
+    /// The window has another size.
+    resized(state: &mut T, w: i32, h: i32) {
+        println!("resized to {}x{}, and nobody minds", w, h)
+    }
+}
+
+// Not `on tick` itself, so it says that `T` is a program's state.
+#[main_thread]
+fn poll<T: events>(state: &mut T) kills state {
+    let ev = Event{ key: FRAMES }
+    input(state, &ev)
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    FRAMES += 1
+    if FRAMES == 2 {
+        resized(state, 80, 60)
+    }
+    poll(state)
+    return frame(state)
+}

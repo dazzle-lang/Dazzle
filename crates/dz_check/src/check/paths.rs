@@ -207,6 +207,7 @@ impl Body<'_, '_> {
                 match self.cx.table.get(sym).cloned() {
                     Some(ItemSig::Fn(sig)) => {
                         let seg = &p.segments[used.clamp(1, p.segments.len()) - 1];
+                        self.cx.no_event_value(&sig.generics, e.span);
                         let type_args = self.fn_value_type_args(&sig, seg, expected, e.span);
                         let map: HashMap<u32, Ty> = sig
                             .generics
@@ -594,6 +595,7 @@ impl Body<'_, '_> {
             );
             value_sig.takes_self = None;
         }
+        self.cx.no_event_value(&value_sig.generics, seg.span);
         let method_args = self.fn_value_type_args(&value_sig, seg, expected, seg.span);
         let map: HashMap<u32, Ty> = value_sig
             .generics
