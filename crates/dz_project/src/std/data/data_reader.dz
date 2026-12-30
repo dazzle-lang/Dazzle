@@ -15,6 +15,9 @@ pub view struct DataReader {
     /// The last key, in its quotes.
     m_key:    usize = 0
 
+    /// A reader at the start of `text`, for a program that reads it with no `json::read`.
+    /// @param text what is read
+    /// @param format the key that a field's tag has for it, `"json"`
     pub DataReader(text: &str into @text, format: const &str) {
         m_text = text
         m_bytes = text as &[]u8

@@ -936,6 +936,17 @@ impl<'g, 'a> Lower<'g, 'a> {
         Expr::raw(name)
     }
 
+    /// `def`, a C function written here for a part of this one, goes before it. The first is at the
+    /// declaration's line with what else was lifted out; one after it says so itself, or it takes the
+    /// last line of the one before.
+    fn lift_text(&mut self, def: &str) {
+        if !self.lifted.is_empty() {
+            let line = self.decl_line().unwrap_or_default();
+            self.lifted.push_str(&line);
+        }
+        self.lifted.push_str(def);
+    }
+
     /// `#line` for the function's own declaration, as [`Lower::line_of`] writes one for a
     /// statement; `None` where line directives are off.
     fn decl_line(&self) -> Option<String> {

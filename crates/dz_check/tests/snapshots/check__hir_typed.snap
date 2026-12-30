@@ -16886,6 +16886,14 @@ body fn field_key -> (&str)?
               local _5 value: &str
     return: !
       local _0 name: &str
+body fn address_of -> usize
+  param _0 x: &T
+  block
+    let _1 p: ^T
+      local _0 x: &T
+    return: !
+      cast: usize
+        local _1 p: ^T
 body impl#97 method serialize -> void
   param _0 self: bool
   param _1 to: &mut DataWriter
@@ -17179,7 +17187,14 @@ body impl#111 method serialize -> void
   param _1 to: &mut DataWriter
   block
     if-let: void
-      local _0 self: T?
+      block-value: &T?
+        block
+          ref: &T?
+            deref: T?
+              cast: ^T?
+                call address_of: usize
+                  ref: &T?
+                    local _0 self: T?
       bind _2 x
       block
         call-method Serialize::serialize: void
@@ -17221,7 +17236,14 @@ body impl#112 method serialize -> void
       local _1 to: &mut DataWriter
     for _2 x
       call-method Iterable::iter: SliceIter<T>
-        local _0 self: List<T>
+        block-value: &List<T>
+          block
+            ref: &List<T>
+              deref: List<T>
+                cast: ^List<T>
+                  call address_of: usize
+                    ref: &List<T>
+                      local _0 self: List<T>
       block
         call-method Serialize::serialize: void
           local _2 x: &T
@@ -17263,7 +17285,14 @@ body impl#113 method serialize -> void
       local _1 to: &mut DataWriter
     for _2 k, _3 v (tuple)
       call-method Iterable::iter: HashMapIter<String, V>
-        local _0 self: HashMap<String, V>
+        block-value: &HashMap<String, V>
+          block
+            ref: &HashMap<String, V>
+              deref: HashMap<String, V>
+                cast: ^HashMap<String, V>
+                  call address_of: usize
+                    ref: &HashMap<String, V>
+                      local _0 self: HashMap<String, V>
       block
         call-method DataWriter::key: void
           local _1 to: &mut DataWriter
@@ -17314,7 +17343,14 @@ body impl#114 method serialize -> void
       local _1 to: &mut DataWriter
     for _2 x
       call-method Iterable::iter: HashMapKeys<T, bool>
-        local _0 self: HashSet<T>
+        block-value: &HashSet<T>
+          block
+            ref: &HashSet<T>
+              deref: HashSet<T>
+                cast: ^HashSet<T>
+                  call address_of: usize
+                    ref: &HashSet<T>
+                      local _0 self: HashSet<T>
       block
         call-method Serialize::serialize: void
           local _2 x: &T

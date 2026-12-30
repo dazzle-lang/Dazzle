@@ -363,7 +363,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             format!("static void {fname}(void* dz_context, size_t dz_lo, size_t dz_hi) {{\n");
         def.push_str(&text);
         def.push_str("}\n\n");
-        self.lifted.push_str(&def);
+        self.lift_text(&def);
         self.push(Stmt::Expr(Expr::call(
             "dz_parallel_range",
             vec![count, Expr::raw(fname), Expr::raw(ctx)],

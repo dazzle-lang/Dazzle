@@ -111,7 +111,7 @@ fn a_name_or_a_place_says_what_it_is_and_where_it_is_used() {
 
     let both = fails(&dir, &["query", "health"]);
     assert!(both.contains("game::Player::health") && both.contains("game::Enemy::health"));
-    assert!(fails(&dir, &["query", "nothing"]).contains("dz api search nothing"));
+    assert!(fails(&dir, &["query", "no_such_thing"]).contains("dz api search no_such_thing"));
 
     let outline = prints(&dir, &["query", "outline", "src/main.dz"]);
     assert!(

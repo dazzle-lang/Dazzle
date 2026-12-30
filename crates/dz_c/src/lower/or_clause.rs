@@ -43,7 +43,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut def = format!("static DZ_COLD DZ_NORETURN void {fname}({params}) {{\n");
         print_block(&stmts, 1, &mut def);
         def.push_str("}\n\n");
-        self.lifted.push_str(&def);
+        self.lift_text(&def);
         self.push(Stmt::Expr(Expr::call(fname, addrs)));
     }
 
@@ -111,7 +111,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             format!("static DZ_COLD void {fname}({params}) {{\n    (void){RESULT_PLACEMENT};\n");
         print_block(&stmts, 1, &mut def);
         def.push_str("}\n\n");
-        self.lifted.push_str(&def);
+        self.lift_text(&def);
         self.push(Stmt::Expr(Expr::call(fname, addrs)));
     }
 
