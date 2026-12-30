@@ -22,7 +22,7 @@ fn run(f: fn(i32), n: i32) {
     f(n)
 }
 
-fn main() {
+on start() {
     run(work, 1)
     let mut t = spawn(shared, 2)
     t.join()

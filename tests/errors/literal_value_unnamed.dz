@@ -31,7 +31,7 @@ fn take(h: Hero) {
     println!("{}", h.hp)
 }
 
-fn main() {
+on start() {
     let hp = 5
     take(Hero{ hp, name: String("b") })
     take(Hero{ name: String("b"), hp })

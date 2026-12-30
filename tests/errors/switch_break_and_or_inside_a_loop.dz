@@ -28,7 +28,7 @@ fn count<T: Clone>(xs: &[]T, stop: Step) -> i32 {
     return n
 }
 
-fn main() {
+on start() {
     let xs = [1, 2, 3, 4]
     println!("{}", count(xs, Step::Stop))
 }

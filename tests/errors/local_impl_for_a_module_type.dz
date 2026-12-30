@@ -7,7 +7,7 @@ struct Point {
     pub x: i32
 }
 
-fn main() {
+on start() {
     impl Format for Point {
         fn format(&self, f: &mut Formatter) {
             f.write_str("point")

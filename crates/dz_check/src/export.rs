@@ -85,9 +85,9 @@ impl Ctx<'_> {
                 "it is declared inside a function",
                 "only code in that function can name it: move it to the module",
             ))
-        } else if name == "main" {
+        } else if name == dz_ast::EVENT_START {
             Some((
-                "`main` is the library's setup",
+                "`on start` is the library's setup",
                 "the init function the build generates runs it once: C calls that (spec §15.5)",
             ))
         } else if is("test") || is("bench") {

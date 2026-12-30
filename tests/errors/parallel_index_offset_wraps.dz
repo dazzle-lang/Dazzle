@@ -7,7 +7,7 @@ fn bump(n: &mut i32) {
     n += 1
 }
 
-fn main() {
+on start() {
     let mut cells = [0, 0, 0]
     let i: usize = 1
     parallel {

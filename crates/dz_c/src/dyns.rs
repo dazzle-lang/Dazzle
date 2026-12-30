@@ -204,8 +204,14 @@ impl Gen<'_> {
         let mut fields =
             vec![format!(".dz_size = sizeof({c})"), format!(".dz_align = _Alignof({c})")];
         fields.extend(slots);
-        let _ =
-            writeln!(self.vtable_defs, "static const {vt} {name} = {{ {} }};", fields.join(", "));
+        // One that is swapped is written over with the new code's (`hot.rs`).
+        let constant = if self.ws.hot { "" } else { "const " };
+        let _ = writeln!(
+            self.vtable_defs,
+            "static {constant}{vt} {name} = {{ {} }};",
+            fields.join(", ")
+        );
+        self.hot_table(&name, &format!("{tname}__vtable"), trait_sym, concrete);
         name
     }
 }

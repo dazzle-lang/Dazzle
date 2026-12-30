@@ -17,7 +17,7 @@ fn standing(n: i32) -> News {
     return News::Standing{ names: names }
 }
 
-fn main() {
+on start() {
     let (tx, rx) = channel<News>()
     for n in 1..4 {
         let _ = tx.send(standing(n))

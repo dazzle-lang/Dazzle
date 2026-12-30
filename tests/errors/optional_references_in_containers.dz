@@ -160,7 +160,7 @@ fn nothing_kept() {
     println!("{}", r)
 }
 
-fn main() {
+on start() {
     an_element()
     an_element_by_value()
     with_or()

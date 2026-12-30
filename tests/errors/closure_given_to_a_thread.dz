@@ -130,7 +130,7 @@ fn both() {
     }
 }
 
-fn main() {
+on start() {
     needs_main()
     captures(Raw{})
     both()

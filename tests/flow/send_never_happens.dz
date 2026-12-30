@@ -24,7 +24,7 @@ fn taken(xs: &mut List<String>) -> String in xs@home kills xs@items, xs[*] {
     return xs.pop() or String()
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>() }
     let mut xs = List<String>()
     xs.push(String::from("a"))

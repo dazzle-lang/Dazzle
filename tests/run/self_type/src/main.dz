@@ -67,7 +67,7 @@ union Tree {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Point::make(3)
     p.part().n += 1
     println!("{} {}", p.me().n, (Point::maybe(5) or Point::make(0)).n)

@@ -6,7 +6,7 @@ The grammar wanted one particular token here — a `)` to close a call, a `{` to
 a `:` before a type — and found something else. The label names what was expected.
 
 ```dz
-fn main() {
+on start() {
     let total = add(1, 2
     println!("{}", total)
 }
@@ -17,7 +17,7 @@ fn add(a: i32, b: i32) -> i32 {
 ```
 
 ```dz
-fn main() {
+on start() {
     let total = add(1, 2)
     println!("{}", total)
 }
@@ -36,7 +36,7 @@ inside a function.
 ```dz
 let limit = 10
 
-fn main() {
+on start() {
     println!("{}", limit)
 }
 ```
@@ -44,7 +44,7 @@ fn main() {
 ```dz
 const LIMIT: i32 = 10
 
-fn main() {
+on start() {
     println!("{}", LIMIT)
 }
 ```
@@ -55,14 +55,14 @@ An operand was wanted — a literal, a name, a call, a bracketed expression — 
 ended or an operator came instead.
 
 ```dz
-fn main() {
+on start() {
     let x = (4 * )
     println!("{}", x)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let x = 4 * 2
     println!("{}", x)
 }
@@ -78,7 +78,7 @@ fn half(x: ) -> i32 {
     return x / 2
 }
 
-fn main() {
+on start() {
     println!("{}", half(4))
 }
 ```
@@ -88,7 +88,7 @@ fn half(x: i32) -> i32 {
     return x / 2
 }
 
-fn main() {
+on start() {
     println!("{}", half(4))
 }
 ```
@@ -100,7 +100,7 @@ nobody wants — `(a < b) < c`, comparing a `bool` with a number. So comparisons
 (spec §11.1): write both comparisons and join them.
 
 ```dz
-fn main() {
+on start() {
     let x = 5
     if 0 < x < 10 {
         println!("in range")
@@ -109,7 +109,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let x = 5
     if 0 < x && x < 10 {
         println!("in range")
@@ -123,13 +123,13 @@ A few words are kept back for features that may come later — `async`, `await`,
 `yield`, `comptime`, `collect` — so they cannot be names today (spec §2.7).
 
 ```dz
-fn main() {
+on start() {
     let yield = 3
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let produced = 3
     println!("{}", produced)
 }
@@ -141,13 +141,13 @@ A `let` binds a name, or takes a tuple apart into names: `let x = …`, `let (a,
 literal or an expression cannot be bound to.
 
 ```dz
-fn main() {
+on start() {
     let 5 = 5
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let five = 5
     println!("{}", five)
 }
@@ -166,7 +166,7 @@ macro twice -> expr {
     expand { $e * 2 }
 }
 
-fn main() {
+on start() {
     let n = twice!(4
 ```
 
@@ -176,7 +176,7 @@ macro twice -> expr {
     expand { $e * 2 }
 }
 
-fn main() {
+on start() {
     let n = twice!(4)
     println!("{}", n)
 }
@@ -188,7 +188,7 @@ Assignment is a statement and produces no value (spec §11.1), so `a = b = 0` do
 assign twice, and `if x = 3` is never a typo that compiles. Assign each on a line of its own.
 
 ```dz
-fn main() {
+on start() {
     let mut a = 1
     let mut b = 2
     a = b = 0
@@ -197,7 +197,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut a = 1
     let mut b = 2
     b = 0
@@ -229,7 +229,7 @@ fn positive(n: i32) -> i32? {
     return none
 }
 
-fn main() {
+on start() {
     let n = positive(-1) or 0 or 1
     println!("{}", n)
 }
@@ -243,7 +243,7 @@ fn positive(n: i32) -> i32? {
     return none
 }
 
-fn main() {
+on start() {
     let n = positive(-1) or (positive(2) or 0)
     println!("{}", n)
 }
@@ -255,7 +255,7 @@ A loop is a statement and produces no value (spec §10.2), so `break` takes none
 the result to a variable declared before the loop, then `break`.
 
 ```dz
-fn main() {
+on start() {
     let mut i = 0
     loop {
         i += 1
@@ -267,7 +267,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut i = 0
     let mut found = 0
     loop {
@@ -296,7 +296,7 @@ struct File {
     }
 }
 
-fn main() {
+on start() {
     let f = File{ fd: 3 }
     println!("{}", f.fd)
 }
@@ -313,7 +313,7 @@ impl Drop for File {
     }
 }
 
-fn main() {
+on start() {
     let f = File{ fd: 3 }
     println!("{}", f.fd)
 }
@@ -334,7 +334,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Counter{ n: 0 }
     c.bump()
     println!("{}", c.n)
@@ -350,7 +350,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Counter{ n: 0 }
     c.bump()
     println!("{}", c.n)
@@ -368,7 +368,7 @@ union Shape {
     pub scale: f32
 }
 
-fn main() {
+on start() {
     let s = Shape::Circle{ r: 1.0 }
 }
 ```
@@ -383,7 +383,7 @@ struct Scaled {
     pub scale: f32
 }
 
-fn main() {
+on start() {
     let s = Scaled{ shape: Shape::Circle{ r: 1.0 }, scale: 2.0 }
     println!("{}", s.scale)
 }
@@ -396,13 +396,13 @@ are written with `#`, `#location`, `#line`, `#profile("name") { … }` (spec §1
 `#println(…)` and its siblings.
 
 ```dz
-fn main() {
+on start() {
     #println("{}", 1)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     println!("{}", 1)
 }
 ```
@@ -418,7 +418,7 @@ fn fill(xs: &mut List<i32>) kills {
     xs.push(1)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     fill(&mut xs)
 }
@@ -429,7 +429,7 @@ fn fill(xs: &mut List<i32>) kills xs {
     xs.push(1)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     fill(&mut xs)
     println!("{}", xs.len())
@@ -452,7 +452,7 @@ pub struct Party {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Party{}
     p.recruit("Ann")
 }
@@ -468,7 +468,7 @@ pub struct Party {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Party{}
     p.recruit("Ann")
 }
@@ -487,7 +487,7 @@ fn move_last(xs: &mut List<String>, out: &mut List<String>) kills xs@items, xs[*
     out.push(v)
 }
 
-fn main() {
+on start() {
     let mut a = List<String>()
     let mut b = List<String>()
     a.push(String::from("one"))
@@ -501,7 +501,7 @@ fn move_last(xs: &mut List<String>, out: &mut List<String>) kills xs@items, xs[*
     out.push(v)
 }
 
-fn main() {
+on start() {
     let mut a = List<String>()
     let mut b = List<String>()
     a.push(String::from("one"))
@@ -525,7 +525,7 @@ struct Noisy {
     }
 }
 
-fn main() {
+on start() {
     let n = Noisy{ name: String("n") }
     println!("{}", n.name)
 }
@@ -542,7 +542,7 @@ impl Drop for Noisy {
     }
 }
 
-fn main() {
+on start() {
     let n = Noisy{ name: String("n") }
     println!("{}", n.name)
 }
@@ -556,7 +556,7 @@ same text as `a & (b == c)`. Written bare it misleads one reader or the other, s
 parentheses say which is meant (spec 11.1).
 
 ```dz
-fn main() {
+on start() {
     let flags: u32 = 6
     if flags & 2 == 2 {
         println!("set")
@@ -565,7 +565,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let flags: u32 = 6
     if (flags & 2) == 2 {
         println!("set")
@@ -585,7 +585,7 @@ fn describe(x: i32) -> i32 {
     return x
 }
 
-fn main() {
+on start() {
     println!("{}", describe@(i32)(7))
 }
 ```
@@ -595,7 +595,7 @@ fn describe(x: i32) -> i32 {
     return x
 }
 
-fn main() {
+on start() {
     println!("{}", describe(7))
 }
 ```
@@ -610,7 +610,7 @@ fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
     return x + y * w
 }
 
-fn main() {
+on start() {
     println!("{}", rect(1, 2, w = 3))
 }
 ```
@@ -620,7 +620,7 @@ fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
     return x + y * w
 }
 
-fn main() {
+on start() {
     println!("{}", rect(1, 2, w: 3))
 }
 ```

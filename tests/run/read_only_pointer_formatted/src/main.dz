@@ -24,7 +24,7 @@ fn shown<T: Format>(value: &T) -> String {
     return format!("<{}>", value)
 }
 
-fn main() {
+on start() {
     let w = Whole{ n: 1, inner: Inner{ k: 2 }, text: String("three"), list: [4, 5] }
     let p: ^Whole = &w
     let kept = Inner{ k: 6 }

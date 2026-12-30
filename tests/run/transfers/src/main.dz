@@ -262,7 +262,7 @@ fn lent_kept() -> usize {
     return n + names[0].byte_len()
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>(), boxes: List<Box<String>>(), maybe: none }
     KEPT = List<String>()
     appended(&mut store)

@@ -220,7 +220,7 @@ draw(&mesh, &path, count)
 - **What crosses is held to §22.2** (DZ0599), and two calls to the rule below (DZ0424). An
   `Rc` or a `Weak` crosses as §22.4 says.
 
-A block may be in any function, `main` and a call of another block included. It opens no
+A block may be in any function, `on start` and a call of another block included. It opens no
 scope of its own, and its `let`s declare into the block around it.
 
 ### `spawn`
@@ -372,7 +372,7 @@ fn draw_hud(hud: &Hud) { rl::DrawText(hud.title, 10, 10, 20, rl::WHITE) }
 The attribute is held to the body as a `kills` clause is (§6.7). A body that needs it and
 lacks it is an error (DZ0592), and so is one that has it and does not need it (DZ0593); `dz
 fix` writes it. A body with a part this build leaves out, under an `#if` (§12.10), may have it and
-not need it here, since the part may need it in the build that keeps it. An entry point (`main`, a `#[test]`, a `#[bench]`) is on the main thread
+not need it here, since the part may need it in the build that keeps it. An entry point (`on start`, a `#[test]`, a `#[bench]`) is on the main thread
 already. A `#[main_thread]` function is never run by a parallel loop, a `parallel` block or
 `spawn`. It becomes a value only of a function type written with it, `#[main_thread] fn(w:
 &World)`.
@@ -471,7 +471,7 @@ fn run(f: view fn()) {
     f()
 }
 
-fn main() {
+on start() {
     let mut n = 0
     parallel {
         run(fn() { n += 1 })
@@ -485,7 +485,7 @@ fn run(f: view fn()) {
     f()
 }
 
-fn main() {
+on start() {
     let mut n = 0
     let limit = 10
     let under = fn() -> bool { return n < limit }
@@ -669,7 +669,7 @@ fn game_loop(w: &mut World) kills w.positions@items, w.velocities@items lends w 
     frame(w)                        // passes `w` on to a function that lends it
 }
 
-fn main() {
+on start() {
     let mut w = World{ … }          // in main's shared region: `game_loop` lends what it is given
     game_loop(&mut w)
 }
@@ -749,7 +749,7 @@ fn square(i: usize) -> i32 {
   the function. A thread that calls it meanwhile waits for that one, and every later call
   reads what it built, taking no lock.
 - **Nothing sets it**, so nothing can set it twice. A value that must be filled in from
-  outside, from `main` say, belongs in a `Mutex<T?>`.
+  outside, from `on start` say, belongs in a `Mutex<T?>`.
 - The function reaching its own `Once` **waits forever**, as a mutex locked twice does.
 - A `Once<T>` is `Share` and `Send` when `T` is both, since one thread builds the value and
   every thread reads it. A `static` of one needs no `#[main_thread]` (§22.5). It is not plain
@@ -768,7 +768,7 @@ fn produce(out: Sender<i32>, from: i32) {
     }
 }
 
-fn main() {
+on start() {
     let (tx, rx) = channel<i32>()
     let mut worker = spawn(produce, tx.clone(), 10)
     produce(tx, 0)

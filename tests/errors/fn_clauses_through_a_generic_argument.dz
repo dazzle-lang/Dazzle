@@ -7,7 +7,7 @@ fn grow(xs: &mut List<i32>) kills xs@items {
     xs.push(1)
 }
 
-fn main() {
+on start() {
     let mut killing = List<fn(xs: &mut List<i32>) kills xs@items>()
     killing.push(grow)
     let quiet: List<fn(xs: &mut List<i32>)> = killing

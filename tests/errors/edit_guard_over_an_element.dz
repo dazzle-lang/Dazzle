@@ -61,7 +61,7 @@ struct Book {
     }
 }
 
-fn main() {
+on start() {
     let mut doc = Doc()
     doc.edit().commit()
     println!("{}", doc.count())

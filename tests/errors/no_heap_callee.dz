@@ -17,7 +17,7 @@ fn announce(name: &String) -> usize {
     return h.name.len()
 }
 
-fn main() {
+on start() {
     let name = String("a name long enough to need memory")
     println!("{}", announce(&name))
 }

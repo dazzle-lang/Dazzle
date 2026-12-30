@@ -22,7 +22,7 @@ impl Grow for List<i32> {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let a = &xs[0]

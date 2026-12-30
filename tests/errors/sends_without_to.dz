@@ -7,7 +7,7 @@ fn move_last(xs: &mut List<String>, out: &mut List<String>) kills xs@items, xs[*
     out.push(v)
 }
 
-fn main() {
+on start() {
     let mut a = List<String>()
     let mut b = List<String>()
     move_last(&mut a, &mut b)

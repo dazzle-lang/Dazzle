@@ -25,7 +25,7 @@ fn sum(a: usize, b: usize) -> usize {
     return a + b
 }
 
-fn main() {
+on start() {
     let mut t = String("one")
     let n = Says{ text: t.as_str() }.len()
     let _ = grow(&mut t)

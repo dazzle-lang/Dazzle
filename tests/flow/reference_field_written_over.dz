@@ -35,4 +35,4 @@ fn read_after_it() {
     println!("{}", q.points.len())
 }
 
-fn main() {}
+on start() {}

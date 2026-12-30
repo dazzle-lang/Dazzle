@@ -2,7 +2,7 @@
 //
 // What the block declares is the block's own (spec §16.7).
 
-fn main() {
+on start() {
     #profile("sum") {
         let n = 1 + 2
         println!("{}", n)

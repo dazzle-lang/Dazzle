@@ -63,7 +63,7 @@ struct Plain {
     }
 }
 
-fn main() {
+on start() {
     let s = Size{}
     println!("{} {} {}", s.values()[1], Size::about(), Plain::about())
 }

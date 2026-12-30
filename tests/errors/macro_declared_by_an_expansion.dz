@@ -15,4 +15,4 @@ macro maker -> decl {
 
 #maker one
 
-fn main() {}
+on start() {}

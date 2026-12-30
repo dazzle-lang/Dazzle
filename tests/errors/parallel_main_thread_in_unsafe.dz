@@ -13,7 +13,7 @@ fn work(n: &mut i32) {
     n += 1
 }
 
-fn main() {
+on start() {
     let mut a = 0
     unsafe {
         parallel {

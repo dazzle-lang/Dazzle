@@ -20,7 +20,7 @@ fn gl_attribute(attr: sdl::SDL_GLAttr, value: i32) {
     }
 }
 
-fn main() {
+on start() {
     if !sdl::SDL_Init(sdl::SDL_INIT_VIDEO) {
         eprintln!("SDL_Init: {}", unsafe {
             sdl::SDL_GetError() as &str

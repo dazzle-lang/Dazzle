@@ -89,7 +89,7 @@ fn errors_init() {}
 
 // `main` is what the init function runs, and a function in a body is that body's.
 #[export]
-fn main() {
+on start() {
     #[export]
     fn local() {}
     local()

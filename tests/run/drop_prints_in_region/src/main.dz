@@ -26,7 +26,7 @@ fn built_by_a_literal() {
     println!("{}", k.name)
 }
 
-fn main() {
+on start() {
     built_by_a_function()
     built_by_a_literal()
     for i in 0..2 {

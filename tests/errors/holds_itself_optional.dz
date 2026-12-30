@@ -6,7 +6,7 @@ struct Node {
     pub next:  Node?
 }
 
-fn main() {
+on start() {
     let n = Node{ value: 1 }
     if n.next == none {
         println!("{}", n.value)

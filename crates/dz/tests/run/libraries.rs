@@ -15,7 +15,7 @@ fn a_cpp_library_that_is_only_a_header_builds() {
         "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
          lib = { cpp = \"lib\" }\nstd = { open = true }\n\n[cpp.libs.lib]\n\
          root = \"vendor\"\ninclude_dirs = [\".\"]\nimport = [\"lib.hpp\"]\nkeeps = []\n",
-        "fn main() {\n    let mut c = lib::Counter(5)\n    println!(\"{}\", c.next())\n}\n",
+        "on start() {\n    let mut c = lib::Counter(5)\n    println!(\"{}\", c.next())\n}\n",
     );
     std::fs::create_dir_all(dir.join("vendor")).unwrap();
     std::fs::write(
@@ -464,7 +464,7 @@ fn a_library_that_fails_to_compile_is_blamed_on_the_library() {
         "dz_vendored_broken",
         "[module]\nname = \"b\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n\
          [cpp.libs.broken]\nsources = [\"broken.c\"]\n",
-        "fn main() {\n    println!(\"{}\", 1)\n}\n",
+        "on start() {\n    println!(\"{}\", 1)\n}\n",
     );
     std::fs::write(dir.join("broken.c"), "int broken(void) { return }\n").unwrap();
     let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
@@ -481,7 +481,7 @@ fn a_header_that_is_not_found_is_reported_at_the_import() {
     let dir = scratch(
         "dz_import_missing",
         "[module]\nname = \"m\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nnope = { cpp = \"nope\" }\n\n[cpp.libs.nope]\nimport = [\"no_such_header.h\"]\n",
-        "fn main() {\n    println!(\"{}\", 1)\n}\n",
+        "on start() {\n    println!(\"{}\", 1)\n}\n",
     );
     let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -501,7 +501,7 @@ fn a_library_is_built_with_the_cpp_of_what_its_module_depends_on() {
     let dir = scratch(
         "dz_lib_dep_cpp",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\ncfg = { path = \"cfg\" }\nuser = { cpp = \"user\" }\n\n[cpp.libs.user]\ninclude_dirs = [\".\"]\nsources = [\"user.c\"]\nimport = [\"user.h\"]\nkeeps = []\n",
-        "fn main() {\n    println!(\"{} {}\", user::user_size(), cfg::size())\n}\n",
+        "on start() {\n    println!(\"{} {}\", user::user_size(), cfg::size())\n}\n",
     );
     std::fs::create_dir_all(dir.join("cfg/src")).unwrap();
     std::fs::create_dir_all(dir.join("cfg/c")).unwrap();
@@ -546,7 +546,7 @@ fn a_librarys_header_warns_of_nothing_in_a_build() {
     let dir = scratch(
         "dz_header_warns",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nnoisy = { cpp = \"noisy\" }\n\n[cpp.libs.noisy]\ninclude_dirs = [\".\"]\nimport = [\"noisy.h\"]\nkeeps = []\nthread_safe = true\n",
-        "fn main() {\n    let p = noisy::Pair{ a: 2 }\n    println!(\"{} {}\", noisy::quiet(3), noisy::less(p.a, 5))\n}\n",
+        "on start() {\n    let p = noisy::Pair{ a: 2 }\n    println!(\"{} {}\", noisy::quiet(3), noisy::less(p.a, 5))\n}\n",
     );
     std::fs::write(
         dir.join("noisy.h"),

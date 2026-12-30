@@ -110,7 +110,7 @@ fn one_of_two() {
     println!("{}", r)
 }
 
-fn main() {
+on start() {
     its_own_tie()
     its_own_tie_made()
     the_whole_struct()

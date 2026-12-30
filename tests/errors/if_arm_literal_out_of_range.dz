@@ -12,6 +12,6 @@ fn level(x: u8, k: bool) -> u8 {
     return s
 }
 
-fn main() {
+on start() {
     println!("{}", level(1, false))
 }

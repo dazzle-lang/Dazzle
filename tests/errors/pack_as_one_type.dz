@@ -4,4 +4,4 @@
 
 fn first<..A>(f: fn(A)) {}
 
-fn main() {}
+on start() {}

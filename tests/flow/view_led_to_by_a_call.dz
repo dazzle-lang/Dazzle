@@ -403,7 +403,7 @@ fn the_same_of_an_array() {
     grow_rows_own21(&mut w)
 }
 
-fn main() {
+on start() {
     a_method_s_result_through_the_field()
     a_method_that_reads_it()
     two_view_structs_deep()

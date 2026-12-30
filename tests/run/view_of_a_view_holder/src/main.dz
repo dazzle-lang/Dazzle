@@ -22,7 +22,7 @@ fn retell(look: &mut Look, b: &String, log: &mut String) kills log@text sends b 
     println!("{} {}", look.text, log.byte_len())
 }
 
-fn main() {
+on start() {
     // What it held in between is dead, and is not there any more.
     let mut look = Look{ text: "a", n: 5 }
     let at = &look

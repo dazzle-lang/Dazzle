@@ -50,7 +50,7 @@ fn unsaid(a: &mut i32, b: &mut i32) {
     many(&mut b)
 }
 
-fn main() {
+on start() {
     let mut n = 0
     let mut m = 0
     let mut p = Point{ x: 0, y: 0 }

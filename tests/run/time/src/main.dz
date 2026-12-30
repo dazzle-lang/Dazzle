@@ -37,7 +37,7 @@ fn clocks() {
     println!("wall clock is current: {}", Time::unix().as_secs() > 1_789_430_400)
 }
 
-fn main() {
+on start() {
     durations()
     clocks()
 }

@@ -5,7 +5,7 @@
 
 const N: i32 = 5
 
-fn main() {
+on start() {
     let k = 1
     let mut kept = List<&i32>()
     if k == 1 {

@@ -62,7 +62,7 @@ const SCOPE_SPARE_UP: usize = 2
 /// hole a freed block of their size class left, as a map's new table takes the room its last
 /// one left (T-0476). A smaller one reaches `alloc_slow` only when its chunk is full, and
 /// takes a hole there before the region grows, so a region that lives as long as the program
-/// and frees as it goes, `main`'s holding a world of boxes, stays the size of what it holds
+/// and frees as it goes, `on start`'s holding a world of boxes, stays the size of what it holds
 /// (T-0495). `alloc` itself never looks.
 const SCOPE_LARGE: usize = 16384
 
@@ -830,10 +830,10 @@ impl Allocator for ScopeArena {
     ) -> ^mut u8 in (self@*, p@*) {
         let old_size = ScopeArena::rounded(old_size)
         let new_size = ScopeArena::rounded(new_size)
-        // A big array growing in a chunk of a region that has not ended before (`main`'s, or
+        // A big array growing in a chunk of a region that has not ended before (`on start`'s, or
         // one opened once) moves to a slot rather than growing where it is: freed in the
         // middle of the chunk it would be a hole the next array, bumped at the top, never
-        // takes. A world in `main`'s region whose systems built a list each frame grew its
+        // takes. A world in `on start`'s region whose systems built a list each frame grew its
         // chunks by doubling to 165 MiB, a 398 MiB commit (T-0522). A region that recurs
         // takes its whole chunk back at its end, so there an array grows in place, unless the
         // region already holds a big hole: then its opening frees big arrays as it goes, and

@@ -124,7 +124,7 @@ fn bound_reference() -> i32 {
     return t
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let mut ys = List<i32>()

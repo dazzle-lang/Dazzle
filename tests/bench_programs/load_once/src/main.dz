@@ -50,7 +50,7 @@ fn build(rng: &mut Rng, n: usize) -> List<u64> {
     return world
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let n = if args.len() > 1 {
         args[1].parse_i64() or 16000000

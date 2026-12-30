@@ -7,7 +7,7 @@ fn emptied(xs: &mut List<String>) kills xs@home {
     xs.clear()
 }
 
-fn main() {
+on start() {
     let mut a = List<String>()
     emptied(&mut a)
 }

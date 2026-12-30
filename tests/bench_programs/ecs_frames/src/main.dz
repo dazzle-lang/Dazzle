@@ -411,7 +411,7 @@ fn run_alone(units: i64, frames: i64, kept: bool) {
     report(&mut world, units, frames)
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let units = if args.len() > 1 {
         args[1].parse_i64() or 60000

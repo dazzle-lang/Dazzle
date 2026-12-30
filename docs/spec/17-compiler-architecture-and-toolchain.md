@@ -220,40 +220,27 @@ A test asserts diagnostic codes, never message text, so the wording stays free t
 
 Every rule in this document should end up with at least one test.
 
-## 17.6 Hot reload — constraints to honour now
+## 17.6 Hot reload
 
-Hot reload is **not built**, but it matters enough that the design must not foreclose it.
-Nothing here needs building yet; each item is a rule that later work must not break.
+**`dz dev` runs a program and puts new code in it as it runs, its state kept.** (D-0282, D-0012) It builds the
+program, runs it, and stays. A reload is asked for by `r` and Enter in its window, by `dz dev reload` from
+another terminal, which waits and prints the build's errors or what became of it, so a script or an agent can
+ask too, or by a save, with `--watch`. `dz dev restart`, `stop` and `status` do as they say. `dz run`, `dz build` and
+a release build have none of it.
 
-The target: `dz run --hot` builds each module as a shared library, watches the source, and
-on a change rebuilds and swaps that module without restarting the game or losing world
-state. It is one command, not a mechanism each project builds again. The planned Cranelift
-backend's JIT is one way to load the new code (§16, D-0145).
+**New code is taken between two ticks** (§3.1), where no code of the program's is running but its threads'. The state
+stays where it is, and so do the statics, the C and C++ libraries with all they hold, and the threads, each of
+which goes on with the code it started with. A function kept as a value, and a `virtual` or trait method, is the
+new one from then on. A closure kept in the state is not.
 
-**What already points the right way.** Several decisions taken for other reasons are what
-reload needs, and must stay that way:
+**A state the new code cannot use starts the program again**, and what changed is said: "`Shop` now has
+`open: bool`". That is any change to the fields, variants, base, methods called through a table, `Hash`, `Eq` or
+`Ord` of a type the state or a static holds, however deep, or to a C library. A mistake in the program is told,
+and what is running runs on.
 
-| Decision | Why reload needs it |
-|---|---|
-| One generated C file per module (§16.1) | gives a natural shared-library boundary with no extra build configuration |
-| No global constructors in generated code (§16.4) | a reloaded module has no hidden initialisation order to run again |
-| No program names an allocator; the compiler places memory, through `std` (§14.6) | memory allocated by the old library is freed by allocators the host owns, so a swap never orphans an allocation |
-| The static type table (§13) | field names, types and offsets are what a state-migration pass needs |
-| `#[export]` (§15.5) | already the declared, stable interface between host and module |
+Limits: a tick that takes long keeps the new code waiting; a static's changed first value waits for a start; and
+code that was replaced stays loaded, some hundred KiB for each reload.
 
-**What must be added later, and what it constrains now.**
+Not built yet: a trait `Reload`, for what a type does after its code changed (T-1582), and fields matched by name
+where a type of the state changed (T-1583).
 
-1. **State migration.** On reload, live objects were laid out by the *old* build. The type
-   table makes this tractable: walk the old and new `Type`s, copy fields matched by name
-   and type, default-initialise new fields, and drop fields that disappeared. This needs the
-   table to be complete for reloadable types, so `--hot` implies `type_info = "all"`.
-2. **Stale vtables and function pointers.** Any dynamic-dispatch pointer held across a
-   reload points into the unloaded library. **Constraint on §7.6:** a vtable must be
-   addressable by a stable, deterministic id (a hash of the type and trait names), not only
-   by its address, so it can be found again after a swap. That is cheap to guarantee now
-   and expensive to add later. The id is not built yet: it is built with hot reload
-   (T-0587).
-3. **Persistent state.** `#[persist]` on a module-level binding marks state that survives a
-   reload; everything else is rebuilt. Not designed yet.
-4. **Reload safety.** A swap may happen only where no reloaded code is on the stack: in
-   practice, the top of the frame loop.

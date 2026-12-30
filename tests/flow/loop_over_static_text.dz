@@ -33,6 +33,6 @@ fn words_of_a_literal() -> usize {
     return keep.len() + s.len()
 }
 
-fn main() {
+on start() {
     println!("{} {}", kept_past_a_push(), words_of_a_literal())
 }

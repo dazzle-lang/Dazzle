@@ -7,7 +7,7 @@ struct Cursor {
 
 fn walk(c: Cursor) {}
 
-fn main() {
+on start() {
     let mut t = spawn(walk, Cursor{})
     t.join()
 }

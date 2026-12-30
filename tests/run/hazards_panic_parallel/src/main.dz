@@ -12,7 +12,7 @@ fn check(c: &mut Cell, i: usize) kills c.items@items {
     }
 }
 
-fn main() {
+on start() {
     let mut cells = List<Cell>()
     for _ in 0..64 {
         cells.push(Cell{ items: List<String>() })

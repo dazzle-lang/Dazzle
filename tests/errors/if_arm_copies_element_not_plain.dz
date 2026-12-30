@@ -13,7 +13,7 @@ fn longest(names: &List<String>, k: bool) -> usize {
     return s.byte_len()
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String("ada"))
     println!("{}", longest(&names, true))

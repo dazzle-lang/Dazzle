@@ -44,7 +44,7 @@ fn push_through_the_field() {
     println!("{}", g.m_list.len())
 }
 
-fn main() {
+on start() {
     element_after_growth()
     element_after_growth_from_a_function()
     push_through_the_field()

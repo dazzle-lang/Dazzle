@@ -3,7 +3,7 @@
 // What `get`, `slice` and `get_mut` hand back from a slice of views is in the slice, and what is
 // read through it points where the element does (spec §5.3, §6.7, T-1375).
 
-fn main() {
+on start() {
     // An element written through `get_mut` outlives the text it was given.
     let mut views = ["a", "b"]
     if true {

@@ -85,7 +85,17 @@ typedef struct dz_SourceLocation { const char* file; const char* function; uint3
 typedef const dz_SourceLocation* dz_loc;
 // A `SourceLocation` no `#location` made: a field's or a literal's default, which safe
 // code may read, so it points at a location that names nothing rather than at null.
+#if defined(DZ_SWAP)
+/* The runtime is a library of its own then (`hot.c`), and Windows has a variable of one library
+   named in another only through a pointer: each has its own of these two. */
+#if defined(_MSC_VER) && !defined(__clang__)
+static const dz_SourceLocation dz_loc_none = { "", "", 0, 0 };
+#else
+static const dz_SourceLocation dz_loc_none __attribute__((unused)) = { "", "", 0, 0 };
+#endif
+#else
 extern const dz_SourceLocation dz_loc_none;
+#endif
 // The head of every polymorphic struct's table (`poly.rs`): what the type it was made as
 // is, for `dyn_sizeof`, and how to drop it.
 typedef struct dz_ptable_head { size_t dz_size; size_t dz_align; void (*dz_drop)(void* self); } dz_ptable_head;
@@ -309,7 +319,11 @@ static inline dz_str dz_cstr_as_str(const char* s) {
    pointer, and the barrier keeps the work from moving across, as the C++ runtime's did. */
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
+#if defined(DZ_SWAP)
+static void* volatile dz_blackbox_escape;
+#else
 extern void* volatile dz_blackbox_escape;
+#endif
 #define DZ_BLACKBOX(p) (dz_blackbox_escape = (void*)(p), _ReadWriteBarrier())
 #else
 #define DZ_BLACKBOX(p) __asm__ __volatile__("" : : "r"(p) : "memory")
@@ -401,7 +415,14 @@ typedef struct dz_trace_frame {
     struct dz_trace_frame* prev;
     uint32_t line;
 } dz_trace_frame;
+#if defined(DZ_SWAP)
+/* The runtime is a library the program's code is linked with (`hot.rs`), and a thread's own
+   variable of one library is not to be named in another. */
+dz_trace_frame** dz_trace_here(void);
+#define dz_trace_top (*dz_trace_here())
+#else
 extern _Thread_local dz_trace_frame* dz_trace_top;
+#endif
 /* What a library's init and shutdown (spec §15.5, T-0083) do beside its statics. */
 void dz_library_start(void);
 void dz_library_stop(void);
@@ -597,7 +618,40 @@ void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* c
 // Marks this thread as one whose `#[thread_local]` statics are dropped as it ends (spec
 // §7.7); `dz_thread_statics_drop`, in `dz_glue.c`, drops them.
 void dz_thread_statics_register(void);
+#if defined(DZ_SWAP)
+/* A program whose code can be swapped (`hot.rs`): what each version of it, a library, tells the
+   runtime, in a second library that stays (`hot.c`). */
+typedef void* (*dz_hot_here)(void);
+typedef void (*dz_hot_any)(void);
+typedef struct dz_hot_type { const char* name; const char* shown; const char* is; } dz_hot_type;
+typedef struct dz_hot_static { const char* name; const char* type; void** at; } dz_hot_static;
+typedef struct dz_hot_fn { const char* name; const char* type; dz_hot_any* slot; dz_hot_any here; } dz_hot_fn;
+typedef struct dz_hot_table { const char* name; const char* type; void* at; size_t size; } dz_hot_table;
+typedef struct dz_hot_code {
+    const char* state;
+    size_t state_size;
+    size_t state_align;
+    const dz_hot_type* types;
+    size_t type_count;
+    const dz_hot_static* statics;
+    size_t static_count;
+    const dz_hot_fn* fns;
+    size_t fn_count;
+    const dz_hot_table* tables;
+    size_t table_count;
+    void (*statics_init)(void);
+    void (*statics_drop)(void);
+    void (*thread_statics_drop)(void);
+    int (*start)(void* state);
+    bool (*tick)(void* state);
+    void (*drop)(void* state);
+    const void* (*type_row)(uint32_t id);
+} dz_hot_code;
+int dz_hot_main(int argc, char** argv);
+dz_hot_any dz_hot_fn_of(dz_hot_any f);
+#else
 void dz_thread_statics_drop(void);
+#endif
 // Whether the program's statics may be dropped as it ends: no other thread of its own is
 // running, which might be using one (spec §7.7, D-0186).
 bool dz_statics_unused(void);

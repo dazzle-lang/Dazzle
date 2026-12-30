@@ -124,7 +124,7 @@ fn length(x: usize) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     println!("{} {} {} {}", number(40), number(41), number(2147483647), number(42))
     println!("{} {}", number(3), number(4))
     println!("{} {} {}", text("limit"), text("other"), text("Limit"))

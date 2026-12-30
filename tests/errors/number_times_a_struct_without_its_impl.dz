@@ -8,7 +8,7 @@ struct P {
     pub x: f32 = 0
 }
 
-fn main() {
+on start() {
     let p = P{ x: 1 }
     let q = 2.0 * p
     println!("{}", q.x)

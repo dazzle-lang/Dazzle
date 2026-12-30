@@ -6,7 +6,7 @@ fn read() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     try {
         let n = read()
     } catch (e) {

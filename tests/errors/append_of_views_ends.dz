@@ -6,7 +6,7 @@ view struct Word {
     pub text: &str
 }
 
-fn main() {
+on start() {
     let mut line = String("some text too long to be kept in place")
     let mut words = List<&str>()
     let mut more = List<&str>()

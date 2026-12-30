@@ -1,0 +1,6 @@
+// An event has one handler (spec §3.1).
+// expect: DZ0302
+
+on start() {}
+
+on start() {}

@@ -61,7 +61,7 @@ fn maybe(c: bool) -> Zone? {
     return none
 }
 
-fn main() {
+on start() {
     println!("returned local:")
     let r = made(1)
     println!("returned one of two:")

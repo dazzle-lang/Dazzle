@@ -73,7 +73,7 @@ fn the_programs_c_is_compiled_again_when_a_c_header_changes() {
         &manifest("lib.h", ""),
         "lib.h",
         "#define LIB_VERSION 7\n#include \"inner.h\"\n",
-        "fn main() {\n    println!(\"{} {}\", lib::LIB_VERSION, lib::lib_step(1))\n}\n",
+        "on start() {\n    println!(\"{} {}\", lib::LIB_VERSION, lib::lib_step(1))\n}\n",
     );
     // Reached through another header, which no import names.
     std::fs::write(
@@ -110,7 +110,7 @@ fn a_wrapper_is_compiled_again_when_its_cpp_header_changes() {
         &manifest("lib.hpp", ""),
         "lib.hpp",
         "class Counter {\npublic:\n    int n;\n    Counter(int from) : n(from) {}\n    int next() { n += 001; return n; }\n};\n",
-        "fn main() {\n    let mut c = lib::Counter(0)\n    let a = c.next()\n    \
+        "on start() {\n    let mut c = lib::Counter(0)\n    let a = c.next()\n    \
          println!(\"{} {}\", a, c.next())\n}\n",
     );
     assert_eq!(project.run().unwrap(), "1 2");
@@ -136,7 +136,7 @@ fn a_wrapper_that_failed_is_tried_again_when_its_header_is_mended() {
         "lib.hpp",
         "template <class T> struct Holder {\n    int n;\n    Holder(int from) : n(from) {}\n    \
          int get() { return T::none; }\n};\n",
-        "fn main() {\n    let mut h = lib::IntHolder(0)\n    println!(\"{}\", h.get())\n}\n",
+        "on start() {\n    let mut h = lib::IntHolder(0)\n    println!(\"{}\", h.get())\n}\n",
     );
     let refused = |when: &str| {
         let said = project.run().expect_err(when);
@@ -176,7 +176,7 @@ fn many_wrappers_share_one_compiled_header() {
         &manifest("lib.hpp", "\n[cpp.instantiate]\n\"many::Holder<int>\" = \"IntHolder\"\n"),
         "lib.hpp",
         &header,
-        "fn main() {\n    let mut h = lib::IntHolder(4)\n    \
+        "on start() {\n    let mut h = lib::IntHolder(4)\n    \
          println!(\"{} {} {}\", h.get(), lib::many::step3(1), lib::many::step7(2))\n}\n",
     );
     // Every file of the wrappers, in the project's one folder of them (T-0921), and when it was
@@ -310,7 +310,7 @@ fn a_header_two_libraries_read_is_wrapped_once() {
         &manifest,
         "lib.hpp",
         base,
-        "fn main() {\n    let mut a = lib::base::Counter(4)\n    \
+        "on start() {\n    let mut a = lib::base::Counter(4)\n    \
          let mut b = over::base::Counter(7)\n    \
          let n = over::base::twice(5) + lib::base::twice(6) + over::base::twice(1, 100)\n    \
          let calls = unsafe { over::base::calls }\n    \
@@ -340,7 +340,7 @@ fn a_header_two_libraries_read_is_wrapped_once() {
 fn a_header_read_under_other_defines_is_wrapped_again() {
     let lib = "#pragma once\n#ifndef BONUS\n#define BONUS 1\n#endif\n\
                namespace base {\nstatic inline int bonus() { return BONUS; }\n}\n";
-    let main = "fn main() {\n    println!(\"{} {}\", lib::base::bonus(), dep::bonus())\n}\n";
+    let main = "on start() {\n    println!(\"{} {}\", lib::base::bonus(), dep::bonus())\n}\n";
     let recipe = manifest("lib.hpp", "")
         .replace("std = {", "dep = { path = \"dep\" }\nstd = {")
         .replace("[cpp.libs.lib]", "[cpp]\ndefines = [\"BONUS=5\"]\n\n[cpp.libs.lib]");
@@ -373,7 +373,7 @@ fn every_header_a_build_parsed_is_in_the_cache_for_the_next() {
         ));
     }
     let manifest = manifest("lib.h", &recipes).replace("lib = { cpp = \"lib\" }", &deps);
-    let main = "fn main() {\n    println!(\"{}\", lib::ONE + two::TWO + three::THREE)\n}\n";
+    let main = "on start() {\n    println!(\"{}\", lib::ONE + two::TWO + three::THREE)\n}\n";
     let project = Project::new("cached", &manifest, "lib.h", "#define ONE 1\n", main);
     std::fs::write(project.dir.join("vendor/two.h"), "#define TWO 2\n").unwrap();
     std::fs::write(project.dir.join("vendor/three.h"), "#define THREE 3\n").unwrap();

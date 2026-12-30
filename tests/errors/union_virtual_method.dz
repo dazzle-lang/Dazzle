@@ -11,4 +11,4 @@ union Shape {
     }
 }
 
-fn main() {}
+on start() {}

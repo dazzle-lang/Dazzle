@@ -173,4 +173,4 @@ fn replaced() {
     println!("{} {}", q, old.n)
 }
 
-fn main() {}
+on start() {}

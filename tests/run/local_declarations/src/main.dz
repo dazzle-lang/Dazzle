@@ -155,7 +155,7 @@ fn pair_of<T: Format + Clone>(x: T, y: T) -> String {
     return format!("{} then {}", both(&p), both(&p.swapped()))
 }
 
-fn main() {
+on start() {
     let mut words = List<String>()
     for w in ["pear", "fig", "banana", "kiwi"] {
         words.push(String::from(w))

@@ -14,7 +14,7 @@ fn reset(c: &mut Counter) {
     c.hits = 0
 }
 
-fn main() {
+on start() {
     let mut c = Counter{ hits: 0 }
     parallel {
         c.hit()

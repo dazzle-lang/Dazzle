@@ -49,7 +49,7 @@ fn work() {
     }
 }
 
-fn main() {
+on start() {
     {
         let _t = spawn(work)
     }

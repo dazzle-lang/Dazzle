@@ -23,7 +23,7 @@ struct Bad {
     }
 }
 
-fn main() {
+on start() {
     let mut w = Bad()
     parallel {
         bump(w.get<A>())

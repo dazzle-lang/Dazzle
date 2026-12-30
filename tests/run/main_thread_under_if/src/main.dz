@@ -61,7 +61,7 @@ fn count_all(out: &mut List<i32>) lends out {
     }
 }
 
-fn main() {
+on start() {
     let mut counted = List<i32>()
     count_all(&mut counted)
     register_tools()

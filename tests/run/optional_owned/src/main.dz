@@ -57,7 +57,7 @@ fn text() {
     }
 }
 
-fn main() {
+on start() {
     dropped()
     copied()
     text()

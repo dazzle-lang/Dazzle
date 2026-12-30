@@ -16,7 +16,7 @@ struct Joined {
     }
 }
 
-fn main() {
+on start() {
     let s = String("hi")
     let j = join(s.clone(), String("x"))
     let k = Joined(s.clone(), String("y"))

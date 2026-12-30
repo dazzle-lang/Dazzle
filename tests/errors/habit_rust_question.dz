@@ -10,4 +10,4 @@ fn twice() !-> i32 {
     return n * 2
 }
 
-fn main() {}
+on start() {}

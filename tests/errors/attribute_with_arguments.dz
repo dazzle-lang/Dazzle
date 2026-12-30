@@ -5,4 +5,4 @@
 #[test(fast)]
 fn quick() {}
 
-fn main() {}
+on start() {}

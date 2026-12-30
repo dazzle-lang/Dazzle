@@ -49,7 +49,7 @@ fn outlived() -> usize {
     return names.len()
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     let name = String("Ada Lovelace, the first programmer")
     keep(&mut names, name)
@@ -62,12 +62,12 @@ fn main() {
     );
     let p = a.placements.as_ref().unwrap();
     assert_eq!(
-        decisions(&a, p, "main")[..4],
+        decisions(&a, p, "on start")[..4],
         [
-            "List<String>: region: `main`",
-            "String: region: `main`",
-            "String: region: `main`",
-            "String: region: `main`",
+            "List<String>: region: `on start`",
+            "String: region: `on start`",
+            "String: region: `on start`",
+            "String: region: `on start`",
         ]
     );
     let pick = decisions(&a, p, "pick");
@@ -220,7 +220,7 @@ fn last<T>(xs: &mut List<T>) -> T? in xs@home kills xs@items, xs[*] {
     return xs.pop()
 }
 
-fn main() {
+on start() {
     let kept = evens()
     let mut k = Keeper{ saved: List<i32>() }
     k.saved = again()
@@ -255,7 +255,7 @@ fn main() {
     for f in ["evens", "again", "found", "valued"] {
         assert!(takes(f), "`{f}` takes a result placement");
     }
-    for f in ["last", "main"] {
+    for f in ["last", "on start"] {
         assert!(!takes(f), "`{f}` takes none");
     }
 
@@ -300,8 +300,8 @@ fn main() {
     assert_eq!(decisions(&a, &p, "maybe"), ["List<i32>: result: where `maybe`'s caller keeps it"]);
     assert_eq!(decisions(&a, &p, "forward"), ["maybe: result: where `forward`'s caller keeps it"]);
     assert_eq!(decisions(&a, &p, "direct"), ["maybe: result: where `direct`'s caller keeps it"]);
-    let main = decisions(&a, &p, "main");
-    assert!(main.contains(&"maybe: region: `main`".into()), "through `or`: {main:?}");
+    let main = decisions(&a, &p, "on start");
+    assert!(main.contains(&"maybe: region: `on start`".into()), "through `or`: {main:?}");
 
     // The method's body, and the trait implementation's.
     let method = |pick: fn(&BodyOwner) -> bool| {
@@ -325,17 +325,17 @@ fn main() {
 
     // Each caller says where: kept, borrowed and assigned to a field of a local, its
     // region (T-0398).
-    let main = decisions(&a, &p, "main");
-    assert_eq!(main[0], "evens: region: `main`");
-    assert!(main.contains(&"again: region: `main`".into()), "{main:?}");
-    assert!(main.contains(&"k.fresh: region: `main`".into()), "{main:?}");
+    let main = decisions(&a, &p, "on start");
+    assert_eq!(main[0], "evens: region: `on start`");
+    assert!(main.contains(&"again: region: `on start`".into()), "{main:?}");
+    assert!(main.contains(&"k.fresh: region: `on start`".into()), "{main:?}");
     // Through a trait method and a function value, as by name.
-    assert!(main.contains(&"k.make: region: `main`".into()), "{main:?}");
-    assert!(main.contains(&"a function value: region: `main`".into()), "{main:?}");
+    assert!(main.contains(&"k.make: region: `on start`".into()), "{main:?}");
+    assert!(main.contains(&"a function value: region: `on start`".into()), "{main:?}");
     // The arguments: one past each callee's last written parameter.
-    let evens_call = sites(&a, &p, "main")[0];
+    let evens_call = sites(&a, &p, "on start")[0];
     assert_eq!(evens_call.arg, 0);
-    let fresh_call = sites(&a, &p, "main").into_iter().find(|s| s.callee == "k.fresh").unwrap();
+    let fresh_call = sites(&a, &p, "on start").into_iter().find(|s| s.callee == "k.fresh").unwrap();
     assert_eq!(fresh_call.arg, 0, "`self` is not counted");
 }
 
@@ -393,7 +393,7 @@ fn given(xs: &mut List<Box<List<i32>>>) kills xs@items {
     xs.push(b)
 }
 
-fn main() {
+on start() {
     let mut h = Holder{}
     stored(&mut h)
     let mut boxes = List<Box<List<i32>>>()
@@ -505,7 +505,7 @@ fn made() -> Bag {
     return Bag(2)
 }
 
-fn main() {
+on start() {
     let l = Looping(3)
     let b = made()
     let g = Giving()
@@ -646,7 +646,7 @@ fn looped(s: &Shape, n: i32) -> usize {
     return total
 }
 
-fn main() {
+on start() {
     let t = Triangle{ size: 3 }
     let q = Tile{}
     let h = Named{}
@@ -771,7 +771,7 @@ fn caller(h: &mut Holder) -> usize kills h.kept {
     h.take(e)
     return measure(a) + countdown(b, 3) + forward(c) + h.total(List<i32>())
 }
-fn main() {
+on start() {
     let mut h = Holder()
     println!("{} {}", caller(&mut h), hand_back(List<i32>()).len())
 }
@@ -863,7 +863,7 @@ pub struct Bag {
 }
 "#;
 
-/// The whole pipeline over a workspace whose root is `main` and which depends on a second
+/// The whole pipeline over a workspace whose root is `on start` and which depends on a second
 /// module of its own, `parts`, holding `parts`. Both must check clean.
 fn analyse_two(main: &str, parts: &str) -> Analysis {
     let dir = scratch();
@@ -924,7 +924,7 @@ fn filled(n: i32) -> usize {
     return bag.count()
 }
 
-fn main() {
+on start() {
     println!("{} {}", caller(), filled(3))
 }
 "#,
@@ -1022,7 +1022,7 @@ fn dropped() -> usize {
     return n
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", kept(), read(), dropped())
 }
 "#,
@@ -1053,7 +1053,7 @@ fn cloned(i: i32) -> String {
     return v.clone()
 }
 
-fn main() {
+on start() {
     println!("{}", cloned(1))
 }
 "#,
@@ -1102,7 +1102,7 @@ fn outer() -> usize {
     return kept.len()
 }
 
-fn main() {
+on start() {
     println!("{} {}", read_only(), outer())
 }
 "#,
@@ -1159,7 +1159,7 @@ fn kept(words: &List<String>, out: &mut List<String>) kills out@items {
     }
 }
 
-fn main() {
+on start() {
     let mut ws = List<String>()
     ws.push(String(\"4\"))
     let mut out = List<String>()

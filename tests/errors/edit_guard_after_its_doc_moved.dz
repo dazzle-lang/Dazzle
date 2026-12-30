@@ -50,7 +50,7 @@ pub struct Doc {
     }
 }
 
-fn main() {
+on start() {
     let mut doc = Doc()
     let mut e = doc.edit()
     let moved = doc

@@ -3,7 +3,7 @@ fn id(x: usize) -> usize {
     return x
 }
 
-fn main() {
+on start() {
     let arr = [1, 2, 3, 4, 5]
     let s = arr[id(1)..id(4)]
     println!("{} {}", s.len(), s[2])

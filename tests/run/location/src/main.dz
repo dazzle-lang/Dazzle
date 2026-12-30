@@ -17,7 +17,7 @@ fn helper() -> u32 {
     return where_from("from helper")
 }
 
-fn main() {
+on start() {
     where_from("a")
     where_from("b", 4)
     helper()

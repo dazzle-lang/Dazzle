@@ -25,7 +25,7 @@ fn part(b: &Box<i32>) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     println!("{} {}", value(), value(Box<i32>(7)))
     println!("{} {}", shared(), shared(Rc<i32>(8)))
     println!("{} {}", first(Box<i32>(1)), first(Box<i32>(1), Box<i32>(2), Box<i32>(3)))

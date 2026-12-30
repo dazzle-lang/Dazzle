@@ -42,7 +42,7 @@ good_rc_value_left_as_it_is
 good_value_somewhere_in_an_element
 good_walk_over_lists_of_two_types
 index_mut_that_counts_in_a_pass
-    DZ0430 line 27, in main
+    DZ0430 line 27, in on start
 made_of_what_a_container_owns
     DZ0413 line 42, in by_a_function
     DZ0413 line 49, in by_a_function_of_a_method
@@ -76,13 +76,13 @@ rc_value_freed_by_what_runs
 self_of_a_guard_in_a_trait_default
     DZ0413 line 24, by taking Grown::twice
 slice_whose_element_is_written_over
-    DZ0420 line 18, in main
-    DZ0420 line 19, in main
+    DZ0420 line 18, in on start
+    DZ0420 line 19, in on start
 trait_default_gives_more_than_in_self
     DZ0414 line 14, by taking Named::short
-    DZ0413 line 25, in main
+    DZ0413 line 25, in on start
 two_references_of_a_result_to_one_place
-    DZ0420 line 29, in main
+    DZ0420 line 29, in on start
 two_ties_moved_by_other_ways
     DZ0421 line 12, in Pair::through_a_local
     DZ0421 line 18, in Pair::both_and_says_one
@@ -95,7 +95,7 @@ view_field_kept_of_another_field
 view_given_by_value_handed_on
     DZ0413 line 23, in number
     DZ0414 line 27, in apply
-    DZ0413 line 42, in main
+    DZ0413 line 42, in on start
 view_of_another_field_sent
     DZ0420 line 28, in t1403
     DZ0413 line 29, in t1403

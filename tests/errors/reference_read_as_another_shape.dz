@@ -16,7 +16,7 @@ fn count(xs: &[]i32?) -> usize {
     return xs.len
 }
 
-fn main() {
+on start() {
     let x = 7
     let xs = [1, 2]
     let pair = (1, 2)

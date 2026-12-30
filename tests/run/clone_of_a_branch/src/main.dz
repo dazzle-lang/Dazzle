@@ -40,7 +40,7 @@ fn take(x: Id) {
     println!("took {}", x.n)
 }
 
-fn main() {
+on start() {
     let a = (give() or make(1)).clone()
     println!("a {}", a.n)
     let b = if a.n > 5 {

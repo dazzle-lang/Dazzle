@@ -38,7 +38,7 @@ fn grow_in<T>(s: &mut Store, n: T) kills s@[List<T>]@items sends n to s {
     s.grow(n)
 }
 
-fn main() {
+on start() {
     let mut store = Store()
     store.put(List<i32>())
     let f = grow_in<i32>

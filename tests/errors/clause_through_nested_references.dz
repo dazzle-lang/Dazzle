@@ -46,7 +46,7 @@ fn whole(x: &mut []List<i32>) kills x {
     x[0].reserve(1000)
 }
 
-fn main() {
+on start() {
     let mut l = [numbers()]
     let mut kept = List<&mut []List<i32>>()
     kept.push(l[..])

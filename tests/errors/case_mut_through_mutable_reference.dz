@@ -14,7 +14,7 @@ fn grow(s: &mut Shape) {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Shape::Circle{ radius: 1 }
     grow(&mut s)
     switch s {

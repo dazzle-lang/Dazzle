@@ -152,7 +152,7 @@ fn fixed(name: &str, text: &str) -> (String, Vec<String>) {
 fn an_unread_parameter_is_renamed_in_its_functions_clauses() {
     let (text, offered) = fixed(
         "clauses",
-        "fn keep(xs: &mut List<i32>) kills xs@items {}\n\nfn main() {\n    let mut xs = List<i32>()\n    keep(&mut xs)\n}\n",
+        "fn keep(xs: &mut List<i32>) kills xs@items {}\n\non start() {\n    let mut xs = List<i32>()\n    keep(&mut xs)\n}\n",
     );
     assert!(text.contains("fn keep(_xs: &mut List<i32>) kills _xs@items {}"), "{text}");
     assert!(offered.is_empty());
@@ -161,17 +161,17 @@ fn an_unread_parameter_is_renamed_in_its_functions_clauses() {
 #[test]
 fn a_name_something_else_uses_is_only_offered() {
     // A call passes it by name; and one parameter of that name in another function is not it.
-    let labelled = "fn f(n: i32, extra: i32 = 1) -> i32 {\n    return n\n}\n\nfn g(extra: i32) {}\n\nfn main() {\n    println!(\"{}\", f(1, extra: 2))\n    g(1)\n}\n";
+    let labelled = "fn f(n: i32, extra: i32 = 1) -> i32 {\n    return n\n}\n\nfn g(extra: i32) {}\n\non start() {\n    println!(\"{}\", f(1, extra: 2))\n    g(1)\n}\n";
     let (text, offered) = fixed("labelled", labelled);
     assert_eq!(text, labelled.replace("g(extra", "g(_extra"));
     assert_eq!(offered, ["rename it `_extra`"]);
     // The same after a parameter that takes any number of arguments.
-    let many = "fn f(xs: ..i32, extra: i32 = 1) -> usize {\n    return xs.len()\n}\n\nfn main() {\n    println!(\"{}\", f(1, 2, extra: 2))\n}\n";
+    let many = "fn f(xs: ..i32, extra: i32 = 1) -> usize {\n    return xs.len()\n}\n\non start() {\n    println!(\"{}\", f(1, 2, extra: 2))\n}\n";
     assert_eq!(fixed("many", many), (many.to_owned(), vec!["rename it `_extra`".to_owned()]));
     // It would be hidden, or bound twice.
-    let taken = "fn main() {\n    let a = 1\n    let _a = 2\n}\n";
+    let taken = "on start() {\n    let a = 1\n    let _a = 2\n}\n";
     assert_eq!(fixed("taken", taken), (taken.to_owned(), vec!["rename it `_a`".to_owned()]));
     // Another project may pass it by name.
-    let public = "pub fn f(extra: i32) {}\n\nfn main() {\n    f(1)\n}\n";
+    let public = "pub fn f(extra: i32) {}\n\non start() {\n    f(1)\n}\n";
     assert_eq!(fixed("public", public), (public.to_owned(), vec!["rename it `_extra`".to_owned()]));
 }

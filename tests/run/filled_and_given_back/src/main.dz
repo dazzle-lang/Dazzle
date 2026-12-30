@@ -319,7 +319,7 @@ fn show_over_itself() {
     }
 }
 
-fn main() {
+on start() {
     show_filled()
     show_filled_from_a_block()
     show_filled_from_a_local()

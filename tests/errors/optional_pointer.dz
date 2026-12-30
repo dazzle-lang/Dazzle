@@ -23,7 +23,7 @@ fn reference(xs: &List<i32>) -> (&i32)? in xs@items {
     return xs.get(0)
 }
 
-fn main() {
+on start() {
     let _q: (^i32)? = none
     let xs = List<i32>()
     println!("{} {}", param(none), reference(&xs) == none)

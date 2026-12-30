@@ -15,7 +15,7 @@ struct Holder {
     pub Holder() {}
 }
 
-fn main() {
+on start() {
     let h = Holder()
     println!("{}", h.inner.n)
 }

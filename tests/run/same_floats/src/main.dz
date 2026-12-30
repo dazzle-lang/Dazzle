@@ -83,7 +83,7 @@ fn constants(h: &mut Bits) {
     }
 }
 
-fn main() {
+on start() {
     println!("{} {}", grown32(), grown64())
 
     let mut rng = Rng{ state: 7 }

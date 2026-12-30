@@ -17,7 +17,7 @@ fn one_part_by_reference() {
     }
 }
 
-fn main() {
+on start() {
     lent(&[(String("one"), 1), (String("two"), 2)])
     one_part_by_reference()
 }

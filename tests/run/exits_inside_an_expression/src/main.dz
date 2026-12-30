@@ -180,7 +180,7 @@ fn run(name: const &str, f: fn(bool)) {
     }
 }
 
-fn main() {
+on start() {
     run("a moved local", moved_local)
     run("a moved local in a loop", moved_in_a_loop)
     run("a moved field", moved_field)

@@ -9,4 +9,4 @@ struct Header {
     pub size: u32 = 0
 }
 
-fn main() {}
+on start() {}

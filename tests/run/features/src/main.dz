@@ -148,7 +148,7 @@ fn dotted_variant(l: Layer) -> const &str {
     return "ui"
 }
 
-fn main() {
+on start() {
     println!("arithmetic: {}", arithmetic(10, 4))
     println!("conditional: {} {} {}", conditionals(-1), conditionals(0), conditionals(7))
     println!("loops: {}", loops(4))

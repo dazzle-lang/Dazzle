@@ -64,7 +64,7 @@ fn in_a_map() {
     }
 }
 
-fn main() {
+on start() {
     a_filter_and_a_push()
     a_map_and_a_write()
     a_filter_with_a_name()

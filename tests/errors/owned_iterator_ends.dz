@@ -121,7 +121,7 @@ fn fine(xs: &[2]String) -> usize {
     return n
 }
 
-fn main() {
+on start() {
     let xs = [String("a"), String("b")]
     let a = Rc(Node{ name: String("a name") })
     keeps_moved()

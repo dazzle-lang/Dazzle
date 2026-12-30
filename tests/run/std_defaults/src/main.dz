@@ -70,7 +70,7 @@ fn others() {
     println!("{}", (file.position() or 7) == 7)
 }
 
-fn main() {
+on start() {
     formatters()
     handles()
     containers()

@@ -44,7 +44,7 @@ fn sum(t: &Tree) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     let mut by = Named{ by: HashMap<i32, Named?>(), boxed: null }
     by.by.insert(1, none)
     println!("{} {}", by.by.len(), by.boxed == null)

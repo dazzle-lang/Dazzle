@@ -34,6 +34,6 @@ fn show(s: &cstr) {
     println!("{}", s)
 }
 
-fn main() {
+on start() {
     show(Pounds{ lb: 2 })
 }

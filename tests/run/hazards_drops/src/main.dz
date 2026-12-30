@@ -127,7 +127,7 @@ fn switched_temporaries() -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     discarded()
     let _ = switched_temporaries()
     temporaries(3)

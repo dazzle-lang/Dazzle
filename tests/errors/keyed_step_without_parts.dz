@@ -8,7 +8,7 @@ struct Counter {
     tie @[T] = m_count[T]
 }
 
-fn main() {
+on start() {
     let c = Counter{}
     let _ = c
 }

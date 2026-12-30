@@ -18,7 +18,7 @@ fn churn() -> usize {
     return junk.len()
 }
 
-fn main() {
+on start() {
     let mut outer = String::from("")
     let mut h = Holder{ name: String::from(""), parts: List<String>(), inner: null }
     let mut t = Tagged::Nothing{}

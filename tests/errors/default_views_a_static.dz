@@ -33,7 +33,7 @@ fn many(n: usize = NAMES.len()) -> usize {
     return n
 }
 
-fn main() kills NAMES {
+on start() kills NAMES {
     NAMES.push(format!("a name"))
     let l = Label{}
     let f = Fine{}

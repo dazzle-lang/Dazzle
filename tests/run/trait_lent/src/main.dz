@@ -58,7 +58,7 @@ fn boxed<T: Shape>(b: &Box<T>) -> i32 {
     return if let &s = b { s.twice() } else { 0 }
 }
 
-fn main() {
+on start() {
     let s = Square{ side: 2 }
     let c = Circle{ r: 1 }
     let mut all: List<&Shape> = List()

@@ -59,7 +59,7 @@ fn make() -> Shape {
     return Shape::Heard{ by: Loud{ n: 4 } }
 }
 
-fn main() {
+on start() {
     println!("{} {}", kind(&Shape::Dot{ x: 1 }), kind(&Shape::Far{ y: 2 }))
     println!("{} {}", kind(&Shape::Named{ name: String("a") }), kind(&Shape::Nothing{}))
 

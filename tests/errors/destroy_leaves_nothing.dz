@@ -121,4 +121,4 @@ fn unsaid(at: &mut List<i32>) {
     }
 }
 
-fn main() {}
+on start() {}

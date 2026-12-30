@@ -26,6 +26,6 @@ fn twice(x: i32): i32 {
     return x * 2
 }
 
-fn main() {
+on start() {
     println!("{}", twice(Point{ x: A, y: B }.y) + C)
 }

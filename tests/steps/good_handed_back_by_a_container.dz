@@ -101,7 +101,7 @@ fn by_a_type_alone_of_a_function() {
     println!("{}", t)
     xs.clear()
 }
-fn main() {
+on start() {
     out_of_a_map()
     replaced_in_a_map()
     a_tuple_off_a_list()

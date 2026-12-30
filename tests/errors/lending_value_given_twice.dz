@@ -9,7 +9,7 @@ fn bump(xs: &mut List<i32>, seen: &List<i32>) lends xs {
     }
 }
 
-fn main() {
+on start() {
     let f: fn(xs: &mut List<i32>, seen: &List<i32>) lends xs = bump
     let mut a = List<i32>()
     a.push(1)

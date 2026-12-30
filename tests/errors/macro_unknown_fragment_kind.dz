@@ -7,4 +7,4 @@ macro twice -> expr {
     expand { $value * 2 }
 }
 
-fn main() {}
+on start() {}

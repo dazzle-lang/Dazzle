@@ -12,7 +12,7 @@ struct Sized {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Sized(3)
     let old = take(&mut s)
     println!("{}", old.n)

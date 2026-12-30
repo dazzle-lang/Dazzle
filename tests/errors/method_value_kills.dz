@@ -12,7 +12,7 @@ struct Shelf {
     }
 }
 
-fn main() {
+on start() {
     let mut shelf = Shelf{}
     let add: fn(s: &mut Shelf, x: String) sends x to s = Shelf::add
     add(&mut shelf, String::from("a"))

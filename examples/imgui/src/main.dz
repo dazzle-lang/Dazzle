@@ -2,7 +2,7 @@
 // the background, and ImGui's demo window. Escape, or closing the window, quits;
 // `--frames N` quits after N frames, as CI runs it.
 
-fn main() {
+on start() {
     let frames = frames_to_run()
     sdl::init(.{ .VIDEO }) or panic!("{}", sdl::get_error())
     defer sdl::quit()

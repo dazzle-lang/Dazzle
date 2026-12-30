@@ -61,7 +61,7 @@ fn through_two() {
     println!("{}", r.first())
 }
 
-fn main() {
+on start() {
     through_two()
     let l = nums(5)
 

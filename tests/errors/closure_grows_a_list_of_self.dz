@@ -27,7 +27,7 @@ fn each(xs: &List<i32>, f: view fn(i32)) {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World{ units: List<i32>(), other: List<i32>() }
     w.units.push(7)
     w.other.push(7)

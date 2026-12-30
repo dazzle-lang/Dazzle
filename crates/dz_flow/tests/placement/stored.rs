@@ -149,7 +149,7 @@ fn open(n: i32) -> usize {
     return o.items.len()
 }
 
-fn main() {
+on start() {
     popped(1)
     eager(1)
     println!("{} {} {} {} {}", every_pass(1), some_passes(1), used_between(1), lent(1), open(1))
@@ -220,7 +220,7 @@ fn named(n: i32) -> List<String> {
     }
     return out
 }
-fn main() {
+on start() {
     println!("{}", named(3).len())
 }
 "#,
@@ -308,7 +308,7 @@ fn tagged(names: &mut List<String>) kills names@items {
     names.push(String::from("the caller's list"))
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>() }
     tagged(&mut store.names)
     let m = made()
@@ -404,7 +404,7 @@ fn churned(word: &String, n: i32) -> usize {
     return names.len()
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>() }
     let w = String::from("w")
     stored(&w, &mut store)
@@ -439,8 +439,8 @@ fn a_copy_is_built_where_it_is_placed() {
         decisions(&a, p, "churned")[1],
         "a copy of `word`: heap: stored in `names` on every pass of a loop"
     );
-    // `main`'s copy of `n` is a site, and `Named`'s `copy` builds both fields where it is.
-    assert!(decisions(&a, p, "main").contains(&"a copy of `n`: region: `main`".to_owned()));
+    // `on start`'s copy of `n` is a site, and `Named`'s `copy` builds both fields where it is.
+    assert!(decisions(&a, p, "on start").contains(&"a copy of `n`: region: `on start`".to_owned()));
     let res = a.resolution.as_ref().unwrap();
     let copy = p
         .iter()
@@ -653,7 +653,7 @@ fn piled(n: i32) -> usize {
     return pile.len()
 }
 
-fn main() {
+on start() {
     let mut words = List<String>()
     words.push(String::from("a"))
     println!("{} {} {} {}", counted(&words), seen(&words), other_key(&words), touched_first(&words))
@@ -748,7 +748,7 @@ fn replaced(n: i32) -> usize {
     return paths.len()
 }
 
-fn main() {
+on start() {
     println!("{} {} {} {}", built(3), skipped(3), sometimes(3), replaced(3))
 }
 "#,
@@ -875,7 +875,7 @@ fn handed(n: i32, out: &mut List<Wrap>) kills out@items {
     out.push(Wrap{ xs: xs })
 }
 
-fn main() {
+on start() {
     let a = plain(3)
     let b = wrapped(3)
     let c = branch(3) or panic!("no")

@@ -33,7 +33,7 @@ pub struct Process {
     }
 
     /// End the program now. Output is flushed, but nothing still alive is dropped: return from
-    /// `main` to end normally.
+    /// the program to end normally.
     /// @param code the exit code, 0 meaning success
     #[no_return]
     pub fn exit(code: i32) {

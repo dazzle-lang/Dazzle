@@ -8,6 +8,6 @@ macro pair -> expr {
     expand { $a + $b }
 }
 
-fn main() {
+on start() {
     println!("{}", pair!(1; 2))
 }

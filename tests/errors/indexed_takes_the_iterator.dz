@@ -24,7 +24,7 @@ impl Iterate for Letters {
     }
 }
 
-fn main() {
+on start() {
     let w = Letters{ text: String("abc") }
     let n = Indexed(w)
     println!("{}", w.at)

@@ -30,7 +30,7 @@ fn holds(slot: usize?, i: usize) -> bool {
     return slot == i
 }
 
-fn main() {
+on start() {
     let ui = Ui{}
     println!("{} {} {} {} {}", ui.cursor.x, ui.mode == Mode::Play, ui.name.len(), ui.marks.len(), ui.wand == none)
     let partly = Ui{ name: String("look"), mode: .Look }

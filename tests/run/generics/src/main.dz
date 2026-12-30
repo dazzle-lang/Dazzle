@@ -266,7 +266,7 @@ const SLOTS = 4 * 2
 
 const HALF: i32 = SLOTS / 2
 
-fn main() {
+on start() {
     println!("largest i32: {}", largest(3, 9))
     println!("largest Score: {}", largest(Score(12), Score(4)).value)
 

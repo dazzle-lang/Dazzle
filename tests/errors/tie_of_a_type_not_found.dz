@@ -18,6 +18,6 @@ fn kept(owner: &Owner, at: Lent in owner) {
     println!("{}", owner.items.len())
 }
 
-fn main() {
+on start() {
     let f: (fn(a: &Owner) -> Lent in a)? = none
 }

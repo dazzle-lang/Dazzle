@@ -159,7 +159,7 @@ fn counted() -> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     println!("{} {} {} {} {}", sum_squares(3), rounds(), lend(), printed(), nested(true))
     let mut store = Store{ saved: List<i32>(), names: List<String>() }
     keep(&mut store)
@@ -317,12 +317,16 @@ fn values_that_leave_their_scope_keep_the_heap_and_say_why() {
     // Given to a function whose `sends xs to store` hands it to a struct it was lent: built
     // where that struct lives, as for a method's `sends v to self` (T-0566). It was the heap.
     assert_eq!(decisions(&a, &p, "handed"), ["List<i32>: home: where `store` lives"]);
-    // The lists `main` builds are a struct literal's fields, placed where the struct is:
-    // `store` is only lent, so in `main`'s region (round 3). `evens().len()` reads a
-    // temporary, which `main`'s region holds until `main` ends (T-0334).
+    // The lists `on start` builds are a struct literal's fields, placed where the struct is:
+    // `store` is only lent, so in `on start`'s region (round 3). `evens().len()` reads a
+    // temporary, which `on start`'s region holds until `on start` ends (T-0334).
     assert_eq!(
-        decisions(&a, &p, "main"),
-        ["List<i32>: region: `main`", "List<String>: region: `main`", "evens: region: `main`"]
+        decisions(&a, &p, "on start"),
+        [
+            "List<i32>: region: `on start`",
+            "List<String>: region: `on start`",
+            "evens: region: `on start`"
+        ]
     );
 }
 
@@ -389,7 +393,7 @@ fn lent(node: &mut Node) kills node.left {
     node.left = Box<Node>(Node{ item: 3 })
 }
 
-fn main() {
+on start() {
     let root = tree(0, 3)
     let mut other = Node{ item: 0 }
     lent(&mut other)
@@ -413,7 +417,7 @@ fn main() {
     assert!(replaced[0].contains("heap: assigned to `node.left` on every pass"), "{replaced:?}");
     let lent = decisions(&a, p, "lent");
     assert!(lent[0].contains("heap"), "{lent:?}");
-    assert_eq!(decisions(&a, p, "main")[0], "tree: region: `main`");
+    assert_eq!(decisions(&a, p, "on start")[0], "tree: region: `on start`");
 }
 
 /// The gate's last row (T-0117): with everything proposed, the region check alone refuses
@@ -491,7 +495,7 @@ fn kept_inside() -> usize {
     outer = h.items.clone()
     return outer.len() + h.items.len()
 }
-fn main() {
+on start() {
     let mut lists = List<List<i32>>()
     lists.push(List<i32>())
     into_element(&mut lists)
@@ -760,7 +764,7 @@ fn astar_places_its_queue_maps_and_path() {
 #[test]
 fn std_containers_store_what_they_are_given() {
     let a = analyse(
-        "fn main() {}
+        "on start() {}
 ",
     );
     let res = a.resolution.as_ref().unwrap();

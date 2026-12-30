@@ -16,7 +16,7 @@ fn resize(s: &mut Sprite) {
     }
 }
 
-fn main() {
+on start() {
     let a = Sprite{ texture: Rc<u32>(1) }
     let mut b = Sprite{ texture: Rc<u32>(2) }
     parallel {

@@ -2,7 +2,7 @@
 //
 // Several names take a tuple element apart; a pass count is `indexed()`.
 
-fn main() {
+on start() {
     let xs = [1, 2]
     for i, x in xs {
         println!("{} {}", i, x)

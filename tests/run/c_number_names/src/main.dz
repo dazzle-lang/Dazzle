@@ -29,7 +29,7 @@ fn bytes_of(vertices: &[]Vertex) -> gl::GLsizeiptr {
     return (vertices.len() * sizeof(Vertex)) as gl::GLsizeiptr
 }
 
-fn main() {
+on start() {
     let vertices = [Vertex{ x: 1, y: 2 }, Vertex{ x: 3, y: 4 }, Vertex{ x: 5, y: 6 }]
     let size = bytes_of(&vertices)
     // As wide as a pointer, on a desktop and on the web.

@@ -22,7 +22,7 @@ enum Huge : u64 {
     B
 }
 
-fn main() {
+on start() {
     println!("{} {}", Level::B == Level::Zero, Small::Next == Small::Low)
     println!("{}", Huge::B == Huge::A)
 }

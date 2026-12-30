@@ -95,7 +95,7 @@ fn drops_a_tuple() {
     let _ = t.1
 }
 
-fn main() {
+on start() {
     println!("{}", literal())
     array()
     parameter()

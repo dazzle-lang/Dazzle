@@ -1,0 +1,12 @@
+// The program keeps its state for as long as it runs, so it may refer to nothing (spec §3.1).
+// expect: DZ0938
+
+static NAME: String = String("ana")
+
+view struct State {
+    pub name: &str
+}
+
+on start() -> State in NAME {
+    return State{ name: NAME.as_str() }
+}

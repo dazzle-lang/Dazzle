@@ -174,7 +174,7 @@ fn refilled(name: &str, turns: usize, how: Turn, reuses: bool) {
     println!("{}: bounded {}, wrong {}", name, !reuses || grew < 3, world.wrong)
 }
 
-fn main() {
+on start() {
     let reserved = native::reserved_mib()
     probe()
     // A stack is 16 GiB; a region on the heap, or the heap, reserves nothing like half that.

@@ -112,7 +112,7 @@ fn by_hand() {
     }
 }
 
-fn main() {
+on start() {
     a_map()
     a_deque()
     owners()

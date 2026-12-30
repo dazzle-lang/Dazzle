@@ -89,7 +89,7 @@ fn before(a: &Entry, b: &Entry) -> bool {
     return a.word < b.word
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let total = if args.len() > 1 {
         args[1].parse_i64() or 2000000

@@ -15,7 +15,7 @@ struct Pair {
     }
 }
 
-fn main() {
+on start() {
     let s = String("hello")
     println!("{}", join(b: s.clone(), a: s))
     let t = String("bye")

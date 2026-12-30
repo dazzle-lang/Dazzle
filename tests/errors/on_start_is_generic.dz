@@ -1,0 +1,6 @@
+// Nothing says what `on start`'s type parameters would be (spec §3.1).
+// expect: DZ0938
+
+on start<T>() {
+    println!("ran")
+}

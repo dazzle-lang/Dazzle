@@ -45,7 +45,7 @@ fn wrong64(xs: &List<wide::Wide64>) -> i32 {
     return off
 }
 
-fn main() {
+on start() {
     let mut wrong = 0
     let mut held: usize = 0
     for round in 0..6 {

@@ -58,7 +58,7 @@ fn numbers(at: &mut i64, maybe: &mut i32?, p: ^mut i32?) {
     }
 }
 
-fn main() {
+on start() {
     raw()
     let mut n: i64 = 0
     let mut x: i32? = none

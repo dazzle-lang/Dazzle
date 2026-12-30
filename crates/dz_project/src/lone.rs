@@ -74,7 +74,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("src/old")).unwrap();
         for file in ["src/main.dz", "src/old/was.dz", "try.dz"] {
-            std::fs::write(dir.join(file), "fn main() {}\n").unwrap();
+            std::fs::write(dir.join(file), "on start() {}\n").unwrap();
         }
         one_spelling(&dir)
     }

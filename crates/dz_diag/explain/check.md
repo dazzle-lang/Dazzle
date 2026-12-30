@@ -11,7 +11,7 @@ fn total(a: i32) -> i64 {
     return a
 }
 
-fn main() {
+on start() {
     println!("{}", total(3))
 }
 ```
@@ -21,7 +21,7 @@ fn total(a: i32) -> i64 {
     return a as i64
 }
 
-fn main() {
+on start() {
     println!("{}", total(3))
 }
 ```
@@ -32,14 +32,14 @@ A literal takes its type from where it is used, and must fit that type (spec §2
 cannot be a `u8`, nor `-1` a `u32`.
 
 ```dz
-fn main() {
+on start() {
     let level: u8 = 300
     println!("{}", level)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let level: u16 = 300
     println!("{}", level)
 }
@@ -50,14 +50,14 @@ fn main() {
 Only a function — a declared one, or a value of function type — can be called with `(…)`.
 
 ```dz
-fn main() {
+on start() {
     let speed = 4
     let x = speed(2)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let speed = 4
     let x = speed * 2
     println!("{}", x)
@@ -74,7 +74,7 @@ fn area(w: f32, h: f32) -> f32 {
     return w * h
 }
 
-fn main() {
+on start() {
     println!("{}", area(2.0))
 }
 ```
@@ -84,7 +84,7 @@ fn area(w: f32, h: f32 = 1.0) -> f32 {
     return w * h
 }
 
-fn main() {
+on start() {
     println!("{}", area(2.0))
 }
 ```
@@ -99,7 +99,7 @@ struct Player {
     pub health: i32
 }
 
-fn main() {
+on start() {
     let p = Player{ health: 10 }
     println!("{}", p.helth)
 }
@@ -110,7 +110,7 @@ struct Player {
     pub health: i32
 }
 
-fn main() {
+on start() {
     let p = Player{ health: 10 }
     println!("{}", p.health)
 }
@@ -131,7 +131,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let c = Counter{}
     println!("{}", c.count)
 }
@@ -146,7 +146,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let c = Counter{}
     println!("{}", c.get())
 }
@@ -159,7 +159,7 @@ changes, `&mut T` for a reference written through, and call a `&mut self` method
 something mutable.
 
 ```dz
-fn main() {
+on start() {
     let total = 1
     total = 2
     println!("{}", total)
@@ -167,7 +167,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut total = 1
     total = 2
     println!("{}", total)
@@ -179,7 +179,7 @@ fn main() {
 A condition is a `bool`; nothing else is true or false (spec §10.1). Compare explicitly.
 
 ```dz
-fn main() {
+on start() {
     let lives = 3
     if lives {
         println!("alive")
@@ -188,7 +188,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let lives = 3
     if lives > 0 {
         println!("alive")
@@ -207,7 +207,7 @@ fn save() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     save()
 }
 ```
@@ -217,7 +217,7 @@ fn save() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     save() or ignore
 }
 ```
@@ -235,7 +235,7 @@ struct Vec2 {
     pub y: f32
 }
 
-fn main() {
+on start() {
     let v = Vec2{ x: 1.0, y: 2.0 }
     let n = v as i32
 }
@@ -247,7 +247,7 @@ struct Vec2 {
     pub y: f32
 }
 
-fn main() {
+on start() {
     let v = Vec2{ x: 1.0, y: 2.0 }
     let n = v.x as i32
     println!("{}", n)
@@ -276,7 +276,7 @@ struct Player {
     pub hp:   i32
 }
 
-fn main() {
+on start() {
     let p = Player{ hp: 10 }
     println!("{}", p.hp)
 }
@@ -296,7 +296,7 @@ struct Player {
     pub hp:   i32
 }
 
-fn main() {
+on start() {
     let p = Player{ name: Name("ada") }
     println!("{} {}", p.name.text, p.hp)
 }
@@ -319,7 +319,7 @@ enum Dir {
     Left
 }
 
-fn main() {
+on start() {
     let d = Dir::Up
     switch d {
         case Up {
@@ -339,7 +339,7 @@ enum Dir {
     Left
 }
 
-fn main() {
+on start() {
     let d = Dir::Up
     switch d {
         case Up {
@@ -362,7 +362,7 @@ The operator does not apply to these operands. Arithmetic needs two numbers of o
 trait that implements it, `Add` for `+` (spec §11.2).
 
 ```dz
-fn main() {
+on start() {
     let a: i32 = 1
     let b: i64 = 2
     println!("{}", a + b)
@@ -370,7 +370,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let a: i32 = 1
     let b: i64 = 2
     println!("{}", a as i64 + b)
@@ -384,14 +384,14 @@ an array, a slice, a `List`, or a type that implements `Slice`. Text has neither
 unit, `s.byte(i)` or `s.char(i)`, `s.cut_bytes(a, b)` or `s.cut_chars(a, b)` (spec §5.3).
 
 ```dz
-fn main() {
+on start() {
     let n = 5
     println!("{}", n[0])
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let ns = [5, 6]
     println!("{}", ns[0])
 }
@@ -412,7 +412,7 @@ fn start() -> i32 {
     return n
 }
 
-fn main() {
+on start() {
     println!("{}", start())
 }
 ```
@@ -427,7 +427,7 @@ fn start() !-> i32 {
     return n
 }
 
-fn main() {
+on start() {
     println!("{}", start() or 0)
 }
 ```
@@ -443,7 +443,7 @@ struct Camera {
     target: &i32
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -451,7 +451,7 @@ struct Camera {
     target: ^i32
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0518
@@ -460,14 +460,14 @@ fn main() {}
 and a `&T` is read through without `^`.
 
 ```dz
-fn main() {
+on start() {
     let n = 5
     println!("{}", n^)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let n = 5
     let p: ^i32 = &n
     unsafe {
@@ -486,7 +486,7 @@ struct Size {
     pub w: i32
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -495,7 +495,7 @@ struct Size {
     pub h: i32
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0520
@@ -512,7 +512,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Counter{ n: 0 }
     c.increment()
 }
@@ -527,7 +527,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Counter{ n: 0 }
     c.bump()
     println!("{}", c.n)
@@ -540,13 +540,13 @@ fn main() {
 function; on its own neither says which type it is (spec §9.1). Give the binding a type.
 
 ```dz
-fn main() {
+on start() {
     let target = none
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let target: i32? = none
     println!("{}", target or 0)
 }
@@ -562,7 +562,7 @@ fn show(n: &i32) {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     let n = 3
     let p: ^i32 = &n
     show(p)
@@ -574,7 +574,7 @@ fn show(n: &i32) {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     let n = 3
     let p: ^i32 = &n
     if let &v = p {
@@ -593,7 +593,7 @@ fn find() -> i32? {
     return none
 }
 
-fn main() {
+on start() {
     let n = find() or "nothing"
     println!("{}", n)
 }
@@ -604,7 +604,7 @@ fn find() -> i32? {
     return none
 }
 
-fn main() {
+on start() {
     let n = find() or 0
     println!("{}", n)
 }
@@ -620,7 +620,7 @@ fn load() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     let n = load() or ignore
 }
 ```
@@ -630,7 +630,7 @@ fn load() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     let n = load() or 0
     println!("{}", n)
 }
@@ -642,14 +642,14 @@ fn main() {
 fail. A plain value is always there.
 
 ```dz
-fn main() {
+on start() {
     let n = 4
     println!("{}", n or 0)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let n: i32? = 4
     println!("{}", n or 0)
 }
@@ -662,13 +662,13 @@ A format string is checked where it is written (spec §12.9): it must be a liter
 `}}` for a literal brace.
 
 ```dz
-fn main() {
+on start() {
     println!("{} and {}", 1)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     println!("{} and {}", 1, 2)
 }
 ```
@@ -683,7 +683,7 @@ struct Point {
     pub x: i32
 }
 
-fn main() {
+on start() {
     let p = Point{ x: 1 }
     println!("{}", p)
 }
@@ -702,7 +702,7 @@ impl Format for Point {
     }
 }
 
-fn main() {
+on start() {
     let p = Point{ x: 1 }
     println!("{}", p)
 }
@@ -726,7 +726,7 @@ that the function is of the type the header gives the pointer. Vouch for each ca
 by giving the function its type: `unsafe { f as ^void as fn(i32) -> i32 }` (spec §5.4).
 
 ```dz
-fn main() {
+on start() {
     let n = 3
     let p: ^i32 = &n
     println!("{}", p^)
@@ -734,7 +734,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let n = 3
     let p: ^i32 = &n
     unsafe {
@@ -753,7 +753,7 @@ fn load() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     if let n = load() {
         println!("{}", n)
     }
@@ -765,7 +765,7 @@ fn load() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     let n = load() or { e ->
         println!("failed: {}", e.message)
         return
@@ -789,7 +789,7 @@ fn recruit(party: &mut Party) kills party.member {
     party.members.push(String("Ann"))
 }
 
-fn main() {
+on start() {
     let mut p = Party{ members: List<String>() }
     recruit(&mut p)
 }
@@ -804,7 +804,7 @@ fn recruit(party: &mut Party) kills party.members@items {
     party.members.push(String("Ann"))
 }
 
-fn main() {
+on start() {
     let mut p = Party{ members: List<String>() }
     recruit(&mut p)
     println!("{}", p.members.len())
@@ -827,7 +827,7 @@ pub struct Party {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Party{}
     p.recruit("Ann")
 }
@@ -843,7 +843,7 @@ pub struct Party {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Party{}
     p.recruit("Ann")
 }
@@ -864,7 +864,7 @@ fn count(party: &Party) -> usize kills party.members {
     return party.members.len()
 }
 
-fn main() {
+on start() {
     let p = Party{ members: List<String>() }
     println!("{}", count(&p))
 }
@@ -879,7 +879,7 @@ fn count(party: &Party) -> usize {
     return party.members.len()
 }
 
-fn main() {
+on start() {
     let p = Party{ members: List<String>() }
     println!("{}", count(&p))
 }
@@ -900,7 +900,7 @@ fn count(party: &Party) -> usize in party {
     return party.members.len()
 }
 
-fn main() {
+on start() {
     let p = Party{ members: List<String>() }
     println!("{}", count(&p))
 }
@@ -915,7 +915,7 @@ fn leader(party: &Party) -> (&String)? in party.members@items {
     return party.members.first()
 }
 
-fn main() {
+on start() {
     let p = Party{ members: List<String>() }
     println!("{}", leader(&p) == none)
 }
@@ -939,7 +939,7 @@ pub struct Party {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Party{}
     p.recruit("Ann")
 }
@@ -956,7 +956,7 @@ pub struct Party {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Party{}
     p.recruit("Ann")
 }
@@ -987,7 +987,7 @@ fn twice(f: fn(p: &mut Party), p: &mut Party) {
     f(p)
 }
 
-fn main() {
+on start() {
     let mut p = Party{ members: List<String>() }
     twice(recruit, &mut p)
 }
@@ -1007,7 +1007,7 @@ fn twice(f: fn(p: &mut Party) kills p.members@items, p: &mut Party) kills p.memb
     f(p)
 }
 
-fn main() {
+on start() {
     let mut p = Party{ members: List<String>() }
     twice(recruit, &mut p)
     println!("{}", p.members.len())
@@ -1026,7 +1026,7 @@ fn scale(x: const i32) -> i32 {
     return x * 2
 }
 
-fn main() {
+on start() {
     println!("{}", scale(3))
 }
 ```
@@ -1039,7 +1039,7 @@ fn label(big: bool) -> const &str {
     return "small"
 }
 
-fn main() {
+on start() {
     println!("{}", label(true))
 }
 ```
@@ -1061,7 +1061,7 @@ fn longer(a: &str, b: &str) -> &str {
     return b
 }
 
-fn main() {
+on start() {
     println!("{}", longer("ab", "c"))
 }
 ```
@@ -1074,7 +1074,7 @@ fn longer(a: &str, b: &str) -> &str in (a, b) {
     return b
 }
 
-fn main() {
+on start() {
     println!("{}", longer("ab", "c"))
 }
 ```
@@ -1095,7 +1095,7 @@ fn greeting(formal: bool) -> &str {
     return "hi"
 }
 
-fn main() {
+on start() {
     println!("{}", greeting(true))
 }
 ```
@@ -1108,7 +1108,7 @@ fn greeting(formal: bool) -> const &str {
     return "hi"
 }
 
-fn main() {
+on start() {
     println!("{}", greeting(true))
 }
 ```
@@ -1137,7 +1137,7 @@ fn show(f: fn(a: &str, b: &str) -> &str in a) {
     println!("{}", f("ab", "c"))
 }
 
-fn main() {
+on start() {
     show(first)
     show(longer)
 }
@@ -1159,7 +1159,7 @@ fn show(f: fn(a: &str, b: &str) -> &str in (a, b)) {
     println!("{}", f("ab", "c"))
 }
 
-fn main() {
+on start() {
     show(first)
     show(longer)
 }
@@ -1189,7 +1189,7 @@ impl Fill for Bag {
     }
 }
 
-fn main() {
+on start() {
     let mut b = Bag{ items: List<i32>() }
     b.fill()
     println!("{}", b.items.len())
@@ -1211,7 +1211,7 @@ impl Fill for Bag {
     }
 }
 
-fn main() {
+on start() {
     let mut b = Bag{ items: List<i32>() }
     b.fill()
     println!("{}", b.items.len())
@@ -1247,7 +1247,7 @@ view struct Peek {
     }
 }
 
-fn main() {
+on start() {
     let b = Bag{}
     let p = Peek(&b)
     println!("{}", p.n())
@@ -1274,7 +1274,7 @@ view struct Peek {
     }
 }
 
-fn main() {
+on start() {
     let b = Bag{}
     let p = Peek(&b)
     println!("{}", p.n())
@@ -1298,7 +1298,7 @@ fn greet(name: str) -> (&str)? in name {
     return name
 }
 
-fn main() {
+on start() {
     let n = greet("ada") or return
     println!("{}", n)
 }
@@ -1312,7 +1312,7 @@ fn greet(name: &str) -> (&str)? in name {
     return name
 }
 
-fn main() {
+on start() {
     let n = greet("ada") or return
     println!("{}", n)
 }
@@ -1335,7 +1335,7 @@ fn total(xs: []i32) -> i32 {
     return t
 }
 
-fn main() {
+on start() {
     let a = [1, 2, 3]
     println!("{}", total(a[..]))
 }
@@ -1350,7 +1350,7 @@ fn total(xs: &[]i32) -> i32 {
     return t
 }
 
-fn main() {
+on start() {
     let a = [1, 2, 3]
     println!("{}", total(a[..]))
 }
@@ -1369,7 +1369,7 @@ fn shout(s: &String) -> cstr in s@text {
     return s.as_cstr()
 }
 
-fn main() {
+on start() {
     let s = String("hey")
     println!("{}", shout(&s))
 }
@@ -1380,7 +1380,7 @@ fn shout(s: &String) -> &cstr in s@text {
     return s.as_cstr()
 }
 
-fn main() {
+on start() {
     let s = String("hey")
     println!("{}", shout(&s))
 }
@@ -1412,7 +1412,7 @@ fn bucket(hash: i32) -> i32 {
     return hash % BUCKETS
 }
 
-fn main() {
+on start() {
     println!("{}", bucket(7))
 }
 ```
@@ -1424,7 +1424,7 @@ fn bucket(hash: i32) -> i32 {
     return hash % BUCKETS
 }
 
-fn main() {
+on start() {
     println!("{}", bucket(7))
 }
 ```
@@ -1446,7 +1446,7 @@ pub struct House {
     }
 }
 
-fn main() {
+on start() {
     let h = House{}
     println!("{}", h.rooms())
 }
@@ -1462,7 +1462,7 @@ pub struct House {
     }
 }
 
-fn main() {
+on start() {
     let h = House{}
     println!("{}", h.rooms())
 }
@@ -1482,7 +1482,7 @@ fn last_of(xs: &mut List<String>) kills xs@home {
     xs.clear()
 }
 
-fn main() {
+on start() {
     let mut a = List<String>()
     a.push(String::from("one"))
     last_of(&mut a)
@@ -1494,7 +1494,7 @@ fn last_of(xs: &mut List<String>) -> String in xs@home kills xs@items, xs[*] {
     return xs.pop() or String()
 }
 
-fn main() {
+on start() {
     let mut a = List<String>()
     a.push(String::from("one"))
     println!("{}", last_of(&mut a))
@@ -1514,7 +1514,7 @@ fn keep(v: String, out: &List<String>) sends v to out {
     println!("{} {}", v, out.len())
 }
 
-fn main() {
+on start() {
     let names = List<String>()
     keep(String::from("one"), &names)
 }
@@ -1525,7 +1525,7 @@ fn keep(v: String, out: &mut List<String>) kills out@items sends v to out {
     out.push(v)
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     keep(String::from("one"), &mut names)
 }
@@ -1548,7 +1548,7 @@ fn put(f: fn(xs: &mut List<String>, s: String) kills xs@items, xs: &mut List<Str
     f(xs, String::from("kept"))
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     put(stash, &mut names)
 }
@@ -1563,7 +1563,7 @@ fn put(f: fn(xs: &mut List<String>, s: String) kills xs@items sends s to xs, xs:
     f(xs, String::from("kept"))
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     put(stash, &mut names)
     println!("{}", names.len())
@@ -1586,7 +1586,7 @@ struct Holder {
     }
 }
 
-fn main() {
+on start() {
     let h = Holder{}
     println!("{}", h.shape())
 }
@@ -1601,7 +1601,7 @@ struct Holder {
     }
 }
 
-fn main() {
+on start() {
     let h = Holder{}
     println!("{}", h.shape())
 }
@@ -1616,14 +1616,14 @@ and `s.len` did not say which it was. `s.byte_len` is the length in bytes, which
 the text to do it. `dz fix` writes `byte_len`, which keeps what the program meant.
 
 ```dz
-fn main() {
+on start() {
     let s = "café"
     println!("{}", s.len)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let s = "café"
     println!("{} bytes, {} characters", s.byte_len, s.len())
 }
@@ -1669,7 +1669,7 @@ struct Circle : Shape {
     pub radius: f32 = 1.0
 }
 
-fn main() {
+on start() {
     let s: Box<Shape> = Box<Circle>(Circle{ radius: 2.0 })
     if let &shape = s {
         println!("{}", shape.x)
@@ -1694,7 +1694,7 @@ struct Circle : Shape {
     }
 }
 
-fn main() {
+on start() {
     let s: Box<Shape> = Box<Circle>(Circle{ radius: 2.0 })
     if let &shape = s {
         println!("{}", shape.area())
@@ -1732,7 +1732,7 @@ fn emit(w: &mut Writer) {
     w.write(3)
 }
 
-fn main() {
+on start() {
     let mut log = Log{}
     emit(&mut log)
 }
@@ -1755,7 +1755,7 @@ fn emit<W: Writer>(w: &mut W) {
     w.write(3)
 }
 
-fn main() {
+on start() {
     let mut log = Log{}
     emit(&mut log)
 }
@@ -1791,7 +1791,7 @@ struct Ticket {
     }
 }
 
-fn main() {
+on start() {
     let t: Ticket
     println!("{}", t.id)
 }
@@ -1810,7 +1810,7 @@ struct Ticket {
     }
 }
 
-fn main() {
+on start() {
     let t = Ticket::issue()
     println!("{}", t.id)
 }
@@ -1831,7 +1831,7 @@ fn reset(mut n: &mut i32) {
     n = 0
 }
 
-fn main() {
+on start() {
     let mut x = 5
     reset(&mut x)
 }
@@ -1842,7 +1842,7 @@ fn reset(n: &mut i32) {
     n = 0
 }
 
-fn main() {
+on start() {
     let mut x = 5
     reset(&mut x)
 }
@@ -1858,7 +1858,7 @@ runs on another thread: a `#[main_thread]` function is not a plain `fn(…)`. Th
 written rather than worked out, as a `kills` clause is, so a change to one body never
 silently stops a thread starting somewhere else; `dz fix` writes it. A `const`, a
 `#[thread_local]` static, a `Mutex` or an atomic needs no mark, and neither does a static
-touched only inside `unsafe`, which vouches for it there. An entry point, `main`, a `#[test]`
+touched only inside `unsafe`, which vouches for it there. An entry point, `on start`, a `#[test]`
 or a `#[bench]`, is on the main thread already.
 
 ```dz
@@ -1868,7 +1868,7 @@ fn tick() {
     FRAME_COUNT += 1
 }
 
-fn main() {
+on start() {
     tick()
 }
 ```
@@ -1881,7 +1881,7 @@ fn tick() {
     FRAME_COUNT += 1
 }
 
-fn main() {
+on start() {
     tick()
 }
 ```
@@ -1901,7 +1901,7 @@ fn double(n: i32) -> i32 {
     return n * 2
 }
 
-fn main() {
+on start() {
     println!("{}", double(2))
 }
 ```
@@ -1911,7 +1911,7 @@ fn double(n: i32) -> i32 {
     return n * 2
 }
 
-fn main() {
+on start() {
     println!("{}", double(2))
 }
 ```
@@ -1932,7 +1932,7 @@ fn bump() {
     COUNT += 1
 }
 
-fn main() {
+on start() {
     let f: fn() = bump
     f()
 }
@@ -1946,7 +1946,7 @@ fn bump() {
     COUNT += 1
 }
 
-fn main() {
+on start() {
     let f: #[main_thread] fn() = bump
     f()
 }
@@ -1976,7 +1976,7 @@ impl Shape for Square {
     }
 }
 
-fn main() {
+on start() {
     let s = Square{}
     s.draw()
 }
@@ -1998,7 +1998,7 @@ impl Shape for Square {
     }
 }
 
-fn main() {
+on start() {
     let s = Square{}
     s.draw()
 }
@@ -2020,7 +2020,7 @@ struct Handle {
 impl Send for Handle {
 }
 
-fn main() {
+on start() {
 }
 ```
 
@@ -2029,7 +2029,7 @@ struct Counter {
     pub hits: Atomic<u32> = Atomic<u32>(0)
 }
 
-fn main() {
+on start() {
     let c = Counter{}
     c.hits.add(1)
 }
@@ -2048,7 +2048,7 @@ fn square(n: i32) -> i32 {
     return n * n
 }
 
-fn main() {
+on start() {
     parallel {
         square(3)
     }
@@ -2060,7 +2060,7 @@ fn square(n: i32) -> i32 {
     return n * n
 }
 
-fn main() {
+on start() {
     parallel {
         let a = square(3)
         let b = square(4)
@@ -2085,7 +2085,7 @@ fn tick() {
     FRAMES += 1
 }
 
-fn main() {
+on start() {
     parallel {
         tick()
     }
@@ -2099,7 +2099,7 @@ fn tick() {
     FRAMES.add(1)
 }
 
-fn main() {
+on start() {
     parallel {
         tick()
     }
@@ -2121,7 +2121,7 @@ struct Sprite {
 
 fn draw(_s: &Sprite) {}
 
-fn main() {
+on start() {
     let s = Sprite{ pixels: null }
     parallel {
         draw(&s)
@@ -2136,7 +2136,7 @@ struct Sprite {
 
 fn draw(_s: &Sprite) {}
 
-fn main() {
+on start() {
     let s = Sprite{ pixels: List<u8>() }
     parallel {
         draw(&s)
@@ -2158,7 +2158,7 @@ fn line_of() -> u32 {
     return l.line
 }
 
-fn main() {
+on start() {
     let _ = line_of()
 }
 ```
@@ -2168,7 +2168,7 @@ fn line_of(l: SourceLocation = #location) -> u32 {
     return l.line
 }
 
-fn main() {
+on start() {
     let _ = line_of()
 }
 ```
@@ -2192,7 +2192,7 @@ fn first_over(limit: i32) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     println!("{}", first_over(3))
 }
 ```
@@ -2208,7 +2208,7 @@ fn first_over(limit: i32) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", first_over(3))
 }
 ```
@@ -2229,7 +2229,7 @@ struct Node {
     pub next: Box<Node>?
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -2237,7 +2237,7 @@ struct Node {
     pub next: Box<Node> = null
 }
 
-fn main() {
+on start() {
     let n = Node{}
     println!("{}", n.next == null)
 }
@@ -2274,7 +2274,7 @@ impl Enum for Grid {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -2283,7 +2283,7 @@ enum Size {
     Large
 }
 
-fn main() {
+on start() {
     let s = Size::from_value(1) or Size::Small
     println!("{}", s.name())
 }
@@ -2316,7 +2316,7 @@ pub struct Bookcase : Shelf {
     }
 }
 
-fn main() {
+on start() {
     let mut b: Bookcase
     b.file()
     println!("{}", b.notes.len())
@@ -2337,7 +2337,7 @@ pub struct Bookcase : Shelf {
     }
 }
 
-fn main() {
+on start() {
     let mut b: Bookcase
     b.file()
     println!("{}", b.notes.len())
@@ -2352,7 +2352,7 @@ Where nothing says what they are, bound to a `let` with no type, say, each one i
 as a function's are.
 
 ```dz
-fn main() {
+on start() {
     let k = 2
     let times = fn(x) { return x * k }
     println!("{}", times(3))
@@ -2360,7 +2360,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let k = 2
     let times = fn(x: i32) -> i32 { return x * k }
     println!("{}", times(3))
@@ -2379,7 +2379,7 @@ fn save() !-> void {
     return
 }
 
-fn main() {
+on start() {
     save() or ignore
     ignore
 }
@@ -2390,7 +2390,7 @@ fn save() !-> void {
     return
 }
 
-fn main() {
+on start() {
     save() or ignore
 }
 ```
@@ -2415,7 +2415,7 @@ fn start() !-> void {
     println!("{}", v)
 }
 
-fn main() {
+on start() {
     start() or ignore
 }
 ```
@@ -2430,7 +2430,7 @@ fn start() !-> void {
     println!("{}", v)
 }
 
-fn main() {
+on start() {
     start() or { e ->
         println!("{}", e.message)
     }
@@ -2446,7 +2446,7 @@ function, through `indexed()` or in a `parallel for`, it has nowhere to keep the
 so it is refused. Give it an end, or write it in the loop's head (spec 10.4).
 
 ```dz
-fn main() {
+on start() {
     let r = (3..)
     for i in r {
         if i > 5 {
@@ -2458,7 +2458,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     for i in 3.. {
         if i > 5 {
             break
@@ -2490,7 +2490,7 @@ struct Shelf {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Shelf()
     s.empty()
 }
@@ -2509,7 +2509,7 @@ struct Shelf {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Shelf()
     s.empty()
 }
@@ -2536,7 +2536,7 @@ view struct Cursor {
     }
 }
 
-fn main() {
+on start() {
     let c = Cursor("abc")
     println!("{}", c.len())
 }
@@ -2556,7 +2556,7 @@ view struct Cursor {
     }
 }
 
-fn main() {
+on start() {
     let c = Cursor("abc")
     println!("{}", c.len())
 }
@@ -2574,7 +2574,7 @@ fn size(text: &str into @text) -> usize {
     return text.byte_len
 }
 
-fn main() {
+on start() {
     println!("{}", size("abc"))
 }
 ```
@@ -2584,7 +2584,7 @@ fn size(text: &str) -> usize {
     return text.byte_len
 }
 
-fn main() {
+on start() {
     println!("{}", size("abc"))
 }
 ```
@@ -2606,7 +2606,7 @@ struct Pool {
     }
 }
 
-fn main() {
+on start() {
     let _p = Pool()
 }
 ```
@@ -2620,7 +2620,7 @@ struct Pool {
     }
 }
 
-fn main() {
+on start() {
     let _p = Pool()
 }
 ```
@@ -2664,7 +2664,7 @@ fn scale(by: i32 = 2, x: i32) -> i32 {
     return x * by
 }
 
-fn main() {
+on start() {
     println!("{}", scale(2, 3))
 }
 ```
@@ -2674,7 +2674,7 @@ fn scale(x: i32, by: i32 = 2) -> i32 {
     return x * by
 }
 
-fn main() {
+on start() {
     println!("{}", scale(3))
 }
 ```
@@ -2692,7 +2692,7 @@ fn same(a: view fn(i32) -> i32, b: view fn(i32) -> i32) -> bool {
     return a == b
 }
 
-fn main() {
+on start() {
     println!("{}", same(fn(x) { return x }, fn(x) { return x }))
 }
 ```
@@ -2706,7 +2706,7 @@ fn same(a: fn(i32) -> i32, b: fn(i32) -> i32) -> bool {
     return a == b
 }
 
-fn main() {
+on start() {
     println!("{}", same(id, id))
 }
 ```
@@ -2719,7 +2719,7 @@ variable meant on one side. On a float, `x == x` is `false` for a NaN, and `x !=
 asks whether a value is one: Dazzle asks with `x.is_nan()`.
 
 ```dz
-fn main() {
+on start() {
     let total = 0.0 / 0.0
     if total != total {
         println!("not a number")
@@ -2728,7 +2728,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let total = 0.0 / 0.0
     if total.is_nan() {
         println!("not a number")
@@ -2751,7 +2751,7 @@ enum Window : u32 {
     Hidden
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -2761,7 +2761,7 @@ enum Window : u32 {
     Hidden = 4
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0925
@@ -2784,7 +2784,7 @@ fn describe(w: Window) {
     }
 }
 
-fn main() {
+on start() {
     describe(.{ .Resizable, .Hidden })
 }
 ```
@@ -2805,7 +2805,7 @@ fn describe(w: Window) {
     }
 }
 
-fn main() {
+on start() {
     describe(.{ .Resizable, .Hidden })
 }
 ```
@@ -2824,7 +2824,7 @@ fn draw() {
     println!("drawn")
 }
 
-fn main() {
+on start() {
     draw
 }
 ```
@@ -2834,7 +2834,7 @@ fn draw() {
     println!("drawn")
 }
 
-fn main() {
+on start() {
     draw()
 }
 ```
@@ -2855,7 +2855,7 @@ fn advance(i: &mut usize) -> usize {
     return i - start
 }
 
-fn main() {
+on start() {
     let mut i: usize = 0
     println!("{}", advance(&mut i))
 }
@@ -2868,7 +2868,7 @@ fn advance(i: &mut usize) -> usize {
     return i - start
 }
 
-fn main() {
+on start() {
     let mut i: usize = 0
     println!("{}", advance(&mut i))
 }
@@ -2888,7 +2888,7 @@ struct Node {
     pub next: Node?
 }
 
-fn main() {
+on start() {
     let last = Node{ value: 1 }
     println!("{}", last.value)
 }
@@ -2900,7 +2900,7 @@ struct Node {
     pub next: Box<Node>
 }
 
-fn main() {
+on start() {
     let last = Node{ value: 1 }
     println!("{}", last.value)
 }
@@ -2916,7 +2916,7 @@ value (spec §7.1). Give one of them a value of its own.
 const WIDTH: i32 = HEIGHT * 2
 const HEIGHT: i32 = WIDTH / 2
 
-fn main() {
+on start() {
     println!("{} {}", WIDTH, HEIGHT)
 }
 ```
@@ -2925,7 +2925,7 @@ fn main() {
 const WIDTH: i32 = HEIGHT * 2
 const HEIGHT: i32 = 360
 
-fn main() {
+on start() {
     println!("{} {}", WIDTH, HEIGHT)
 }
 ```
@@ -2938,14 +2938,14 @@ count that large is most often a value meant to be wider. `(1 << 40) as i64` wid
 the shift is done.
 
 ```dz
-fn main() {
+on start() {
     let big = (1 << 40) as i64
     println!("{}", big)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let big = 1i64 << 40
     println!("{}", big)
 }
@@ -2971,7 +2971,7 @@ fn work(n: i32) !-> void {
     println!("working")
 }
 
-fn main() {
+on start() {
     work(-1) or ignore
 }
 ```
@@ -2989,7 +2989,7 @@ fn work(n: i32) !-> void {
     close(n) or return
 }
 
-fn main() {
+on start() {
     work(-1) or ignore
 }
 ```
@@ -3008,7 +3008,7 @@ enum Color {
     Green
 }
 
-fn main() {
+on start() {
     #for f in Color::fields {
         println!("{}", f.name())
     }
@@ -3021,7 +3021,7 @@ struct Color {
     pub green: f32
 }
 
-fn main() {
+on start() {
     #for f in Color::fields {
         println!("{}", f.name())
     }
@@ -3040,7 +3040,7 @@ struct Size {
     pub h: i32
 }
 
-fn main() {
+on start() {
     #for f in Size::fields {
         println!("{}", f)
     }
@@ -3053,7 +3053,7 @@ struct Size {
     pub h: i32
 }
 
-fn main() {
+on start() {
     let s = Size{ w: 1, h: 2 }
     #for f: Format in Size::fields {
         println!("{} is {}", f.name(), s[f])
@@ -3074,7 +3074,7 @@ struct Size {
     pub h: i32
 }
 
-fn main() {
+on start() {
     #for f in Size::fields {
         if f.name() == "h" {
             continue
@@ -3090,7 +3090,7 @@ struct Size {
     pub h: i32
 }
 
-fn main() {
+on start() {
     #for f in Size::fields {
         if f.name() != "h" {
             println!("{}", f.name())
@@ -3128,7 +3128,7 @@ struct Unit {
 
 impl Show for Unit {}
 
-fn main() {
+on start() {
     Unit{ hp: 3, alive: true }.show()
 }
 ```
@@ -3161,7 +3161,7 @@ struct Unit {
 
 impl Show for Unit {}
 
-fn main() {
+on start() {
     Unit{ hp: 3, alive: true }.show()
 }
 ```
@@ -3190,7 +3190,7 @@ fn names<T>(_x: &T) {
     }
 }
 
-fn main() {
+on start() {
     names(&Account(7))
 }
 ```
@@ -3215,7 +3215,7 @@ struct Account {
 
 impl Names for Account {}
 
-fn main() {
+on start() {
     Account(7).names()
 }
 ```
@@ -3233,7 +3233,7 @@ fn die(why: &str) {
     eprintln!("{}", why)
 }
 
-fn main() {
+on start() {
     die("no such file")
 }
 ```
@@ -3245,7 +3245,64 @@ fn die(why: &str) {
     Process::exit(1)
 }
 
-fn main() {
+on start() {
     die("no such file")
+}
+```
+
+## DZ0938
+
+A program has two events, written in its own module (spec §3.1). `on start` makes the state and takes nothing.
+`on tick` is lent that state as `&mut`, again and again, and gives back a `Flow`: `.Continue`, or `.Stop` to end
+the program. The state may be of any type that holds no reference, since it lives as long as the program. `on tick`
+cannot fail, as nobody would have its error: it handles it, and goes on or stops.
+
+```dz
+struct Game {
+    pub score: i32 = 0
+}
+
+on start() -> Game {
+    return Game{}
+}
+
+on tick(game: &Game) {
+    println!("{}", game.score)
+}
+```
+
+```dz
+struct Game {
+    pub score: i32 = 0
+}
+
+on start() -> Game {
+    return Game{}
+}
+
+on tick(game: &mut Game) -> Flow {
+    game.score += 1
+    println!("{}", game.score)
+    if game.score == 3 {
+        return .Stop
+    }
+    return .Continue
+}
+```
+
+## DZ0939
+
+A program starts at `on start`, where it started at `fn main` until r538 (spec §3.1). What was in `main` goes in it as it is:
+a program with `on start` alone runs once and ends. `dz fix` rewrites it.
+
+```dz
+fn main() {
+    println!("hello")
+}
+```
+
+```dz
+on start() {
+    println!("hello")
 }
 ```

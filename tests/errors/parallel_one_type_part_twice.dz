@@ -11,7 +11,7 @@ fn bump(n: &mut i32) {
     n += 1
 }
 
-fn main() {
+on start() {
     let mut m = TypeMap()
     m.insert(Position{ x: 1 })
     if let &mut p = m.get_mut<Position>() {

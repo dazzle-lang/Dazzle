@@ -8,7 +8,7 @@ fn make() -> view fn(i32) -> i32 {
     return fn(x) { return x + k }
 }
 
-fn main() {
+on start() {
     let f = make()
     println!("{}", f(1))
 }

@@ -167,7 +167,7 @@ fn floats() {
     println!("{} {} {}", a, b, c)
 }
 
-fn main() {
+on start() {
     resized()
     filled()
     queued()

@@ -8,4 +8,4 @@ macro line -> expr {
     expand { 0 }
 }
 
-fn main() {}
+on start() {}

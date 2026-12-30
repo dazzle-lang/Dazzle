@@ -7,7 +7,7 @@ fn set(x: &mut i32) {
     x += 1
 }
 
-fn main() {
+on start() {
     let mut n = 0
     set(&mut n)
     println!("{}", n)

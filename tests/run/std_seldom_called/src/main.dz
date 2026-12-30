@@ -91,7 +91,7 @@ fn fields() {
     }
 }
 
-fn main() {
+on start() {
     floats()
     lists()
     vectors()

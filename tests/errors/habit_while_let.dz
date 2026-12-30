@@ -1,7 +1,7 @@
 // expect: DZ0201, DZ0201
 // says: write `loop { let e = q.pop() or break … }`
 // Rust's loop over an optional (spec §9.4, §10.2).
-fn main() {
+on start() {
     let mut q = List<i32>()
     q.push(1)
     while let e = q.pop() {

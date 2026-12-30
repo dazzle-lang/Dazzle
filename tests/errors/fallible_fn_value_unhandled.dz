@@ -6,7 +6,7 @@ fn double(r: i64) -> i64 {
     return r * 2
 }
 
-fn main() {
+on start() {
     let f: fn(r: i64) !-> i64 = double
     f(3)
 }

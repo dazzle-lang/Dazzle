@@ -51,7 +51,7 @@ fn honest(ctx: &Ctx) -> ^mut World in ctx {
     return unsafe { ctx.world }
 }
 
-fn main() {
+on start() {
     let mut world = World{}
     let ctx = Ctx{ world: &mut world }
     let p: ^mut World = &mut world

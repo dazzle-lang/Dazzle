@@ -16,6 +16,6 @@ struct Boxed : Sized {
     pub Boxed(width: i32?) : Sized(width or return) {}
 }
 
-fn main() {
+on start() {
     let b = Boxed(none)
 }

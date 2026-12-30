@@ -694,7 +694,7 @@ def sanitized(dz, env, work, todo, jobs):
     def one(numbered):
         n, batch = numbered
         text = HEAD + "".join(function(f"case_{i}", todo[name]) for i, name in enumerate(batch))
-        text += "fn main() {\n    let args = Process::args()\n    let which = args[1].parse_i64() or -1\n"
+        text += "on start() {\n    let args = Process::args()\n    let which = args[1].parse_i64() or -1\n"
         text += "".join(f"    if which == {i} {{ case_{i}() }}\n" for i in range(len(batch))) + "}\n"
         folder = work / f"asan_{n}"
         write(folder, text)
@@ -774,7 +774,7 @@ def main():
         of[name] = h.name
 
     def written(path):
-        text = HEAD + "".join(function(n, b) for n, (b, _) in files[path][1].items()) + "fn main() {}\n"
+        text = HEAD + "".join(function(n, b) for n, (b, _) in files[path][1].items()) + "on start() {}\n"
         Path(path).write_bytes(text.encode())
 
     for path in files:

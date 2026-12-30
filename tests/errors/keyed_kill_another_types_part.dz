@@ -29,7 +29,7 @@ struct World {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World()
     w.list<i32>().push(7)
     let held = &w.list<i32>()[0]

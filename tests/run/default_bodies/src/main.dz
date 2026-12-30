@@ -232,7 +232,7 @@ fn bounded<T: Repeated>(x: &T) {
     println!("{} {}", x.repeat(), x.repeat(String("?"), 2))
 }
 
-fn main() {
+on start() {
     let z = Small::zero()
     let m = make<Small>()
     println!("zero {} {} {}", z.v, m.v, Small::total(1))

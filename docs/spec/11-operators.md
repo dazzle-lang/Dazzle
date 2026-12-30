@@ -67,7 +67,7 @@ still compare, since nothing postfix may follow a cast:
 Any other reading as a comparison would be a chained one, which is an error anyway.
 
 ```dz
-fn main() {
+on start() {
     let mut h: u64 = 12345678901
     h ^^= h >> 33               // h = h ^^ (h >> 33)
     let n: usize = 1
@@ -152,7 +152,7 @@ first that differs, each by its own `==`: a struct's `Eq`, a number's operator, 
 So an array that holds a NaN is not equal to itself. Neither side is copied or moved.
 
 ```dz
-fn main() {
+on start() {
     let a = [1, 2, 3]
     let mut b = a
     println!("{}", a == b)              // true

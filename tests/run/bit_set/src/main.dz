@@ -8,7 +8,7 @@ fn show(set: &BitSet) -> String {
     return out
 }
 
-fn main() {
+on start() {
     // The counts on every width, signed and unsigned, and on zero.
     let eleven: u32 = 11
     println!("u32 11: {} {} {}", eleven.count_ones(), eleven.trailing_zeros(), eleven.leading_zeros())

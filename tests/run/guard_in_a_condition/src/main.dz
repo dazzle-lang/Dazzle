@@ -242,7 +242,7 @@ fn temporaries() {
     }
 }
 
-fn main() {
+on start() {
     let mut r = Rc(Noisy{ n: 1 })
     ends(&mut r)
     r = Rc(Noisy{ n: 2 })

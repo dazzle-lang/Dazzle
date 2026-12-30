@@ -7,4 +7,4 @@ macro sum -> expr {
     expand { #for x in $a { $x } }
 }
 
-fn main() {}
+on start() {}

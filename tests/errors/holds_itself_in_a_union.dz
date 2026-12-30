@@ -15,7 +15,7 @@ union Kind {
     Group
 }
 
-fn main() {
+on start() {
     let s = Shape::Dot{ x: 1 }
     switch s {
         case Dot {

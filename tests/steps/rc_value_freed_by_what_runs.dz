@@ -108,7 +108,7 @@ fn ends_what_it_looks_at(a: &mut Rc<Bag>, other: &Rc<Bag>) {
     }
 }
 
-fn main() {
+on start() {
     let mut h = Rc<Bag>(Bag{ items: List<String>() })
     let o = h.clone()
     by_a_call(&h, &o)

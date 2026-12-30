@@ -199,7 +199,7 @@ fn heavier(s: &Shape) -> i32 {
     return s.weigh() + 1
 }
 
-fn main() {
+on start() {
     let mut scales = Scales{ m_notes: List<i32>() }
     scales.weigh()
     println!("heavier {} {}", heavier(&Square{ side: 3 }), scales.m_notes.len())

@@ -8,4 +8,4 @@ fn shift(dst: ^mut u8, src: ^u8, n: usize) {
     unsafe { memmove(src, dst, n) }
 }
 
-fn main() {}
+on start() {}

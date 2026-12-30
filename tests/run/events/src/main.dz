@@ -1,0 +1,67 @@
+// A program is its events (spec §3.1): `on start` makes the state, `on tick` is lent it until it
+// says to stop, and then the state is dropped, before the statics are.
+
+struct Loud {
+    pub name: const &str = "?"
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("drop {}", self.name)
+    }
+}
+
+static TOTAL: i32 = 0
+
+static LAST: Loud = Loud{ name: "the static" }
+
+struct Shop {
+    pub orders: List<String> = List<String>()
+    pub best:   HashMap<String, i32> = HashMap<String, i32>()
+    pub first:  Loud = Loud{ name: "the first field" }
+    pub second: Loud = Loud{ name: "the second field" }
+}
+
+impl Drop for Shop {
+    fn drop(&mut self) {
+        println!("closed with {} orders", self.orders.len())
+    }
+}
+
+// `on` is a word of the language before an event alone.
+fn on(on: i32) -> i32 {
+    return on + 1
+}
+
+on start() !-> Shop {
+    // One written in an event is a function like any other.
+    fn greet(who: &str) {
+        println!("open {}", who)
+    }
+
+    greet(LAST.name)
+    let mut shop = Shop{}
+    shop.orders.push(String("made by start"))
+    return shop
+}
+
+// What it ends in the state it says in no clause, as nothing else looks at it.
+on tick(shop: &mut Shop) -> Flow {
+    struct Day {
+        pub n: i32
+    }
+
+    let day = Day{ n: 4 }
+    TOTAL += 1
+    shop.orders.push(format!("order {}", TOTAL))
+    shop.best.insert(format!("day {}", TOTAL), on(TOTAL))
+    if TOTAL == 2 {
+        shop.orders = [String("a new list, longer than what is kept in place")]
+    }
+    println!("{} {} {}", TOTAL, shop.orders.len(), shop.best.get_str("day 2") or 0)
+    return if TOTAL == day.n {
+        .Stop
+    } else {
+        .Continue
+    }
+}

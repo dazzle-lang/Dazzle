@@ -9,4 +9,4 @@ struct Node {
 
 fn first<T: Nullable>(x: T?) {}
 
-fn main() {}
+on start() {}

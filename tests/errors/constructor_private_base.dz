@@ -13,7 +13,7 @@ struct Derived : Base {
     pub Derived() : Base(1) {}
 }
 
-fn main() {
+on start() {
     let d = Derived()
     println!("{}", d.n)
 }

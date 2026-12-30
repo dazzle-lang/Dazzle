@@ -22,7 +22,7 @@ fn echo(n: i64?) -> i64 {
     return n or 0
 }
 
-fn main() {
+on start() {
     let a: i64? = 5000000000
     let b: u8? = 255
     let c: i8? = -128

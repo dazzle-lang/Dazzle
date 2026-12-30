@@ -67,7 +67,7 @@ fn make<..A: Clone>(f: fn(..A), args: ..A) -> Deferred<..A> in args@home {
     return Deferred<..A>(f, ..args)
 }
 
-fn main() {
+on start() {
     let mut d = Deferred<String, i32>(show, String("later"), 3)
     println!("{}", d.count())
     d.run()

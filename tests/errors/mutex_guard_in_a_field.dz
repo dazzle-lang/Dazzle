@@ -5,4 +5,4 @@ struct Holder {
     pub held: MutexGuard<i32>
 }
 
-fn main() {}
+on start() {}

@@ -5,4 +5,4 @@
 
 import cpp "stdio.h" as c
 
-fn main() {}
+on start() {}

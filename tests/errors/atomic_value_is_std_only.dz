@@ -9,4 +9,4 @@ struct Wide {
 impl AtomicValue for Wide {
 }
 
-fn main() {}
+on start() {}

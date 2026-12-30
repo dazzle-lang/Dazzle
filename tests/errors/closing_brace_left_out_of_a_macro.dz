@@ -18,4 +18,4 @@ struct After {
     pub x: i32
 }
 
-fn main() {}
+on start() {}

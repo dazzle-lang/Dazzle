@@ -330,7 +330,7 @@ fn replay(world: &World, frames: i64, clock: &mut Frames) -> (usize, i64) {
     return (sum, drawn)
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let turns = if args.len() > 1 {
         args[1].parse_i64() or 20000

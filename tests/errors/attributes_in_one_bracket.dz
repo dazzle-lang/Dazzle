@@ -10,6 +10,6 @@ fn tick() {
     total += 1
 }
 
-fn main() {
+on start() {
     tick()
 }

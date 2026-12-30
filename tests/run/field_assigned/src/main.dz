@@ -54,7 +54,7 @@ fn names(n: i32) -> List<String> {
     return out
 }
 
-fn main() {
+on start() {
     for depth in 0..4 {
         let root = tree(100, depth)
         println!("depth {}: {} nodes, sum {}", depth, count(&root), sum(&root))

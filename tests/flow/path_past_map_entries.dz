@@ -75,7 +75,7 @@ fn name_across_other_parts(
     println!("{} is poisoned", by_id)
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     let k = w.actors.insert(Actor{ name: String("orc") })
     w.by_id.insert(1, Actor{ name: String("imp") })

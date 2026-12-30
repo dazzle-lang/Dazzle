@@ -1,0 +1,11 @@
+// `on tick` says whether the program goes on, as a `Flow` (spec §3.1).
+// expect: DZ0938
+
+on start() -> i32 {
+    return 1
+}
+
+on tick(n: &mut i32) -> bool {
+    n += 1
+    return false
+}

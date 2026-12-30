@@ -40,7 +40,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut n = 1
     println!("{} {}", n, inc(&mut n))
     println!("{} {} {}", n, inc(&mut n), n)

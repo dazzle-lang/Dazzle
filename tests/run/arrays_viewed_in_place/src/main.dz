@@ -76,7 +76,7 @@ fn kept(t: &Table, yes: bool) {
     println!("{} {}", called[0], chosen[1])
 }
 
-fn main() {
+on start() {
     let t = Table{ rows: [8, 9], nest: [[10, 11], [12, 13]] }
     kept(&t, true)
     println!("{} {} {}", pick(&t, true)[1], pick(&t, false)[1], on(&t, .Right)[0])

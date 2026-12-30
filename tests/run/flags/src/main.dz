@@ -28,7 +28,7 @@ struct Player {
     }
 }
 
-fn main() {
+on start() {
     let p = Player{}
     println!("{} {}", lives(), p.sparkle())
 

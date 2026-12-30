@@ -8,4 +8,4 @@ struct Handle {
 impl Send for Handle {
 }
 
-fn main() {}
+on start() {}

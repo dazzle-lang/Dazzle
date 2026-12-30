@@ -17,7 +17,7 @@ impl ParallelIterate for Two {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.resize(4)
     let whole = xs.iter_mut()

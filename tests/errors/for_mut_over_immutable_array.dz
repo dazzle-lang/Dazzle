@@ -2,7 +2,7 @@
 //
 // `&mut x` writes into the array, which is not `let mut`.
 
-fn main() {
+on start() {
     let xs = [1, 2, 3]
     for &mut x in xs {
         x = 0

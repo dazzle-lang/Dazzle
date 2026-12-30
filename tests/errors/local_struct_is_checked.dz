@@ -3,7 +3,7 @@
 // A local struct is checked as a module's is (T-0667): a view kept in a plain struct's field.
 // It was dropped without a word before.
 
-fn main() {
+on start() {
     struct Parsed {
         pub words: List<&str>
     }

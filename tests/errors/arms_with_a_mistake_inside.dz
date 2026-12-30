@@ -20,7 +20,7 @@ fn differ(k: bool) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     by_if(true)
     by_switch(1)
     differ(false)

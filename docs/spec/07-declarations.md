@@ -35,7 +35,7 @@ let _ = returns_something()   // explicitly discard
   `let total = total(xs)` is allowed.
 
 ```dz error=DZ0306
-fn main() {
+on start() {
     let b = 1
     let b = 2
     println!("{}", b)
@@ -536,7 +536,7 @@ impl Eq for Vec3 {
     }
 }
 
-fn main() {
+on start() {
     let a = Vec3{ x: 1, y: 2, z: 3 }
     let b = Vec3{ x: 1, y: 2, z: 99 }
     println!("{}", a == b)   // false; without `impl Eq for Vec3`, `==` is DZ0531
@@ -999,10 +999,9 @@ The cost is that `^Drawable` is 16 bytes on a 64-bit target, where
 `^Sprite` is 8. The compiler never lets the two be confused, and the editor shows which is
 which on hover.
 
-**Each vtable is also reachable by a stable, deterministic id**, a hash of the implementing
-type's and the trait's fully qualified names, rather than only by its address. That is what
-lets dynamic dispatch be re-resolved after a hot-reload swap (§17.6). **The id is not built
-yet**: it comes with hot reload, which is what needs it (T-0587).
+**Each vtable is also reachable by a stable name** in such a build, made of the implementing
+type's and the trait's, rather than only by its address. That is what
+lets dynamic dispatch go on with the new code after `dz dev` puts it in (§17.6).
 
 **A method with type parameters of its own has no slot in the vtable.** It is one function
 per type argument, so it is called on a value whose type is known, or through a bound, and
@@ -1037,10 +1036,10 @@ static SEED: u64 = 1
   those; a collection's literal of those (§14.2); or a constructor called with those: `List<String>()`, `HashMap<String, i32>()`,
   `Atomic<T>(v)`, `Mutex<T>(v)`, `Once<T>(f)` (§22.9, §22.10, §22.13). A function's address
   is fixed before the program starts, as in C. Anything more, a call of a function, is
-  filled in from `main`, or built on first use by a `Once`.
+  filled in from `on start`, or built on first use by a `Once`.
 - **A static whose value takes code is built when the program starts, in a fixed order.** A
   constructor runs code, and so may a struct literal, which leaves fields to their defaults,
-  a default that may call a constructor; either may read another static. Every such static is built before `main`'s body runs:
+  a default that may call a constructor; either may read another static. Every such static is built before `on start`'s body runs:
   - a module's statics after those of the modules it uses, so a value can read what its
     module depends on;
   - within a module, in order of declaration;
@@ -1054,12 +1053,12 @@ static SEED: u64 = 1
   kills what it points into. A function that kills memory a static owns says so in its
   `kills` clause, naming the static (`DZ0415` if it does not): `fn add(v: i32) kills
   SCORES.list@items`. Every caller names that kill in its own clause in turn, up to an entry
-  point: `main`, a `#[test]` or a `#[bench]`, which nothing calls. A write that kills
+  point: `on start`, a `#[test]` or a `#[bench]`, which nothing calls. A write that kills
   nothing, such as `FRAME_COUNT += 1`, needs no clause. A kill inside `unsafe` is vouched
   for there and needs none either. (D-0094)
 - **Nothing moves out of a static**, and a move-only one is not copied either (`DZ0402`). It
   belongs to the program rather than to any function, exactly as a borrow does.
-- **Every static with something to drop is dropped when the program ends**, after `main`
+- **Every static with something to drop is dropped when the program ends**, after `on start`
   returns or on `exit`, if no other thread the program started is still running (§22.11).
   Otherwise none is, as that thread may be using one, and the system takes the memory back: `join`
   the threads where a static's drop matters. The threads behind `parallel` do not count, unless
@@ -1149,7 +1148,7 @@ fn report(words: &List<String>) {
     }
 }
 
-fn main() {
+on start() {
     let mut words = List<String>()
     words.push(String::from("fig"))
     words.push(String::from("kiwi"))

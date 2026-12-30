@@ -44,7 +44,7 @@ fn run(f: view fn(r: i64) !-> i64, x: i64) -> i64 {
     return f(x) or -1
 }
 
-fn main() {
+on start() {
     let f = half
     println!("{} {}", f(8) or 0, f(7) or -1)
     let g: fn(r: i64) !-> i64 = double

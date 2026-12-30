@@ -75,7 +75,7 @@ fn appended(t: &Thing, n: i32) -> usize {
     }
     return out.len()
 }
-fn main() {
+on start() {
     let t = Thing{ name: String("strong healing potion") }
     let n = by_call(&t) + by_switch(&t, 1) + by_if(&t, 2) + per_pass(&t, 3) + condition(&t)
     println!("{}", n + pushed(&t, 2) + appended(&t, 2))
@@ -188,7 +188,7 @@ fn pushed(n: i32) -> usize {
     }
     return nodes.len()
 }
-fn main() {
+on start() {
     let n = direct(1)
     let m = by_if(1)
     let o = by_let(1)
@@ -304,7 +304,7 @@ fn not_kept() -> usize {
     return s.n + w.n
 }
 
-fn main() {
+on start() {
     let n = by_ctor("a")
     let p = by_literal("b")
     println!("{} {}", local_ctor("c"), not_kept())
@@ -372,7 +372,7 @@ fn owning_part(a: i32) -> usize {
     let kept = if a > 0 { x.bricks } else { List<i32>() }
     return kept.len()
 }
-fn main() {
+on start() {
     println!("{} {} {}", by_if(3, 4), by_switch(2), owning_part(2))
 }
 "#,
@@ -430,7 +430,7 @@ fn reassigned(n: i32) -> usize {
 fn lent(n: i32) -> usize {
     return format!("{}", n).byte_len()
 }
-fn main() {
+on start() {
     let mut names = List<String>()
     pushed(&mut names, 1)
     let mut store = Store{ name: String() }
@@ -514,7 +514,7 @@ fn replaced(n: i32) -> usize {
     return line.byte_len()
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", held(1), create_strings(), replaced(2))
 }
 "#,
@@ -583,7 +583,7 @@ fn made() -> Bin {
     return Bin{ count: 2 }
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", local(), stored(3).len(), made().count)
 }
 "#,
@@ -679,7 +679,7 @@ fn returned() -> List<i32> {
     return out
 }
 
-fn main() {
+on start() {
     println!("{} {}", local(), returned().len())
 }
 "#,
@@ -742,7 +742,7 @@ fn outlives<T>(c: bool) -> T? {
     return out
 }
 
-fn main() {
+on start() {
     churn<Bag>()
     again<Bag>(3)
     let mut xs = List<Bag>()
@@ -804,7 +804,7 @@ fn handed(c: bool) -> usize {
     return n.text.byte_len()
 }
 
-fn main() {
+on start() {
     last()
     nested(true)
     println!("{}", handed(true))

@@ -31,4 +31,4 @@ fn starts(s: &str) -> Thread {
     return spawn(works, Many<&str>{ all: (s,) }) // DZ0517
 }
 
-fn main() {}
+on start() {}

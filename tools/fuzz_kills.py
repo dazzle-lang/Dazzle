@@ -151,7 +151,7 @@ def run(dz, file, cc):
     env = dict(os.environ, DZ_CC=cc, DZ_REGIONS="0", ASAN_OPTIONS="detect_leaks=0",
                DZ_CFLAGS="-fsanitize=address,undefined -g -O1")
     env.pop("DZ_FIRST_CHECK", None)
-    if not re.search(r"^fn main\(", file.read_text(encoding="utf-8"), re.M):
+    if not re.search(r"^on start\(", file.read_text(encoding="utf-8"), re.M):
         return "no main", "nothing to run"
     try:
         # `dz build` takes a project, not a file.

@@ -42,7 +42,7 @@ pub struct Lines {
     }
 }
 
-fn main() {
+on start() {
     let mut l = Lines{}
     for n in 0..4 {
         l.add(format!("line number {} of a text that is long enough", n))

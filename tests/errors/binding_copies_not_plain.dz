@@ -29,4 +29,4 @@ fn each(names: &List<String>, s: &Shape, held: &[2]String) -> usize {
     return total
 }
 
-fn main() {}
+on start() {}

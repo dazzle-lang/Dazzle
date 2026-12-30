@@ -71,7 +71,7 @@ fn sort(c: &Rc<Count>) {
     ks.sort()
 }
 
-fn main() {
+on start() {
     let c = Rc(Count{})
     parallel {
         step(&c)

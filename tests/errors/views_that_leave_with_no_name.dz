@@ -32,7 +32,7 @@ fn apply<view T, view U>(mut x: T, f: fn(p: &mut T) -> U in p) -> U in x@* {
     return f(&mut x)
 }
 
-fn main() {
+on start() {
     let a = [1, 2, 3]
     let other: usize = 1
     let mut ns = List<&usize>()

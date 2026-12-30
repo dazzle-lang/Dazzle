@@ -24,7 +24,7 @@ fn first(b: &List<i32>) -> i32 {
     return b[0]
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     xs.push(2)

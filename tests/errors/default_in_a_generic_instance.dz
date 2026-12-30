@@ -14,7 +14,7 @@ fn built<T>() -> T {
     return x
 }
 
-fn main() {
+on start() {
     let s = built<Sealed>()
     println!("{}", s.n)
 }

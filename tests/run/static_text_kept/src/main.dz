@@ -45,7 +45,7 @@ fn pair_len(p: (&str, i32)) -> usize {
     return p.0.byte_len
 }
 
-fn main() {
+on start() {
     let pair = (named(0), 3)
     let r2 = Kind{ name: pair.0 }
     let row = [named(0), named(1)]

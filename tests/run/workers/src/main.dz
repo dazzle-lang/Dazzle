@@ -55,7 +55,7 @@ fn sum(xs: &List<u64>) -> u64 {
     return total
 }
 
-fn main() {
+on start() {
     // A loop every frame, as a game runs one.
     let mut xs = List<u64>()
     for i in 0..256 {

@@ -171,7 +171,7 @@ fn now<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 
-fn main() {
+on start() {
     let mut a = Texture("a")
     let mut b = Texture("b")
     while_it_lasts(&mut a)

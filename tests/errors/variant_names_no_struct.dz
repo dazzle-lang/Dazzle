@@ -12,6 +12,6 @@ union State {
     Running { speed: f32 }
 }
 
-fn main() {
+on start() {
     let s = State::Running{ speed: 1 }
 }

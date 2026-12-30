@@ -65,4 +65,4 @@ fn by_a_list(xs: &mut List<i32>) lends xs {
         b()
     }
 }
-fn main() {}
+on start() {}

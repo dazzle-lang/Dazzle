@@ -9,6 +9,6 @@ struct Derived : Base {
     pub n: i32
 }
 
-fn main() {
+on start() {
     let d = Derived{ n: 1 }
 }

@@ -44,4 +44,4 @@ fn a_parameter_may_be_it(t: &mut c::Node) kills t {
     println!("{}", q)
 }
 
-fn main() {}
+on start() {}

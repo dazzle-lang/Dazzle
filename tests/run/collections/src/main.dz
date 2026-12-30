@@ -282,7 +282,7 @@ fn strings() {
     println!("cstr {} {}", text_len(owned.as_cstr()), text_len(String::from(piece).as_cstr()))
 }
 
-fn main() {
+on start() {
     lists()
     maps()
     sets()

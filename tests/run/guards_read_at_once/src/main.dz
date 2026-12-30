@@ -9,7 +9,7 @@ fn sum(g: &MutexGuard<List<i32>>, into: &Atomic<i32>) {
     into.add(n)
 }
 
-fn main() {
+on start() {
     let m = Mutex<List<i32>>(List<i32>())
     let total = Atomic<i32>(0)
     {

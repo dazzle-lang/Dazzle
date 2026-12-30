@@ -250,7 +250,7 @@ fn assigned() {
     println!("assigned: {} {} {}", color == .Blue, maybe or 0, text)
 }
 
-fn main() {
+on start() {
     methods()
     text_and_lists()
     virtual_and_flags()

@@ -6,6 +6,6 @@ macro twice -> stmt {
     expand { twice!($body $body) }
 }
 
-fn main() {
+on start() {
     twice!(println!("again"))
 }

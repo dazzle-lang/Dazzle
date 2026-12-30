@@ -79,4 +79,4 @@ view struct Shaped {
     }
 }
 
-fn main() {}
+on start() {}

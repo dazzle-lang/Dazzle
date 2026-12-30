@@ -114,7 +114,7 @@ fn scribble(a: i32) -> i32 {
     return ys[3][5]
 }
 
-fn main() {
+on start() {
     let whole = WHOLE
     let tail = TAIL
     let lit = LIT

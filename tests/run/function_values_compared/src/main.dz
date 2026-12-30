@@ -13,7 +13,7 @@ fn same(a: fn(i32) -> i32, b: fn(i32) -> i32) -> bool {
     return a == b
 }
 
-fn main() {
+on start() {
     let f = depth
     let g = twice
     println!("{} {} {} {}", f == depth, f != g, same(depth, twice), same(g, twice))

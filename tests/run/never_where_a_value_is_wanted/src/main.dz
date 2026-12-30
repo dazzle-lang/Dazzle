@@ -174,7 +174,7 @@ fn later_text() -> String {
     return panic!("later")
 }
 
-fn main() {
+on start() {
     let xs = [1, 2, 3]
     println!("argument {}", argument())
     println!("first_argument {}", first_argument())

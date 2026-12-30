@@ -12,7 +12,7 @@ struct Mark {
     }
 }
 
-fn main() {
+on start() {
     let m = Mark{}
     println!("{}", m.label())
 }

@@ -147,7 +147,7 @@ fn written_in_a_parameter(p: &mut S, l: &mut List<i32>) kills p, l sends l to p 
     println!("{}", x)
 }
 
-fn main() {
+on start() {
     in_an_array()
     in_an_array_in_self()
     of_a_slice()

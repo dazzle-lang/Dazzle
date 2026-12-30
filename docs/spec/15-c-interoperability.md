@@ -202,7 +202,7 @@ jolt = { cpp = "jolt" }
 ```
 
 ```dz
-fn main() {
+on start() {
     rl::InitWindow(1280, 720, "Dazzle")
     defer rl::CloseWindow()
 
@@ -1163,7 +1163,7 @@ live value, and at one nothing else is using while it is `&mut`.
 
 **The library's setup is two functions the build writes**, named `<module>_init` and
 `<module>_shutdown` unless the manifest says otherwise. The init makes the library's statics, and
-those of every module it uses, then runs its **`main`**, if it has one. The shutdown stops the
+those of every module it uses, then runs its **`on start`**, if it has one. The shutdown stops the
 workers of the pool (§22.3) and drops the statics (§7.7). C calls the init once, before anything
 else, and the shutdown once, after everything else; there is no second init. In a debug build an
 exported function called before the init, or after the shutdown, panics and says which; an

@@ -79,7 +79,7 @@ fn fill() kills LIST@items {
     }
 }
 
-fn main() {
+on start() {
     fill()
     println!("remove_range")
     LIST.remove_range(0, 3)

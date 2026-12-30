@@ -32,7 +32,7 @@ macro record -> decl {
 #record Size(w: f32, h: f32 = 2, d: f32 = 0.5) : "a box"
 #record Plain(a: f32, b: f32, c: f32)
 
-fn main() {
+on start() {
     let s = Size{}
     println!("{} {} {}", s.values()[1], Size::about(), Plain::about())
 }

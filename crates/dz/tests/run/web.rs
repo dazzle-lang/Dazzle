@@ -200,7 +200,7 @@ fn web_project(name: &str, web_table: &str) -> PathBuf {
         format!("[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n\n[build.target.web]\n{web_table}\n"),
     )
     .unwrap();
-    std::fs::write(dir.join("src/main.dz"), "fn main() {\n    let mut xs = List<i32>()\n    for i in 0..100 {\n        xs.push(i)\n    }\n    println!(\"{}\", xs.len())\n}\n").unwrap();
+    std::fs::write(dir.join("src/main.dz"), "on start() {\n    let mut xs = List<i32>()\n    for i in 0..100 {\n        xs.push(i)\n    }\n    println!(\"{}\", xs.len())\n}\n").unwrap();
     dir
 }
 
@@ -249,7 +249,7 @@ fn a_web_build_without_asyncify_is_smaller() {
 #[ignore]
 fn a_page_with_a_large_list_says_nothing_of_its_memory() {
     let dir = web_project("dz_web_large_list", "");
-    let main = "fn main() {\n    let mut xs = List<String>()\n    for _ in 0..200000 {\n        \
+    let main = "on start() {\n    let mut xs = List<String>()\n    for _ in 0..200000 {\n        \
                 xs.push(String(\"a string too long to be kept inside its handle\"))\n    }\n    \
                 println!(\"{}\", xs.len())\n}\n";
     std::fs::write(dir.join("src/main.dz"), main).unwrap();

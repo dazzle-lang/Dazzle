@@ -1186,6 +1186,9 @@ pub struct Workspace {
     pub target: Target,
     /// How long loading spent outside reading manifests, for `--timings`.
     pub load_times: LoadTimes,
+    /// Built so that its code can be swapped while it runs (`dz dev`, T-1580): `dz_c`'s
+    /// `hot.rs` says what that changes in the C.
+    pub hot: bool,
     /// Every source pattern loading expanded, from where `dz` ran, with what it matched:
     /// what a build stamp expands again to see a file added or removed (`dz build`).
     globs: Vec<(String, Vec<PathBuf>)>,
@@ -1383,6 +1386,7 @@ pub fn load_for(
         layer_ends: Vec::new(),
         target,
         load_times: LoadTimes::default(),
+        hot: false,
         globs: Vec::new(),
         lockfile_written: None,
     };
@@ -1480,6 +1484,7 @@ pub fn load_for(
     let rest: Vec<ModuleId> =
         modules.iter().map(|m| m.id).filter(|id| id.0 >= prelude_layer).collect();
     let mut ws = Workspace {
+        hot: false,
         modules,
         root,
         prelude,
@@ -2625,6 +2630,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/core/as.dz", include_str!("std/core/as.dz")),
     ("<std>/core/assert.dz", include_str!("std/core/assert.dz")),
     ("<std>/core/assign_ops.dz", include_str!("std/core/assign_ops.dz")),
+    ("<std>/core/flow.dz", include_str!("std/core/flow.dz")),
     ("<std>/core/format.dz", include_str!("std/core/format.dz")),
     ("<std>/core/formatter.dz", include_str!("std/core/formatter.dz")),
     ("<std>/core/hash.dz", include_str!("std/core/hash.dz")),

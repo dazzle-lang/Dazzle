@@ -21,7 +21,7 @@ fn again() {
     }
 }
 
-fn main() {
+on start() {
     after()
     again()
 }

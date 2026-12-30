@@ -601,7 +601,7 @@ def program(cases):
     out = [PRELUDE]
     for _, (lines, _) in cases:
         out.append("\n".join(lines) + "\n")
-    main = ["fn main() {", "    let args = Process::args()", "    if args.len() < 2 {", "        return",
+    main = ["on start() {", "    let args = Process::args()", "    if args.len() < 2 {", "        return",
             "    }", "    let which = args[1].as_str()"]
     for k, _ in cases:
         main += [f"    if which == \"{k}\" {{", f"        case_{k}()", "    }"]
@@ -623,7 +623,7 @@ def write_project(path, cases):
         m = re.match(r"fn (?:case|writer)_(\d+)\(", line)
         if m and int(m.group(1)) not in starts:
             starts[int(m.group(1))] = n
-        if line.startswith("fn main()"):
+        if line.startswith("on start()"):
             starts[MAIN] = n
     return starts
 

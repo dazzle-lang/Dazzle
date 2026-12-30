@@ -10,7 +10,7 @@ fn show(p: &P) {
     println!("{}", p->x)
 }
 
-fn main() {
+on start() {
     let p = P{}
     show(&p)
 }

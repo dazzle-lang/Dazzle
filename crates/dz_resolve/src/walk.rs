@@ -1460,7 +1460,6 @@ impl<'a, 'w> Walker<'a, 'w> {
             ("packed", "§12.8"),
             ("deprecated", "§12.8"),
             ("derive", "§12"),
-            ("persist", "§17.6"),
             ("raw", "§7.5"),
         ];
         const KNOWN: &[&str] = &[

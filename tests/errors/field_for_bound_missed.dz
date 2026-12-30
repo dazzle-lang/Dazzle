@@ -38,6 +38,6 @@ fn walk<T>(x: &T) -> i32 {
     return n
 }
 
-fn main() {
+on start() {
     println!("{}", walk(&Held{ b: true }))
 }

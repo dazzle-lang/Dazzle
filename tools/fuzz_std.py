@@ -3168,7 +3168,7 @@ def program(cs):
         lines.append(where)
     calls = "".join(f"            case_{i}()\n            end()\n" for i, c in enumerate(cs) if not c.panics)
     switch = "".join(f"        case {i} {{ case_{i}() }}\n" for i, c in enumerate(cs) if c.panics)
-    put("fn main() {\n    let args = Process::args()\n    let which = if args.len() > 1 { args[1].parse_i64() or 0 } else { -1 }\n"
+    put("on start() {\n    let args = Process::args()\n    let which = if args.len() > 1 { args[1].parse_i64() or 0 } else { -1 }\n"
         f"    switch which {{\n        case -1 {{\n{calls}        }}\n{switch}        default {{}}\n    }}\n}}\n")
     return "".join(out), lines
 

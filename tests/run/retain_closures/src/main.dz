@@ -264,7 +264,7 @@ fn shared() kills WORDS, PLACES {
     }
 }
 
-fn main() {
+on start() {
     lists()
     worlds()
     maps()

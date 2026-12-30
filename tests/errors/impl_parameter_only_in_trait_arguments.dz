@@ -29,7 +29,7 @@ impl<T> Describe<T> for Holder<T> {
     }
 }
 
-fn main() {
+on start() {
     let h = Holder<i64>{ value: 3 }
     println!("{}", h.describe())
 }

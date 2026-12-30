@@ -6,7 +6,7 @@ enum Color {
     Green
 }
 
-fn main() {
+on start() {
     #for _f in Color::fields {
     }
     #for _f in i32::fields {

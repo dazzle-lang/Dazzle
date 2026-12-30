@@ -59,7 +59,7 @@ impl<'a> Parser<'a> {
                         format!("expected a declaration, found {found}"),
                         "not the start of a declaration",
                         crate::habits::instead_of(word).unwrap_or(
-                            "declarations begin with `fn`, `struct`, `union`, `enum`, `trait`, \
+                            "declarations begin with `fn`, `on`, `struct`, `union`, `enum`, `trait`, \
                              `const`, `macro`, `import`, `pub` or `#[`",
                         ),
                     );
@@ -203,6 +203,19 @@ impl<'a> Parser<'a> {
 
         let kind = match self.peek() {
             TokenKind::Fn => ItemKind::Fn(self.parse_fn()),
+            TokenKind::Ident if self.at_event() => {
+                if vis != Vis::Private {
+                    self.error_help(
+                        codes::EXPECTED_TOKEN,
+                        vis_span,
+                        "an event has no visibility",
+                        "no code can call it",
+                        "remove it: `on start() { … }` is run by the program itself (spec §3.1)",
+                    );
+                    vis = Vis::Private;
+                }
+                ItemKind::Fn(self.parse_fn())
+            }
             TokenKind::Mut if self.peek_at(1) == TokenKind::Fn => ItemKind::Fn(self.parse_fn()),
             TokenKind::Unsafe if self.at_unsafe_fn() => ItemKind::Fn(self.parse_fn()),
             TokenKind::Extern if self.peek_at(1) == TokenKind::Fn => ItemKind::Fn(self.parse_fn()),
@@ -521,6 +534,30 @@ impl<'a> Parser<'a> {
 
     // --- functions --------------------------------------------------------
 
+    /// `on start(`, `on sdl::frame(` (spec §3.1): `on` is a word of the language only here, before
+    /// the name of an event, so it stays a name everywhere else.
+    pub(crate) fn at_event(&self) -> bool {
+        self.at(TokenKind::Ident)
+            && self.cur_text() == "on"
+            && self.peek_at(1) == TokenKind::Ident
+            && matches!(
+                self.peek_at(2),
+                TokenKind::LParen | TokenKind::ColonColon | TokenKind::Lt | TokenKind::LBrace
+            )
+    }
+
+    /// The event's name with the `on` before it, `on start`, however it is spaced.
+    fn parse_event_name(&mut self) -> Ident {
+        let start = self.start();
+        self.bump(); // `on`
+        let mut name = format!("{}{}", dz_ast::EVENT, self.parse_ident_or_error().name);
+        while self.eat(TokenKind::ColonColon) {
+            name.push_str("::");
+            name.push_str(&self.parse_ident_or_error().name);
+        }
+        Ident::new(self.span_from(start), name)
+    }
+
     /// `unsafe fn` (spec §5.2). `unsafe mut fn` is recognised too, so the removed `mut` gets
     /// its own diagnostic rather than derailing the declaration.
     fn at_unsafe_fn(&self) -> bool {
@@ -582,8 +619,12 @@ impl<'a> Parser<'a> {
                 self.fix_last("remove `mut`", Span { start: t.span.start, end: to }, "");
             }
         }
-        self.bump(); // `fn`
-        let name = self.parse_fn_name();
+        let name = if self.at_event() {
+            self.parse_event_name()
+        } else {
+            self.bump(); // `fn`
+            self.parse_fn_name()
+        };
         let generics = self.parse_generics();
         let (self_param, params) = self.parse_params();
         // `!->` in place of `->` marks the signature fallible (spec §9). A fallible

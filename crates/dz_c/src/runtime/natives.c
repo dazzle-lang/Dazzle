@@ -398,7 +398,9 @@ size_t dz_native_text_find(dz_str hay, dz_str needle, size_t from) {
     return SIZE_MAX;
 }
 
+#if !defined(DZ_SWAP)
 const dz_SourceLocation dz_loc_none = { "", "", 0, 0 };
+#endif
 
 bool dz_utf8_valid(const uint8_t* p, size_t len) {
     static const uint32_t smallest[4] = {0, 0x80, 0x800, 0x10000};

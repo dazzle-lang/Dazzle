@@ -20,7 +20,7 @@ struct S {
     pub x: i32
 }
 
-fn main() {
+on start() {
     let s = S{ x: STEP }
     println!("{}", s.x)
 }

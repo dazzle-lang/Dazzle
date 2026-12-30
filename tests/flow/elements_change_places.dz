@@ -400,7 +400,7 @@ fn through_get_mut() {
     println!("{}", v[0])
 }
 
-fn main() {
+on start() {
     the_reported_one()
     in_a_function()
     in_a_struct_s_method()

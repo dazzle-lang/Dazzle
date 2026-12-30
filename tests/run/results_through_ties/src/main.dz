@@ -51,7 +51,7 @@ view struct Made {
     }
 }
 
-fn main() {
+on start() {
     let l = nums(3)
     let mut m = nums(4)
     let t = Two{ a: l[1..], b: m[..] }

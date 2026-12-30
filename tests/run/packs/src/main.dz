@@ -42,7 +42,7 @@ fn later<..A>(f: fn(..A), args: ..A) {
     f(..kept)
 }
 
-fn main() {
+on start() {
     call_with(nothing)
     call_with(show, "one", 1, 1.5)
     call_with<&str, i32, f64>(show, "two", 2, 2.5)

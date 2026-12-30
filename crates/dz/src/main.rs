@@ -17,10 +17,12 @@ mod check_steps;
 mod checked;
 #[cfg(feature = "cranelift")]
 mod clif;
+mod dev;
 mod dlls;
 mod doc;
 mod files;
 mod fresh;
+mod hot;
 mod library;
 mod lone;
 mod native;
@@ -54,6 +56,10 @@ usage:
     dz agent init [path]        add those files to a project, overwriting none
     dz run   [path]             build a project and execute it
     dz run   [path] -- <args>   the same, giving the program `args`
+    dz dev   [path] [-- <args>] run it and stay: `r` and Enter puts new code in it as it runs,
+                                its state kept (`--watch`: at every save)
+    dz dev reload [path]        the same, asked from another terminal: prints the build's errors,
+                                or what became of it (also `restart`, `status` and `stop`)
     dz build [path]             generate C and compile it
     dz c     [path]             generate C only, no compilation
     dz test  [path]             build the project's `#[test]` functions and run them
@@ -257,6 +263,7 @@ fn dz_main() -> ExitCode {
         },
         Some("build") => with_mode(&args, Stage::Build),
         Some("run") => with_mode(&args, Stage::Run),
+        Some("dev") => dev::command(&args[1..]),
         Some("test") => cmd_harness(&args, dz_c::Mode::Tests),
         Some("bench") => cmd_harness(&args, dz_c::Mode::Benches),
         Some("lex") => with_file(&args, cmd_lex),
@@ -1727,7 +1734,7 @@ fn cmd_new(args: &[String]) -> ExitCode {
     // One function, one call of it, and one test of it, so `dz run` and `dz test` both have
     // something to show (T-0064). Formatted as `dz fmt` writes it.
     let main = "\
-fn main() {
+on start() {
     println!(\"{}\", greeting(\"world\"))
 }
 

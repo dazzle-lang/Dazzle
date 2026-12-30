@@ -83,7 +83,7 @@ fn a_c_member_named_bare_in_a_method_is_held_to_its_rules() {
             "fn set<T>(_x: &mut T) {{}}\n\nfn run(f: view fn() -> bool) -> bool {{\n    return \
              f()\n}}\n\ntrait Go {{\n    fn go(&mut self) -> bool\n}}\n\nimpl Go for c::{ty} \
              {{\n    fn go(&mut self) -> bool {{\n        {body}\n        return false\n    \
-             }}\n}}\n\nfn main() {{\n    let mut x = c::{ty}{{}}\n    println!(\"{{}}\", \
+             }}\n}}\n\non start() {{\n    let mut x = c::{ty}{{}}\n    println!(\"{{}}\", \
              x.go())\n}}\n"
         )
     };
@@ -128,7 +128,7 @@ fn a_switch_vouches_for_nothing_around_its_subject() {
              $a {{\n            case flag(b) {{ b }}\n            default {{ false }}\n        }}\n    \
              }}\n}}\n\nmacro written -> stmt {{\n    pattern {{ () }}\n    expand {{\n        let o \
              = c::Outer{{}}\n        let mut xs = [1, 2]\n        xs[(o.v.flag as i32) as usize] = \
-             3\n        println!(\"{{}}\", xs[0])\n    }}\n}}\n\nfn main() {{\n    let mut o = \
+             3\n        println!(\"{{}}\", xs[0])\n    }}\n}}\n\non start() {{\n    let mut o = \
              c::Outer{{}}\n    o.raw[8] = 2\n    {body}\n}}\n"
         )
     };
@@ -168,7 +168,7 @@ fn a_switch_on_an_element_is_held_to_what_one_on_a_name_is() {
     let main = |body: &str| {
         format!(
             "fn zero() -> usize {{\n    return 0\n}}\n\nfn look(vs: &List<c::Val>) {{\n    switch \
-             vs[0] {{\n        case flag(_) {{}}\n        default {{}}\n    }}\n}}\n\nfn main() \
+             vs[0] {{\n        case flag(_) {{}}\n        default {{}}\n    }}\n}}\n\non start() \
              {{\n    let fixed = [c::Val{{}}]\n    let mut vs = List<c::Val>()\n    \
              vs.push(c::Val{{}})\n    look(&vs)\n    {body}\n    println!(\"{{}}\", \
              fixed.len)\n}}\n"
@@ -193,7 +193,7 @@ fn a_switch_on_an_element_is_held_to_what_one_on_a_name_is() {
 fn a_member_of_a_packed_c_struct_has_no_address() {
     let main = |ty: &str, member: &str| {
         format!(
-            "fn set<T>(_x: &mut T) {{}}\n\nfn main() {{\n    let mut x = c::{ty}{{}}\n    \
+            "fn set<T>(_x: &mut T) {{}}\n\non start() {{\n    let mut x = c::{ty}{{}}\n    \
              set(&mut x.{member})\n}}\n"
         )
     };
@@ -218,10 +218,10 @@ fn a_packed_c_struct_with_bit_fields_is_a_handle() {
     refused(
         "bitty",
         &[
-            ("sized", "DZ0704", "fn main() {\n    println!(\"{}\", sizeof(c::Bitty))\n}\n"),
-            ("listed", "DZ0704", "fn main() {\n    let _ = List<c::Bitty>()\n}\n"),
-            ("held", "DZ0704", "fn main() {\n    println!(\"{}\", sizeof(c::Bitties))\n}\n"),
-            ("returned", "DZ0301", "fn main() {\n    let _ = c::bitty()\n}\n"),
+            ("sized", "DZ0704", "on start() {\n    println!(\"{}\", sizeof(c::Bitty))\n}\n"),
+            ("listed", "DZ0704", "on start() {\n    let _ = List<c::Bitty>()\n}\n"),
+            ("held", "DZ0704", "on start() {\n    println!(\"{}\", sizeof(c::Bitties))\n}\n"),
+            ("returned", "DZ0301", "on start() {\n    let _ = c::bitty()\n}\n"),
         ],
     );
 }
@@ -234,7 +234,7 @@ fn nothing_takes_the_address_of_a_packed_member() {
         format!(
             "trait Bump {{\n    fn bump(&mut self)\n}}\n\nimpl Bump for u32 {{\n    fn bump(&mut \
              self) {{\n        self += 1\n    }}\n}}\n\nimpl Eq for c::Num {{\n    fn eq(&self, rhs: \
-             &c::Num) -> bool {{\n        return self.tag == rhs.tag\n    }}\n}}\n\nfn main() {{\n    \
+             &c::Num) -> bool {{\n        return self.tag == rhs.tag\n    }}\n}}\n\non start() {{\n    \
              let mut r = c::Row{{}}\n    {body}\n}}\n"
         )
     };
@@ -270,7 +270,7 @@ fn a_main_thread_function_is_refused_in_what_c_calls() {
         format!(
             "static N: i32 = 0\n\n#[main_thread]\nfn on(x: i32) {{\n    N += x\n}}\n\nfn put<T>(slot: \
              &mut T, v: T) kills slot sends v to slot {{\n    slot = v\n}}\n\nmacro hook -> stmt {{\n    \
-             pattern {{ ($a: expr) }}\n    expand {{ $a = on }}\n}}\n\nfn main() {{\n    {body}\n}}\n"
+             pattern {{ ($a: expr) }}\n    expand {{ $a = on }}\n}}\n\non start() {{\n    {body}\n}}\n"
         )
     };
     let cases = [
@@ -304,11 +304,11 @@ fn a_named_c_number_answers_what_the_number_does() {
     refused(
         "named",
         &[
-            ("fits", "DZ0501", "fn main() {\n    let x: i8 = c::Byte::MAX\n    let _ = x\n}\n"),
-            ("real", "DZ0505", "fn main() {\n    println!(\"{}\", c::Real::MAX)\n}\n"),
-            ("other", "DZ0505", "fn main() {\n    println!(\"{}\", c::Byte::MOX)\n}\n"),
-            ("called", "DZ0503", "fn main() {\n    println!(\"{}\", c::Byte::MAX())\n}\n"),
-            ("callback", "DZ0505", "fn main() {\n    println!(\"{}\", c::Tick::MAX)\n}\n"),
+            ("fits", "DZ0501", "on start() {\n    let x: i8 = c::Byte::MAX\n    let _ = x\n}\n"),
+            ("real", "DZ0505", "on start() {\n    println!(\"{}\", c::Real::MAX)\n}\n"),
+            ("other", "DZ0505", "on start() {\n    println!(\"{}\", c::Byte::MOX)\n}\n"),
+            ("called", "DZ0503", "on start() {\n    println!(\"{}\", c::Byte::MAX())\n}\n"),
+            ("callback", "DZ0505", "on start() {\n    println!(\"{}\", c::Tick::MAX)\n}\n"),
         ],
     );
 }
@@ -320,7 +320,7 @@ fn a_slice_too_long_for_its_c_length_panics() {
     let dir = scratch(
         "dz_span_len",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\nspans = [\"sum(xs, n)\", \"sumu(xs, n)\", \"two(a, na)\", \"two(b, nb)\"]\n",
-        "fn main() {}\n",
+        "on start() {}\n",
     );
     std::fs::write(
         dir.join("c.h"),
@@ -332,7 +332,7 @@ fn a_slice_too_long_for_its_c_length_panics() {
     .unwrap();
     let run = |body: &str| {
         let text = format!(
-            "fn main() {{\n    let mut xs = List<i32>()\n    for _ in 0..66000 {{\n        xs.push(1)\n    }}\n    \
+            "on start() {{\n    let mut xs = List<i32>()\n    for _ in 0..66000 {{\n        xs.push(1)\n    }}\n    \
              let all = xs.as_slice()\n    println!(\"{{}}\", {body})\n}}\n"
         );
         std::fs::write(dir.join("src/main.dz"), text).unwrap();
@@ -371,7 +371,7 @@ fn a_cpp_function_is_a_value() {
     let dir = scratch(
         "dz_cpp_fn_value",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\nspans = [\"q::sum(xs, n)\"]\n",
-        "fn main() {\n    let sum = c::q::sum\n    let next = c::q::next\n    let made = c::q::V::made\n    let twice = c::q::twice\n    \
+        "on start() {\n    let sum = c::q::sum\n    let next = c::q::next\n    let made = c::q::V::made\n    let twice = c::q::twice\n    \
          println!(\"{} {} {}\", sum(&[1, 2, 3]), next(4), twice(made()))\n}\n",
     );
     std::fs::write(
@@ -400,7 +400,7 @@ fn a_c_function_with_a_types_name_is_told_of() {
     let dir = scratch(
         "dz_type_and_fn",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\n",
-        "fn main() {\n    let i = c::info{ size: 1 }\n    let n = c::info(i)\n    let l = c::late(2)\n    \
+        "on start() {\n    let i = c::info{ size: 1 }\n    let n = c::info(i)\n    let l = c::late(2)\n    \
          let m = c::mode(1)\n    let v = c::conf.v\n    let s = c::solo(1)\n}\n",
     );
     std::fs::write(
@@ -437,7 +437,7 @@ fn a_type_in_a_cpp_namespace_has_its_fields_bare() {
     let dir = scratch(
         "dz_ns_bare",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"c\" }\n\n[cpp.libs.c]\ninclude_dirs = [\".\"]\nimport = [\"c.h\"]\nkeeps = []\nthread_safe = true\n",
-        "fn main() {}\n",
+        "on start() {}\n",
     );
     std::fs::write(
         dir.join("c.h"),
@@ -467,7 +467,7 @@ fn a_type_in_a_cpp_namespace_has_its_fields_bare() {
     ]
     .concat();
     let main =
-        "fn main() {\n    let mut v = c::q::V{ x: 3, y: 1 }\n    let mut e = c::q::Der{}\n    \
+        "on start() {\n    let mut v = c::q::V{ x: 3, y: 1 }\n    let mut e = c::q::Der{}\n    \
                 let mut i = c::q::Out::In{ z: 8 }\n    let mut d = c::q::r::D{ d: 9 }\n    \
                 let mut c = c::q::Con{ k: 4 }\n    \
                 println!(\"{} {} {} {} {}\", v.go(), e.go(), i.go(), d.go(), c.go())\n}";
@@ -482,7 +482,7 @@ fn a_type_in_a_cpp_namespace_has_its_fields_bare() {
         ("Un", "return if b { 1 } else { 0 }", "DZ0528"),
         ("V", "return z", "DZ0301"),
     ] {
-        let (_, stderr) = run("check", &format!("{}\nfn main() {{}}", of(ty, body)));
+        let (_, stderr) = run("check", &format!("{}\non start() {{}}", of(ty, body)));
         assert_eq!(stderr.matches("error[").count(), 1, "{ty}: {stderr}");
         assert!(stderr.contains(&format!("error[{code}]")), "{ty}: {stderr}");
     }

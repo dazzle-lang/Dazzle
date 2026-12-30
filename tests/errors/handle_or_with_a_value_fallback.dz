@@ -13,4 +13,4 @@ fn length_of(e: &Entity) -> usize {
     return name.len()
 }
 
-fn main() {}
+on start() {}

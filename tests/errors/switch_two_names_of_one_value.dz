@@ -32,6 +32,6 @@ fn missing(s: Side) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     println!("{} {}", twice(Side::Port), missing(Side::Left))
 }

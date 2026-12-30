@@ -242,7 +242,7 @@ fn cleanup(data: ^mut void) {
     d.cleanup()
 }
 
-fn main() {
+on start() {
     let mut demo: Demo
     let ptr: ^mut Demo = &mut demo
     let data = unsafe {

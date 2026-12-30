@@ -96,7 +96,7 @@ fn scale(n: i32) -> Scale {
     return Scale{ base: 1000 }
 }
 
-fn main() {
+on start() {
     println!("calls:")
     println!("= {}", three(say(1), say(2), say(3)))
 

@@ -12,7 +12,7 @@ fn given_a_slice(words: &[]String, xs: &mut List<String>) kills xs[*] {
     println!("{}", first)
 }
 
-fn main() {
+on start() {
     let mut xs = List<String>()
     xs.push(String("a text too long to be kept in place, by far"))
     given_an_iterator(xs.iter(), &mut xs)

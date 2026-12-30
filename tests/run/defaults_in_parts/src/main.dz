@@ -117,7 +117,7 @@ fn resized() {
     println!("{} {}", ys[0].n, ys[1].items.len())
 }
 
-fn main() {
+on start() {
     tuples()
     arrays()
     fields()

@@ -28,7 +28,7 @@ fn by_reference(a: ^u32?) -> u32 {
     return 0
 }
 
-fn main() {
+on start() {
     let mut n: u32? = 7
     println!("{} {}", by_copy(&mut n), by_reference(&mut n))
 }

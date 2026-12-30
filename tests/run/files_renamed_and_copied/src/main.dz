@@ -104,7 +104,7 @@ fn work(dir: &Path) !-> void {
     shown(dir) or return
 }
 
-fn main() {
+on start() {
     let dir = Path(format!("dz_renamed_{}", Time::unix().as_nanos() % 1000000007))
     work(&dir) or { e ->
         println!("failed: {}", e.message)

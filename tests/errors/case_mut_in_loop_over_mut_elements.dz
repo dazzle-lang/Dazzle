@@ -7,7 +7,7 @@ union Shape {
     Point {}
 }
 
-fn main() {
+on start() {
     let mut shapes = [Shape::Circle{ radius: 1 }, Shape::Point]
     for &mut s in shapes {
         switch s {

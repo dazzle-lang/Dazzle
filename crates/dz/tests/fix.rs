@@ -39,7 +39,7 @@ fn source(dir: &Path) -> String {
 fn json_carries_spans_help_and_fix() {
     let dir = project(
         "json",
-        "struct P {\n    pub count: i32\n}\n\nfn main() {\n    let p = P{ count: 1 }\n    println!(\"{}\", p.cuont)\n}\n",
+        "struct P {\n    pub count: i32\n}\n\non start() {\n    let p = P{ count: 1 }\n    println!(\"{}\", p.cuont)\n}\n",
     );
     let v = json(&dir);
     assert_eq!(v["errors"], 1, "{v}");
@@ -62,7 +62,7 @@ fn json_carries_spans_help_and_fix() {
 /// or cleared here, since the host's own must not decide the answer.
 #[test]
 fn piped_diagnostics_are_coloured_only_when_forced() {
-    let dir = project("colour", "fn main() {\n    let x: i32 = \"no\"\n}\n");
+    let dir = project("colour", "on start() {\n    let x: i32 = \"no\"\n}\n");
     let check = |force: Option<&str>, no_color: Option<&str>| {
         let mut cmd = Command::new(dz());
         cmd.arg("check").arg(&dir).env_remove("CLICOLOR_FORCE").env_remove("NO_COLOR");
@@ -84,7 +84,7 @@ fn piped_diagnostics_are_coloured_only_when_forced() {
 
 #[test]
 fn a_clean_project_is_an_empty_list() {
-    let dir = project("clean", "fn main() {\n    println!(\"hi\")\n}\n");
+    let dir = project("clean", "on start() {\n    println!(\"hi\")\n}\n");
     let v = json(&dir);
     assert_eq!(v["diagnostics"].as_array().map(Vec::len), Some(0), "{v}");
     assert_eq!(v["errors"], 0);
@@ -95,7 +95,7 @@ fn fix_applies_what_is_certain_and_leaves_guesses() {
     let dir = project(
         "apply",
         "struct C {\n    pub n: i32\n\n    pub mut fn bump(&mut self) {\n        n += 1\n    }\n}\n\n\
-         fn main() {\n    let mut c = C{ n: 0 }\n    c.bump()\n    #println(\"{}\", c.n)\n}\n",
+         on start() {\n    let mut c = C{ n: 0 }\n    c.bump()\n    #println(\"{}\", c.n)\n}\n",
     );
     let dry = Command::new(dz()).args(["fix", "--dry-run"]).arg(&dir).output().unwrap();
     assert!(String::from_utf8_lossy(&dry.stdout).contains("would apply 2 fixes"));
@@ -111,7 +111,7 @@ fn fix_applies_what_is_certain_and_leaves_guesses() {
     // a certain fix of its own.
     std::fs::write(
         dir.join("src/main.dz"),
-        text.replace("fn main() {\n", "fn main() {\n    let spare = 3\n"),
+        text.replace("on start() {\n", "on start() {\n    let spare = 3\n"),
     )
     .unwrap();
     Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
@@ -123,7 +123,7 @@ fn fix_applies_what_is_certain_and_leaves_guesses() {
 fn fix_does_not_apply_a_guess() {
     let dir = project(
         "guess",
-        "struct P {\n    pub count: i32\n}\n\nfn main() {\n    let p = P{ count: 1 }\n    println!(\"{}\", p.cuont)\n}\n",
+        "struct P {\n    pub count: i32\n}\n\non start() {\n    let p = P{ count: 1 }\n    println!(\"{}\", p.cuont)\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(!out.status.success(), "the error is still there");
@@ -143,7 +143,7 @@ fn a_clause_through_a_private_field_is_offered_with_its_tie() {
          m_names: List<String> = List<String>()   // who put them there\n\n    \
          pub fn add(&mut self, n: i32) {\n        m_things.push(Thing{ n: n })\n    }\n\n    \
          pub fn forget(&mut self) {\n        m_names.clear()\n    }\n}\n\n\
-         fn main() {\n    let mut s = Shelf{}\n    s.add(1)\n    s.forget()\n}\n",
+         on start() {\n    let mut s = Shelf{}\n    s.add(1)\n    s.forget()\n}\n",
     );
     Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(!source(&dir).contains("tie @"), "a guess is never applied");
@@ -192,7 +192,7 @@ fn a_clause_through_a_private_field_is_offered_with_its_tie() {
 fn renaming_an_unread_variable_renames_its_assignments() {
     let dir = project(
         "assigned",
-        "fn tally(xs: &[]i32) {\n    let mut n = 0\n    for x in xs {\n        n += x\n    }\n    n = 3\n}\n\nfn main() {\n    tally([1, 2][..])\n}\n",
+        "fn tally(xs: &[]i32) {\n    let mut n = 0\n    for x in xs {\n        n += x\n    }\n    n = 3\n}\n\non start() {\n    tally([1, 2][..])\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -211,7 +211,7 @@ fn renaming_an_unread_variable_renames_its_assignments() {
 fn taking_move_off_does_not_change_what_is_computed() {
     let dir = project(
         "move_brackets",
-        "fn two() -> i32 {\n    return 2\n}\n\nfn main() {\n    let a = 2\n    let p = false\n    \
+        "fn two() -> i32 {\n    return 2\n}\n\non start() {\n    let a = 2\n    let p = false\n    \
          let q = true\n    let n = [1, 2]\n    println!(\"{}\", 3 * move(a + 1))\n    \
          println!(\"{}\", !move(p && q))\n    println!(\"{}\", -move(a))\n    \
          println!(\"{}\", 3 * move(two()) + move(n[1]))\n    \
@@ -235,7 +235,7 @@ fn taking_move_off_does_not_change_what_is_computed() {
 fn a_positional_methods_old_name_is_renamed_to_at() {
     let dir = project(
         "positional",
-        "fn main() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    xs.insert(0, 2)\n    xs.insert_slice(1, &[3, 4])\n    let a = xs.remove(0)\n    let b = xs.swap_remove(0)\n    let mut s = String::from(\"ac\")\n    s.insert(1, s.char(0))\n    s.insert_str(0, \"x\")\n    let c = s.remove(0)\n    let mut m = HashMap<i32, i32>()\n    m.insert(1, 2)\n    let d = m.remove(&1) or 0\n    println!(\"{} {} {} {} {} {}\", a, b, c, d, xs.len(), s)\n}\n",
+        "on start() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    xs.insert(0, 2)\n    xs.insert_slice(1, &[3, 4])\n    let a = xs.remove(0)\n    let b = xs.swap_remove(0)\n    let mut s = String::from(\"ac\")\n    s.insert(1, s.char(0))\n    s.insert_str(0, \"x\")\n    let c = s.remove(0)\n    let mut m = HashMap<i32, i32>()\n    m.insert(1, 2)\n    let d = m.remove(&1) or 0\n    println!(\"{} {} {} {} {} {}\", a, b, c, d, xs.len(), s)\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -266,7 +266,7 @@ fn an_in_clause_already_written_gains_the_home_it_lacks() {
             &format!("homes_{tag}"),
             &format!(
                 "fn pick(a: String, b: String, first: bool) -> String {written} {{\n    if first {{\n        return a\n    }}\n    return b\n}}\n\n\
-                 fn main() {{\n    println!(\"{{}}\", pick(String(\"x\"), String(\"y\"), true))\n}}\n"
+                 on start() {{\n    println!(\"{{}}\", pick(String(\"x\"), String(\"y\"), true))\n}}\n"
             ),
         );
         let v = json(&dir);
@@ -292,7 +292,7 @@ fn base_initialiser_written_and_override_offered() {
          struct Derived : Base {\n    pub m: i32 = 0\n\n    pub Derived(m0: i32) {\n        m = m0\n    }\n\n    \
          pub fn speak(&self) -> i32 {\n        return m\n    }\n\n    \
          pub override fn shout(&self) -> i32 {\n        return 3\n    }\n}\n\n\
-         fn main() {\n    let d = Derived(4)\n    println!(\"{} {}\", d.speak(), d.shout())\n}\n",
+         on start() {\n    let d = Derived(4)\n    println!(\"{} {}\", d.speak(), d.shout())\n}\n",
     );
     let v = json(&dir);
     let fix_of = |code: &str| {
@@ -322,7 +322,7 @@ fn base_initialiser_written_and_override_offered() {
 fn a_copying_binding_is_offered_a_reference() {
     let dir = project(
         "copy_binding",
-        "fn main() {\n    let xs = List<String>()\n    for s in xs {\n        println!(\"{}\", s)\n    }\n}\n",
+        "on start() {\n    let xs = List<String>()\n    for s in xs {\n        println!(\"{}\", s)\n    }\n}\n",
     );
     let v = json(&dir);
     let d = &v["diagnostics"][0];
@@ -340,7 +340,7 @@ fn a_copying_binding_is_offered_a_reference() {
 fn while_true_becomes_loop_with_its_label() {
     let dir = project(
         "while_true",
-        "fn spin() -> i32 {\n    let mut i = 0\n    outer: while true {\n        i += 1\n        if i > 3 {\n            return i\n        }\n    }\n    return 0\n}\n\nfn main() {\n    while true {\n        break\n    }\n    println!(\"{}\", spin())\n}\n",
+        "fn spin() -> i32 {\n    let mut i = 0\n    outer: while true {\n        i += 1\n        if i > 3 {\n            return i\n        }\n    }\n    return 0\n}\n\non start() {\n    while true {\n        break\n    }\n    println!(\"{}\", spin())\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -364,7 +364,7 @@ fn a_clause_through_a_box_names_its_tie_not_its_private_field() {
          m_bags: List<Box<Bag>> = List<Box<Bag>>()\n\n    \
          pub fn empty_all(&mut self) {\n        for &mut b in m_bags {\n            \
          if let &mut bag = b {\n                bag.items.clear()\n            }\n        }\n    }\n}\n\n\
-         fn main() {\n    let mut h = Holder{}\n    h.empty_all()\n}\n",
+         on start() {\n    let mut h = Holder{}\n    h.empty_all()\n}\n",
     );
     let v = json(&dir);
     let d = v["diagnostics"]
@@ -402,7 +402,7 @@ fn fix_for_a_missing_kill_keeps_a_wider_clause() {
         "wider",
         "pub struct W {\n    pub a: List<String> = List<String>()\n    pub b: List<i32> = List<i32>()\n}\n\n\
          fn f(w: &mut W) kills w.a {\n    w.a.push(String(\"x\"))\n    w.b.push(2)\n}\n\n\
-         fn main() {\n    let mut w = W{}\n    f(&mut w)\n}\n",
+         on start() {\n    let mut w = W{}\n    f(&mut w)\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -425,7 +425,7 @@ fn a_new_clause_goes_before_the_clauses_written_after_it() {
          fn keep(w: &mut W, line: String) kills w.lines@items, w.n@items, w.m@items lends w {\n    \
          parallel {\n        more(&mut w.n)\n        more(&mut w.m)\n    }\n    \
          w.lines.push(line)\n}\n\n\
-         fn main() {\n    let mut w = W{}\n    add(&mut w, String(\"a\"))\n    grow(&mut w)\n    \
+         on start() {\n    let mut w = W{}\n    add(&mut w, String(\"a\"))\n    grow(&mut w)\n    \
          keep(&mut w, String(\"b\"))\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
@@ -457,7 +457,7 @@ fn the_lends_of_what_a_closure_writes_is_written() {
          let g = fn() { grow(&mut b) }\n    parallel {\n        f()\n        g()\n    }\n}\n\n\
          fn one(a: &mut i32, b: &mut i32) lends a, b {\n    let f = fn() { grow(&mut a) }\n    \
          parallel {\n        f()\n        idle()\n    }\n    grow(&mut b)\n}\n\n\
-         fn main() {\n    let mut n = 0\n    let mut m = 0\n    two(&mut n, &mut m)\n    \
+         on start() {\n    let mut n = 0\n    let mut m = 0\n    two(&mut n, &mut m)\n    \
          one(&mut n, &mut m)\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
@@ -474,7 +474,7 @@ fn the_lends_of_what_a_closure_writes_is_written() {
 fn fix_calls_a_bare_method_on_self() {
     let dir = project(
         "bare_method",
-        "struct Counter {\n    m_n: i32 = 0\n\n    pub fn bump(&mut self) {\n        m_n += 1\n    }\n\n    pub fn twice(&mut self) {\n        bump()\n    }\n}\n\nfn main() {\n    let mut c = Counter{}\n    c.twice()\n}\n",
+        "struct Counter {\n    m_n: i32 = 0\n\n    pub fn bump(&mut self) {\n        m_n += 1\n    }\n\n    pub fn twice(&mut self) {\n        bump()\n    }\n}\n\non start() {\n    let mut c = Counter{}\n    c.twice()\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -488,7 +488,7 @@ fn fix_calls_a_bare_method_on_self() {
 fn fix_removes_the_bang_from_a_builtin() {
     let dir = project(
         "builtin_bang",
-        "fn f() !-> i32 {\n    assert!(1 == 1)\n    return error!(\"bad\")\n}\n\nfn main() {\n    let _ = f() or 0\n}\n",
+        "fn f() !-> i32 {\n    assert!(1 == 1)\n    return error!(\"bad\")\n}\n\non start() {\n    let _ = f() or 0\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -507,7 +507,7 @@ fn fix_removes_the_bang_from_a_builtin() {
 fn fix_passes_the_names_a_format_string_wrote() {
     let dir = project(
         "format_names",
-        "struct P {\n    pub hp: i32\n}\n\nfn main() {\n    let x = 3\n    let p = P{ hp: 4 }\n    println!(\"{x}\")\n    println!(\"a {x} b\", x)\n    println!(\"{x:5} {} {p.hp}\", 7)\n}\n",
+        "struct P {\n    pub hp: i32\n}\n\non start() {\n    let x = 3\n    let p = P{ hp: 4 }\n    println!(\"{x}\")\n    println!(\"a {x} b\", x)\n    println!(\"{x:5} {} {p.hp}\", 7)\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -566,7 +566,7 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
          world.actors.push(Actor{ hp: 1, pack: List<i32>() })\n    hero.hp -= 1\n}\n\n\
          fn arm(world: &mut World) kills world {\n    \
          let boss = world.boss_mut()\n    boss.pack.push(1)\n    boss.hp -= 1\n}\n\n\
-         fn main() {\n    \
+         on start() {\n    \
          let mut w = World{ actors: List<Actor>(), boss: Actor{ hp: 9, pack: List<i32>() }, \
          log: Log{ lines: List<String>() } }\n    \
          w.actors.push(Actor{ hp: 3, pack: List<i32>() })\n    \
@@ -629,7 +629,7 @@ fn a_kills_of_an_owned_pointer_is_written() {
          a = unsafe { p }\n        b = null\n    }\n\n    \
          pub fn close(&mut self) {\n        m_c = null\n    }\n}\n\n\
          impl Drop for Shelf {\n    fn drop(&mut self) {}\n}\n\n\
-         fn main() {\n    let mut s = Shelf{}\n    s.swap_out(null)\n    s.close()\n}\n",
+         on start() {\n    let mut s = Shelf{}\n    s.swap_out(null)\n    s.close()\n}\n",
     );
     Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     let text = source(&dir);
@@ -652,7 +652,7 @@ fn an_in_for_two_views_covers_both() {
          let mut all = List<(&Club, &i32)>()\n    \
          for &c in l.clubs {\n        for &p in c.squad {\n            \
          all.push((c, p))\n        }\n    }\n    return all\n}\n\n\
-         fn main() {\n    println!(\"{}\", scorers(&League{}).len())\n}\n",
+         on start() {\n    println!(\"{}\", scorers(&League{}).len())\n}\n",
     );
     Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     let text = source(&dir);
@@ -671,7 +671,7 @@ fn a_value_where_a_reference_is_wanted_is_offered_one() {
          pub fn turn(&mut self) {\n        tick(self)\n    }\n}\n\n\
          fn tick(world: &mut World) {\n    world.turns += 1\n}\n\n\
          fn show(world: &World) -> i32 {\n    return world.turns\n}\n\n\
-         fn main() {\n    let mut w = World{ turns: 0 }\n    w.turn()\n    \
+         on start() {\n    let mut w = World{ turns: 0 }\n    w.turn()\n    \
          println!(\"{}\", show(w))\n    tick(World{ turns: 0 })\n}\n",
     );
     let v = json(&dir);
@@ -700,7 +700,7 @@ fn a_value_where_a_reference_is_wanted_is_offered_one() {
 fn a_method_in_a_block_is_declared_in_the_blocks_file() {
     let dir = project(
         "block_file",
-        "fn main() {\n    let w = World{}\n    println!(\"{}\", peek(&w))\n}\n\nfn peek(w: &World) -> i32 {\n    return w.secret()\n}\n",
+        "on start() {\n    let w = World{}\n    println!(\"{}\", peek(&w))\n}\n\nfn peek(w: &World) -> i32 {\n    return w.secret()\n}\n",
     );
     std::fs::write(dir.join("src/world.dz"), "pub struct World {\n    m_n: i32 = 7\n}\n").unwrap();
     std::fs::write(
@@ -739,7 +739,7 @@ fn a_result_with_no_in_is_given_the_narrowest_its_body_returns() {
          fn any(w: &mut World, i: i32) -> &mut Actor {\n    \
          if i == 0 { return &mut w.hero }\n    if i == 1 { return &mut w.villain }\n    \
          if i == 2 { return &mut w.a }\n    return &mut w.b\n}\n\n\
-         fn main() {\n    let mut w = World{}\n    w.hero.pack.push(1)\n    \
+         on start() {\n    let mut w = World{}\n    w.hero.pack.push(1)\n    \
          hero_of(&mut w).hp = 2\n    println!(\"{}\", first_item(&w))\n    \
          either(&mut w, true).hp = 3\n    any(&mut w, 2).hp = 4\n}\n",
     );
@@ -779,7 +779,7 @@ fn a_function_type_with_no_in_is_given_anywhere_in_its_input() {
          fn item(p: &Pair) -> &i32 in p.items@items {\n    return &p.items[0]\n}\n\n\
          fn show(f: fn(p: &Pair) -> &i32, p: &Pair) {\n    println!(\"{}\", f(p))\n}\n\n\
          fn unnamed(f: fn(&Pair) -> &i32) {}\n\n\
-         fn main() {\n    let mut p = Pair{}\n    p.items.push(1)\n    \
+         on start() {\n    let mut p = Pair{}\n    p.items.push(1)\n    \
          let g: fn(q: &Pair) -> &i32 = item\n    show(first, &p)\n    \
          println!(\"{}\", g(&p))\n}\n",
     );
@@ -818,7 +818,7 @@ fn a_view_struct_keeping_an_argument_is_given_into() {
          view struct Cursor {\n    m_text: &str\n    tie @all = m_text\n\n    \
          pub Cursor(text: &str) {\n        m_text = text\n    }\n\n    \
          pub fn len(&self) -> usize {\n        return m_text.byte_len\n    }\n}\n\n\
-         fn main() {\n    let opts = Options{}\n    let p = Parser(\"abc\", &opts)\n    \
+         on start() {\n    let opts = Options{}\n    let p = Parser(\"abc\", &opts)\n    \
          let c = Cursor(\"de\")\n    println!(\"{} {}\", p.left(), c.len())\n}\n",
     );
     let found = json(&dir);
@@ -854,7 +854,7 @@ fn into_names_the_narrowest_tie_that_covers_the_field() {
          tie @both = m_a, m_b\n    tie @a = m_a\n    tie @b = m_b\n\n    \
          pub Pair(a: &List<i32>, b: &List<i32>) {\n        m_a = a\n        m_b = b\n    }\n\n    \
          pub fn total(&self) -> usize {\n        return m_a.len() + m_b.len()\n    }\n}\n\n\
-         fn main() {\n    let xs = List<i32>()\n    let ys = List<i32>()\n    \
+         on start() {\n    let xs = List<i32>()\n    let ys = List<i32>()\n    \
          println!(\"{}\", Pair(&xs, &ys).total())\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
@@ -876,7 +876,7 @@ fn a_result_through_a_method_waits_for_the_methods_in() {
          struct World {\n    pub player: Player = Player{}\n    pub score: i32 = 0\n\n    \
          pub fn player_ref(&self) -> &Player {\n        return &self.player\n    }\n}\n\n\
          fn player_of(w: &World) -> &Player {\n    return w.player_ref()\n}\n\n\
-         fn main() {\n    let w = World{}\n    println!(\"{}\", player_of(&w).hp)\n}\n",
+         on start() {\n    let w = World{}\n    println!(\"{}\", player_of(&w).hp)\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -919,7 +919,7 @@ fn a_clause_of_four_paths_is_written_as_its_parameter() {
              pub fn listed(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
              self.marks@items {{\n        scores.push(1)\n        log.push(1)\n        \
              seen.push(1)\n        marks.push(1)\n        names.push(String(\"x\"))\n    }}\n}}\n\n\
-             fn main() {{\n    let mut w = World{{}}\n    w.four()\n    w.three()\n    w.listed()\n    \
+             on start() {{\n    let mut w = World{{}}\n    w.four()\n    w.three()\n    w.listed()\n    \
              let f: fn(w: &mut World) kills w = World::stored\n    f(&mut w)\n    \
              let g = World::untyped\n    g(&mut w)\n}}\n"
         ),
@@ -985,7 +985,7 @@ fn a_clause_wider_than_its_body_is_offered_narrower_where_a_use_needs_it() {
              names.push(String(\"x\"))\n    }}\n}}\n\n{PLAY_WALK}\
              fn count(world: &mut World) kills world {{\n    \
              let score = &world.scores[0]\n    world.turn()\n    println!(\"{{}}\", score)\n}}\n\n\
-             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    w.scores.push(1)\n    \
+             on start() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    w.scores.push(1)\n    \
              play(&mut w)\n    walk(&mut w)\n    count(&mut w)\n}}\n"
         ),
     );
@@ -1067,7 +1067,7 @@ fn a_narrower_clause_is_offered_only_where_the_use_needs_it() {
              names.push(String(\"x\"))\n    }}\n}}\n\n\
              fn play(world: &mut World) kills world {{\n    let cell = &world.map[0]\n    \
              world.turn()\n    println!(\"{{}}\", cell)\n}}\n\n\
-             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n}}\n"
+             on start() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n}}\n"
         ),
     );
     let v = json(&dir);
@@ -1111,7 +1111,7 @@ fn a_function_that_calls_itself_is_offered_what_its_body_kills() {
              world.turn(3)\n    println!(\"{{}}\", cell)\n}}\n\n\
              fn bounce(world: &mut World) kills world {{\n    let cell = &world.map[0]\n    \
              world.ping(3)\n    println!(\"{{}}\", cell)\n}}\n\n\
-             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n    \
+             on start() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n    \
              bounce(&mut w)\n}}\n"
         ),
     );
@@ -1165,7 +1165,7 @@ fn a_constructor_and_an_implementations_method_are_offered_what_their_bodies_kil
              fn stepped<S: Step>(s: &mut S) kills s {{\n    s.step()\n}}\n\n\
              fn walk(world: &mut World) kills world {{\n    let cell = &world.map[0]\n    \
              Step::step(world)\n    println!(\"{{}}\", cell)\n}}\n\n\
-             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    build(&mut w)\n    \
+             on start() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    build(&mut w)\n    \
              walk(&mut w)\n    w.step(2)\n    stepped(&mut w)\n}}\n"
         ),
     );
@@ -1202,7 +1202,7 @@ fn dz_fix_narrows_the_clauses_it_wrote_where_a_caller_needs_them_narrower() {
              seen.push(1)\n        marks.push(1)\n    }}\n\n    \
              pub fn turn(&mut self) {{\n        self.tally()\n        \
              names.push(String(\"x\"))\n    }}\n}}\n\n{}\
-             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n    \
+             on start() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n    \
              walk(&mut w)\n}}\n",
             PLAY_WALK.replace(" kills world", "")
         ),
@@ -1235,7 +1235,7 @@ fn an_unneeded_main_thread_says_any_function_fits_the_type() {
         "main_thread_value",
         "#[main_thread]\nfn loader(name: i32) -> i32 {\n    return name\n}\n\n\
          #[main_thread]\nfn load(get: #[main_thread] fn(i32) -> i32) -> i32 {\n    return get(1)\n}\n\n\
-         fn main() {\n    println!(\"{}\", load(loader))\n}\n",
+         on start() {\n    println!(\"{}\", load(loader))\n}\n",
     );
     let v = json(&dir);
     let d = &v["diagnostics"][0];
@@ -1254,7 +1254,7 @@ fn an_unneeded_main_thread_says_any_function_fits_the_type() {
 fn a_text_field_is_offered_const_str() {
     let dir = project(
         "const_str_field",
-        "struct Item {\n    pub name: &str = \"\"\n}\n\nfn main() {\n    let i = Item{ name: \"sword\" }\n    println!(\"{}\", i.name)\n}\n",
+        "struct Item {\n    pub name: &str = \"\"\n}\n\non start() {\n    let i = Item{ name: \"sword\" }\n    println!(\"{}\", i.name)\n}\n",
     );
     let v = json(&dir);
     let d = &v["diagnostics"][0];
@@ -1291,7 +1291,7 @@ fn a_c_enumerator_compared_with_an_integer_is_its_constant() {
     std::fs::write(
         dir.join("src/main.dz"),
         "fn quits(e: &ev::Event) -> bool {\n    return e.type == ev::EventType::EV_QUIT\n}\n\n\
-         fn main() {\n    println!(\"{}\", quits(&ev::Event{ type: ev::EventType::EV_KEY }))\n}\n",
+         on start() {\n    println!(\"{}\", quits(&ev::Event{ type: ev::EventType::EV_KEY }))\n}\n",
     )
     .unwrap();
     let v = json(&dir);
@@ -1321,7 +1321,7 @@ fn habits_from_rust_and_cpp_are_respelled() {
          fn read() !-> u64 {\n    return 1\n}\n\n\
          fn mixed(p: &P) !-> u64 {\n    auto n = read()?\n    return p->x ^ n\n}\n\n\
          fn nothing() -> u64? {\n    return None\n}\n\n\
-         fn main() {\n    let p = P{}\n    println!(\"{}\", mixed(&p) or 0)\n    println!(\"{}\", nothing() == none)\n}\n",
+         on start() {\n    let p = P{}\n    println!(\"{}\", mixed(&p) or 0)\n    println!(\"{}\", nothing() == none)\n}\n",
     );
     let v = json(&dir);
     let said = v["diagnostics"].to_string();
@@ -1349,7 +1349,7 @@ fn a_rust_closure_is_respelled_as_dazzle_s() {
     let dir = project(
         "rust_closures",
         "fn twice(f: view fn(i32) -> i32, x: i32) -> i32 {\n    return f(f(x))\n}\n\n\
-         fn main() {\n    let step = 3\n    println!(\"{}\", twice(|x| x + step, 1))\n    \
+         on start() {\n    let step = 3\n    println!(\"{}\", twice(|x| x + step, 1))\n    \
          let mut xs: List<i32>\n    xs.push(2)\n    xs.sort_by(|a, b| { return a < b })\n    \
          let apart = |p: i32| -> i32 { return p * 2 }\n    println!(\"{}\", apart(xs[0]))\n}\n",
     );
@@ -1379,7 +1379,7 @@ fn fix_writes_the_kill_of_a_body_that_indexes_its_array() {
          pub fn add(&mut self, v: i32) {\n        self.grow()\n        unsafe {\n            \
          m_data[m_len] = v\n        }\n        m_len += 1\n    }\n}\n\n\
          impl Drop for Stack {\n    fn drop(&mut self) {\n        unsafe {\n            m_data = null\n        }\n    }\n}\n\n\
-         fn main() {\n    let mut s = Stack{}\n    s.add(1)\n}\n",
+         on start() {\n    let mut s = Stack{}\n    s.add(1)\n}\n",
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
@@ -1398,7 +1398,7 @@ fn a_fetched_library_is_left_as_it_is() {
     }
     let dir = project(
         "fetched",
-        "fn main() {\n    while true {\n        greet::hello()\n        break\n    }\n}\n",
+        "on start() {\n    while true {\n        greet::hello()\n        break\n    }\n}\n",
     );
     let lib = dir.join("greet");
     std::fs::create_dir_all(lib.join("src")).unwrap();
@@ -1457,7 +1457,7 @@ fn a_fix_that_only_trades_one_error_for_another_is_not_offered() {
          struct Bag {\n    pub items: List<i32>\n}\n\n\
          impl Reset for Bag {\n    fn reset(&mut self) { self.items.clear() }\n    \
          fn wipe(&mut self) { self.items.clear() }\n}\n\n\
-         fn main() {\n    let mut b = Bag{ items: List<i32>() }\n    b.reset()\n    b.wipe()\n}\n",
+         on start() {\n    let mut b = Bag{ items: List<i32>() }\n    b.reset()\n    b.wipe()\n}\n",
     );
     assert!(fixed.contains("fn reset(&mut self) { "), "{fixed}");
     assert!(fixed.contains("fn wipe(&mut self) kills self.items@items { "), "{fixed}");
@@ -1465,7 +1465,7 @@ fn a_fix_that_only_trades_one_error_for_another_is_not_offered() {
     let fixed = after(
         "traded_arms",
         "enum E { A, B }\n\n\
-         fn main() {\n    let e = E::B\n    let n = switch e { case A { 1 } }\n    \
+         on start() {\n    let e = E::B\n    let n = switch e { case A { 1 } }\n    \
          println!(\"{}\", n)\n    switch e { case A { println!(\"a\") } }\n}\n",
     );
     assert!(fixed.contains("let n = switch e { case A { 1 } }"), "{fixed}");
@@ -1500,7 +1500,7 @@ fn a_slices_clause_is_widened_to_its_elements() {
     let after = fixed(
         "slice_clause",
         "fn put(xs: &mut []String, v: String) kills xs sends v to xs { xs[1] = v }\n\n\
-         fn main() {\n    let mut l = [String(\"a\"), String(\"b\")]\n    \
+         on start() {\n    let mut l = [String(\"a\"), String(\"b\")]\n    \
          put(&mut l, String(\"c\"))\n    println!(\"{}\", l[1])\n}\n",
     );
     assert!(after.contains("kills xs[*] sends v to xs"), "{after}");
@@ -1509,7 +1509,7 @@ fn a_slices_clause_is_widened_to_its_elements() {
 /// A file keeps its line ends: a fix of several lines had put `\n` in one of `\r\n` (T-1167).
 #[test]
 fn a_fix_is_written_with_the_files_line_ends() {
-    let text = "enum E { A, B }\n\nfn main() {\n    let e = E::B\n    switch e {\n        \
+    let text = "enum E { A, B }\n\non start() {\n    let e = E::B\n    switch e {\n        \
                 case A { println!(\"a\") }\n    }\n}\n";
     for ends in ["\n", "\r\n"] {
         let dir = project("line_ends", &text.replace('\n', ends));
@@ -1526,7 +1526,7 @@ fn a_fix_is_written_with_the_files_line_ends() {
 /// only counted (T-1167).
 #[test]
 fn what_dz_fix_leaves_is_said() {
-    let text = "fn main() {\n    let count = 1\n}\n";
+    let text = "on start() {\n    let count = 1\n}\n";
     let dir = project("read_only", text);
     let file = dir.join("src/main.dz");
     let read_only = |on: bool| {
@@ -1549,7 +1549,7 @@ fn what_dz_fix_leaves_is_said() {
     read_only(false);
     let _ = std::fs::remove_dir_all(&dir);
 
-    let dir = project("left", "fn main() {\n    println!(\"{}\", cuont)\n}\n");
+    let dir = project("left", "on start() {\n    println!(\"{}\", cuont)\n}\n");
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     let said = String::from_utf8(out.stderr).unwrap();
     assert!(!out.status.success() && said.contains("cuont"), "{said}");
@@ -1561,7 +1561,7 @@ fn what_dz_fix_leaves_is_said() {
 #[test]
 fn a_kill_no_clause_can_name_is_offered_none() {
     let types = "view struct Write {\n    pub(module) items: &mut List<i32>\n}\n\n";
-    let main = "\nfn main() {\n    let mut xs = List<i32>()\n    let mut ys = List<i32>()\n    \
+    let main = "\non start() {\n    let mut xs = List<i32>()\n    let mut ys = List<i32>()\n    \
                 grow(Write{ items: &mut xs }, &mut ys)\n}\n";
     for (name, body, clause) in [
         ("view_kill", "    w.items.push(2)\n    println!(\"{}\", ys.len())\n", None),
@@ -1584,7 +1584,7 @@ fn a_kill_no_clause_can_name_is_offered_none() {
 /// near (T-1099).
 #[test]
 fn dropping_a_value_by_name_is_told_how_one_ends() {
-    let s = said("drop", "fn main() {\n    let xs = List<i32>()\n    drop(xs)\n}\n");
+    let s = said("drop", "on start() {\n    let xs = List<i32>()\n    drop(xs)\n}\n");
     assert!(s.contains("DZ0301") && s.contains("`let _ = x` ends a value"), "{s}");
     assert!(!s.contains("did you mean"), "{s}");
 }
@@ -1596,7 +1596,7 @@ fn a_type_query_called_is_told_it_is_a_value() {
     let program = |body: &str| {
         format!(
             "struct P {{\n    pub x: i32\n}}\n\nstruct Own {{\n    pub x: i32\n\n    pub fn size() -> usize {{\n        \
-             return 3\n    }}\n}}\n\nfn of<T>() -> usize {{\n    return T::align\n}}\n\nfn main() {{\n    \
+             return 3\n    }}\n}}\n\nfn of<T>() -> usize {{\n    return T::align\n}}\n\non start() {{\n    \
              println!(\"{{}} {{}} {{}}\", {body}, Own::size(), of<P>())\n}}\n"
         )
     };
@@ -1618,8 +1618,8 @@ fn a_type_query_called_is_told_it_is_a_value() {
 fn a_struct_literal_in_a_condition_is_given_parentheses() {
     let program = |v: &str| {
         format!(
-            "struct V {{\n    pub x: i32\n\n    pub fn big(&self) -> bool {{\n        return x > 1\n    }}\n}}\n\nfn \
-             main() {{\n    if {v}.big() {{\n        println!(\"big\")\n    }}\n}}\n"
+            "struct V {{\n    pub x: i32\n\n    pub fn big(&self) -> bool {{\n        return x > 1\n    }}\n}}\n\non \
+             start() {{\n    if {v}.big() {{\n        println!(\"big\")\n    }}\n}}\n"
         )
     };
     let s = said("literal_in_if", &program("V{ x: 2 }"));
@@ -1634,7 +1634,7 @@ fn attributes_in_one_bracket_are_given_their_own() {
     let program = |a: &str| {
         format!(
             "static total: i32 = 0\n\nstruct S {{\n    pub x: i32\n\n    {a}\n    pub fn tick(&self) {{\n        total \
-             += x\n    }}\n}}\n\nfn main() {{\n    let s = S{{ x: 1 }}\n    s.tick()\n}}\n"
+             += x\n    }}\n}}\n\non start() {{\n    let s = S{{ x: 1 }}\n    s.tick()\n}}\n"
         )
     };
     let s = said("attributes", &program("#[inline, main_thread]"));
@@ -1651,7 +1651,7 @@ fn attributes_in_one_bracket_are_given_their_own() {
 fn a_value_with_its_fields_name_is_named() {
     let program = |v: &str| {
         format!(
-            "struct Hero {{\n    pub hp: i32\n    pub name: String\n}}\n\nfn main() {{\n    let hp = 5\n    let h = \
+            "struct Hero {{\n    pub hp: i32\n    pub name: String\n}}\n\non start() {{\n    let hp = 5\n    let h = \
              Hero{{ {v}, name: String(\"b\") }}\n    println!(\"{{}} {{}}\", h.hp, h.name)\n}}\n"
         )
     };
@@ -1669,7 +1669,7 @@ fn a_type_with_a_dot_is_given_its_colons() {
     let program = |call: &str| {
         format!(
             "struct Bag {{\n    pub n: i32\n\n    pub fn new() -> Self {{\n        return Bag{{ n: 1 }}\n    }}\n\n    \
-             pub fn more(&self) -> i32 {{\n        return n\n    }}\n}}\n\nfn main() {{\n    let b = {call}\n    \
+             pub fn more(&self) -> i32 {{\n        return n\n    }}\n}}\n\non start() {{\n    let b = {call}\n    \
              println!(\"{{}}\", b.more())\n}}\n"
         )
     };
@@ -1694,7 +1694,7 @@ fn total(xs: List<i32>) -> usize {
     return xs.len()
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     let bag = Bag{}
     let c = xs.len() == 0
@@ -1724,7 +1724,7 @@ fn total(xs: List<i32>) -> usize {
     return xs.len()
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     let bag = Bag{}
     let c = xs.len() == 0
@@ -1743,4 +1743,22 @@ fn main() {
 "#
     );
     assert_eq!(json(&dir)["errors"], 0);
+}
+
+/// A program that starts at `fn main`, as one did until r538, is made one that starts at `on
+/// start`, what it does left as it is (spec §3.1, D-0282).
+#[test]
+fn a_main_becomes_on_start() {
+    let program = |head: &str| {
+        format!("{head} {{\n    let n = half(4) or 0\n    println!(\"{{}}\", n)\n}}\n\nfn half(n: i32) !-> i32 {{\n    return n / 2\n}}\n")
+    };
+    for (i, (old, new)) in
+        [("fn main()", "on start()"), ("fn main() !-> void", "on start() !-> void")]
+            .into_iter()
+            .enumerate()
+    {
+        let s = said(&format!("main_{i}"), &program(old));
+        assert!(s.contains("DZ0939"), "{s}");
+        assert_eq!(fixed(&format!("main_fixed_{i}"), &program(old)), program(new));
+    }
 }

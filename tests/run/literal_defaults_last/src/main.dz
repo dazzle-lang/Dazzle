@@ -131,7 +131,7 @@ fn maybe(k: i32) -> i32? {
     return v.a
 }
 
-fn main() {
+on start() {
     let five = Five{ d: say(1), b: say(2) }
     println!("| {} {} {} {} {}", five.a, five.b, five.c, five.d, five.e)
 

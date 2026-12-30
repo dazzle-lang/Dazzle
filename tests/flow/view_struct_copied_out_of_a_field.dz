@@ -20,7 +20,7 @@ view struct Parser {
     }
 }
 
-fn main() {
+on start() {
     let p = Parser("abc")
     println!("{}", p.current())
 }

@@ -20,7 +20,7 @@ impl Format for Point {
     }
 }
 
-fn main() {
+on start() {
     println!("{:<}", 1)
     println!("{:>x}", 1)
     println!("{:<08}", 1)

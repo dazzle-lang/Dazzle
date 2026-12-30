@@ -40,7 +40,7 @@ fn chosen(yes: bool) -> usize {
     return l.len()
 }
 
-fn main() {
+on start() {
     let kept = {
         let mut made = List<String>()
         made.push(text(2))

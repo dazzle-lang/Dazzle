@@ -147,7 +147,7 @@ fn a_fetched_module_gives_the_compiler_no_flags() {
         s.repo("greet", &files, &tag);
         let dep =
             format!("greet = {{ git = \"{}\", version = \"{}.0.0\" }}", s.url("greet"), i + 1);
-        let app = s.app(&dep, "", "fn main() {\n    greet::hello()\n}\n");
+        let app = s.app(&dep, "", "on start() {\n    greet::hello()\n}\n");
         let a = s.analyse(&app, dz_driver::Mode::Build);
         let rendered = dz_diag::render_to_string(&a.map, &a.diags);
         match flag {
@@ -167,7 +167,7 @@ fn a_fetched_module_gives_the_compiler_no_flags() {
         std::fs::write(dir.join("tiny.c"), "int tiny;\n").unwrap();
     }
     let mine = format!("[cpp.libs.mine]\nsources = [\"tiny.c\"]\n{plugin}");
-    let app = s.app("greet = { path = \"near\" }", &mine, "fn main() {\n    greet::hello()\n}\n");
+    let app = s.app("greet = { path = \"near\" }", &mine, "on start() {\n    greet::hello()\n}\n");
     let a = s.analyse(&app, dz_driver::Mode::Build);
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
     assert!(!a.diags.has_errors(), "{rendered}");
@@ -201,7 +201,7 @@ fn a_fetched_module_names_nothing_outside_its_checkout() {
         s.repo("greet", files, tag);
         let dep =
             format!("greet = {{ git = \"{}\", version = \"{}\" }}", s.url("greet"), &tag[1..]);
-        let app = s.app(&dep, "", "fn main() {\n    greet::hello()\n}\n");
+        let app = s.app(&dep, "", "on start() {\n    greet::hello()\n}\n");
         let a = s.analyse(&app, dz_driver::Mode::Build);
         let rendered = dz_diag::render_to_string(&a.map, &a.diags);
         let said = rendered.matches("leads out of the checkout").count();
@@ -221,7 +221,7 @@ fn a_fetched_module_reads_nothing_outside_its_checkout() {
         &[("include/tiny.h", "#pragma once\nstatic inline int one(void) { return 1; }\n")],
         "v1.0.0",
     );
-    let app_source = "fn main() {\n    println!(\"{}\", greet::hello())\n}\n";
+    let app_source = "on start() {\n    println!(\"{}\", greet::hello())\n}\n";
     let mine = "// the project's own\nstatic inline int mine(void) { return 2; }\n";
     let load =
         |from: &str| format!("pub fn hello() -> const &str {{\n    return #load(\"{from}\")\n}}\n");
@@ -347,13 +347,13 @@ fn each_manifest_of_a_folder_has_its_own_lockfile() {
     let greet = "pub fn hello() {}\n";
     let first = s.repo("greet", &[("dazzle.toml", LIB_MANIFEST), ("src/lib.dz", greet)], "v1.0.0");
     let url = s.url("greet");
-    let source = "fn main() {\n    greet::hello()\n}\n";
+    let source = "on start() {\n    greet::hello()\n}\n";
     let app = s.app(&format!("greet = {{ git = \"{url}\", version = \"1.0.0\" }}"), "", source);
     std::fs::rename(app.join("dazzle.toml"), app.join("one.toml")).unwrap();
     let two = "[module]\nname = \"two\"\nsources = [\"two/**/*.dz\"]\n";
     std::fs::write(app.join("two.toml"), two).unwrap();
     std::fs::create_dir_all(app.join("two")).unwrap();
-    std::fs::write(app.join("two/main.dz"), "fn main() {}\n").unwrap();
+    std::fs::write(app.join("two/main.dz"), "on start() {}\n").unwrap();
     let written = |a: &dz_driver::Analysis| {
         assert!(errors(a).is_empty(), "{}", dz_diag::render_to_string(&a.map, &a.diags));
         a.ws.as_ref().unwrap().lockfile_written.clone()
@@ -389,7 +389,7 @@ fn a_lockfile_that_pins_nothing_is_an_error_and_is_kept() {
     let greet = "pub fn hello() {}\n";
     let commit = s.repo("greet", &[("dazzle.toml", LIB_MANIFEST), ("src/lib.dz", greet)], "v1.0.0");
     let url = s.url("greet");
-    let source = "fn main() {\n    greet::hello()\n}\n";
+    let source = "on start() {\n    greet::hello()\n}\n";
     let app = s.app(&format!("greet = {{ git = \"{url}\", version = \"1.0.0\" }}"), "", source);
     let lock = app.join("dazzle.lock");
     let a = s.analyse(&app, dz_driver::Mode::Build);
@@ -435,7 +435,7 @@ fn a_dz_run_from_a_git_hook_leaves_that_repository_alone() {
     let head = s.repo("theirs", &[("notes.txt", "notes")], "v1.0.0");
     let theirs = s.dir.join("theirs");
     let deps = format!("greet = {{ git = \"{}\", version = \"1.0.0\" }}", s.url("greet"));
-    let app = s.app(&deps, "", "fn main() {\n    greet::hello()\n}\n");
+    let app = s.app(&deps, "", "on start() {\n    greet::hello()\n}\n");
     // This test is the only one of its program, so nobody else reads these.
     let vars = [
         ("GIT_DIR", theirs.join(".git")),
@@ -465,7 +465,7 @@ fn a_checkout_is_read_only_and_not_the_projects_source() {
         "v1.0.0",
     );
     let deps = format!("greet = {{ git = \"{}\", version = \"1.0.0\" }}", s.url("greet"));
-    let app = s.app(&deps, "", "fn main() {\n    println!(\"{}\", greet::hello())\n}\n");
+    let app = s.app(&deps, "", "on start() {\n    println!(\"{}\", greet::hello())\n}\n");
     let manifest = app.join("dazzle.toml");
     let wide = std::fs::read_to_string(&manifest).unwrap().replace("src/**/*.dz", "**/*.dz");
     std::fs::write(&manifest, wide).unwrap();
@@ -494,7 +494,7 @@ fn a_dazzle_module_is_fetched_by_version_and_pinned() {
         "v1.2.0",
     );
     let deps = format!("greet = {{ git = \"{}\", version = \"1.2.0\" }}", s.url("greet"));
-    let app = s.app(&deps, "", "fn main() {\n    println!(\"{}\", greet::hello())\n}\n");
+    let app = s.app(&deps, "", "on start() {\n    println!(\"{}\", greet::hello())\n}\n");
     let a = s.analyse(&app, dz_driver::Mode::Build);
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
     assert!(!a.diags.has_errors(), "{rendered}");
@@ -525,7 +525,7 @@ fn a_rev_is_a_commit_and_a_branch_is_refused() {
         ],
         "v0.1.0",
     );
-    let source = "fn main() {\n    println!(\"{}\", greet::hello())\n}\n";
+    let source = "on start() {\n    println!(\"{}\", greet::hello())\n}\n";
     let deps = format!("greet = {{ git = \"{}\", rev = \"{commit}\" }}", s.url("greet"));
     let app = s.app(&deps, "", source);
     let a = s.analyse(&app, dz_driver::Mode::Build);
@@ -556,7 +556,7 @@ fn the_editor_never_fetches() {
         "v2.0.0",
     );
     let deps = format!("greet = {{ git = \"{}\", version = \"2.0.0\" }}", s.url("greet"));
-    let app = s.app(&deps, "", "fn main() {\n    println!(\"{}\", greet::hello())\n}\n");
+    let app = s.app(&deps, "", "on start() {\n    println!(\"{}\", greet::hello())\n}\n");
     let a = s.analyse(&app, dz_driver::Mode::Editor);
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
     assert!(errors(&a).contains(&codes::GIT_NOT_FETCHED), "{rendered}");
@@ -587,7 +587,7 @@ fn a_recipe_is_fetched_and_its_root_is_the_checkout() {
          include_dirs = [\".\"]\nimport = [\"tiny.h\"]\nkeeps = []\n",
         s.url("tiny")
     );
-    let app = s.app(deps, &recipe, "fn main() {\n    println!(\"{}\", tiny::tiny_add(1, 2))\n}\n");
+    let app = s.app(deps, &recipe, "on start() {\n    println!(\"{}\", tiny::tiny_add(1, 2))\n}\n");
     let a = s.analyse(&app, dz_driver::Mode::Build);
     if a.diags.iter().any(|d| d.code == Some(codes::CPP_UNAVAILABLE)) {
         eprintln!("skipping the recipe: libclang is not available");
@@ -611,7 +611,7 @@ fn a_missing_version_is_one_error_at_the_url() {
         "v1.0.0",
     );
     let deps = format!("greet = {{ git = \"{}\", version = \"9.9.9\" }}", s.url("greet"));
-    let app = s.app(&deps, "", "fn main() {\n    greet::hello()\n}\n");
+    let app = s.app(&deps, "", "on start() {\n    greet::hello()\n}\n");
     let a = s.analyse(&app, dz_driver::Mode::Build);
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
     assert_eq!(errors(&a), vec![codes::GIT_FETCH_FAILED], "{rendered}");

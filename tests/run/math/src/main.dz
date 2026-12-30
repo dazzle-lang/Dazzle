@@ -159,7 +159,7 @@ fn small_angles() {
     println!("angle to itself {} and half a turn {}", q.angle_to(q), near(q.angle_to(q * Quat::from_axis_angle(Vec3::X, PI)), PI))
 }
 
-fn main() {
+on start() {
     small_angles()
     literal_receivers()
     floats()

@@ -1371,7 +1371,7 @@ fn t_spread_then_moved() {
     spreads(a)
 }
 
-fn main() {
+on start() {
     t_a_ignored_call()
     tally("ignored_call")
     t_a_let_underscore()

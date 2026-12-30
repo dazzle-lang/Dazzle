@@ -37,7 +37,7 @@ fn same(xs: &mut List<i32>) -> &mut List<i32> in xs {
     return xs
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     let h = hero_of(&mut w)
     for i in 0..100 {

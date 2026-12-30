@@ -84,7 +84,7 @@ fn all_renamed(name: &str, text: &str, wanted: &[&str]) {
 fn a_parameter_is_renamed_in_its_clauses() {
     all_renamed(
         "clauses",
-        "struct Shelf {\n    pub books: List<String>\n}\n\nfn first(shelf: &Shelf, other: &Shelf) -> &String in shelf.books[*] {\n    let _ = other.books.len()\n    return &shelf.books[0]\n}\n\nfn empty(target: &mut Shelf) kills target.books@items, target.books[*] {\n    target.books.clear()\n}\n\nfn main() {\n    let mut s = Shelf{ books: List<String>() }\n    s.books.push(String(\"a\"))\n    println!(\"{}\", first(&s, &s))\n    empty(&mut s)\n}\n",
+        "struct Shelf {\n    pub books: List<String>\n}\n\nfn first(shelf: &Shelf, other: &Shelf) -> &String in shelf.books[*] {\n    let _ = other.books.len()\n    return &shelf.books[0]\n}\n\nfn empty(target: &mut Shelf) kills target.books@items, target.books[*] {\n    target.books.clear()\n}\n\non start() {\n    let mut s = Shelf{ books: List<String>() }\n    s.books.push(String(\"a\"))\n    println!(\"{}\", first(&s, &s))\n    empty(&mut s)\n}\n",
         &["shelf", "target", "books"],
     );
 }
@@ -93,7 +93,7 @@ fn a_parameter_is_renamed_in_its_clauses() {
 fn a_field_is_renamed_in_ties_and_through_a_static() {
     all_renamed(
         "ties",
-        "struct Log {\n    tie @lines = m_lines@items\n    pub m_lines: List<i32>\n\n    pub fn all(&self) -> &[]i32 in self@lines {\n        return m_lines[..]\n    }\n}\n\nstruct Unit {\n    pub seen: List<i32>\n}\n\nstatic KEPT: Unit = Unit{ seen: List<i32>() }\n\n#[main_thread]\nfn record(v: i32) kills KEPT.seen@items {\n    KEPT.seen.push(v)\n}\n\nfn forget(units: &mut List<Unit>) kills units[*].seen@items, units[*].seen[*] {\n    for &mut u in units {\n        u.seen.clear()\n    }\n}\n\nfn main() {\n    let l = Log{ m_lines: List<i32>() }\n    println!(\"{}\", l.all().len())\n    let mut us = List<Unit>()\n    forget(&mut us)\n    record(1)\n}\n",
+        "struct Log {\n    tie @lines = m_lines@items\n    pub m_lines: List<i32>\n\n    pub fn all(&self) -> &[]i32 in self@lines {\n        return m_lines[..]\n    }\n}\n\nstruct Unit {\n    pub seen: List<i32>\n}\n\nstatic KEPT: Unit = Unit{ seen: List<i32>() }\n\n#[main_thread]\nfn record(v: i32) kills KEPT.seen@items {\n    KEPT.seen.push(v)\n}\n\nfn forget(units: &mut List<Unit>) kills units[*].seen@items, units[*].seen[*] {\n    for &mut u in units {\n        u.seen.clear()\n    }\n}\n\non start() {\n    let l = Log{ m_lines: List<i32>() }\n    println!(\"{}\", l.all().len())\n    let mut us = List<Unit>()\n    forget(&mut us)\n    record(1)\n}\n",
         &["m_lines", "seen", "units", "KEPT"],
     );
 }
@@ -104,7 +104,7 @@ fn a_field_is_renamed_in_ties_and_through_a_static() {
 fn a_struct_is_renamed_with_the_variant_that_carries_it() {
     all_renamed(
         "carried",
-        "struct Hit {\n    pub n: i32\n}\n\nunion Event {\n    Hit\n    Miss {}\n}\n\nfn says(e: &Event) -> i32 {\n    switch e {\n        case Hit(h) { return h.n }\n        case Miss { return 0 }\n    }\n}\n\nfn main() {\n    let h = Hit{ n: 2 }\n    println!(\"{} {} {}\", h.n, says(&Event::Hit{ n: 1 }), says(&Event::Miss{}))\n}\n",
+        "struct Hit {\n    pub n: i32\n}\n\nunion Event {\n    Hit\n    Miss {}\n}\n\nfn says(e: &Event) -> i32 {\n    switch e {\n        case Hit(h) { return h.n }\n        case Miss { return 0 }\n    }\n}\n\non start() {\n    let h = Hit{ n: 2 }\n    println!(\"{} {} {}\", h.n, says(&Event::Hit{ n: 1 }), says(&Event::Miss{}))\n}\n",
         &["Hit", "Miss"],
     );
 }
@@ -112,7 +112,7 @@ fn a_struct_is_renamed_with_the_variant_that_carries_it() {
 /// What a clause or a `case` names is known to hover and go-to-definition too.
 #[test]
 fn a_name_in_a_clause_or_a_case_leads_to_its_declaration() {
-    let text = "enum Mood {\n    Calm\n    Angry\n}\n\nfn first(xs: &List<i32>) -> &i32 in xs[*] {\n    return &xs[0]\n}\n\nfn says(m: Mood) -> i32 {\n    switch m {\n        case Calm { return 1 }\n        case Angry { return 2 }\n    }\n}\n\nfn main() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    println!(\"{} {}\", first(&xs), says(Mood::Calm))\n}\n";
+    let text = "enum Mood {\n    Calm\n    Angry\n}\n\nfn first(xs: &List<i32>) -> &i32 in xs[*] {\n    return &xs[0]\n}\n\nfn says(m: Mood) -> i32 {\n    switch m {\n        case Calm { return 1 }\n        case Angry { return 2 }\n    }\n}\n\non start() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    println!(\"{} {}\", first(&xs), says(Mood::Calm))\n}\n";
     let manifest = project("leads", text);
     let a = analyse(&manifest, &BTreeMap::new());
     assert!(!a.diags.has_errors(), "{}", dz_diag::render_to_string(&a.map, &a.diags));
@@ -130,7 +130,7 @@ fn a_name_in_a_clause_or_a_case_leads_to_its_declaration() {
 fn a_variant_is_renamed_in_every_case() {
     all_renamed(
         "cases",
-        "enum Mood {\n    Calm\n    Angry\n}\n\nunion Shape {\n    Circle{ r: f32 }\n    Dot {}\n}\n\nfn size(s: &Shape) -> f32 {\n    switch s {\n        case Circle(c) { return c.r }\n        case Dot { return 0.0 }\n    }\n}\n\nfn says(m: Mood) -> i32 {\n    return switch m {\n        case Calm { 1 }\n        case Angry { 2 }\n    }\n}\n\nfn main() {\n    println!(\"{} {}\", size(&Shape::Circle{ r: 1.0 }), size(&Shape::Dot{}))\n    println!(\"{} {}\", says(Mood::Calm), says(Mood::Angry))\n}\n",
+        "enum Mood {\n    Calm\n    Angry\n}\n\nunion Shape {\n    Circle{ r: f32 }\n    Dot {}\n}\n\nfn size(s: &Shape) -> f32 {\n    switch s {\n        case Circle(c) { return c.r }\n        case Dot { return 0.0 }\n    }\n}\n\nfn says(m: Mood) -> i32 {\n    return switch m {\n        case Calm { 1 }\n        case Angry { 2 }\n    }\n}\n\non start() {\n    println!(\"{} {}\", size(&Shape::Circle{ r: 1.0 }), size(&Shape::Dot{}))\n    println!(\"{} {}\", says(Mood::Calm), says(Mood::Angry))\n}\n",
         &["Circle", "Dot", "Calm", "Angry"],
     );
 }
@@ -139,7 +139,7 @@ fn a_variant_is_renamed_in_every_case() {
 fn a_parameter_is_renamed_where_a_call_names_it() {
     all_renamed(
         "labels",
-        "struct Pen {\n    pub width: i32\n\n    pub Pen(thick: i32) {\n        width = thick\n    }\n\n    pub fn draw(&self, across: i32, down: i32 = 0) -> i32 {\n        return across * width + down\n    }\n}\n\nfn area(wide: i32, high: i32) -> i32 {\n    return wide * high\n}\n\nfn main() {\n    let p = Pen(thick: 2)\n    println!(\"{} {}\", area(high: 2, wide: 3), p.draw(1, down: 4))\n}\n",
+        "struct Pen {\n    pub width: i32\n\n    pub Pen(thick: i32) {\n        width = thick\n    }\n\n    pub fn draw(&self, across: i32, down: i32 = 0) -> i32 {\n        return across * width + down\n    }\n}\n\nfn area(wide: i32, high: i32) -> i32 {\n    return wide * high\n}\n\non start() {\n    let p = Pen(thick: 2)\n    println!(\"{} {}\", area(high: 2, wide: 3), p.draw(1, down: 4))\n}\n",
         &["wide", "high", "down", "thick"],
     );
 }
@@ -148,7 +148,7 @@ fn a_parameter_is_renamed_where_a_call_names_it() {
 fn a_virtual_method_is_renamed_with_its_overrides() {
     all_renamed(
         "virtuals",
-        "struct Base {\n    pub n: i32\n\n    pub virtual fn act(&self) -> i32 {\n        return n\n    }\n}\n\nstruct Middle : Base {\n    pub m: i32\n}\n\nstruct Last : Middle {\n    pub override fn act(&self) -> i32 {\n        return m + Base::act(self)\n    }\n}\n\nfn main() {\n    let l = Last{ n: 1, m: 2 }\n    let b: &Base = &l\n    println!(\"{} {}\", b.act(), l.act())\n}\n",
+        "struct Base {\n    pub n: i32\n\n    pub virtual fn act(&self) -> i32 {\n        return n\n    }\n}\n\nstruct Middle : Base {\n    pub m: i32\n}\n\nstruct Last : Middle {\n    pub override fn act(&self) -> i32 {\n        return m + Base::act(self)\n    }\n}\n\non start() {\n    let l = Last{ n: 1, m: 2 }\n    let b: &Base = &l\n    println!(\"{} {}\", b.act(), l.act())\n}\n",
         &["act"],
     );
 }
@@ -156,7 +156,7 @@ fn a_virtual_method_is_renamed_with_its_overrides() {
 /// A name a rename must not touch, or would break, is refused with the reason.
 #[test]
 fn a_rename_that_breaks_the_program_is_refused() {
-    let text = "fn main() {\n    let a = 1\n    let b = 2\n    println!(\"{} {}\", a, b)\n}\n";
+    let text = "on start() {\n    let a = 1\n    let b = 2\n    println!(\"{} {}\", a, b)\n}\n";
     let manifest = project("taken", text);
     let a = analyse(&manifest, &BTreeMap::new());
     let file = a.map.iter().find(|f| f.path().ends_with("main.dz")).unwrap().id();
@@ -164,8 +164,8 @@ fn a_rename_that_breaks_the_program_is_refused() {
     let spans = ide::rename(&a, file, at, "a").unwrap();
     let after = renamed(&manifest, &a, &spans, "a");
     assert!(matches!(ide::rename_breaks(&a, &after, &spans, "a"), Some(Broken::Error(_))));
-    let main = text.find("main").unwrap() as u32;
-    assert!(ide::rename(&a, file, main, "start").unwrap_err().contains("where the program starts"));
+    let main = text.find("start").unwrap() as u32;
+    assert!(ide::rename(&a, file, main, "begin").unwrap_err().contains("is an event"));
     let _ = std::fs::remove_dir_all(manifest.parent().unwrap());
 }
 

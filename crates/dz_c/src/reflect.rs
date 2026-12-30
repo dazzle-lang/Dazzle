@@ -26,6 +26,11 @@ pub struct Reflection {
     /// Each type's C name, which names it uniquely, to its id; a generic by its symbol. Ids
     /// count from one: zero is a `Type` nothing gave a type to.
     ids: HashMap<String, u32>,
+    /// Each entry's id: its place counted from one, or, where `by_name`, what its key hashes to.
+    nums: Vec<u32>,
+    /// In code that can be swapped (`hot.rs`) a type keeps its id from one version to the next,
+    /// whatever else the program names: a `Type` the state holds is one of the version before.
+    pub(crate) by_name: bool,
     /// Each field's tag, by its type, its variant (empty for a struct's) and its name, read
     /// from the declarations: the type table does not hold it.
     facts: HashMap<(SymbolId, String, String), String>,
@@ -44,9 +49,26 @@ impl Reflection {
             return *id;
         }
         self.types.push((ty, open));
-        let id = self.types.len() as u32;
+        let id = match self.by_name {
+            true => self.hashed(&key),
+            false => self.types.len() as u32,
+        };
+        self.nums.push(id);
         self.ids.insert(key, id);
         id
+    }
+
+    /// `key` by FNV-1a, and again until no other type has it; never zero, which names no type.
+    fn hashed(&self, key: &str) -> u32 {
+        let mut h = 0x811c_9dc5u32;
+        loop {
+            for b in key.bytes() {
+                h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+            }
+            if h != 0 && !self.nums.contains(&h) {
+                return h;
+            }
+        }
     }
 }
 
@@ -153,7 +175,11 @@ impl Gen<'_> {
     }
 
     fn reflect_generic_id(&mut self, sym: SymbolId) -> u32 {
-        self.reflect.intern(format!("generic {sym:?}"), Ty::plain(sym), true)
+        let key = match self.reflect.by_name {
+            true => format!("generic {}", self.mangle(&Ty::plain(sym))),
+            false => format!("generic {sym:?}"),
+        };
+        self.reflect.intern(key, Ty::plain(sym), true)
     }
 
     /// `typeof<T>()`, and `typeof<List>()` for a generic itself (spec §13.1).
@@ -216,6 +242,12 @@ pub fn table(g: &mut Gen<'_>) -> String {
         i += 1;
     }
     let mut out = String::from("\n// --- the type table (spec §13)\n");
+    if rows.is_empty() && g.reflect.by_name {
+        out.push_str(
+            "static const void* dz_tt_row(uint32_t id) {\n    (void)id;\n    return NULL;\n}\n",
+        );
+        return out;
+    }
     if rows.is_empty() {
         out.push_str(
             "const void* dz_reflect_entry(uint32_t id) {\n    (void)id;\n    dz_panic(\"a `Type` that names no type\");\n    return NULL;\n}\n",
@@ -325,7 +357,7 @@ pub fn table(g: &mut Gen<'_>) -> String {
             r.mutable,
             if r.tag_offset.is_empty() { "0" } else { &r.tag_offset },
             r.is_generic,
-            r.generic.unwrap_or(id as u32 + 1),
+            r.generic.unwrap_or(g.reflect.nums[id]),
             r.sequence.is_some(),
         );
     }
@@ -337,14 +369,28 @@ pub fn table(g: &mut Gen<'_>) -> String {
         "static {row_c} dz_tt_t[{types}];\nDZ_UNUSED static {field_c} dz_tt_f[{fields}];\n\
          DZ_UNUSED static {variant_c} dz_tt_v[{variants}];\nDZ_UNUSED static {type_c} dz_tt_g[{arguments}];\n\
          static int dz_tt_once;\n\n\
-         static void dz_tt_fill(void) {{\n{fill}}}\n\n\
-         const void* dz_reflect_entry(uint32_t id) {{\n    dz_run_once(&dz_tt_once, dz_tt_fill);\n    \
-         if (id - 1u >= {count}u) {{\n        dz_panic(\"a `Type` that names no type\");\n    }}\n    \
-         return &dz_tt_t[id - 1u];\n}}\n",
+         static void dz_tt_fill(void) {{\n{fill}}}\n\n",
         types = rows.len(),
         fields = field_count.max(1),
         variants = variant_count.max(1),
         arguments = argument_count.max(1),
+    );
+    if g.reflect.by_name {
+        out.push_str(
+            "static const void* dz_tt_row(uint32_t id) {\n    dz_run_once(&dz_tt_once, dz_tt_fill);\n    \
+             switch (id) {\n",
+        );
+        for (at, id) in g.reflect.nums.iter().enumerate() {
+            let _ = writeln!(out, "        case {id}u: return &dz_tt_t[{at}];");
+        }
+        out.push_str("        default: return NULL;\n    }\n}\n");
+        return out;
+    }
+    let _ = write!(
+        out,
+        "const void* dz_reflect_entry(uint32_t id) {{\n    dz_run_once(&dz_tt_once, dz_tt_fill);\n    \
+         if (id - 1u >= {count}u) {{\n        dz_panic(\"a `Type` that names no type\");\n    }}\n    \
+         return &dz_tt_t[id - 1u];\n}}\n",
         count = rows.len(),
     );
     out

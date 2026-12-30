@@ -62,7 +62,7 @@ fn taken_out() {
     s = String("other")
     println!("{}", kept)
 }
-fn main() {
+on start() {
     by_indexed()
     by_filter()
     by_map()

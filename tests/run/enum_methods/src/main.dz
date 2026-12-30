@@ -22,7 +22,7 @@ fn add_one(n: &mut i32) {
     n += 1
 }
 
-fn main() {
+on start() {
     let mut d = Dir::first()
     println!("{} {} {} {}", d.is_north(), d.turned().name(), d.sign(), d.describe())
     d.flip()

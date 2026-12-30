@@ -26,7 +26,7 @@ impl Named for Dog {
     }
 }
 
-fn main() {
+on start() {
     let cat = Cat{}
     let dog = Dog{}
     let mut things = List<&Named>()

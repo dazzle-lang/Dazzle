@@ -6,7 +6,7 @@ struct P {
     pub n: i32
 }
 
-fn main() {
+on start() {
     let mut ps = [P{ n: 1 }]
     for p in ps {
         p.n = 2

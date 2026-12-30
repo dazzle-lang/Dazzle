@@ -50,7 +50,7 @@ fn apply(f: fn(c: &mut Counter, by: i32), c: &mut Counter) {
     f(c, 5)
 }
 
-fn main() {
+on start() {
     let mut c = Counter{}
     let f: fn(c: &mut Counter, by: i32) = Counter::add
     f(&mut c, 2)

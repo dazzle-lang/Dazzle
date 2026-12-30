@@ -143,7 +143,7 @@ fn waits(n: i32) {
     println!("{} {} {} {} {}", a or 0, b or 0, c or 0, d == none, e or 0)
 }
 
-fn main() {
+on start() {
     println!("{} {}", if_arm(1) or 0, if_arm(2) == none)
     println!("{} {}", switch_arm(1) or 0, switch_arm(2) == none)
     println!("{} {} {}", a_let(1) or 0, a_condition(1) or 0, a_subject(1) or 0)

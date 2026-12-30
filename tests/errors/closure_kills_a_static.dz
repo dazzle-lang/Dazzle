@@ -163,7 +163,7 @@ fn reads(
     return n
 }
 
-fn main() {
+on start() {
     body()
     within()
     said()

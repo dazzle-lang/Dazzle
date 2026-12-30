@@ -62,7 +62,7 @@ fn second(_n: i32, xs: &[]i32) -> &[]i32 in xs {
     return xs
 }
 
-fn main() {
+on start() {
     // The owner dies after the loop, not before its first pass.
     for c in holder(3, "loop").name.chars() {
         println!("{}", c)

@@ -27,7 +27,7 @@ fn give(l: &mut Lock, p: &mut []u8) kills l {
     p[0] = 1
 }
 
-fn main() {
+on start() {
     let mut t = Texture{}
     let mut l = t.lock()
     let p = l.pixels

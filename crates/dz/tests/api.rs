@@ -114,7 +114,7 @@ fn a_projects_own_modules_dependencies_and_c_header() {
             (
                 "src/main.dz",
                 "struct Player {\n    health: i32 = 3\n\n    /// Take a hit.\n    \
-                 fn hit(&mut self) {\n        health -= 1\n    }\n}\n\nfn main() {}\n",
+                 fn hit(&mut self) {\n        health -= 1\n    }\n}\n\non start() {}\n",
             ),
             (
                 "vendor/mini.h",
@@ -202,7 +202,7 @@ fn what_a_header_left_out_is_named_with_its_reason() {
                 "src/main.dz",
                 "fn poke(b: &mut lib::lo::Box) {\n    let made = lib::lo::Box::made\n    \
                  let inner = b.inner()\n    let last = b.last\n    let r = lib::lo::ramp(3)\n    \
-                 lib::lo::greet(\"ada\")\n    lib::lo::logv(1, 2)\n    let both = b + b\n}\n\nfn main() {}\n",
+                 lib::lo::greet(\"ada\")\n    lib::lo::logv(1, 2)\n    let both = b + b\n}\n\non start() {}\n",
             ),
             (
                 // `std::vector` and `std::string` declared rather than included, so the test
@@ -253,7 +253,7 @@ fn a_standard_library_template_is_not_instantiated() {
                  [cpp.instantiate]\n\"std::vector<float>\" = \"Floats\"\n\
                  \"::std::string\" = \"Text\"\n",
             ),
-            ("src/main.dz", "fn main() {}\n"),
+            ("src/main.dz", "on start() {}\n"),
             ("vendor/lo.hpp", "int twice(int x);\n"),
         ],
     );

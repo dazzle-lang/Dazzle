@@ -22,7 +22,7 @@ impl Iterate for Countdown {
     }
 }
 
-fn main() {
+on start() {
     for &mut n in Countdown(3) {
         println!("{}", n)
     }

@@ -51,7 +51,7 @@ fn swap_all(a: &mut List<i32>, b: &mut List<i32>, turns: i32) kills a@items, b@i
     }
 }
 
-fn main() {
+on start() {
     let mut a = List<i32>()
     let mut b = List<i32>()
     a.push(1)

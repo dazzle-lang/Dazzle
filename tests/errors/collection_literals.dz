@@ -6,7 +6,7 @@ struct Token {
     pub id: i32
 }
 
-fn main() {
+on start() {
     // An element of another type.
     let a: List<i32> = [1, "two"]
     // An entry of a map where a list is wanted, and a value alone where a map is.

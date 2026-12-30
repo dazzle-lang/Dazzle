@@ -20,6 +20,6 @@ fn quiet() -> i32 {
     return d.n
 }
 
-fn main() {
+on start() {
     println!("{}", quiet())
 }

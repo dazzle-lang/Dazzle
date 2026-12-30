@@ -13,7 +13,7 @@ fn same(p: &P, q: &P) -> bool {
 
 fn at(on: bool) {}
 
-fn main() {
+on start() {
     let mut p = P{ a: 1 }
     let n = 1
     if n = 1 {

@@ -185,7 +185,7 @@ fn a_program_ends_with_its_code_beside_threads_that_run_on() {
         )
     };
     let prints = "fn prints() {\n    loop {\n        println!(\"a thread that runs on\")\n        \
-                  Time::sleep(Duration::from_millis(1))\n    }\n}\n\nfn main() {\n    for _ in 0..100 {\n        \
+                  Time::sleep(Duration::from_millis(1))\n    }\n}\n\non start() {\n    for _ in 0..100 {\n        \
                   let _t = spawn(prints)\n    }\n    Time::sleep(Duration::from_millis(40))\n";
     for (name, end, code) in [
         ("returned_beside_threads", "}\n", 0),
@@ -319,7 +319,7 @@ fn released_memory_is_caught_under_sanitizers() {
             "region",
             "heap-use-after-free",
             "\
-fn main() {
+on start() {
     let mut kept: usize = 0
     {
         let mut xs = List<i64>()
@@ -336,7 +336,7 @@ fn main() {
             "list_clear",
             "use-after-poison",
             "\
-fn main() {
+on start() {
     let mut xs = List<i64>()
     xs.push(41)
     xs.push(42)
@@ -351,7 +351,7 @@ fn main() {
             "string_truncate",
             "use-after-poison",
             "\
-fn main() {
+on start() {
     let mut s = String(\"a text long enough for the heap\")
     let p: ^u8 = &(s.as_str() as &[]u8)[20]
     let kept = p as usize
@@ -403,7 +403,7 @@ union Shape {
     Dot {}
 }
 
-fn main() {
+on start() {
     let mut s = Shape::Circle{ radius: 7 }
     let mut payload: usize = 0
     switch s {
@@ -940,7 +940,7 @@ fn a_tracked_build_poisons_what_it_frees() {
     }
     let manifest = "[module]\nname = \"poison\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
     let source = "\
-fn main() {
+on start() {
     let mut kept: usize = 0
     {
         let mut xs = List<i64>()
@@ -1029,7 +1029,7 @@ fn a_leaked_rc_cycle_is_named_as_one() {
     pub prev: {back} = null
 }}
 
-fn main() {{
+on start() {{
     let mut a = Rc<Node>(Node{{ value: 1 }})
     let mut b = Rc<Node>(Node{{ value: 2 }})
     if let &mut x = a {{
@@ -1079,7 +1079,7 @@ fn running_out_of_memory_names_the_line_that_asked() {
     let dir = scratch(
         "dz_out_of_memory",
         "[module]\nname = \"asks\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn in_a_region(n: usize) -> usize {\n    let mut xs = List<i32>()\n    xs.reserve(n)\n    return xs.len()\n}\n\nfn grown(n: usize) -> usize {\n    let mut xs = List<i32>()\n    xs.push(1)\n    xs.reserve(n)\n    return xs.len()\n}\n\nfn made(n: usize) -> List<i32> {\n    return List<i32>(n)\n}\n\nfn main() {\n    let huge = (1 as usize) << 60\n    let args = Process::args()\n    let which = args[1].as_str()\n    let len = if which == \"region\" { in_a_region(huge) } else if which == \"grown\" { grown(huge) } else { made(huge).len() }\n    println!(\"{}\", len)\n}\n",
+        "fn in_a_region(n: usize) -> usize {\n    let mut xs = List<i32>()\n    xs.reserve(n)\n    return xs.len()\n}\n\nfn grown(n: usize) -> usize {\n    let mut xs = List<i32>()\n    xs.push(1)\n    xs.reserve(n)\n    return xs.len()\n}\n\nfn made(n: usize) -> List<i32> {\n    return List<i32>(n)\n}\n\non start() {\n    let huge = (1 as usize) << 60\n    let args = Process::args()\n    let which = args[1].as_str()\n    let len = if which == \"region\" { in_a_region(huge) } else if which == \"grown\" { grown(huge) } else { made(huge).len() }\n    println!(\"{}\", len)\n}\n",
     );
     for mode in ["--debug", "--release"] {
         for (case, line) in [("region", 3), ("grown", 10), ("made", 15)] {

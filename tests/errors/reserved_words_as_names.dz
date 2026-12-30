@@ -4,7 +4,7 @@
 // `final`, `yield`, and those other languages spend on what Dazzle writes otherwise,
 // `match`, `catch` and `throw`. One error each, at the name, and none for its uses after it.
 
-fn main() {
+on start() {
     let collect = 1
     let try = 2
     let final = 3

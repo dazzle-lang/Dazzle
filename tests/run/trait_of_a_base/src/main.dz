@@ -222,7 +222,7 @@ fn bounded<T: Shape>(s: &T) -> i32 {
     return s.twice()
 }
 
-fn main() {
+on start() {
     let mut b = B{ a: 7 }
     let mut c = C{ a: 8 }
     println!("{} {}", measure(&b), measure(&c))

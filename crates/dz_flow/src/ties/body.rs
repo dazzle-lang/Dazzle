@@ -1759,7 +1759,7 @@ fn analyse_assuming(
         }
     }
     // What a static loses, a caller sees, unless nothing called this body (D-0094 point 7).
-    let entry = entry_point(body, table, res);
+    let entry = entry_point(body, table);
     // Moving or dropping a `&mut` kept in a field ends nothing it refers to.
     let ends = |k: &BodyKill| {
         matches!(k.kind, KillKind::Assign | KillKind::Call | KillKind::Free)
@@ -1772,7 +1772,8 @@ fn analyse_assuming(
     let of = |p: &Place| super::root_ty(body, table, p.local);
     let actual: Vec<&BodyKill> = (cx.result.kills.iter())
         .filter(|k| {
-            external.contains(&k.place.local)
+            // An event's is lent the program's state, which nothing else has a view of (§3.1).
+            !entry && external.contains(&k.place.local)
                 || Some(k.place.local) == dropped && ends_lent(body, table, k)
                 || taken.contains(&k.place.local) && ends_viewed(body, table, k)
                 || !entry && super::static_of(k.place.local).is_some()
@@ -2229,11 +2230,11 @@ impl Signature {
     }
 }
 
-/// Whether no Dazzle code calls `body`: `main`, a `#[test]` or a `#[bench]`. Nothing outside
+/// Whether no Dazzle code calls `body`: an event, a `#[test]` or a `#[bench]`. Nothing outside
 /// it holds a reference into a static, so what it kills there needs no clause (§6.7).
-fn entry_point(body: &Body, table: &TypeTable, res: &Resolution) -> bool {
+fn entry_point(body: &Body, table: &TypeTable) -> bool {
     let BodyOwner::Fn(sym) = body.owner else { return false };
-    res.symbol(sym).name == "main" || table.tests.contains(&sym) || table.benches.contains(&sym)
+    matches!(table.get(sym), Some(dz_check::ItemSig::Fn(sig)) if sig.entry_point)
 }
 
 pub(super) fn body_bindings(body: &Body) -> Bindings {

@@ -25,7 +25,7 @@ struct Ed {
     }
 }
 
-fn main() {
+on start() {
     let mut a = Ed{}
     a.fill()
     let mut m = a.begin()

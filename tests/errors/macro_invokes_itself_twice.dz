@@ -6,6 +6,6 @@ macro m -> expr {
     expand { m!($a) + m!($a) }
 }
 
-fn main() {
+on start() {
     println!("{}", m!(1))
 }

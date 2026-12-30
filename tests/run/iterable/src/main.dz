@@ -21,7 +21,7 @@ impl Iterable for Podium {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     for i in 1..6 {
         xs.push(i * i)

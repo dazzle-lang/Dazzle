@@ -8,7 +8,7 @@ fn show(d: &Deque<i32>) -> String {
     return out
 }
 
-fn main() {
+on start() {
     let mut d = Deque<i32>()
     println!("empty: {} {} {}", d.is_empty(), d.len(), d.capacity())
     println!("pops on empty: {} {}", d.pop_front() == none, d.pop_back() == none)

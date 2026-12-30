@@ -73,7 +73,7 @@ fn length_of<S: ImplicitAs<&cstr>>(s: &S) -> usize {
     return c_len(s)
 }
 
-fn main() {
+on start() {
     let name = String::from("Dazzle")
     println!("string {}", c_len(name))
     // Borrowed, not moved: still usable after the call.

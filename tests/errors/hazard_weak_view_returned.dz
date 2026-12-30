@@ -11,7 +11,7 @@ fn name_of(w: &Weak<Node>) -> &str in w {
     return n.name.as_str()
 }
 
-fn main() {
+on start() {
     let mut a = Rc<Node>(Node{ value: 7, name: String::from("a name longer than fifteen bytes") })
     let w = Weak<Node>(&a)
     let s = name_of(&w)

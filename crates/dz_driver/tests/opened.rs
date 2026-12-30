@@ -110,7 +110,7 @@ fn a_macro_of_an_opened_dependency_is_named_with_it() {
     );
     write(
         "src/main.dz",
-        "#make(A)\n\nfn main() {\n    let a = twice!(4)\n    let b = inner!(4)\n    let c = lib::twice!(4)\n}\n",
+        "#make(A)\n\non start() {\n    let a = twice!(4)\n    let b = inner!(4)\n    let c = lib::twice!(4)\n}\n",
     );
     let a = dz_driver::analyse(&root);
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
@@ -218,7 +218,7 @@ fn a_dependency_of_another_builds_branch_is_used() {
     std::fs::write(
         root.join("src/main.dz"),
         "#if PAGE {\n    fn paint() {\n        page::draw()\n        // spare::draw()\n    }\n}\n\n\
-         fn main() {\n    #if REST {\n        println!(\"rest\")\n    } #else {\n        other::draw()\n    }\n}\n",
+         on start() {\n    #if REST {\n        println!(\"rest\")\n    } #else {\n        other::draw()\n    }\n}\n",
     )
     .unwrap();
     let a = dz_driver::analyse(&root);
@@ -239,7 +239,7 @@ fn a_type_of_another_module_answers_its_queries() {
             root.clone(),
             "app",
             "lib = { path = \"lib\" }\n",
-            "fn main() {\n    let n: usize = lib::Event::size + lib::Kind::align\n    \
+            "on start() {\n    let n: usize = lib::Event::size + lib::Kind::align\n    \
              let plain: bool = lib::Event::is_copyable\n    println!(\"{} {} {}\", n, plain, lib::Event::name)\n}\n",
         ),
     ] {
@@ -271,7 +271,7 @@ fn a_module_that_does_not_list_std_cannot_name_it() {
     std::fs::write(
         dir.join("src/main.dz"),
         "fn total(xs: &[]i32) -> i32 {\n    let mut t = 0\n    for x in xs {\n        t += x\n    }\n    return t\n}\n\n\
-         fn main() {\n    let xs: [3]i32 = [1, 2, 3]\n    println!(\"{}\", total(xs))\n    let v = Vec2{}\n}\n",
+         on start() {\n    let xs: [3]i32 = [1, 2, 3]\n    println!(\"{}\", total(xs))\n    let v = Vec2{}\n}\n",
     )
     .unwrap();
     let a = dz_driver::analyse(&dir);
@@ -301,7 +301,7 @@ fn a_names_value_written_as_a_path_is_told_to_use_via() {
         ),
     )
     .unwrap();
-    std::fs::write(dir.join("src/main.dz"), "fn main() {}\n").unwrap();
+    std::fs::write(dir.join("src/main.dz"), "on start() {}\n").unwrap();
     let a = dz_driver::analyse(&dir);
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
     let _ = std::fs::remove_dir_all(&dir);
@@ -337,7 +337,7 @@ fn a_case_label_uses_what_brings_its_constant() {
     .unwrap();
     std::fs::write(
         root.join("src/main.dz"),
-        "import keys::{ UP }\n\nfn main() {\n    switch 1 {\n        case UP { println!(\"up\") }\n\
+        "import keys::{ UP }\n\non start() {\n    switch 1 {\n        case UP { println!(\"up\") }\n\
          \x20       case BIG { println!(\"big\") }\n        default { }\n    }\n}\n",
     )
     .unwrap();

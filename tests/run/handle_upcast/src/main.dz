@@ -70,7 +70,7 @@ fn keep(e: Rc<UiElement>) -> usize {
     return e.count()
 }
 
-fn main() {
+on start() {
     let b = Rc<Button>(Button{ x: 1, label: Label{ text: "ok" } })
     let mut items = List<Rc<UiElement>>()
     items.push(b.clone())

@@ -15,4 +15,4 @@ fn measures() {
     let _ = blackbox(1 + 1)
 }
 
-fn main() {}
+on start() {}

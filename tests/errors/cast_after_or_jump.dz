@@ -14,6 +14,6 @@ fn more(s: &str) -> i64? {
     return number(s) or return + 1
 }
 
-fn main() {
+on start() {
     println!("{} {}", small("7") or 0, more("7") or 0)
 }

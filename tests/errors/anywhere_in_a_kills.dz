@@ -14,7 +14,7 @@ struct Shelf {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Shelf()
     s.empty()
 }

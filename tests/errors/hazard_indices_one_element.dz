@@ -2,7 +2,7 @@
 //
 // Two indices that name one element though written apart (spec §6.7, T-0168): `i + 0` is
 // `i`, and `i + -1 as usize` is `i - 1`, so growing one frees the text the other views.
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String::from("zero, a string long enough for the heap"))
     names.push(String::from("one, a string long enough for the heap"))

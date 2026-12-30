@@ -32,7 +32,7 @@ fn opened(f: &mut Fixture) -> usize {
     return got.len()
 }
 
-fn main() {
+on start() {
     let mut c = Chest{}
     c.contents.push(String("a sword with a very long name"))
     c.contents.push(String("a shield, dented and old"))

@@ -9,7 +9,7 @@ fn sign<T: Ord>(a: T, b: T) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", sign(1.5, 2.5), sign(2.0f32, 2.0), sign(3.0, 1.0))
     println!("{}", sign(0.0 / 0.0, 1.0))
     let o = (1.0).cmp(&2.0)

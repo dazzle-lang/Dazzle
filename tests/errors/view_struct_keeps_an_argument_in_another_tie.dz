@@ -18,7 +18,7 @@ view struct Pair {
     }
 }
 
-fn main() {
+on start() {
     let p = Pair("a", "b")
     println!("{}", p.len())
 }

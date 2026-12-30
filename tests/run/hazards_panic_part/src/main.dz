@@ -1,7 +1,7 @@
 // `iter_mut()` cut into a range past its end panics, in `unsafe` code too, as `iter()` does and as
 // slicing the list does (spec §22.3; T-0803). It gave a slice of whatever length was asked.
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.resize(4)
     let mut it = xs.iter_mut()

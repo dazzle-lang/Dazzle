@@ -42,7 +42,7 @@ fn child(world: &Weak<World>, label: &str) -> Child {
     return Child{ label: String(format!("{}, long enough for the heap", label)), world: world.clone() }
 }
 
-fn main() {
+on start() {
     let mut world = Rc<World>(World{ name: String("w") })
     let back = Weak<World>(&world)
     let mut w = world or return

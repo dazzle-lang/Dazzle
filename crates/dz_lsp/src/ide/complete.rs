@@ -51,6 +51,10 @@ impl<'a> Query<'a> {
     fn symbol_completion(&self, s: SymbolId, out: &mut Completions) {
         let (kind, detail) = self.symbol_kind_detail(s);
         let name = &self.res.symbol(s).name;
+        // No code calls an event (spec §3.1).
+        if name.starts_with(dz_ast::EVENT) {
+            return;
+        }
         if kind == CompletionKind::Macro {
             // Choosing a macro writes it as it is invoked: `max!` or `#machine` (spec §12.5).
             let written = dz_ast::macro_spelling(!is_decl_macro(detail.as_deref()), name);

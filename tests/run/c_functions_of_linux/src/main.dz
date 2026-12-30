@@ -15,6 +15,6 @@
     }
 }
 
-fn main() {
+on start() {
     asked()
 }

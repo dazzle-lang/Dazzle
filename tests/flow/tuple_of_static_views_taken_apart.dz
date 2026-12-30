@@ -29,7 +29,7 @@ fn through_a_pointer(t: ^(&str, &str)) {
     println!("{} {}", a, b)
 }
 
-fn main() {
+on start() {
     literal_split()
     literal_split_if_let()
     owned_split()

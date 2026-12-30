@@ -46,7 +46,7 @@ fn sorted(first: [5]f64) -> String {
     return show(&xs)
 }
 
-fn main() {
+on start() {
     let n = nan()
     // The operators: IEEE's.
     println!("n == n {}, n < 1 {}, 1 < n {}, -0 == 0 {}", n == n, n < 1.0, 1.0 < n, -0.0 == 0.0)

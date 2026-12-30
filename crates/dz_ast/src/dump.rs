@@ -294,7 +294,7 @@ impl<'a> Dumper<'a> {
             },
             if f.is_extern { "extern " } else { "" },
             if f.is_unsafe { "unsafe " } else { "" },
-            what,
+            if f.is_event() { "event" } else { what },
             f.name.name,
             generics_str(&f.generics),
             all,

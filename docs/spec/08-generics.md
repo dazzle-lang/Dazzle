@@ -68,7 +68,7 @@ struct Party {
     pub hp: HashMap<i32, i32> = HashMap()
 }
 
-fn main() {
+on start() {
     let mut xs: List<i32> = List()
     xs.push(1)
     xs = List()                                   // as `xs` is

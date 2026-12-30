@@ -123,7 +123,7 @@ fn sum(xs: &List<i32>) -> i64 {
     return total
 }
 
-fn main() {
+on start() {
     // Elements written in place, each by one pass.
     let mut enemies = List<Enemy>()
     for i in 0..1000 {

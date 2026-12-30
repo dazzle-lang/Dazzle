@@ -99,7 +99,7 @@ fn fill(device: ^mut ma::ma_device, output: ^mut void, _input: ^void, frames: u3
     }
 }
 
-fn main() {
+on start() {
     let mut synth: Synth
     let ptr: ^mut Synth = &mut synth
 

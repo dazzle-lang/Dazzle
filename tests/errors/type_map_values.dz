@@ -1,7 +1,7 @@
 // expect: DZ0413
 // Replacing a typed entry ends a borrow returned by a checked lookup.
 
-fn main() {
+on start() {
     let mut entries = TypeMap()
     entries.insert(1 as i32)
     let value = entries.get<i32>() or unreachable

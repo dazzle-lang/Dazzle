@@ -1,6 +1,6 @@
 // A whole number read from a text, on each side of the length that may not fit (T-1463).
 
-fn main() {
+on start() {
     for t in [
         "0",
         "7",

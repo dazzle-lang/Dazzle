@@ -5,7 +5,7 @@
 // dropped with nothing at the `let` saying it is a view; an argument's conversion is over when
 // the call returns. `name as &cstr` is the conversion written (spec §10.6).
 
-fn main() {
+on start() {
     let name = String::from("Dazzle")
     let c: &cstr = name
     println!("{}", c)

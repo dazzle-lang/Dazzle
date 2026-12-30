@@ -6,7 +6,7 @@
 //! This is the repository's check, not a feature of `dz test`: a program's comments are its
 //! own business. A block is held to what it can be held to:
 //!
-//! - a whole program, one with `fn main`, must pass `dz check` — unless it names a library
+//! - a whole program, one with `on start`, must pass `dz check` — unless it names a library
 //!   (raylib's `rl::`), whose binding the example projects check instead;
 //! - anything else must parse, as declarations or as the statements of a function body;
 //! - a block fenced ```` ```dz error=DZ0401 ```` shows a mistake, and must be refused with
@@ -403,7 +403,7 @@ fn judge(dir: &Path, ex: &Example) -> (Held, Option<String>) {
     if ex.sketch {
         return (Held::Sketch, None);
     }
-    let program = ex.text.lines().any(|l| l.starts_with("fn main("));
+    let program = ex.text.lines().any(|l| l.starts_with("on start("));
     let library = LIBRARIES.iter().any(|l| ex.text.contains(l));
     let said = match claims(&ex.text) {
         Ok(said) => said,
@@ -433,7 +433,7 @@ fn judge(dir: &Path, ex: &Example) -> (Held, Option<String>) {
                 error_claims_wrong(dir, &ex.text, &errors_said)
             }
         } else if !program {
-            Some("claims what it does when run, so it needs a `fn main`\n".into())
+            Some("claims what it does when run, so it needs an `on start`\n".into())
         } else {
             run_claims_wrong(dir, &ex.text, panics, ex.output.as_deref())
         };
@@ -523,11 +523,11 @@ fn a_claim_is_read_in_one_form() {
 #[test]
 fn a_run_is_held_to_its_claims() {
     let dir = std::env::temp_dir().join(format!("dz-doc-claims-{}", std::process::id()));
-    let panics = "fn main() {\n    let xs = [1, 2, 3]\n    let i = 3 + xs.len()\n    println!(\"{}\", xs[i])\n}\n";
+    let panics = "on start() {\n    let xs = [1, 2, 3]\n    let i = 3 + xs.len()\n    println!(\"{}\", xs[i])\n}\n";
     assert_eq!(run_claims_wrong(&dir, panics, Some(4), None), None);
     assert!(run_claims_wrong(&dir, panics, Some(3), None).is_some(), "the wrong line");
     assert!(run_claims_wrong(&dir, panics, None, None).is_some(), "a panic no claim names");
-    let prints = "fn main() {\n    println!(\"hi\")\n}\n";
+    let prints = "on start() {\n    println!(\"hi\")\n}\n";
     assert_eq!(run_claims_wrong(&dir, prints, None, Some("hi\n")), None);
     assert!(run_claims_wrong(&dir, prints, None, Some("bye\n")).is_some());
     assert!(run_claims_wrong(&dir, prints, Some(2), None).is_some(), "it does not panic");

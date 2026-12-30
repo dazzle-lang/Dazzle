@@ -524,10 +524,13 @@ milestones' open tasks come after.
 - **[T-1567](tasks/T-1567-official-packages.md)** Network, compression and regular expressions as packages of their own · feature, stdlib
 - **[T-1569](tasks/T-1569-unused-in-this-build-alone.md)** A name only another build reads is warned of as unused · feature, diagnostics
 
-## M13 — Hot reload (§17.6) (2 open)
+## M13 — Hot reload (§17.6) (5 open)
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
-- **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
+- **[T-1581](tasks/T-1581-a-librarys-events.md)** "A library's events: `pub events<T>` and `on sdl::frame`" · feature, language
+- **[T-1582](tasks/T-1582-the-reload-trait.md)** "`Reload`: what a type does after its program's code was swapped" · feature, language
+- **[T-1583](tasks/T-1583-a-changed-state-kept-by-name.md)** A state whose type changed is kept, its fields matched by name · feature, tooling
+- **[T-1584](tasks/T-1584-on-tick-in-a-page-without-asyncify.md)** "`on tick` in a page built with `asyncify = false`" · feature, codegen
 
 ## M14 — `dz test` — tests as a language feature (3 open)
 

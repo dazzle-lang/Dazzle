@@ -19,7 +19,7 @@ view struct Named {
     }
 }
 
-fn main() {
+on start() {
     let opts = Options{}
     let n = Named(&opts)
     println!("{}", n.len())

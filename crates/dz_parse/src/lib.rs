@@ -1015,7 +1015,7 @@ impl<'a> Parser<'a> {
                     depth -= 1;
                     self.bump();
                 }
-                k if depth == 0 && starts_item(k) => return,
+                k if depth == 0 && (starts_item(k) || self.at_event()) => return,
                 _ => {
                     self.bump();
                 }

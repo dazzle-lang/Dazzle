@@ -7,6 +7,7 @@ pub(crate) fn instead_of(word: &str) -> Option<&'static str> {
         "func" | "function" | "def" | "fun" => {
             "a function is `fn name(x: i32) -> i32 { … }` (spec §7.2)"
         }
+        "on" => "an event is `on start() { … }` or `on tick(state: &mut Game) -> Flow { … }` (spec §3.1)",
         "class" => "a type with fields and methods is a `struct` (spec §7.3)",
         "interface" | "protocol" => {
             "what types can do in common is a `trait`, given to one by `impl Trait for Type { … }` \

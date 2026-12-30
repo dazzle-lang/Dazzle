@@ -26,4 +26,4 @@ impl Drop for Names {
     }
 }
 
-fn main() {}
+on start() {}

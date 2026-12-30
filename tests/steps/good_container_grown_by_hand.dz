@@ -56,6 +56,6 @@ fn alloc(_n: usize, _a: usize) -> ^mut u8 {
 
 fn free(_p: ^mut u8, _n: usize, _a: usize) {}
 
-fn main() {
+on start() {
     let _b = Box2<i32>{}
 }

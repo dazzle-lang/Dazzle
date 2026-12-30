@@ -65,7 +65,7 @@ const SCORE: (const &str, i32) = ("score", 2)
 
 static GREETING: const &str = "hi"
 
-fn main() {
+on start() {
     println!("{} {} [{}] {}", BOSS.kind, BOSS.size, WAVES[0].kind, WAVES[1].kind)
     println!("{} {} {} {}", NAMES[1], SCORE.0, SCORE.1, GREETING)
 

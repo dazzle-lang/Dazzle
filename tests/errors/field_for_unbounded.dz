@@ -14,4 +14,4 @@ fn walk<T>(x: &T) -> i32 {
     return n
 }
 
-fn main() {}
+on start() {}

@@ -63,7 +63,7 @@ struct Number : Slot<i64> {
     }
 }
 
-fn main() {
+on start() {
     let mut b = Button{}
     b.grow()
     println!("{} {}", b.tenfold(), b.draw())

@@ -24,7 +24,7 @@ fn grow(w: Write) {
     fill(&mut w.items[0].points)
 }
 
-fn main() {
+on start() {
     let mut first = List<i32>()
     first.push(7)
     let mut ts = List<Trail>()

@@ -2,7 +2,7 @@
 // it, and nothing cuts a character in half. Every width of character appears: ASCII (1 byte),
 // `é` (2), `✓` (3) and `🎮` (4).
 
-fn main() {
+on start() {
     let mut s = String("héllo ✓ ")
     s.push('🎮')
     println!("{} bytes, {} chars", s.byte_len(), s.len())

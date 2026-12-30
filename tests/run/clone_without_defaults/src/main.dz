@@ -54,7 +54,7 @@ impl<T: Clone> Clone for Both<T> {
     }
 }
 
-fn main() {
+on start() {
     let a = Window(1)
     let b = a.clone()
     println!("{} {}", b.handle.id, b.title)

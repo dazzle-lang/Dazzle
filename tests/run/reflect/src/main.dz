@@ -50,7 +50,7 @@ fn generic(t: Type) {
     println!("")
 }
 
-fn main() {
+on start() {
     let mut p = Player{}
     p.stats.strength = 12
     p.stats.agility = 1.5

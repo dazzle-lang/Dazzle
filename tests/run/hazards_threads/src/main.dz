@@ -41,7 +41,7 @@ fn worker(n: u32) {
     }
 }
 
-fn main() {
+on start() {
     let mut cells = List<Cell>()
     for _ in 0..64 {
         cells.push(Cell{ items: List<String>(), total: 0 })

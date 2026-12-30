@@ -56,7 +56,7 @@ fn functions(depth: usize) -> Vec<String> {
 
 /// The errors in each of `functions`, sorted.
 fn errors(functions: &[String]) -> Vec<Vec<&'static str>> {
-    let mut source = String::from("fn f(n: i32) -> i32? { return n }\nfn main() {}\n");
+    let mut source = String::from("fn f(n: i32) -> i32? { return n }\non start() {}\n");
     let mut starts = Vec::new();
     for f in functions {
         starts.push(source.len());

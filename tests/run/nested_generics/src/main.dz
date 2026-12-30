@@ -28,7 +28,7 @@ fn total(t: Tree<Wrap<Wrap<i32>>>) {
     println!("total {}", n)
 }
 
-fn main() {
+on start() {
     let a = Wrap<Wrap<Loud>>{ t: Wrap<Loud>{ t: Loud{ n: 1 } } }
     let b = a
     println!("moved {}", b.t.t.n)

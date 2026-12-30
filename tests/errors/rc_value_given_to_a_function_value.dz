@@ -73,7 +73,7 @@ fn each(kids: &List<Rc<Node>>, w: &Rc<Node>, f: fn(&Node, &Rc<Node>)) {
     }
 }
 
-fn main() {
+on start() {
     let mut t = Texture{ name: String("stone") }
     t.pixels.push(7)
     let stone = Rc<Texture>(t)

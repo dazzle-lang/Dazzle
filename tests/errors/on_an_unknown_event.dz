@@ -1,0 +1,8 @@
+// A program has two events, `start` and `tick` (spec §3.1).
+// expect: DZ0938
+
+on start() {}
+
+on frame() {
+    println!("nothing calls this")
+}

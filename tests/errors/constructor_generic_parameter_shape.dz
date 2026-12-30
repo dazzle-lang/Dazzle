@@ -21,7 +21,7 @@ struct Stack<T> {
     }
 }
 
-fn main() {
+on start() {
     let empty = Stack<i32>(16)
     let mut xs = List<i32>()
     xs.push(1)

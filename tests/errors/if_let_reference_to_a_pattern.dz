@@ -7,7 +7,7 @@ fn found() -> (i32, i32)? {
     return (1, 2)
 }
 
-fn main() {
+on start() {
     if let &(a, b) = found() {
         println!("{} {}", a, b)
     }

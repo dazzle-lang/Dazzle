@@ -12,7 +12,7 @@ fn byte(x: u8) -> u8 {
     return x
 }
 
-fn main() {
+on start() {
     let c = byte(7) as Color
     let d = byte(2) as bool
     println!("{} {}", c as u8, d)

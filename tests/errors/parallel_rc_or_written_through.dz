@@ -16,7 +16,7 @@ fn tint(p: &mut Puppet) {
     s.hue += 1
 }
 
-fn main() {
+on start() {
     let mut a = Puppet{ skin: Rc<Skin>(Skin{ hue: 1 }) }
     let mut b = Puppet{ skin: Rc<Skin>(Skin{ hue: 2 }) }
     parallel {

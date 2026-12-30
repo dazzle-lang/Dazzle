@@ -7,7 +7,7 @@ fn make() -> String {
     return String("made")
 }
 
-fn main() {
+on start() {
     let s = make().as_str()
     println!("{}", s)
 }

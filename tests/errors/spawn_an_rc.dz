@@ -3,7 +3,7 @@
 
 fn read(r: Rc<u32>) {}
 
-fn main() {
+on start() {
     let mut t = spawn(read, Rc<u32>(1))
     t.join()
 }

@@ -38,7 +38,7 @@ struct Plain {
     pub v: i32 = 0
 }
 
-fn main() {
+on start() {
     let a: Small = Zeroed::zero()
     let b = Plain::label()
     let c = Small::zero()

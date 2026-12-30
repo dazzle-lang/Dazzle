@@ -619,7 +619,7 @@ output = "executable"
 # It is held to the language as it is by `the_release_smoke_program_compiles` in
 # crates/dz/tests/run.rs, since this runs only when a release is cut: until r135 it bound
 # each `String` by value, which v0.2.0's first release run found to be a copy (DZ0403).
-HELLO_DZ = """fn main() {
+HELLO_DZ = """on start() {
     let mut names = List<String>()
     names.push(String::from("Dazzle"))
     for &name in names {
@@ -703,7 +703,7 @@ def windows_header(dz, tmp, env):
         "#pragma comment(lib, \"user32\")\n"
     )
     (project / "src" / "main.dz").write_text(
-        "fn main() {\n    println!(\"windows.h {}\", unsafe { w::w_screen() })\n}\n"
+        "on start() {\n    println!(\"windows.h {}\", unsafe { w::w_screen() })\n}\n"
     )
     if "windows.h 1" not in run([str(dz), "run", str(project)], env).stdout:
         sys.exit("error: windows.h was not read")

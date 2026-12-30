@@ -2,7 +2,7 @@
 //
 // `{:0N}` fills a number with zeros; text is padded with spaces, by `{:N}` (spec §12.9).
 
-fn main() {
+on start() {
     let name = "ada"
     println!("[{:08}]", name)
 }

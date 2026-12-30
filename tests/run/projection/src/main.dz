@@ -143,7 +143,7 @@ fn keep(t: Token) {
     println!("kept {}", t.id)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     for i in 1..5 {
         xs.push(i * 10)

@@ -45,7 +45,7 @@ fn third(i: &mut i32) {
     println!("{}", j)
 }
 
-fn main() {
+on start() {
     first()
     second()
     let mut n = 1

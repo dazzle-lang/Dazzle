@@ -587,8 +587,8 @@ const SCENARIOS: &[Scenario] = &[
         project: Run("handles"),
         setup: &[Replace(
             "src/main.dz",
-            "fn main() {",
-            "fn look(s: &Sprite, n: &mut i32) {\n    n = width_of(s)\n}\n\nfn main() {",
+            "on start() {",
+            "fn look(s: &Sprite, n: &mut i32) {\n    n = width_of(s)\n}\n\non start() {",
         )],
         edit: &[Replace(
             "src/main.dz",

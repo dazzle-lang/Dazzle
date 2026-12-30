@@ -27,7 +27,7 @@ fn either(left: bool) !-> void {
     }
 }
 
-fn main() {
+on start() {
     last(false) or { e ->
         println!("{}", e.message)
     }

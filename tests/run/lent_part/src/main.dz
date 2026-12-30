@@ -40,7 +40,7 @@ fn total(units: &List<Unit>) -> i32 {
     return sum
 }
 
-fn main() {
+on start() {
     let mut w = World{ units: List<Unit>(), names: List<String>() }
     for _ in 0..50 {
         w.units.push(Unit{ hp: 10 })

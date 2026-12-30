@@ -21,7 +21,7 @@ fn inner() {
     println!("leaving inner {} {}", a.name, b.name)
 }
 
-fn main() {
+on start() {
     inner()
     println!("not reached")
 }

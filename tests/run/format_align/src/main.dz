@@ -19,7 +19,7 @@ fn row<view T: Format>(x: &T) {
     println!("[{:<9}][{:^9}][{:>9}][{:9}]", x, x, x, x)
 }
 
-fn main() {
+on start() {
     row(&42)
     row(&-1.5)
     row(&"héllo")

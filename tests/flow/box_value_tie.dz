@@ -44,7 +44,7 @@ fn changed(h: &mut Holder) kills h.node@value.name@text {
     }
 }
 
-fn main() {
+on start() {
     let mut h = Holder{}
     h.node = Box<Node>(Node{ name: String::from("x") })
     changed(&mut h)

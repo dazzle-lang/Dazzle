@@ -56,4 +56,4 @@ fn lent(a: &Wrap<Wrap<Rc<i32>>>, b: &Wrap<Wrap<Once>>, c: &List<List<Once>>) {
     cloned(c) // DZ0531
 }
 
-fn main() {}
+on start() {}

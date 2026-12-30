@@ -32,7 +32,7 @@ fn res(n: &str) -> Res {
     return Res{ name: String::from(n) }
 }
 
-fn main() {
+on start() {
     let r1 = res("one")
     if true {
         take(r1)

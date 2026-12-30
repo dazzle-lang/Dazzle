@@ -45,7 +45,7 @@ fn views_what_is_gone(
     return n
 }
 
-fn main() {
+on start() {
     let _ = Twice(made())
     println!("{} {}", moves_twice(), views_what_is_gone())
 }

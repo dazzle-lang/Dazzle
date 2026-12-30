@@ -9,7 +9,7 @@
 ///     }
 /// }
 ///
-/// fn main() {
+/// on start() {
 ///     let (tx, rx) = channel<i32>()
 ///     let mut worker = spawn(produce, tx.clone(), 10)
 ///     produce(tx, 0)

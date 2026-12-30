@@ -89,7 +89,7 @@ fn sum(n: &Node) -> i32 {
     return n.value + rest
 }
 
-fn main() {
+on start() {
     let mut a = play()
     let b = a.clone()
     if let &mut w = a.world {

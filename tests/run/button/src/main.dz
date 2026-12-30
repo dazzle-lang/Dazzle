@@ -113,7 +113,7 @@ fn ctx_for(frames: i32) !-> ButtonCtx {
     return ButtonCtx{ delta_time: dt }
 }
 
-fn main() {
+on start() {
     let mut btn = Button{}
     let ctx = ctx_for(4) or ButtonCtx{ delta_time: 0.5 }
     let broken = ctx_for(0) or { e ->

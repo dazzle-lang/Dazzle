@@ -154,7 +154,7 @@ fn locals() {
         clashing_names_T, size_of__i32)
 }
 
-fn main() {
+on start() {
     println!("{} {}", 甲(), 乙())
     println!("{} {}", Aé{ n: 0 }.who(), Aè{ n: 0 }.who())
     println!("{} {}", size_of(3), size_of__i32(3))

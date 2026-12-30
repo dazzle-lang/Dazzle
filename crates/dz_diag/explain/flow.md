@@ -14,7 +14,7 @@ before it moves, or move a copy of it: where nothing wrote the move, the fix wri
 `.clone()` there.
 
 ```dz
-fn main() {
+on start() {
     let name = String("hero")
     let kept = name
     println!("{} {}", kept, name)
@@ -22,7 +22,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let name = String("hero")
     let kept = name.clone()
     println!("{} {}", kept, name)
@@ -47,7 +47,7 @@ fn steal(n: &Named) -> String {
     return n.name
 }
 
-fn main() {
+on start() {
     let n = Named{ name: String("hero") }
     println!("{}", steal(&n))
 }
@@ -62,7 +62,7 @@ fn copied(n: &Named) -> String {
     return n.name.clone()
 }
 
-fn main() {
+on start() {
     let n = Named{ name: String("hero") }
     println!("{}", copied(&n))
 }
@@ -93,7 +93,7 @@ fn redeem(t: Ticket) {
     println!("{}", t.id)
 }
 
-fn main() {
+on start() {
     let t = Ticket{ id: 7 }
     redeem(t.clone())
 }
@@ -114,7 +114,7 @@ fn redeem(t: Ticket) {
     println!("{}", t.id)
 }
 
-fn main() {
+on start() {
     let t = Ticket{ id: 7 }
     redeem(t)
 }
@@ -135,7 +135,7 @@ fn keep(p: Pair) {
     println!("{}", p.b)
 }
 
-fn main() {
+on start() {
     let p = Pair{ a: String("a"), b: String("b") }
     let first = p.a
     keep(p)
@@ -153,7 +153,7 @@ fn keep(p: Pair) {
     println!("{}", p.b)
 }
 
-fn main() {
+on start() {
     let p = Pair{ a: String("a"), b: String("b") }
     let second = p.b
     let first = p.a
@@ -176,7 +176,7 @@ fn sign(n: i32) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", sign(3))
 }
 ```
@@ -192,7 +192,7 @@ fn sign(n: i32) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     println!("{}", sign(3))
 }
 ```
@@ -203,14 +203,14 @@ A warning for a local or parameter that nothing reads, or one assigned and never
 after. A leading `_` says it is unused on purpose; `dz fix` adds one.
 
 ```dz
-fn main() {
+on start() {
     let spare = 3
     println!("{}", 1)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let _spare = 3
     println!("{}", 1)
 }
@@ -228,7 +228,7 @@ fn text_len(c: &cstr) -> usize {
     return (c as &str).byte_len
 }
 
-fn main() {
+on start() {
     let name: &str = "hero"
     let c = String(name).as_cstr()
     println!("{}", text_len(c))
@@ -240,7 +240,7 @@ fn text_len(c: &cstr) -> usize {
     return (c as &str).byte_len
 }
 
-fn main() {
+on start() {
     let name: &str = "hero"
     let owned = String(name)
     let c = owned.as_cstr()
@@ -266,7 +266,7 @@ impl Drop for Handle {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     let h = Handle{ id: 1 }
     println!("{}", h.id)
 }
@@ -281,7 +281,7 @@ impl Drop for Handle {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     let h = Handle{ id: 1 }
     println!("{}", h.id)
 }
@@ -302,7 +302,7 @@ struct Window {
     }
 }
 
-fn main() {
+on start() {
     let w = Window(640)
     println!("{}", w.width)
 }
@@ -329,7 +329,7 @@ fn destroy_window(handle: ^mut u8) {
     let _ = handle
 }
 
-fn main() {
+on start() {
     let w = Window(640)
     println!("{}", w.width)
 }
@@ -358,7 +358,7 @@ function, and on the functions it calls that say more than they kill too; the ed
 the edit.
 
 ```dz
-fn main() {
+on start() {
     let mut scores = List<i32>()
     scores.push(10)
     let first = scores.first() or return
@@ -368,7 +368,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut scores = List<i32>()
     scores.push(10)
     scores.push(20)
@@ -393,7 +393,7 @@ fn first_name(t: &Team) -> &str in t.names[*] {
     return t.coach.as_str()
 }
 
-fn main() {
+on start() {
     let t = Team{ names: List<String>(), coach: String("Kim") }
     println!("{}", first_name(&t))
 }
@@ -409,7 +409,7 @@ fn coach_name(t: &Team) -> &str in t.coach@text {
     return t.coach.as_str()
 }
 
-fn main() {
+on start() {
     let t = Team{ names: List<String>(), coach: String("Kim") }
     println!("{}", coach_name(&t))
 }
@@ -430,7 +430,7 @@ fn fill(xs: &mut List<i32>) {
     xs.push(1)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     fill(&mut xs)
     println!("{}", xs.len())
@@ -442,7 +442,7 @@ fn fill(xs: &mut List<i32>) kills xs@items {
     xs.push(1)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     fill(&mut xs)
     println!("{}", xs.len())
@@ -468,7 +468,7 @@ fn hurt(p: ^mut World) {
     w.hp -= 1
 }
 
-fn main() {
+on start() {
     let mut world = World{}
     hurt(&mut world)
     println!("{}", world.hp)
@@ -485,7 +485,7 @@ fn hurt(p: ^mut World) {
     w.hp -= 1
 }
 
-fn main() {
+on start() {
     let mut world = World{}
     hurt(&mut world)
     println!("{}", world.hp)
@@ -513,7 +513,7 @@ fn world_of(ctx: &Ctx) -> ^mut World in ctx {
     return ctx.world
 }
 
-fn main() {
+on start() {
     let mut world = World{}
     let ctx = Ctx{ world: &mut world }
     let w = world_of(&ctx) or return
@@ -534,7 +534,7 @@ fn world_of(ctx: &Ctx) -> ^mut World in ctx {
     return unsafe { ctx.world }
 }
 
-fn main() {
+on start() {
     let mut world = World{}
     let ctx = Ctx{ world: &mut world }
     let w = world_of(&ctx) or return
@@ -560,7 +560,7 @@ fn append_copy(dst: &mut List<String>, src: &List<String>) kills dst@items {
     }
 }
 
-fn main() {
+on start() {
     let mut ys = List<String>()
     ys.push(String("a"))
     append_copy(&mut ys, &ys)
@@ -575,7 +575,7 @@ fn append_copy(dst: &mut List<String>, src: &List<String>) kills dst@items {
     }
 }
 
-fn main() {
+on start() {
     let mut ys = List<String>()
     ys.push(String("a"))
     let copy = ys.clone()
@@ -603,7 +603,7 @@ fn give(from: &mut List<String>, store: &mut Store) kills from@items, from[*], s
     store.names.push(s)
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>() }
     let mut names = List<String>()
     names.push(String::from("one"))
@@ -621,7 +621,7 @@ fn give(from: &mut List<String>, store: &mut Store) kills from@items, from[*], s
     store.names.push(s)
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>() }
     let mut names = List<String>()
     names.push(String::from("one"))
@@ -642,7 +642,7 @@ fn label(xs: &mut List<String>) -> String in xs@home {
     return format!("{} names", xs.len())
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     println!("{}", label(&mut names))
 }
@@ -653,7 +653,7 @@ fn label(xs: &mut List<String>) -> String {
     return format!("{} names", xs.len())
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     println!("{}", label(&mut names))
 }
@@ -667,7 +667,7 @@ plain data copies, so `move(x)` is `x`, and a consuming loop is `for r in rs`. A
 value that owns something is written `x.clone()`. `dz fix` removes every `move(…)`.
 
 ```dz
-fn main() {
+on start() {
     let a = String("text")
     let b = move(a)
     println!("{}", b)
@@ -675,7 +675,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let a = String("text")
     let b = a
     println!("{}", b)
@@ -700,7 +700,7 @@ fn render(positions: &List<i32>) {
     println!("{}", positions.len())
 }
 
-fn main() {
+on start() {
     let mut positions = List<i32>()
     parallel {
         physics(&mut positions)
@@ -718,7 +718,7 @@ fn render(positions: &List<i32>) {
     println!("{}", positions.len())
 }
 
-fn main() {
+on start() {
     let mut positions = List<i32>()
     let last_frame = positions.clone()
     parallel {
@@ -755,7 +755,7 @@ fn frame(w: &mut World) kills w.a@items, w.b@items {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World{ a: List<i32>(), b: List<i32>() }
     frame(&mut w)
 }
@@ -778,7 +778,7 @@ fn frame(w: &mut World) kills w.a@items, w.b@items lends w {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World{ a: List<i32>(), b: List<i32>() }
     frame(&mut w)
 }
@@ -804,7 +804,7 @@ fn twice(a: &mut i32, b: &mut i32, c: &mut i32) lends a, b, c {
     c += 1
 }
 
-fn main() {
+on start() {
     let mut a = 0
     let mut b = 0
     let mut c = 0
@@ -825,7 +825,7 @@ fn twice(a: &mut i32, b: &mut i32, c: &mut i32) lends a, b {
     c += 1
 }
 
-fn main() {
+on start() {
     let mut a = 0
     let mut b = 0
     let mut c = 0
@@ -845,7 +845,7 @@ fn count(xs: &List<i32>) lends xs {
     println!("{}", xs.len())
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     count(&xs)
 }
@@ -856,7 +856,7 @@ fn count(xs: &List<i32>) {
     println!("{}", xs.len())
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     count(&xs)
 }
@@ -880,7 +880,7 @@ fn both(a: &mut List<i32>, b: &mut List<i32>) kills a@items, b@items lends a, b 
     }
 }
 
-fn main() {
+on start() {
     let f: fn(a: &mut List<i32>, b: &mut List<i32>) kills (a@items, b@items) = both
     let mut a = List<i32>()
     let mut b = List<i32>()
@@ -900,7 +900,7 @@ fn both(a: &mut List<i32>, b: &mut List<i32>) kills a@items, b@items lends a, b 
     }
 }
 
-fn main() {
+on start() {
     let f: fn(a: &mut List<i32>, b: &mut List<i32>) kills (a@items, b@items) lends (a, b) = both
     let mut a = List<i32>()
     let mut b = List<i32>()
@@ -932,7 +932,7 @@ impl Grows for u8 {
     }
 }
 
-fn main() {
+on start() {
     let mut s: u8 = 0
     let mut a = List<i32>()
     let mut b = List<i32>()
@@ -958,7 +958,7 @@ impl Grows for u8 {
     }
 }
 
-fn main() {
+on start() {
     let mut s: u8 = 0
     let mut a = List<i32>()
     let mut b = List<i32>()
@@ -977,7 +977,7 @@ The elements may not be `&mut`s, nor hold one: a `List<&mut Unit>` may hold one 
 two passes would write it. Loop over the values themselves.
 
 ```dz
-fn main() {
+on start() {
     let mut xs = [1, 2, 3, 4]
     let mut total = 0
     parallel for &mut x in xs {
@@ -989,7 +989,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut xs = [1, 2, 3, 4]
     parallel for &mut x in xs {
         x *= 2
@@ -1010,7 +1010,7 @@ and nothing can stop the others part-way, so a pass ends only at the end of the 
 A search that stops at the first match is a plain `for`.
 
 ```dz
-fn main() {
+on start() {
     let mut xs = [1, 2, 3, 4]
     parallel for &mut x in xs {
         if x > 2 {
@@ -1022,7 +1022,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut xs = [1, 2, 3, 4]
     parallel for &mut x in xs {
         if x > 2 {
@@ -1041,7 +1041,7 @@ an iterator that implements `ParallelIterate`, as a `List`'s does. A `HashMap` i
 bucket after another, so it is looped over with a plain `for`.
 
 ```dz
-fn main() {
+on start() {
     let mut ages = HashMap<i32, i32>()
     ages.insert(1, 30)
     parallel for _, &mut age in ages {
@@ -1051,7 +1051,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut ages = List<i32>()
     ages.push(30)
     parallel for &mut age in ages {
@@ -1070,7 +1070,7 @@ struct viewing it. What the loop needs from the container is copied out before t
 `List`, `xs[0]` is a reference to the element, so the copy names its type.
 
 ```dz
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     xs.push(2)
@@ -1081,7 +1081,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     xs.push(2)
@@ -1117,7 +1117,7 @@ fn both(a: &mut i64, b: &i64, out: &mut i64) lends a, out {
     }
 }
 
-fn main() {
+on start() {
     let mut x: i64 = 0
     let mut out: i64 = 0
     both(&mut x, &x, &mut out)
@@ -1140,7 +1140,7 @@ fn both(a: &mut i64, b: &i64, out: &mut i64) lends a, out {
     }
 }
 
-fn main() {
+on start() {
     let mut x: i64 = 0
     let y = x
     let mut out: i64 = 0
@@ -1176,7 +1176,7 @@ fn each(xs: &List<i32>, f: view fn(i32)) {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let mut ys = List<i32>()
@@ -1191,7 +1191,7 @@ fn each(xs: &List<i32>, f: view fn(i32)) {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let mut total = 0
@@ -1221,7 +1221,7 @@ fn hero_of(w: &mut World) -> &mut i32 {
     return &mut w.hero
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     let h = hero_of(&mut w)
     h += 1
@@ -1238,7 +1238,7 @@ fn hero_of(w: &mut World) -> &mut i32 in w.hero {
     return &mut w.hero
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     let h = hero_of(&mut w)
     w.score += 1
@@ -1276,7 +1276,7 @@ impl Drop for Session {
     }
 }
 
-fn main() {
+on start() {
     let s = Session{ log: Log{ id: 1 } }
     let kept = s.log
     println!("{}", kept.id)
@@ -1304,7 +1304,7 @@ impl Drop for Session {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Session{ log: Log{ id: 1 } }
     let kept = take(&mut s.log)
     println!("{}", kept.id)
@@ -1329,7 +1329,7 @@ fn mix(out: &[]f32, history: &mut List<f32>) kills history@items {
     history.push(out[0])
 }
 
-fn main() {
+on start() {
     let out: [1]f32 = [0.5]
     let mut history = List<f32>()
     mix(&out, &mut history)
@@ -1344,7 +1344,7 @@ fn mix(out: &[]f32) -> f32 {
     return scratch[0]
 }
 
-fn main() {
+on start() {
     let out: [1]f32 = [0.5]
     let _ = mix(&out)
 }
@@ -1370,7 +1370,7 @@ fn show(n: &i32) {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     parallel {
         hit()
         show(&HITS)
@@ -1390,7 +1390,7 @@ fn show(n: &i32) {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     let hits = HITS
     parallel {
         hit()
@@ -1422,7 +1422,7 @@ struct Unit {
     pub id: i32 = next_id()
 }
 
-fn main() {
+on start() {
     let u = Unit{}
     println!("{}", u.id)
 }
@@ -1441,7 +1441,7 @@ struct Unit {
     pub id: i32
 }
 
-fn main() {
+on start() {
     let u = Unit{ id: next_id() }
     println!("{}", u.id)
 }

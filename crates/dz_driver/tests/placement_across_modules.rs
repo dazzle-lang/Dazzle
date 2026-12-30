@@ -39,7 +39,7 @@ fn caller() -> usize {
     return measure(a)
 }
 
-fn main() {
+on start() {
     println!(\"{}\", caller())
 }
 ";

@@ -21,7 +21,7 @@ fn both(text: &str, xs: &[]i32) -> usize {
     return call(fn() { return text.byte_len + xs.len })
 }
 
-fn main() {
+on start() {
     let mut word = "a"
     let straight: view fn() -> usize = fn() { return word.byte_len }
     let old = word

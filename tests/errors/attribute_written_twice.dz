@@ -6,4 +6,4 @@
 #[test]
 fn twice() {}
 
-fn main() {}
+on start() {}

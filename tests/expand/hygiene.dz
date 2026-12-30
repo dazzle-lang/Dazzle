@@ -38,7 +38,7 @@ macro max -> expr {
     }
 }
 
-fn main() {
+on start() {
     let mut tmp = 1
     let mut other = 2
     swap!(tmp, other)

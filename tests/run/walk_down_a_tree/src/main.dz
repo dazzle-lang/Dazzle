@@ -59,7 +59,7 @@ fn find(root: &Node, key: i32) -> (&Node)? in root@* {
     return none
 }
 
-fn main() {
+on start() {
     let mut a = chain(6)
     let mut s = 0
     let mut cur: (&Link)? = &a

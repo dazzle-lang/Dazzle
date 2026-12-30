@@ -7,7 +7,7 @@ fn generic<T: Integer>(n: T) -> T {
     return T::MAX
 }
 
-fn main() {
+on start() {
     println!("{}", f32::MAX)
     let wide: i64 = i32::MAX
     println!("{} {}", generic(1), wide)

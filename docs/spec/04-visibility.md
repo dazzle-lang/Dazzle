@@ -28,7 +28,7 @@ pub struct Player {
     pub fn hp(&self) -> i32 { return m_hp }
 }
 
-fn main() {
+on start() {
     let p = Player("Ada")
     println!("{} {}", p.name, p.hp())
     println!("{}", p.m_hp)          // error[DZ0506]: `m_hp` is private to `Player`
@@ -77,7 +77,7 @@ struct Archer : Unit {
     pub fn trip(&mut self) { self.hurt(1) }   // Archer inherits from Unit
 }
 
-fn main() {
+on start() {
     let mut a = Archer{}
     a.trip()
     a.hurt(1)                                 // error[DZ0506]: main does not inherit Unit

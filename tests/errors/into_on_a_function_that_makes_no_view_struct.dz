@@ -6,6 +6,6 @@ fn size(text: &str into @text) -> usize {
     return text.byte_len
 }
 
-fn main() {
+on start() {
     println!("{}", size("abc"))
 }

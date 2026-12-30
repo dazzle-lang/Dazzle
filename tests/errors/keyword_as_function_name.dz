@@ -20,4 +20,4 @@ fn own<T>(x: T) -> i32 {
     return 0
 }
 
-fn main() {}
+on start() {}

@@ -356,7 +356,7 @@ fn shapes() {
     println!("{} {}", a.side, b.a)
 }
 
-fn main() {
+on start() {
     let a = A{ q: 1 }
     by_object(&a)
     by_bound(&a)

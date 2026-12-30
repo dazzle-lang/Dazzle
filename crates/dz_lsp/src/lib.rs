@@ -1794,7 +1794,7 @@ mod tests {
         let toml = "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n";
         std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
         let main = dir.join("src").join("main.dz");
-        std::fs::write(&main, "fn main() { let x: i32 = true }\n").unwrap();
+        std::fs::write(&main, "on start() { let x: i32 = true }\n").unwrap();
         let uri = Url::from_file_path(&main).unwrap();
         let (conn, _client) = Connection::memory();
         let mut server = Server::new(conn);
@@ -1826,9 +1826,9 @@ mod tests {
         let items = "items = { path = \"../items\", open = true }\n";
         put("items", "", "items.dz", ITEMS);
         for app in ["shop", "stall"] {
-            put(app, items, "main.dz", "fn main() {\n    println!(\"{}\", cheap().price)\n}\n");
+            put(app, items, "main.dz", "on start() {\n    println!(\"{}\", cheap().price)\n}\n");
         }
-        put("other", "", "main.dz", "fn main() {}\n");
+        put("other", "", "main.dz", "on start() {}\n");
         let at = dir.clone();
         let of = move |file: &str| {
             let path = at.join(file);
@@ -2045,9 +2045,9 @@ mod tests {
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::copy(fixture.join("dazzle.toml"), dir.join("dazzle.toml")).unwrap();
         let main = dir.join("src").join("main.dz");
-        std::fs::write(&main, "fn main() {}\n").unwrap();
+        std::fs::write(&main, "on start() {}\n").unwrap();
         let uri = Url::from_file_path(&main).unwrap();
-        let text = "fn keep(xs: &mut List<i32>) kills xs@items {\n    let ys = 1\n    println!(\"{} {}\", xs.len(), ys)\n}\n\nfn main() {\n    let mut xs = List<i32>()\n    keep(&mut xs)\n}\n";
+        let text = "fn keep(xs: &mut List<i32>) kills xs@items {\n    let ys = 1\n    println!(\"{} {}\", xs.len(), ys)\n}\n\non start() {\n    let mut xs = List<i32>()\n    keep(&mut xs)\n}\n";
         let client = Client::start();
         client.notify(
             notif::DidOpenTextDocument::METHOD,
@@ -2150,7 +2150,7 @@ mod tests {
             std::fs::write(&main, text).unwrap();
             Url::from_file_path(&main).unwrap()
         };
-        let text = "fn main() {\n    let _x: i32 = true\n    lib::f()\n}\n";
+        let text = "on start() {\n    let _x: i32 = true\n    lib::f()\n}\n";
         let main = project("app", "[dependencies]\nlib = { path = \"../lib\" }\n", text);
         let lib = project("lib", "", "pub fn f() {\n    let _x: i32 = true\n}\n");
         let client = Client::start();

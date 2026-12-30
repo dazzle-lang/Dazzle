@@ -26,7 +26,7 @@ fn stop() {
     Process::exit(0)
 }
 
-fn main() {
+on start() {
     let _t = spawn(stop)
     let mut i = 0
     loop {

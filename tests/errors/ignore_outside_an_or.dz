@@ -8,7 +8,7 @@ fn may_fail() !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     let v = may_fail() or {
         ignore
         return

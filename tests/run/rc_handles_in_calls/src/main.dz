@@ -342,7 +342,7 @@ fn copied() {
     }
 }
 
-fn main() {
+on start() {
     another_field()
     plain_field()
     plain_value()

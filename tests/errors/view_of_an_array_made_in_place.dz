@@ -119,6 +119,6 @@ fn in_time() {
     println!("{} {}", n, s)
 }
 
-fn main() {
+on start() {
     in_time()
 }

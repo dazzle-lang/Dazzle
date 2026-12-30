@@ -16,7 +16,7 @@ fn pair() -> [2]Box<i32> {
     return [Box<i32>(3), Box<i32>(4)]
 }
 
-fn main() {
+on start() {
     println!("{}", sum(Box<i32>(1), Box<i32>(2)))
     let mut n = 0
     for &b in pair() {

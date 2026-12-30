@@ -58,7 +58,7 @@ fn from_maybe(s: (&List<i32>)?, to: &mut List<i32>) kills to@items {
     to.push(first)
 }
 
-fn main() {
+on start() {
     let mut l = List<i32>()
     l.push(1)
     from_struct(Source{ from: &l }, &mut l)

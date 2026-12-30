@@ -47,7 +47,7 @@ fn maybe<view T>(a: T) -> T? in a@home {
     return a
 }
 
-fn main() {
+on start() {
     let mut l = List<i32>()
     let mut other = List<i32>()
     for i in 1..4 {

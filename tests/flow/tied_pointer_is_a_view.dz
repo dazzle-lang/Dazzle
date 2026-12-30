@@ -359,7 +359,7 @@ fn kept_past_its_frame_one_of_a_list() {
     c.draw(3)
 }
 
-fn main() {
+on start() {
     a_result_that_says_nothing_of_one_input()
     says_it_kept_past_a_block()
     a_method_that_says_it()

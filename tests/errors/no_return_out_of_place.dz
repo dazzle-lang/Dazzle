@@ -35,4 +35,4 @@ impl Stop for Engine {
 #[no_return]
 struct Nothing {}
 
-fn main() {}
+on start() {}

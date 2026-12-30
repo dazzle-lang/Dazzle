@@ -4,7 +4,7 @@
 // statement once leaked from the call around it to the `if` inside, which was then taken for
 // a statement of its own: its arms were never compared, and this checked clean (T-0731).
 
-fn main() {
+on start() {
     let c = true
     println!("{}", if c { 1 } else { "x" })
 }

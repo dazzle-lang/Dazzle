@@ -21,7 +21,7 @@ struct S {
     }
 }
 
-fn main() {
+on start() {
     let x = 1
     #if DEBUG {
         println!("{}", x) // debug only

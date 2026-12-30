@@ -7,7 +7,7 @@ const ZERO: u8 = 128u8 + 128u8
 const AGAIN: u8 = 200u8 + 100u8
 const LETTER = 'a'
 
-fn main() {
+on start() {
     let x: u8 = 44
     println!("{} {}", x / ZERO, x % (200 + 56))
     switch x {

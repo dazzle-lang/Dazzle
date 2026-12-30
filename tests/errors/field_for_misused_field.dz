@@ -11,7 +11,7 @@ struct Other {
     pub a: i32
 }
 
-fn main() {
+on start() {
     let t = Two{ a: 1, b: 2 }
     let o = Other{ a: 1 }
     #for f: Format in Two::fields {

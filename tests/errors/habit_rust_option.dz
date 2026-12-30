@@ -5,4 +5,4 @@ fn first(xs: &List<i32>) -> Option<i32> {
     return xs[0]
 }
 
-fn main() {}
+on start() {}

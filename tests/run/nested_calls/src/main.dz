@@ -21,7 +21,7 @@ struct Named {
     pub name: String
 }
 
-fn main() {
+on start() {
     println!("{}", id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(id(7)))))))))))))))))))))))))
     println!("{}", pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(pair(1, 2), 2), 2), 2), 2), 2), 2), 2), 2), 2), 2), 2))
     // A call in a block, and in a closure, among names of their own.

@@ -29,7 +29,7 @@ fn show(k: i32) {
     println!("{}", k)
 }
 
-fn main() {
+on start() {
     let p = four()
     let mut n = 1
     n += 1

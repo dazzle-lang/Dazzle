@@ -69,7 +69,7 @@ fn last_count<view T: Iterate>(it: Indexed<T>) -> usize {
     return last
 }
 
-fn main() {
+on start() {
     let mut monsters = List<Monster>()
     monsters.push(Monster{ name: String("slime"), hp: 3 })
     monsters.push(Monster{ name: String("bat"), hp: 5 })

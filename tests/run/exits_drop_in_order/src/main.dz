@@ -181,7 +181,7 @@ fn with_a_defer(early: bool) {
     }
 }
 
-fn main() {
+on start() {
     for way in [Way::End, Way::Return, Way::Fail, Way::Pass] {
         println!("{}", way as i32)
         if_let(way) or { e ->

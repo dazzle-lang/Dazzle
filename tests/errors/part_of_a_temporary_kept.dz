@@ -16,7 +16,7 @@ fn row() -> Row {
     return Row{ cells: cells(), id: 7 }
 }
 
-fn main() {
+on start() {
     let k = 1
     let mut kept = List<&i32>()
     let mut ids = List<&i32>()

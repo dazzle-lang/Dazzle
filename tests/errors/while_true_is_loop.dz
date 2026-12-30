@@ -15,7 +15,7 @@ fn spin(limit: i32) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     let go = true
     while go {
         break

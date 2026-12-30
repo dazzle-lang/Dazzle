@@ -45,7 +45,7 @@ fn show(a: (i64, u8)?) {
     }
 }
 
-fn main() {
+on start() {
     let far: i64 = 5000000000
     if let c = pair(true) {
         println!("{} {}", c.0 + far, c.1 / 2)

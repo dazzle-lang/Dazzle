@@ -38,7 +38,7 @@ fn first(p: ^mut u8) -> u8 {
     }
 }
 
-fn main() {
+on start() {
     switch BOSS.state {
         case Idle {
             println!("idle")

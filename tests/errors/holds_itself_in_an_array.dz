@@ -5,6 +5,6 @@ struct A {
     pub kids: [2]A
 }
 
-fn main() {
+on start() {
     let a = A{}
 }

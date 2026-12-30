@@ -61,7 +61,7 @@ fn compared(name: &String) {
     println!("{} {} {} {} {} {}", strings[0] == name, name != strings[1], strings[1] > name, name <= strings[0], mine == name, name == mine)
 }
 
-fn main() {
+on start() {
     next_text()
     literal_indices()
     nested()

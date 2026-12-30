@@ -17,7 +17,7 @@ fn named(kind: i64) -> const &str {
     }
 }
 
-fn main() {
+on start() {
     let a: i64 = c::MASK
     println!("{} {} {}", a, c::BIG as i64, WIDE)
 

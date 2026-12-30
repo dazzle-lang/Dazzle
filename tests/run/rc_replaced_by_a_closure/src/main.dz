@@ -110,7 +110,7 @@ fn depth(h: &Rc<Bag>) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     println!("by a closure given to a function")
     let mut a = bag(1)
     if let &b = a {

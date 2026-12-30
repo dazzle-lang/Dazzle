@@ -8,7 +8,7 @@ fn text_len(c: &cstr) -> usize {
     return (c as &str).byte_len
 }
 
-fn main() {
+on start() {
     let name: &str = "hero"
     let c = String::from(name).as_cstr()
     println!("{}", text_len(c))

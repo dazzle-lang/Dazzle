@@ -9,6 +9,6 @@ fn levels(x: u8) -> u8 {
     return s[1]
 }
 
-fn main() {
+on start() {
     println!("{}", levels(1))
 }

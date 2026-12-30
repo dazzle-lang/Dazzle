@@ -11,7 +11,7 @@ fn find(n: i32) -> (const &str)? {
     }
 }
 
-fn main() {
+on start() {
     let mut t = String("a text that is long enough for the heap")
     let v = find(0) or t.as_str()
     t = String("x")

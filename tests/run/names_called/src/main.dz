@@ -42,7 +42,7 @@ fn generic<T>(act: fn(T) -> T, x: T) -> T {
     return act(x)
 }
 
-fn main() {
+on start() {
     println!("{}", act(10))
     println!("{}", parameter(twice))
     println!("{}", other_arguments(twice))

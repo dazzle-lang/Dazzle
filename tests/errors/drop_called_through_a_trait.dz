@@ -15,7 +15,7 @@ fn end_any(v: &mut Drop) {
     v.drop()
 }
 
-fn main() {
+on start() {
     let mut s = String()
     let mut t = String()
     end(&mut s)

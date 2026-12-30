@@ -137,7 +137,7 @@ fn in_a_loop() {
     }
 }
 
-fn main() {
+on start() {
     named()
     of_two()
     through_a_slice()

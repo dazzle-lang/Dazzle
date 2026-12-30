@@ -6,4 +6,4 @@ fn parse(text: &str) -> Result<i32, String> {
     return 1
 }
 
-fn main() {}
+on start() {}

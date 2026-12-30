@@ -9,6 +9,6 @@ macro m -> expr {
     expand { 1 }
 }
 
-fn main() {
+on start() {
     println!("{}", m!(1 + 2))
 }

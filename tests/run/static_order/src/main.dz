@@ -49,7 +49,7 @@ static THIRD: Later = Later{}
 
 static COUNT: i32 = 3
 
-fn main() {
+on start() {
     println!("FIRST saw {} item(s)", FIRST.p.n)
     println!("SECOND holds {} item(s), the first {}", SECOND.items.len(), SECOND.items[0])
     println!("THIRD saw FIRST see {}", THIRD.w.n)

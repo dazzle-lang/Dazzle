@@ -13,6 +13,6 @@ fn load(get: #[main_thread] fn(i32) -> i32) -> i32 {
     return get(1)
 }
 
-fn main() {
+on start() {
     println!("{}", load(loader))
 }

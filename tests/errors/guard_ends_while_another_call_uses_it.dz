@@ -35,7 +35,7 @@ fn frame(t: &mut Texture) lends t {
     }
 }
 
-fn main() {
+on start() {
     let mut t = Texture{}
     frame(&mut t)
 }

@@ -18,7 +18,7 @@ impl Sink for Bag {
     }
 }
 
-fn main() {
+on start() {
     let mut bag = Bag{}
     bag.put(String::from("one"))
 }

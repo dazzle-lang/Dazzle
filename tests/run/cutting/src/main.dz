@@ -35,7 +35,7 @@ fn print_words(text: &str) {
     }
 }
 
-fn main() {
+on start() {
     // A `List`: both ends, either end left out, and a writable part that writes through.
     let mut xs = List<i32>()
     for v in 0..6 {

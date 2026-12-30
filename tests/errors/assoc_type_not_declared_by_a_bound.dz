@@ -7,4 +7,4 @@ fn size_of_first<T: Iterate>(it: &mut T) -> T::Size {
     return it.get()
 }
 
-fn main() {}
+on start() {}

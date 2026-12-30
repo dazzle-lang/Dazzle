@@ -94,20 +94,49 @@ Every file in `game/src/**` is part of module `game`. It sees every other file's
 module-visible declarations without importing anything. Moving `player.dz` from
 `gameplay/` to `entities/` changes nothing anywhere, which is the point.
 
-**A program starts at `main`**, a function of the root project's module, once its statics are built:
-`fn main()`, or `fn main() !-> void` for one that can fail. A `main` that fails prints its error and
-where it was made to standard error, drops what it holds and the statics, and the program's exit code
-is 1; one that ends any other way gives 0. `main` takes no arguments and gives no value: what the
-program was started with is `Process::args()`, and `Process::exit(code)` ends it with another code
-(§14.4). A `main` of any other form is an error (`DZ0546`), and so is one that can fail in a library,
-whose init runs it and has nobody to tell (§15.5). (D-0210)
+**A program is its events**, written in the root project's module: `on start` makes what the program
+keeps, its **state**, and `on tick` is lent it, again and again, until it says to stop. (D-0282)
 
 ```dz
-fn main() !-> void {
-    let config = File::read_text(&Path("game.toml")) or return
-    println!("{}", config)
+struct Shop {
+    pub orders: List<String> = List<String>()
+}
+
+on start() -> Shop {
+    println!("open")
+    return Shop{}
+}
+
+on tick(shop: &mut Shop) -> Flow {
+    shop.orders.push(String("tea"))
+    println!("{} orders", shop.orders.len())
+    if shop.orders.len() == 3 {
+        return .Stop
+    }
+    return .Continue
+}
+
+impl Drop for Shop {
+    fn drop(&mut self) {
+        println!("closed")
+    }
 }
 ```
+
+- **`on start`** runs once, when the statics are built. What it gives back is the state, of any type that
+  holds no reference; it may give nothing. It takes no arguments: what the program was started with is
+  `Process::args()` (§14.4). With no `on tick` beside it the program ends when it returns, as a tool does.
+- **`on tick`** takes the state as `&mut`, or nothing where there is none, and gives back a `Flow`: `.Continue`
+  or `.Stop`. It says nothing in a `kills` clause of what it ends in the state, which nothing else looks at.
+- **The end** is the state's drop, then the statics'. There is no event for it: `impl Drop` is it (§6.1).
+- **An `on start` that can fail** is written `on start() !-> Shop`, or `!-> void`. A failure prints its error and
+  where it was made to standard error, and the program's exit code is 1; one that ends any other way gives 0,
+  and `Process::exit(code)` ends it with another code. `on tick` cannot fail: it handles the error.
+
+No code calls an event, so it is never `pub`, and each has one handler. `on` is a name everywhere else. An event
+by another name, of another form, or in a module that is not the program's is an error (`DZ0938`). A library
+that C uses may have an `on start` that gives nothing and cannot fail, which its init runs (§15.5), and no
+`on tick`. `fn main`, where a program started until r538, is an error (`DZ0939`), and `dz fix` rewrites it.
 
 **`dazzle` says which versions of Dazzle a module is for**, and one read by another is an error
 (`DZ0011`), before anything else is said of the program. `"0.5"` is 0.5.0 or

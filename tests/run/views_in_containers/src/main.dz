@@ -52,7 +52,7 @@ fn strongest(units: &List<Unit>) -> List<&Unit> in units@* {
     return out
 }
 
-fn main() {
+on start() {
     let line = String("go north then go east")
     let mut parts = words(line.as_str())
     println!("{} words, first {}, last {}", parts.len(), parts[0], parts[parts.len() - 1])

@@ -15,7 +15,7 @@ fn wants_eq<T: Eq>(a: &T, b: &T) -> bool {
     return a == b
 }
 
-fn main() {
+on start() {
     let a = [Plain{}, Plain{}]
     println!("{}", a == a)
     let nested = [[Plain{}], [Plain{}]]

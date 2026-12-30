@@ -13,7 +13,7 @@ fn both(a: &mut List<i32>, b: &mut List<i32>) kills a@items, b@items lends a, b 
     }
 }
 
-fn main() {
+on start() {
     let f: fn(a: &mut List<i32>, b: &mut List<i32>) kills (a@items, b@items) = both
     let mut a = List<i32>()
     let mut b = List<i32>()

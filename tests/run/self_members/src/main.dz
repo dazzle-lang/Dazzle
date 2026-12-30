@@ -157,7 +157,7 @@ struct Point {
     const STEP: i32 = 7
 }
 
-fn main() {
+on start() {
     let n = Node::new()
     println!("{} {} {} {}", n.n, n.other().n, n.stepped(), Node::bytes())
     println!("{} {} {}", n.flip().n, n.twice().n, Node::start().n)

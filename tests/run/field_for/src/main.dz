@@ -169,7 +169,7 @@ struct Stats {
     }
 }
 
-fn main() {
+on start() {
     let mut u = User("ada", Point{ x: 1, y: 2 })
     let mut out = String()
     u.describe(&mut out)

@@ -12,7 +12,7 @@ fn work(n: &mut i32) {
     n += 1
 }
 
-fn main() {
+on start() {
     let node = Rc<Node>(Node{ next: null })
     let mut n = 0
     parallel {

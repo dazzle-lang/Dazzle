@@ -22,7 +22,7 @@ fn project(name: &str, body: &str) -> PathBuf {
     .unwrap();
     std::fs::write(
         dir.join("src/main.dz"),
-        format!("fn s(x: i32) -> i32 {{\n    return {body}\n}}\n\nfn main() {{\n    println!(\"{{}}\", s(1))\n}}\n"),
+        format!("fn s(x: i32) -> i32 {{\n    return {body}\n}}\n\non start() {{\n    println!(\"{{}}\", s(1))\n}}\n"),
     )
     .unwrap();
     dir
@@ -84,12 +84,12 @@ fn long_sums_build() {
         [("i32", "1", "1000"), ("u8", "3", "184"), ("i64", "-2", "-2000"), ("f64", "0.5", "500")]
     {
         let main =
-            sum(ty, 1000) + &format!("fn main() {{\n    println!(\"{{}}\", s({given}))\n}}\n");
+            sum(ty, 1000) + &format!("on start() {{\n    println!(\"{{}}\", s({given}))\n}}\n");
         assert_eq!(prints(&format!("sum_{ty}"), &main).trim(), answer);
     }
     let any = (0..500).map(|n| format!("x == {}", n * 2)).collect::<Vec<_>>().join(" || ");
     let main = format!(
-        "fn s(x: i32) -> bool {{\n    return {any}\n}}\nfn main() {{\n    println!(\"{{}} {{}}\", s(998), s(999))\n}}\n"
+        "fn s(x: i32) -> bool {{\n    return {any}\n}}\non start() {{\n    println!(\"{{}} {{}}\", s(998), s(999))\n}}\n"
     );
     assert_eq!(prints("any", &main).trim(), "true false");
 }
@@ -98,7 +98,7 @@ fn long_sums_build() {
 fn a_long_chain_of_else_ifs_builds() {
     let body = chain(400, |n| format!("x == {n}"), "-1");
     let main = format!(
-        "fn s(x: i32) -> i32 {{\n    let mut r = 0\n    {body}\n    return r\n}}\nfn main() {{\n    println!(\"{{}} {{}} {{}}\", s(0), s(377), s(400))\n}}\n"
+        "fn s(x: i32) -> i32 {{\n    let mut r = 0\n    {body}\n    return r\n}}\non start() {{\n    println!(\"{{}} {{}} {{}}\", s(0), s(377), s(400))\n}}\n"
     );
     assert_eq!(prints("elses", &main).trim(), "0 377 -1");
 }
@@ -109,7 +109,7 @@ fn a_long_chain_of_else_ifs_builds() {
 fn a_long_chain_drops_what_each_condition_made() {
     let body = chain(200, |n| format!("made({n}) != none && x == {n}"), "-1");
     let main = format!(
-        "struct Loud {{\n    pub id: i32\n}}\n\nimpl Drop for Loud {{\n    fn drop(&mut self) {{\n        print!(\"{{}} \", id)\n    }}\n}}\n\nfn made(n: i32) -> Loud? {{\n    return Loud{{ id: n }}\n}}\n\nfn s(x: i32) -> i32 {{\n    let mut r = 0\n    {body}\n    return r\n}}\n\nfn main() {{\n    for x in [0, 150, 200] {{\n        println!(\"= {{}}\", s(x))\n    }}\n}}\n"
+        "struct Loud {{\n    pub id: i32\n}}\n\nimpl Drop for Loud {{\n    fn drop(&mut self) {{\n        print!(\"{{}} \", id)\n    }}\n}}\n\nfn made(n: i32) -> Loud? {{\n    return Loud{{ id: n }}\n}}\n\nfn s(x: i32) -> i32 {{\n    let mut r = 0\n    {body}\n    return r\n}}\n\non start() {{\n    for x in [0, 150, 200] {{\n        println!(\"= {{}}\", s(x))\n    }}\n}}\n"
     );
     let ran = |last: i32, r: i32| {
         (0..=last).rev().map(|n| format!("{n} ")).collect::<String>() + &format!("= {r}\n")
@@ -121,7 +121,7 @@ fn a_long_chain_drops_what_each_condition_made() {
 fn a_text_switch_of_four_hundred_cases_builds() {
     let cases: String = (0..400).map(|n| format!("        case \"k{n}\" {{ {n} }}\n")).collect();
     let main = format!(
-        "fn s(x: &str) -> i32 {{\n    return switch x {{\n{cases}        default {{ -1 }}\n    }}\n}}\nfn main() {{\n    println!(\"{{}} {{}} {{}}\", s(\"k0\"), s(\"k377\"), s(\"none\"))\n}}\n"
+        "fn s(x: &str) -> i32 {{\n    return switch x {{\n{cases}        default {{ -1 }}\n    }}\n}}\non start() {{\n    println!(\"{{}} {{}} {{}}\", s(\"k0\"), s(\"k377\"), s(\"none\"))\n}}\n"
     );
     assert_eq!(prints("text", &main).trim(), "0 377 -1");
 }
@@ -147,7 +147,7 @@ fn a_source_nested_far_too_deep_is_one_error() {
     ];
     for (name, body) in sources {
         let dir = project(&format!("too_{name}"), "x");
-        let main = format!("fn main() {{\n{body}    let mut = 5\n}}\n");
+        let main = format!("on start() {{\n{body}    let mut = 5\n}}\n");
         std::fs::write(dir.join("src/main.dz"), main).unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_dz")).arg("check").arg(&dir).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr);

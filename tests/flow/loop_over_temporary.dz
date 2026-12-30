@@ -46,7 +46,7 @@ fn fine() -> String {
     return String::from("none")
 }
 
-fn main() {
+on start() {
     let k = String::from("k")
     println!("{} {} {} {}", escapes(&k), word_escapes(&k), words(), fine())
 }

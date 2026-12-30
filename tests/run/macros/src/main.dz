@@ -304,7 +304,7 @@ fn grouped() {
     then_say!(if p.a > 2 { println!("above") } else { println!("below") }, "and after")
 }
 
-fn main() {
+on start() {
     let a = 3
     let b = 9
     println!("{} {}", max!(a, b), max3!(4, a, 2))

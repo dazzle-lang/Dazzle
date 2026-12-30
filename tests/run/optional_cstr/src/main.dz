@@ -8,7 +8,7 @@ fn length(s: (&cstr)?) -> i32 {
     return -1
 }
 
-fn main() {
+on start() {
     let absent: (&cstr)? = none
     let named: &cstr = "named"
     let owned = String::from("owned text")

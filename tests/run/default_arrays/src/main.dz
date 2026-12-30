@@ -21,7 +21,7 @@ struct Grid {
     pub pairs:   [2](i32, Tile)
 }
 
-fn main() {
+on start() {
     let g = Grid{}
     println!("{} {} {}", g.cells[15] == .Empty, g.deep[1][2] == .Empty, g.numbers[2][3])
     println!("{} {} {} {}", g.maybe[1] == none, g.calls[1] == none, g.at[1] == null, g.pairs[1].1 == .Empty)

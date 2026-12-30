@@ -20,7 +20,7 @@ struct Button : Panel {
 struct Toggle : Button {
 }
 
-fn main() {
+on start() {
     println!("{}", Button::make())
     println!("{}", Toggle::make())
     println!("{}", Button::WIDTH)

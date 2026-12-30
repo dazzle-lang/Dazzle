@@ -29,7 +29,7 @@ struct World {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World()
     parallel {
         bump(w.sneaky<A>())

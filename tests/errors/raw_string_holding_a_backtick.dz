@@ -10,4 +10,4 @@ const FRAG: &str = `
 out vec4 color;
 `
 
-fn main() {}
+on start() {}

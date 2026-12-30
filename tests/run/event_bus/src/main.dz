@@ -173,7 +173,7 @@ fn unit(name: &str, hp: i32, items: &[]&str) -> Unit {
     return Unit{ name: String(name), hp: hp, bag: bag }
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     w.units.push(unit("goblin king of the deep", 10, ["sword"]))
     w.units.push(unit("knight", 30, ["shield", "helmet of the long name"]))

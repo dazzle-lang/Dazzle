@@ -6,7 +6,7 @@ fn pick(xs: &List<i32>, i: usize) -> i32 {
     return v
 }
 
-fn main() {
+on start() {
     let mut xs: List<i32>
     xs.push(4)
     println!("{}", pick(&xs, 0))

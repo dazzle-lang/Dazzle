@@ -31,4 +31,4 @@ pub struct Button : Widget {
 
 pub fn first(of: &List<String>) -> &str
 
-fn main() {}
+on start() {}

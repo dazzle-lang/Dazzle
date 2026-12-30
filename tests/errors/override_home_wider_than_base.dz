@@ -30,6 +30,6 @@ fn grab() -> String {
     return first(&mut d)
 }
 
-fn main() {
+on start() {
     println!("{}", grab())
 }

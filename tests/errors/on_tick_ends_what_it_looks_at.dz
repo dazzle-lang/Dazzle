@@ -1,0 +1,14 @@
+// `on tick` says nothing of what it ends in the state, but a reference its own body holds into it
+// is held to the rules as anywhere (spec §3.1, §6.7).
+// expect: DZ0413
+
+on start() -> List<String> {
+    return [String("a")]
+}
+
+on tick(names: &mut List<String>) -> Flow {
+    let first = &names[0]
+    names.push(String("b"))
+    println!("{}", first)
+    return .Stop
+}

@@ -16,7 +16,7 @@ enum Step {
 
 fn take(r: Res) {}
 
-fn main() {
+on start() {
     let r = Res{ n: 1 }
     let s = Step::Go
     switch s {

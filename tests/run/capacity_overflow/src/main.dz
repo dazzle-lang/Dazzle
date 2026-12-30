@@ -241,7 +241,7 @@ fn fine() {
     println!("{}", "ab".repeat(3))
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     if args.len() < 2 {
         fine()

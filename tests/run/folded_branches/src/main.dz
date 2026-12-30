@@ -23,6 +23,6 @@ fn kind<T>() -> i32 {
     return n
 }
 
-fn main() {
+on start() {
     println!("{} {}", kind<i32>(), kind<String>())
 }

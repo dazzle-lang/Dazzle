@@ -133,7 +133,7 @@ fn wrap<T>(x: T) -> Choice<T> in x@home {
     return Choice::One{ value: x }
 }
 
-fn main() {
+on start() {
     // Copies cannot change the array; `&mut` does.
     let mut xs = [1, 2, 3]
     for &mut x in xs {

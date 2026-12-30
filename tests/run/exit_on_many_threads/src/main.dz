@@ -12,7 +12,7 @@ fn stop() {
     Process::exit(0)
 }
 
-fn main() {
+on start() {
     println!("all of them end it")
     for _ in 0..THREADS {
         let _t = spawn(stop)

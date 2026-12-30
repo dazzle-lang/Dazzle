@@ -18,7 +18,7 @@ fn both(a: &mut i64, b: &i64, out: &mut i64) lends a, out {
     }
 }
 
-fn main() {
+on start() {
     let mut x: i64 = 0
     let mut out: i64 = 0
     both(&mut x, &x, &mut out)

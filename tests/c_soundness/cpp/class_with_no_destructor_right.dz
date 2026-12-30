@@ -9,7 +9,7 @@ fn doubled(v: &mut c::V2) {
     c::doubled(&mut v)
 }
 
-fn main() {
+on start() {
     let mut g = c::Plain{ p: null, n: 7 }
     let n = &g.n
     g.grow()

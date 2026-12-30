@@ -155,7 +155,7 @@ fn ignored() {
     line("a function value's")
 }
 
-fn main() {
+on start() {
     arrays()
     print!("{} ", first().n)
     line("returned from the loop")

@@ -12,7 +12,7 @@ fn run(f: fn(a: &mut List<i32>) lends a, xs: &mut List<i32>) {
     f(&mut xs)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     run(bump, &mut xs)
 }

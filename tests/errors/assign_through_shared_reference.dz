@@ -6,7 +6,7 @@ fn set(x: &i32) {
     x = 1
 }
 
-fn main() {
+on start() {
     let n = 0
     set(&n)
 }

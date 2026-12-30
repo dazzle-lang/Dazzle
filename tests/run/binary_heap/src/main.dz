@@ -52,7 +52,7 @@ fn drain(heap: &mut BinaryHeap<i32>) -> String kills heap@items {
     return out
 }
 
-fn main() {
+on start() {
     let mut heap = BinaryHeap<i32>()
     println!("empty: {} {}", heap.is_empty(), heap.len())
     println!("pop on empty: {}", heap.pop() == none)

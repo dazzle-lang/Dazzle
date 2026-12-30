@@ -28,7 +28,7 @@ fn every_mistake_is_one_diagnostic_wherever_it_is_written() {
         |&(layout, context_name, context, mistake, body, code)| {
             let name = format!("{mistake}_in_{context_name}");
             let dir = std::env::temp_dir().join(format!("dz_matrix_{layout:?}_{name}"));
-            let code_text = format!("{}\n\nfn main() {{\n}}\n", place(context, &name, body));
+            let code_text = format!("{}\n\non start() {{\n}}\n", place(context, &name, body));
             let root = write_project(&dir, layout, &code_text);
             let analysis = dz_driver::analyse(&root);
             let got: Vec<&str> = analysis

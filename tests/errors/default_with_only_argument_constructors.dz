@@ -9,7 +9,7 @@ struct Sized {
     }
 }
 
-fn main() {
+on start() {
     let s: Sized
     println!("{}", s.n)
 }

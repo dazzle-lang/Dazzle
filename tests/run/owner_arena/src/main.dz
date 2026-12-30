@@ -53,7 +53,7 @@ struct Renderer {
     }
 }
 
-fn main() {
+on start() {
     let mut r = Renderer()
     for frame in 0..50 {
         r.begin()

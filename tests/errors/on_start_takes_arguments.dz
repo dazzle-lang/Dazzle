@@ -1,0 +1,6 @@
+// `on start` is called with nothing (spec §3.1): what the program was given is `Process`'s.
+// expect: DZ0938
+
+on start(args: &[]&str) {
+    println!("{}", args.len)
+}

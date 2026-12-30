@@ -80,7 +80,7 @@ fn beside_constants(ZERO: i32, HUGE: u8) -> i32 {
     return 7 % ZERO + 8 / (ZERO - 1)
 }
 
-fn main() {
+on start() {
     println!("{}", locals())
     println!("{}", parameters(1, "outer"))
     println!("{}", loops())

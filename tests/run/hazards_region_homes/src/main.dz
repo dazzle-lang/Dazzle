@@ -17,7 +17,7 @@ union Named {
     Nothing {}
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     {
         let mut xs = List<String>()

@@ -1,7 +1,7 @@
 // expect: DZ0413
 // `fill` replaces every element, dropping the text a view of one points into (spec §6.7,
 // §14.4, T-0386).
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String::from("a string long enough to be kept on the heap"))
     let first = names[0].as_str()

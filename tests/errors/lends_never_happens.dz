@@ -15,7 +15,7 @@ fn twice(a: &mut i32, b: &mut i32, c: &mut i32) lends a, b, c {
     c += 1
 }
 
-fn main() {
+on start() {
     let mut a = 0
     let mut b = 0
     let mut c = 0

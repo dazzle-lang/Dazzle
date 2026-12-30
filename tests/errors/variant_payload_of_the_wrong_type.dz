@@ -7,6 +7,6 @@ union Choice<T> {
     Neither {}
 }
 
-fn main() {
+on start() {
     let c = Choice<i32>::One{ value: 1.5 }
 }

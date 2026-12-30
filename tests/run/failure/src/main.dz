@@ -78,7 +78,7 @@ fn pair() -> (i32, const &str) {
     return (7, "seven")
 }
 
-fn main() {
+on start() {
     // §9.6: fall back and keep going.
     println!("fallback: {} {}", halve(8) or -1, halve(7) or -1)
     println!("propagated: {} {}", quarter(8) or -1, quarter(6) or -1)

@@ -22,7 +22,7 @@ fn count(c: &Choice<Res>) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     let c = Choice<Res>::Neither
     println!("{}", count(&c))
 }

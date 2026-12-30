@@ -75,7 +75,7 @@ fn bump() -> i32 {
     return lib::gui::frames
 }
 
-fn main() {
+on start() {
     let f: i32 = bump()
     let s: f32 = lib::scale
     println!(\"{} {}\", f, s)
@@ -92,7 +92,7 @@ fn bump() {
     lib::gui::frames += 1
 }
 
-fn main() {
+on start() {
     bump()
 }
 ";
@@ -109,7 +109,7 @@ fn bump() {
     }
 }
 
-fn main() {
+on start() {
     bump()
 }
 ";
@@ -120,7 +120,7 @@ fn main() {
 #[test]
 fn a_const_with_no_value_is_left_out_saying_why() {
     let source = "\
-fn main() {
+on start() {
     let n = lib::gui::later
 }
 ";

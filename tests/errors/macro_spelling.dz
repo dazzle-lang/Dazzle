@@ -21,7 +21,7 @@ macro constant -> decl {
 
 constant!(ANSWER = 42)
 
-fn main() {
+on start() {
     println!("{}", #twice(4))
     #log("hello")
 }

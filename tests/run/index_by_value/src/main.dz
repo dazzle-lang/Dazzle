@@ -32,7 +32,7 @@ impl IndexMut<Cell> for Board {
     }
 }
 
-fn main() {
+on start() {
     let mut b = Board()
     let c = Cell{ x: 1, y: 2 }
     b[c] = 5

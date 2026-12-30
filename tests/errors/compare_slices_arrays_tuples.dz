@@ -8,7 +8,7 @@ fn slices(a: &[]i32, b: &[]i32) -> bool {
     return a < b || a == b
 }
 
-fn main() {
+on start() {
     let xs = [1, 2]
     println!("{}", slices(&xs[0..1], &xs[0..2]))
     println!("{}", [1, 2] < [1, 3])

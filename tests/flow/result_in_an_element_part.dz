@@ -45,7 +45,7 @@ fn through_a_field() {
     println!("{}", t)
 }
 
-fn main() {
+on start() {
     legal()
     after_a_push()
     through_a_field()

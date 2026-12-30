@@ -12,7 +12,7 @@ fn first(xs: &[]i32?) -> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     let xs: [3]i32? = [1, none, 3]
     println!("{}", first(xs))
 }

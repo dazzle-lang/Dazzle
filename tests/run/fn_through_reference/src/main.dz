@@ -86,7 +86,7 @@ fn both(fs: &List<fn(i32) !-> i32>, n: i32) !-> i32 {
     return fs[0](fs[0](n) or return)
 }
 
-fn main() {
+on start() {
     let mut fs = List<fn(i32) -> i32>()
     fs.push(add)
     fs.push(double)

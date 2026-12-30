@@ -28,7 +28,7 @@ fn note(s: &str) kills LATE.lines@items {
     LATE.lines.push(String::from(s))
 }
 
-fn main() {
+on start() {
     note("one line long enough to need the heap")
     EARLY.n = 1
     println!("main done")

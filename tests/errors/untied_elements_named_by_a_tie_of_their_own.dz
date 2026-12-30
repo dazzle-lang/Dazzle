@@ -39,7 +39,7 @@ impl Drop for Names {
     }
 }
 
-fn main() {
+on start() {
     let mut names = Names{}
     let t = names.text(0)
     names.replace(0, String::from("x"))

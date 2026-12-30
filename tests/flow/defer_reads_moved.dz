@@ -73,7 +73,7 @@ fn inner_scope() {
     take(name)
 }
 
-fn main() {
+on start() {
     moved_before_it_runs()
     two_ways_out(false)
     in_a_loop()

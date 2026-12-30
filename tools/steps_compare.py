@@ -152,7 +152,7 @@ def walks():
             for get, change in itertools.product(m.GETS, m.CHANGES):
                 body = m.function(f"{way}_{place}_{get}_{change}", place, get, change, way)
                 text += body or ""
-            yield f"{way}_{place}", text + "fn main() {}\n"
+            yield f"{way}_{place}", text + "on start() {}\n"
 
 
 def ties():

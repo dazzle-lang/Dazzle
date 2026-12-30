@@ -35,7 +35,7 @@ fn rows() -> Rows {
     return r
 }
 
-fn main() {
+on start() {
     let mut r = rows()
     let a = &r[0][0]
     r.items.clear()

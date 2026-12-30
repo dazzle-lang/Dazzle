@@ -36,7 +36,7 @@ fn given(item: Noisy?) -> i32 {
     return taken.id
 }
 
-fn main() {
+on start() {
     let text: String? = String("text")
     if text == none {
         println!("empty")

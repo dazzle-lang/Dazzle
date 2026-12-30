@@ -61,7 +61,7 @@ fn upper_slowly(t: &str) -> String {
     return out
 }
 
-fn main() {
+on start() {
     let mut rng = Rng{ state: 1460 }
     let mut found = 0
     for _ in 0..20000 {

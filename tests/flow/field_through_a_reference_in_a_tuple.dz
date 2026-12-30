@@ -5,7 +5,7 @@ struct Player {
     pub goals: i32
 }
 
-fn main() {
+on start() {
     let x = Player{ goals: 1 }
     let y = Player{ goals: 2 }
     let mut all = List<(i32, &Player)>()

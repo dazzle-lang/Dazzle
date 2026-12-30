@@ -53,7 +53,7 @@ fn add(a: i32, b: i32) -> i32 {
     return a + b                     // a function's result is always `return`ed
 }
 
-fn main() {
+on start() {
     let x = 2                        // i32
     let mut total: i64 = 0           // `mut` to change it
     for i in 0..LIMIT {
@@ -112,7 +112,7 @@ struct Point {
     pub y: f32
 }
 
-fn main() {
+on start() {
     let mut c = Counter("door")
     c.hit()
     let p = Point{ x: 1.0, y: 2.0 }      // a literal, for a struct with no constructor
@@ -130,7 +130,7 @@ fn consume(s: String) {
     println!("{}", s)
 }
 
-fn main() {
+on start() {
     let a = String("text")
     consume(a.clone())       // a copy
     consume(a)               // `a` is moved here and gone
@@ -142,7 +142,7 @@ fn consume(s: String) {
     println!("{}", s)
 }
 
-fn main() {
+on start() {
     let a = String("text")
     consume(a)
     consume(a)
@@ -166,7 +166,7 @@ fn first(xs: &List<i32>) -> &i32 in xs@items {
     return &xs[0]                  // the result is in `xs`'s elements
 }
 
-fn main() {
+on start() {
     let mut x = 1
     bump(&mut x)
     let mut xs = List<i32>()
@@ -193,7 +193,7 @@ fn fill(xs: &mut List<i32>) kills xs@items {     // `push` may reallocate `xs`
     xs.push(1)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     fill(&mut xs)
     println!("{}", xs.len())
@@ -201,7 +201,7 @@ fn main() {
 ```
 
 ```dz error=DZ0413
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let first = &xs[0]
@@ -236,7 +236,7 @@ fn record(log: &mut Log) kills log@lines {     // passed on: the caller says it 
     log.add("started")
 }
 
-fn main() {
+on start() {
     let mut log = Log()
     record(&mut log)
     println!("{}", log.len())
@@ -261,7 +261,7 @@ fn find(xs: &List<i32>, want: i32) -> usize? {
     return none
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(4)
     xs.push(5)
@@ -298,7 +298,7 @@ fn quarter(n: i32) !-> i32 {
     return half(h) or return
 }
 
-fn main() {
+on start() {
     let a = quarter(8) or 0
     let b = quarter(6) or { e ->
         println!("failed: {}", e.message)
@@ -310,8 +310,34 @@ fn main() {
 ```
 
 `or` takes a value, a block `{ … }` or `{ e -> … }`, `return`, `continue`, `break`,
-`panic!(…)`, `unreachable` or `ignore`. `main` may fail too, `fn main() !-> void`: its error is
+`panic!(…)`, `unreachable` or `ignore`. `on start` may fail too, `on start() !-> void`: its error is
 printed, and the exit code is 1.
+
+## A program that keeps running
+
+`on start` alone runs once. A game or a server gives back its state from it, and `dz` calls `on tick`
+with that state again and again, until it answers `.Stop`. The state's `drop` is the end. There is no `fn main`.
+
+```dz
+struct Game {
+    pub frames: i32 = 0
+}
+
+on start() -> Game {
+    return Game{}
+}
+
+on tick(game: &mut Game) -> Flow {
+    game.frames += 1
+    if game.frames == 3 {
+        return .Stop
+    }
+    return .Continue
+}
+```
+
+`dz dev` runs such a program and stays: `dz dev reload`, from another terminal, builds what has changed, puts
+it in between two ticks with the state kept, and prints the build's errors or what became of it.
 
 ## Enums, unions and `switch`
 
@@ -352,7 +378,7 @@ fn color(t: Team) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     let team = Team::Blue
     switch team {
         case Red {
@@ -397,7 +423,7 @@ fn total<T: Area>(xs: &List<T>) -> f32 {
     return sum
 }
 
-fn main() {
+on start() {
     let mut xs = List<Square>()
     xs.push(Square{ side: 2.0 })
     println!("{}", total(&xs))
@@ -414,7 +440,7 @@ fn shout(name: &str) -> String {
     return format!("{}!", name)
 }
 
-fn main() {
+on start() {
     let mut s = String("Dazzle")
     s += " primer"                         // appends: a `&str`, a `String` (`format!(…)`) or a `char`
     if s.as_str() == "Dazzle primer" {     // `==` compares the text
@@ -428,7 +454,7 @@ fn main() {
 ## Collections
 
 ```dz
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(3)
     xs.push(1)
@@ -473,7 +499,7 @@ struct Sprite {
     pub texture: Rc<Texture>
 }
 
-fn main() {
+on start() {
     let shared = Rc<Texture>(Texture{ id: 7 })
     let a = Sprite{ texture: shared.clone() }
     if let &t = a.texture {
@@ -498,7 +524,7 @@ fn total(xs: &List<i32>, out: &mut i32) {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     for i in 0..1000 {
         xs.push(i)
@@ -528,7 +554,7 @@ fn doubles() {
     assert(double(2) == 4)
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## C and C++
@@ -563,7 +589,7 @@ import  = ["SDL3/SDL.h"]
 
 SDL2's `SDL.h` renames `main` to `SDL_main` unless `SDL_MAIN_HANDLED` is defined, and a
 Dazzle program's `main` is C too, so the link fails. Define it for the program's C, and
-call `SDL_SetMainReady()` first in `main`, before `SDL_Init`:
+call `SDL_SetMainReady()` first in `on start`, before `SDL_Init`:
 
 ```text
 [cpp]

@@ -46,7 +46,7 @@ fn drift(vel: Write<Velocity>, pos: Read<Position>) {
     vel.m_set[0].dx += pos.m_set[0].x
 }
 
-fn main() {
+on start() {
     let mut w = World()
     parallel {
         physics(w.write<Position>(), w.read<Velocity>())

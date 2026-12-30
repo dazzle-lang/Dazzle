@@ -14,7 +14,7 @@ fn keep(a: &mut List<i32>, b: &Rc<List<i32>>) kills a@items {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(42)
     let mut rc = Rc<List<i32>>(xs)

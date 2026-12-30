@@ -16,7 +16,7 @@ impl Drop for Window {
     }
 }
 
-fn main() {
+on start() {
     let windows: [4]Window
     parallel for w in windows {
         println!("{}", w.id)

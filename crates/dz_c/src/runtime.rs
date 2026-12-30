@@ -16,6 +16,7 @@ pub const RT_C: &str = concat!(
     include_str!("runtime/workers.c"),
     include_str!("runtime/clock_and_pages.c"),
     include_str!("runtime/profile.c"),
+    include_str!("runtime/hot.c"),
 );
 
 /// The prototype of native `name`, for the program's file; `None` for one not written yet.

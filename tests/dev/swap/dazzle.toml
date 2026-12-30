@@ -1,0 +1,15 @@
+[module]
+name    = "swap"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "device" }
+
+[cpp.libs.device]
+root         = "vendor"
+include_dirs = ["."]
+sources      = ["device.c"]
+import       = ["device.h"]
+keeps        = []
+thread_safe  = true

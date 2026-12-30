@@ -178,7 +178,7 @@ fn stored_functions(rc: &Rc<Unit>) {
     }
 }
 
-fn main() {
+on start() {
     let unit =Rc<Unit>(Unit{ name: String::from("a long enough name to live on the heap"), hits: 0 })
     KEPT = unit.clone()
     renamed_through_a_clone(&unit)

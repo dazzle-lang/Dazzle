@@ -39,4 +39,4 @@ macro machine -> decl {
     }
 }
 
-fn main() {}
+on start() {}

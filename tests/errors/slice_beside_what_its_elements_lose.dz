@@ -49,7 +49,7 @@ fn run(f: view fn()) {
     f()
 }
 
-fn main() {
+on start() {
     let mut xs = List<String>()
     xs.push(format!("one"))
     let mut ys = xs.clone()

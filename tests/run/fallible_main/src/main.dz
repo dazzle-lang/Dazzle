@@ -15,7 +15,7 @@ fn number(s: &str) !-> i32 {
     return n as i32
 }
 
-fn main() !-> void {
+on start() !-> void {
     let held = Held{ n: 1 }
     let n = number("41") or return
     if n == 0 {

@@ -89,7 +89,7 @@ fn outlives(k: i32) {
     println!("{} {} {} {}", m[0] or 9, m[1] or 9, kept[0], kept[1])
 }
 
-fn main() {
+on start() {
     outlives(1)
     println!("{} {} {} {}", NEST[1][1], BYTES[0], BYTES[1], FLOATS[0])
     println!("{} {} {} {}", BOTH[0] or 9, BOTH[1] or 9, KINDS[0] as i32, NAMES[1])

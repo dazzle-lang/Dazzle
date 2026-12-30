@@ -267,7 +267,7 @@ fn shared_cases() {
     }
 }
 
-fn main() {
+on start() {
     let (out, back) = channel<Loud>()
     {
         let _b = put_or_back(1, mk(1))

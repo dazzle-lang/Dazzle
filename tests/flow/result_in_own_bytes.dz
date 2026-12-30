@@ -111,7 +111,7 @@ fn text_after_it_grows() {
     println!("{}", t)
 }
 
-fn main() {
+on start() {
     legal()
     element_held_across_a_push()
     wider_than_its_own()

@@ -122,6 +122,6 @@ fn outlives_store() -> usize {
     return 0
 }
 
-fn main() {
+on start() {
     println!("{} {}", outlives_holder(), outlives_store())
 }

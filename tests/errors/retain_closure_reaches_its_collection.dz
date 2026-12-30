@@ -273,4 +273,4 @@ fn by_a_function_over_a_static() kills NAMES {
     })
 }
 
-fn main() {}
+on start() {}

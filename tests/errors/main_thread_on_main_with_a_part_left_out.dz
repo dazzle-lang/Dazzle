@@ -3,7 +3,7 @@
 // mark it (spec §22.5, T-1568).
 
 #[main_thread]
-fn main() {
+on start() {
     #if OS_WEB {
         println!("in a browser")
     }

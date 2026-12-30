@@ -14,7 +14,7 @@ fn before(a: [N]i32, N: usize) -> usize {
     return a.len + N
 }
 
-fn main() {
+on start() {
     let first: [N]i32
     {
         const N: usize = 5

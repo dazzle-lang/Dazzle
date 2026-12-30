@@ -3,4 +3,4 @@
 
 #include <stdio.h>
 
-fn main() {}
+on start() {}

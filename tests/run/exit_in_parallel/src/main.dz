@@ -40,7 +40,7 @@ fn work() {
     }
 }
 
-fn main() {
+on start() {
     parallel {
         stop()
         work()

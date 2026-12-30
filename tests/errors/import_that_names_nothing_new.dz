@@ -6,4 +6,4 @@
 
 import std
 
-fn main() {}
+on start() {}

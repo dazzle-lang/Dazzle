@@ -7,7 +7,7 @@ fn call(f: view fn() -> i32) -> i32 {
     return f()
 }
 
-fn main() {
+on start() {
     let xs = [1, 2]
     let f = fn() { return xs[0] }
     println!("{}", call(f))

@@ -10,7 +10,7 @@ fn pair_from_c(p: native::Pair) -> Pair {
     return Pair{ a: p.a, b: p.b }
 }
 
-fn main() {
+on start() {
     let theirs = native::clash_pairs()
     let mut ours: [2]Pair = [Pair{}, Pair{}]
     for i in 0..2 {

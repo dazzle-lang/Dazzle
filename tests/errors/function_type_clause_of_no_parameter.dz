@@ -26,7 +26,7 @@ fn first(a: &Node, _b: &Node) -> &Node in a {
     return a
 }
 
-fn main() {
+on start() {
     edit(zero)
     edit(fn(n) { n.n = 2 })
     println!("{}", pick(first))

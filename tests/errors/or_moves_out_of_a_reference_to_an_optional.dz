@@ -17,7 +17,7 @@ fn first(a: ^mut Token?) {
     println!("{}", t.id)
 }
 
-fn main() {
+on start() {
     let mut t: Token? = Token{ id: 1 }
     first(&mut t)
 }

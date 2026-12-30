@@ -8,6 +8,6 @@ macro forever -> expr {
     expand { forever!($e + 1) }
 }
 
-fn main() {
+on start() {
     println!("{}", forever!(0))
 }

@@ -2,7 +2,7 @@
 //
 // It is written with `#`, as what is not a call is (spec §12.7).
 
-fn main() {
+on start() {
     profile!("start") {
         println!("start")
     }

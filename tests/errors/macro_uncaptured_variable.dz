@@ -8,4 +8,4 @@ macro twice -> expr {
     expand { $valeu * 2 }
 }
 
-fn main() {}
+on start() {}

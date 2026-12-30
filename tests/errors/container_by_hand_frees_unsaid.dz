@@ -45,6 +45,6 @@ fn alloc(_n: usize) -> ^mut u8 {
 
 fn free(_p: ^mut u8) {}
 
-fn main() {
+on start() {
     let _s = Shelf{}
 }

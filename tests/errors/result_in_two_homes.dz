@@ -17,7 +17,7 @@ fn choose<view T>(a: T, b: T, first: bool) -> T in (a, b) {
     return b
 }
 
-fn main() {
+on start() {
     let x = 1
     let y = 2
     println!("{}", choose(&x, &y, true))

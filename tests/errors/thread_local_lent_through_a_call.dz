@@ -105,7 +105,7 @@ fn any<T: Shown>(s: &T, w: &Word) {
     s.show(w)
 }
 
-fn main() {
+on start() {
     both(&WORD)
     on(&WORD, true)
     let mut ws = List<&Word>()

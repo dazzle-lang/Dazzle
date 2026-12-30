@@ -17,7 +17,7 @@ impl Named for Sign {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Sign{}
     s.words.push(String("a text long enough to be kept on the heap, as it is"))
     let t = s.short()

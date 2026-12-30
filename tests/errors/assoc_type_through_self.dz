@@ -19,4 +19,4 @@ impl Priced for Coin {
     }
 }
 
-fn main() {}
+on start() {}

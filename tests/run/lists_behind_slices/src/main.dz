@@ -27,7 +27,7 @@ fn grow_in(r: &mut Rows) kills r.all[*][*]@items {
     r.all[0][0].reserve(1000)
 }
 
-fn main() {
+on start() {
     let mut other = row(8)
     let kept = &other[0]
     let mut rows = List<List<i32>>()

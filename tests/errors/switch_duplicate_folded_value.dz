@@ -2,7 +2,7 @@
 //
 // `2 + 2` is `4`, which an earlier label already matched.
 
-fn main() {
+on start() {
     let n = 4
     switch n {
         case 4 {}

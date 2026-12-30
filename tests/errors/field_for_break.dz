@@ -7,7 +7,7 @@ struct Two {
     pub b: i32
 }
 
-fn main() {
+on start() {
     let mut n = 0
     #for _f in Two::fields {
         if n > 0 {

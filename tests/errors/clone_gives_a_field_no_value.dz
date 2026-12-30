@@ -67,7 +67,7 @@ impl Clone for C {
     }
 }
 
-fn main() {
+on start() {
     let a = A()
     let b = B()
 }

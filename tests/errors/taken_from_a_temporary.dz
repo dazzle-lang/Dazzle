@@ -45,7 +45,7 @@ fn made_here() -> String? {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     let mut all = List<List<String>>()
     let a = returned(&mut all)
     sent_to_a_static(&mut all)

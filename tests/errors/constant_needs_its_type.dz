@@ -27,6 +27,6 @@ const ORIGIN = Point{}
 
 const NAMED: Color = Color::Blue
 
-fn main() {
+on start() {
     println!("{} {} {} {}", LIMIT, SIZES[0], FIRST == NAMED, ORIGIN.x)
 }

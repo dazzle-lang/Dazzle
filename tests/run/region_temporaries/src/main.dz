@@ -130,7 +130,7 @@ fn appended(xs: &List<Item>, n: i32) -> usize {
     return total
 }
 
-fn main() {
+on start() {
     let xs = items()
     for i, &item in xs.indexed() {
         println!("{} {}", by_call(&item), by_switch(&item, i as i32))

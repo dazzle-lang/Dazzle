@@ -61,7 +61,7 @@ fn through<T>() {
     churn<T>()
 }
 
-fn main() {
+on start() {
     churn<Window>()
     println!("{}", DROPPED)
     helper()

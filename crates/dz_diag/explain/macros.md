@@ -16,7 +16,7 @@ macro twice -> expr {
     expand { $e * 2 }
 }
 
-fn main() {
+on start() {
     println!("{}", twise!(4))
 }
 ```
@@ -27,7 +27,7 @@ macro twice -> expr {
     expand { $e * 2 }
 }
 
-fn main() {
+on start() {
     println!("{}", twice!(4))
 }
 ```
@@ -44,7 +44,7 @@ macro pair -> expr {
     expand { $a + $b }
 }
 
-fn main() {
+on start() {
     println!("{}", pair!(1; 2))
 }
 ```
@@ -55,7 +55,7 @@ macro pair -> expr {
     expand { $a + $b }
 }
 
-fn main() {
+on start() {
     println!("{}", pair!(1, 2))
 }
 ```
@@ -75,7 +75,7 @@ macro constant -> decl {
 
 #constant ANSWER = 42
 
-fn main() {
+on start() {
     let x = #constant(ANSWER = 1)
     println!("{} {}", ANSWER, x)
 }
@@ -89,7 +89,7 @@ macro constant -> decl {
 
 #constant ANSWER = 42
 
-fn main() {
+on start() {
     println!("{}", ANSWER)
 }
 ```
@@ -118,7 +118,7 @@ macro machine -> decl {
 
 #machine Empty {}
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -142,7 +142,7 @@ macro machine -> decl {
     state Off {}
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0605
@@ -156,7 +156,7 @@ macro forever -> expr {
     expand { forever!($e + 1) }
 }
 
-fn main() {
+on start() {
     println!("{}", forever!(0))
 }
 ```
@@ -167,7 +167,7 @@ macro once -> expr {
     expand { $e + 1 }
 }
 
-fn main() {
+on start() {
     println!("{}", once!(0))
 }
 ```
@@ -184,7 +184,7 @@ macro sum -> expr {
     expand { #for x in $a { $x } }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -193,7 +193,7 @@ macro sum -> expr {
     expand { 0 #for x in $xs { + $x } }
 }
 
-fn main() {
+on start() {
     println!("{}", sum!(1, 2, 3))
 }
 ```
@@ -209,7 +209,7 @@ macro line -> expr {
     expand { 0 }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -218,7 +218,7 @@ macro zero -> expr {
     expand { 0 }
 }
 
-fn main() {
+on start() {
     println!("{}", zero!())
 }
 ```
@@ -241,7 +241,7 @@ macro maker -> decl {
 
 #maker one
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -256,7 +256,7 @@ macro maker -> decl {
 
 #maker one
 
-fn main() {
+on start() {
     println!("{}", one())
 }
 ```
@@ -276,7 +276,7 @@ macro twice -> expr {
     expand { $e + $e }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -290,7 +290,7 @@ macro doubled -> expr {
     expand { $e + $e }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0610
@@ -304,7 +304,7 @@ macro twice -> expr {
     expand { $e * 2 }
 }
 
-fn main() {
+on start() {
     println!("{}", #twice(4))
 }
 ```
@@ -315,7 +315,7 @@ macro twice -> expr {
     expand { $e * 2 }
 }
 
-fn main() {
+on start() {
     println!("{}", twice!(4))
 }
 ```

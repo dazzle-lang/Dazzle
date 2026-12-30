@@ -137,7 +137,7 @@ fn many_removals() {
     println!("many: len {} sum {}", many.len(), sum)
 }
 
-fn main() {
+on start() {
     enemies()
     // The ghoul, dropped by `retain`; the grunt that was taken out; the imp and the boss,
     // dropped with the map — each once.

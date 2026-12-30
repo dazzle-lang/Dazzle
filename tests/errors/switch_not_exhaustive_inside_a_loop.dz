@@ -7,7 +7,7 @@ enum Step {
     Stop
 }
 
-fn main() {
+on start() {
     let steps = [Step::Go, Step::Stop]
     for s in steps {
         switch s {

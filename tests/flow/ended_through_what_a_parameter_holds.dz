@@ -239,7 +239,7 @@ fn what_a_list_owns() {
     see(r)
 }
 
-fn main() {
+on start() {
     used_after_the_clause_says()
     what_a_list_owns()
     used_after_each()

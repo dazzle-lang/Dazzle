@@ -100,7 +100,7 @@ fn good() {
     println!("{}", t)
 }
 
-fn main() {
+on start() {
     in_a_closure()
     in_a_list_by_a_closure()
     let mut t: &str = ""

@@ -97,7 +97,7 @@ fn unsaid(h: &mut Look, s: &str) {
     h.text = s
 }
 
-fn main() {
+on start() {
     grown()
     copied_out()
     of_an_inner_block(true)

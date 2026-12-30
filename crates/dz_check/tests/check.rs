@@ -786,15 +786,15 @@ fn a_hidden_members_label_says_what_it_is() {
         r.rendered
     };
     let protected =
-        label("struct Unit {\n protected hp: i32 = 10\n}\nfn main() {\n let mut u = Unit{}\n u.hp = 3\n}\n");
+        label("struct Unit {\n protected hp: i32 = 10\n}\non start() {\n let mut u = Unit{}\n u.hp = 3\n}\n");
     assert!(
         protected.contains("protected field") && !protected.contains("private field"),
         "{protected}"
     );
-    let private = label("struct Unit {\n hp: i32 = 10\n}\nfn main() {\n let u = Unit{}\n println!(\"{}\", u.hp)\n}\n");
+    let private = label("struct Unit {\n hp: i32 = 10\n}\non start() {\n let u = Unit{}\n println!(\"{}\", u.hp)\n}\n");
     assert!(private.contains("private field"), "{private}");
     // `std`'s guard is built by `lock` alone: its constructor is `std`'s only.
-    let module = label("fn main() {\n let m = Mutex<i32>(1)\n let held = MutexGuard<i32>(&m)\n println!(\"{}\", held.get())\n}\n");
+    let module = label("on start() {\n let m = Mutex<i32>(1)\n let held = MutexGuard<i32>(&m)\n println!(\"{}\", held.get())\n}\n");
     assert!(module.contains("of module `std` only") && !module.contains("private"), "{module}");
 }
 

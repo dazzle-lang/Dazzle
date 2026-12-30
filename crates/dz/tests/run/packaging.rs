@@ -34,7 +34,7 @@ fn files_project(name: &str, files: &str, body: &str) -> PathBuf {
         format!("[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n{table}"),
     )
     .unwrap();
-    std::fs::write(dir.join("src/main.dz"), format!("fn main() {{\n{body}}}\n")).unwrap();
+    std::fs::write(dir.join("src/main.dz"), format!("on start() {{\n{body}}}\n")).unwrap();
     dir
 }
 

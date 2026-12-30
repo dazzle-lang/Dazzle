@@ -96,7 +96,7 @@ the stack never compacts.
 **An outer region grows on the heap.** A region whose chunk is under another's, because a
 region opened after it is open and has memory, grows by a heap chunk (section 7), not by a
 segment on top: a segment there would hold the inner region's memory under it once that
-ended, until the outer one ended too. A game's world, in `main`'s region and growing in
+ended, until the outer one ended too. A game's world, in `on start`'s region and growing in
 each system's, did that every time its chunk filled: `game_frames` climbed to 78 MiB over
 100,000 frames, the heap's 4.9 (T-0494). A region whose first allocation comes while another
 is open cannot tell that one from a region of its own callee's, and takes a segment on top;
@@ -151,10 +151,10 @@ up to 64, moves to a **slot**: `SCOPE_SLOT`, 256 MiB of address space of its own
 grows by committing (`grow_slot`) and never moves again. Parse then build went from 244 to
 212 MiB with slots, `json` from 187 to 171 (T-0476).
 
-In a region whose site has not ended before (`main`'s, or one opened once), a big array
+In a region whose site has not ended before (`on start`'s, or one opened once), a big array
 moves to a slot as soon as it grows past `SCOPE_BIG`, even where it could grow in place
 (T-0522): grown in place at the top of a chunk and freed in its middle, it left a hole the
-next array, bumped at the new top, never took. An ECS whose world was in `main`'s region,
+next array, bumped at the new top, never took. An ECS whose world was in `on start`'s region,
 its systems replacing a 2 MB list each frame, took heap chunks doubling to 165 MiB, a commit
 of 604 MiB in 200 frames; with this, 93 MiB, and 22 thousand page faults against 136
 thousand. A region that recurs takes its whole chunk back at its end, so there an array
@@ -213,7 +213,7 @@ A block freed in a region stays the region's until it ends, with two exceptions,
   classes up, nor a same-class hole under a smaller one at the head; T-0547: small blocks
   walking too cost `json`, many small strings, 2% more instructions). `alloc` never looks, so it stays one test and a bump; a small block reaches the holes only once
   its chunk is full. That is what bounds a region that lives as long as the program and
-  frees as it goes: `main`'s holding a world of boxes, one dying and one born each frame,
+  frees as it goes: `on start`'s holding a world of boxes, one dying and one born each frame,
   kept every box to its end, 253 MiB after 4 million frames, and holds 1.9 now, the
   heap's 1.8. The cost: `json` frees 680 thousand small blocks inside one opening, which
   later blocks reuse only where its chunk fills, 169 MiB against the heap's 164 (D-0156;

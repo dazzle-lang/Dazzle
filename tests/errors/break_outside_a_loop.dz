@@ -2,7 +2,7 @@
 //
 // `break` leaves the loop it is written in, and there is none here.
 
-fn main() {
+on start() {
     let n = 1
     if n == 1 {
         break

@@ -15,7 +15,7 @@ struct Button : Widget {
     }
 }
 
-fn main() {
+on start() {
     let mut b = Button{}
     b.update()
 }

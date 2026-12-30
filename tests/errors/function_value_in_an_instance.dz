@@ -17,7 +17,7 @@ fn make<T>() -> T {
     return x
 }
 
-fn main() {
+on start() {
     let mut full = Button{ label: String("x"), on_click: hi }
     let _was = replace(&mut full.on_click, hi)
     let _click = take(&mut full.on_click)

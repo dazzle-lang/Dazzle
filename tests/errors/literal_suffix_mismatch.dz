@@ -7,6 +7,6 @@ fn wants(x: u16) -> u16 {
     return x
 }
 
-fn main() {
+on start() {
     println!("{}", wants(5u8))
 }

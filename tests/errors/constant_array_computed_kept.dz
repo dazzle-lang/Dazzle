@@ -9,7 +9,7 @@ fn three() -> i32 {
 
 const TABLE: [2]i32 = [three(), 4]
 
-fn main() {
+on start() {
     let k = 1
     let mut a: &[]i32 = &[0]
     let mut b: &[]i32 = &[0]

@@ -87,7 +87,7 @@ impl Drop for Names {
     }
 }
 
-fn main() {
+on start() {
     let mut names = Names{}
     names.push(String::from("a"))
     names.push(String::from("b"))

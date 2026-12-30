@@ -9,7 +9,7 @@ fn tick() {
     FRAMES += 1
 }
 
-fn main() {
+on start() {
     let mut xs = [1, 2, 3, 4]
     parallel for &mut x in xs {
         x += 1

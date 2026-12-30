@@ -58,7 +58,7 @@ fn doubled(n: i32) -> i32 {
     return n * 2
 }
 
-fn main() {
+on start() {
     let c = Circle{ r: 1 }
     let s = Square{ side: 2 }
     println!("{} {} {}", c.same(&s), c.kept(&s), c.fine(&s))

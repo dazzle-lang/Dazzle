@@ -28,7 +28,7 @@ fn poke(b: &mut Base) kills b.m_a@items {
     println!("{}", r)
 }
 
-fn main() {
+on start() {
     let mut d: Derived
     d.m_b.push(5)
     poke(&mut d)

@@ -50,7 +50,7 @@ fn hash_of(rng: &mut Rng, h: u64) -> u64 {
     return mix(out, format!("{:.2} {:.9} ", single, single))
 }
 
-fn main() {
+on start() {
     for v in [
         0.0,
         -0.0,

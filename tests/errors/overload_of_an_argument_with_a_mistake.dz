@@ -12,7 +12,7 @@ struct Meters {
     pub Meters(small: i32, by: i16) {}
 }
 
-fn main() {
+on start() {
     let v = Vec3{ x: 1, y: 2, z: 3 }
     let _ = v * missing + v
     let _ = missing + v

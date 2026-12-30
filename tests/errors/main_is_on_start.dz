@@ -1,0 +1,6 @@
+// A program started at `fn main` until r538: it is `on start` now (spec §3.1).
+// expect: DZ0939
+
+fn main() {
+    println!("nothing runs this")
+}

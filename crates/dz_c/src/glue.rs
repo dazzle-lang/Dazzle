@@ -1699,7 +1699,7 @@ impl<'a> Gen<'a> {
         let s = self.res.symbol(sym);
         let name = format!("{}__{}", self.module_c(s.module), names::item(&s.name));
         let get = format!("{name}__get");
-        if self.constant_statics.contains(&name) {
+        if self.constant_statics.contains(&name) || self.hot_places.contains_key(&name) {
             return Some(name);
         }
         if self.helpers.insert(format!("static {name}")) {
@@ -1717,6 +1717,11 @@ impl<'a> Gen<'a> {
             if self.drop_glue(&ty).is_none() {
                 if let Some(init) = crate::lower::constant_static(self, body) {
                     let tls = if self.table.is_thread_local(sym) { "_Thread_local " } else { "" };
+                    if self.ws.hot {
+                        self.hot_static(&name, &shown, &c, tls, &format!(" = {init}"));
+                        self.hot_places.insert(name.clone(), (c, !tls.is_empty()));
+                        return Some(name);
+                    }
                     let _ = writeln!(self.static_globals, "{tls}{c} {name} = {init};");
                     self.static_externs.push(format!("extern {tls}{c} {name};"));
                     self.constant_statics.insert(name.clone());
@@ -1730,10 +1735,23 @@ impl<'a> Gen<'a> {
             } else {
                 ("", "")
             };
-            self.built_once(&name, &shown, &c, tls, register, body);
+            let place = if self.ws.hot {
+                let state = self.hot_static(
+                    &format!("{name}__state"),
+                    &format!("{shown}#state"),
+                    "uint8_t",
+                    tls,
+                    "",
+                );
+                (self.hot_static(&name, &shown, &c, tls, ""), state)
+            } else {
+                self.own_static(&name, &c, tls)
+            };
+            self.built_once(&name, &place, &shown, &c, register, body);
+            let (name, state) = place;
             let drop = self.drop_glue(&ty).map(|g| {
                 format!(
-                    "if ({name}__state == 2) {{ {name}__state = 3; {g}(&{name}); memset(&{name}, 0, sizeof {name}); }}"
+                    "if ({state} == 2) {{ {state} = 3; {g}(&{name}); memset(&{name}, 0, sizeof {name}); }}"
                 )
             });
             self.static_list.push((sym, get.clone(), drop));
@@ -1741,18 +1759,9 @@ impl<'a> Gen<'a> {
         Some(get)
     }
 
-    /// The global `name`, of the C type `c`, built by `body` where it is first read, and its
-    /// getter, `<name>__get`. `shown` is what a value that needs itself is named in the panic.
-    fn built_once(
-        &mut self,
-        name: &str,
-        shown: &str,
-        c: &str,
-        tls: &str,
-        register: &str,
-        body: &'a Body,
-    ) {
-        let get = format!("{name}__get");
+    /// The global `name`, of the C type `c`, and the byte that says whether it is built: each as
+    /// C names it.
+    fn own_static(&mut self, name: &str, c: &str, tls: &str) -> (String, String) {
         // The value and its state are the glue's globals, declared in the header, so each file
         // has the getter's check inline and calls out only to build it: a getter in the glue
         // was a call at every read, which no file could inline, and `random`'s `RANDOM` cost
@@ -1760,6 +1769,21 @@ impl<'a> Gen<'a> {
         let _ = writeln!(self.static_globals, "{tls}{c} {name};\n{tls}uint8_t {name}__state;");
         self.static_externs.push(format!("extern {tls}{c} {name};"));
         self.static_externs.push(format!("extern {tls}uint8_t {name}__state;"));
+        (name.to_owned(), format!("{name}__state"))
+    }
+
+    /// The value at `place`, of the C type `c`, built by `body` where it is first read, and its
+    /// getter, `<name>__get`. `shown` is what a value that needs itself is named in the panic.
+    fn built_once(
+        &mut self,
+        name: &str,
+        (place, state): &(String, String),
+        shown: &str,
+        c: &str,
+        register: &str,
+        body: &'a Body,
+    ) {
+        let get = format!("{name}__get");
         let what = Self::what(&body.owner, &[]);
         let init = self.request(format!("{name}__init"), what, body);
         let _ = writeln!(self.helper_protos, "static {c}* {get}(void);");
@@ -1767,11 +1791,11 @@ impl<'a> Gen<'a> {
         // The getter gives the value's own address whichever way it goes, so a body reading it
         // several times sees one place, and the check after the first folds away. At its own
         // line, not the last one written (T-0410).
-        let store = self.put_text(c, name, &format!("{init}()"));
+        let store = self.put_text(c, place, &format!("{init}()"));
         let line = self.decl_line(body.file, body.span).unwrap_or_default();
         let _ = write!(
             self.helper_defs,
-            "{line}static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {store};\n        {name}__state = 2;{register}\n    }}\n}}\n\n{line}static {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
+            "{line}static DZ_COLD void {get}_slow(void) {{\n    if ({state} < 2) {{\n        if ({state} == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {state} = 1;\n        {store};\n        {state} = 2;{register}\n    }}\n}}\n\n{line}static {c}* {get}(void) {{\n    if ({state} != 2) {{\n        {get}_slow();\n    }}\n    return &{place};\n}}\n\n"
         );
     }
 
@@ -1838,7 +1862,9 @@ impl<'a> Gen<'a> {
         let get = format!("{name}__get");
         if self.helpers.insert(format!("static {name}")) {
             let c = self.c_ty(&crate::lower::body_value_ty(body));
-            self.built_once(&name, shown, &c, "", "", body);
+            // The code's own, whichever version is running: a constant is what it says now.
+            let place = self.own_static(&name, &c, "");
+            self.built_once(&name, &place, shown, &c, "", body);
             self.static_list.push((sym, get.clone(), None));
         }
         (get, true)

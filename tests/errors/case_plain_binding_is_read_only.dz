@@ -7,7 +7,7 @@ union Shape {
     Point {}
 }
 
-fn main() {
+on start() {
     let mut s = Shape::Circle{ radius: 1 }
     switch s {
         case Circle(c) { c.radius += 1 }

@@ -195,7 +195,7 @@ fn temporary() {
     println!("temp {} {}", scratch.get(&k) or return, scratch.len())
 }
 
-fn main() {
+on start() {
     integers()
     removal()
     text_keys()

@@ -108,7 +108,7 @@ fn local_replaced() {
     println!("local replaced, still reading {} beside {}", t.id, u.id)
 }
 
-fn main() {
+on start() {
     let shared = Rc<Texture>(Texture{ id: 7, width: 1 })
     let mut sprites = List<Sprite>()
     sprites.push(Sprite{ texture: shared.clone(), frames: 0 })

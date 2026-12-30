@@ -42,7 +42,7 @@ fn done(n: i32) !-> void {
     return nothing(n)
 }
 
-fn main() {
+on start() {
     a_text(1) or ignore
     from_nothing(1) or ignore
     to_nothing(1) or ignore

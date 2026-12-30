@@ -7,7 +7,7 @@ struct Unit {
     pub hp: i32 = 0
 }
 
-fn main() {
+on start() {
     let mut units = List<Unit>()
     units.push(Unit{ hp: 3 })
     let hps = units.map(fn(u) { return u.hp })

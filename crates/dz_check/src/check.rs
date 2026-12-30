@@ -29,6 +29,7 @@ mod coerce;
 mod collections;
 mod conformance;
 mod decls;
+mod events;
 mod exprs;
 mod field_for;
 mod for_loop;

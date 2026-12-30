@@ -62,10 +62,7 @@ impl Walk<'_> {
                     }
                 }
             }
-            let is_entry = sig.as_ref().is_some_and(|s| {
-                s.sig.entry_point
-                    || (s.name == "main" && s.self_ty.is_none() && bind.params.is_empty())
-            });
+            let is_entry = sig.as_ref().is_some_and(|s| s.sig.entry_point);
             Own { sig, bind, first: RefCell::new(first), kills, is_entry }
         })
     }
@@ -82,7 +79,8 @@ impl Walk<'_> {
         }
         let own = self.own();
         match self.places.root_of(q) {
-            Root::Caller(_) => {}
+            // An event's is lent the program's state, which nothing else has a view of (§3.1).
+            Root::Caller(_) if !own.is_entry => {}
             // What `unsafe` does to a static is vouched for there (D-0094).
             Root::Static(_) if !own.is_entry && !at.is_unsafe => {}
             _ => return,

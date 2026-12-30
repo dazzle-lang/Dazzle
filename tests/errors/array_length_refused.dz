@@ -9,7 +9,7 @@ fn count() -> usize {
     return 3
 }
 
-fn main() {
+on start() {
     let a: [-1]u8
     let b: [2 - 3]u8
     let c: [usize::MAX]u8

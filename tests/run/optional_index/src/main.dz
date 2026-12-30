@@ -7,7 +7,7 @@ struct Point {
     pub y: i32 = 0
 }
 
-fn main() {
+on start() {
     let mut xs = List<usize?>()
     xs.push(none)
     xs.push(7)

@@ -1,7 +1,7 @@
 // expect: DZ0201
 // Rust's `match` is `switch` (spec §10.3): one diagnostic for the whole of it (T-0059).
 
-fn main() {
+on start() {
     let x = 3
     match x {
         1 => println!("one"),

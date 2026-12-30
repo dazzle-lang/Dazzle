@@ -100,7 +100,7 @@ fn order_text(o: &Order) -> String {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Command::Say{ text: String("hello") }
     let copy = c
     c = .Move{ x: 1, y: 2 }

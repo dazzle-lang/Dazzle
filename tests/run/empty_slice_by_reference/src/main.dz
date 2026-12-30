@@ -57,7 +57,7 @@ fn unset(h: &mut Opt) kills h.o {
     h.o = none
 }
 
-fn main() {
+on start() {
     let mut l = List<i32>()
     l.push(1)
     let mut h = H{ s: l[..], n: 1 }

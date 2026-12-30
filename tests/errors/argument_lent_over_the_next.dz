@@ -47,7 +47,7 @@ fn printed() {
     println!("{} {}", l[2], add(&mut l))
 }
 
-fn main() {
+on start() {
     a_reference()
     a_slice()
     read_after()

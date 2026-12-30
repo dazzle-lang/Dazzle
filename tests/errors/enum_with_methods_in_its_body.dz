@@ -21,6 +21,6 @@ enum Ease {
     Cubic
 }
 
-fn main() {
+on start() {
     println!("{}", Ease::Cubic == Ease::Quad)
 }

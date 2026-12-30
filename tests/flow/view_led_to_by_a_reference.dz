@@ -572,7 +572,7 @@ fn on_one_branch() {
     println!("{}", p[0])
 }
 
-fn main() {
+on start() {
     stored_through_a_parameter_killed_and_read_in_the_body()
     a_list_of_views_lent()
     the_caller_reads_what_the_body_stored_and_killed()

@@ -9,7 +9,7 @@ fn narrow(x: f32) {
     println!("{} {} {} {}", x.floor(), x.ceil(), x.round(), x.trunc())
 }
 
-fn main() {
+on start() {
     for x in [2.75, -2.75, 7.0, 0.25] {
         wide(x)
         narrow(x as f32)

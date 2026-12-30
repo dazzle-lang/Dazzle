@@ -30,7 +30,7 @@ impl Shape for Circle {
     }
 }
 
-fn main() {
+on start() {
     let sq = Square{ side: 2 }
     let ci = Circle{ r: 1 }
     let pl = Plain{ n: 1 }

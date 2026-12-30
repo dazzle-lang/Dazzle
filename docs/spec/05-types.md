@@ -23,7 +23,7 @@ where a constant is wanted: another constant, an array's length, a `case`. `usiz
 ```dz
 const HIGHEST: u8 = u8::MAX
 
-fn main() {
+on start() {
     let mut nearest = i32::MAX
     for d in [40, 7, 12] {
         nearest = nearest.min(d)
@@ -39,7 +39,7 @@ so with the methods of `Integer` (§14.4): `a.checked_add(b)` gives a `T?`, and
 `a.saturating_sub(b)` stops at the limit. (D-0063)
 
 ```dz
-fn main() {
+on start() {
     let big: i32 = 2147483647
     println!("{}", big + 1)                      // -2147483648
     println!("{}", big.checked_add(1) == none)   // true
@@ -77,7 +77,7 @@ infinite divisor gives the dividend. A value wrapped into `[0, m)`, a time or an
 is `((x % m) + m) % m`.
 
 ```dz
-fn main() {
+on start() {
     let t: f32 = 9.5
     println!("{}", t % 4.0)      // 1.5
     println!("{}", -1.5 % 1.0)   // -0.5
@@ -178,7 +178,7 @@ fn copy_of(m: &Movie) -> Movie {
     return m                        // copies the Movie
 }
 
-fn main() {
+on start() {
     let m = Movie{ id: 1 }
     println!("{}", copy_of(&m).id)
 }
@@ -233,7 +233,7 @@ a reference, a pointer or a slice is to the one there is: a `&i32` is no `&i32?`
 ```dz error=DZ0501
 fn show(n: &i32?) { println!("{}", n or 0) }
 
-fn main() {
+on start() {
     let n = 7
     let made: i32? = n
     show(&made)
@@ -260,7 +260,7 @@ fn press(ctx: &ButtonCtx) {
     draw(c)
 }
 
-fn main() {
+on start() {
     let ok = Button{ label: "ok" }
     press(&ButtonCtx{ btn: &ok })
 }
@@ -272,7 +272,7 @@ struct ButtonCtx { pub btn: ^Button }
 
 fn draw(b: &Button) { println!("{}", b.label) }
 
-fn main() {
+on start() {
     let ok = Button{ label: "ok" }
     let ctx = ButtonCtx{ btn: &ok }
     draw(ctx.btn)       // error[DZ0522]: expected &Button, found ^Button
@@ -342,7 +342,7 @@ do nothing unsafe itself, as one that only wraps bytes later code trusts to be U
 ```dz
 unsafe fn poke(p: ^mut i32, v: i32) { unsafe { p^ = v } }
 
-fn main() {
+on start() {
     let mut slot = 0
     let p: ^mut i32 = &mut slot
     unsafe { poke(p, 3) }
@@ -566,7 +566,7 @@ text. Reaching a character reads the text from the start, so it costs time in pr
 the position, which is why it is a method and never `s[i]`. (D-0100)
 
 ```dz
-fn main() {
+on start() {
     let s = "héllo"
     println!("{} {}", s.byte_len, s.len())   // 6 5
     println!("{}", s.char(1))                // é
@@ -637,7 +637,7 @@ struct Enemy {
     pub state: State
 }
 
-fn main() {
+on start() {
     let mut enemy = Enemy{ kind: "orc", state: State::Walking{} }
     let was = enemy.state.name()
     enemy.state = State::Idle{}     // `was` is still valid: it points into nothing that dies
@@ -793,7 +793,7 @@ what a safe lookup hands back, tied as the reference is: `xs.get(i)`, `map.get(&
 tie is known (§5.2). (D-0138)
 
 ```dz
-fn main() {
+on start() {
     let mut xs: List<i32>
     xs.push(1)
     if let &v = xs.get(0) { println!("{}", v) }

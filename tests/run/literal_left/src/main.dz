@@ -5,7 +5,7 @@
 // 0.899999976, where `x * 0.1` is 0.900000036. A comparison had the same flaw, `0.9 == y`
 // comparing in `double`.
 
-fn main() {
+on start() {
     let x: f32 = 9
     let left = 0.1 * x
     let right = x * 0.1

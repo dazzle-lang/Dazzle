@@ -19,5 +19,5 @@ struct Derived : Base {
     }
 }
 
-fn main() {
+on start() {
 }

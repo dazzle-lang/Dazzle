@@ -1,0 +1,11 @@
+// `on tick` is lent what `on start` made, and nothing else (spec §3.1).
+// expect: DZ0938
+
+on start() -> i32 {
+    return 1
+}
+
+on tick(n: &mut i64) -> Flow {
+    n += 1
+    return .Stop
+}

@@ -864,7 +864,7 @@ fn replay_refused(text: &str) -> bool {
     return false
 }
 
-fn main() {
+on start() {
     // The eight games at once, one a pass on every core (T-0138), printed in order after.
     let mut games = List<Game>()
     for seed in 1..9 {

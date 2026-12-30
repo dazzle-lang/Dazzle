@@ -16,7 +16,7 @@ fn consume(r: Rc<Node>) {
     println!("count {}", r.count())
 }
 
-fn main() {
+on start() {
     let a = Rc<Node>(Node{ value: 7, name: String::from("a name longer than fifteen bytes") })
     let b = a
     let s = name_of(&b)

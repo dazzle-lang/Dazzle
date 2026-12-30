@@ -40,7 +40,7 @@ fn other_value(bags: &mut HashMap<i32, Bag>) kills bags[*] {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     let mut bags = SlotMap<Bag>()
     let a = bags.insert(Bag{ items: List<i32>(), names: List<i32>() })
     let b = bags.insert(Bag{ items: List<i32>(), names: List<i32>() })

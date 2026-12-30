@@ -27,7 +27,7 @@ impl Shape for Circle {
     }
 }
 
-fn main() {
+on start() {
     let k = 2 > 1
     let sq = Square{ side: 2 }
     let c: &Shape = if k {

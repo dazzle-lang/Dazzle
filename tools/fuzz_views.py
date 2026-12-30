@@ -204,7 +204,7 @@ SINKS = {
 
 
 OPT = {"op", "os", "ovs"}
-M0 = "fn main() {\n let mut l = nums(3)\n "
+M0 = "on start() {\n let mut l = nums(3)\n "
 
 
 def show(path, v):
@@ -224,14 +224,14 @@ def holder():
                 if rn == "ingen":
                     if kn not in ("push", "loop"): continue
                     gen = f"fn gen(h: &{ty}, l: &mut List<i32>) kills l {{\n let _ = l\n use1(h)\n let _ = add(l)\n use1(h) }}\nfn use1(h: &{ty}) {{ println!(\"{{}}\", {path.format(h='h')}) }}\n"
-                    body = gen + f"fn main() {{\n let mut l = nums(3)\n let k = l.len(){V}\n let mut h: {ty} = {build}\n " + ("gen(&h, &mut l)" if kn == "push" else "for _ in 0..2 { use1(&h)\n let _ = add(&mut l) }") + "\n}\n"
+                    body = gen + f"on start() {{\n let mut l = nums(3)\n let k = l.len(){V}\n let mut h: {ty} = {build}\n " + ("gen(&h, &mut l)" if kn == "push" else "for _ in 0..2 { use1(&h)\n let _ = add(&mut l) }") + "\n}\n"
                 else:
                     use = f"println!(\"{{}}\", {path.format(h=var)})"
                     if kn == "loop":
                         inner = f"{route}\n for _ in 0..2 {{ {use}\n l.reserve(1000) }}"
                     else:
                         inner = f"{route}\n {kill}\n {use}"
-                    body = f"fn main() {{\n let mut l = nums(3)\n let k = l.len(){V}\n let mut h: {ty} = {build}\n {inner}\n}}\n"
+                    body = f"on start() {{\n let mut l = nums(3)\n let k = l.len(){V}\n let mut h: {ty} = {build}\n {inner}\n}}\n"
                 yield f"{hn}_{rn}_{kn}", body
 
 
@@ -311,7 +311,7 @@ def reach():
     for s, (setup, e) in SOURCES.items():
         for d, sink in SINKS.items():
             body = sink.replace("SRC", e).replace("KILL", "let _ = add(&mut l)")
-            yield f"at_{s}_{d}", f"fn main() {{\n let mut l = nums(5)\n {setup}\n {body}\n}}\n"
+            yield f"at_{s}_{d}", f"on start() {{\n let mut l = nums(5)\n {setup}\n {body}\n}}\n"
 
 
 FAMILIES = {

@@ -787,7 +787,7 @@ def program(cases):
     out = [PRELUDE]
     for k, lines in cases:
         out.append("\n".join(lines) + "\n")
-    main = ["fn main() {", "    let args = Process::args()", "    if args.len() < 2 {", "        return",
+    main = ["on start() {", "    let args = Process::args()", "    if args.len() < 2 {", "        return",
             "    }", "    let which = args[1].as_str()"]
     for k, _ in cases:
         main += [f"    if which == \"{k}\" {{", f"        case_{k}()", "    }"]

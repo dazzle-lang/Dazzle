@@ -111,7 +111,7 @@ macro timed -> stmt {
     }
 }
 
-fn main() {
+on start() {
     println!("find {}", find(5))
     println!("always {} {}", always(3), always(-4))
     println!("quarter {} {} {}", quarter(8) or -1, quarter(3) or -1, quarter(6) or -1)

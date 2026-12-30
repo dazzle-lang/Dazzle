@@ -47,4 +47,4 @@ fn makes<T>(t: T) {
     let h = Holder<T>{ s: t } // DZ0531
 }
 
-fn main() {}
+on start() {}

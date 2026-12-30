@@ -26,7 +26,7 @@ fn change(k: &mut Kind, s: &str, n: &[]i32) kills k {
     put_list(&mut k.list, n)
 }
 
-fn main() {
+on start() {
     let mut row: [2]const &str = ["orc", "elf"]
     let mut pair: (const &str, i32) = ("orc", 1)
     let mut maybe: (const &str)? = "orc"

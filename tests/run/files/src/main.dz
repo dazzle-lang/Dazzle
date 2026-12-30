@@ -226,7 +226,7 @@ fn misused(root: &Path) !-> void {
     Directory::remove(root) or return
 }
 
-fn main() {
+on start() {
     paths()
     let mut name = String("dz_files_scratch_")
     let stamp = Time::unix().as_nanos() % 1000000007

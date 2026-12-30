@@ -18,7 +18,7 @@ impl Drop for Owned {
     }
 }
 
-fn main() {
+on start() {
     let mut entries = TypeMap()
     assert(entries.len() == 0)
     assert(entries.get<First>() == none)

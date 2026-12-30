@@ -31,7 +31,7 @@ fn show(s: &Shape) {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", dirty(9))
     show(&Shape::Rect)
     show(&Shape::Rect{})

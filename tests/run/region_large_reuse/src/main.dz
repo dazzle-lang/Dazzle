@@ -80,7 +80,7 @@ fn many(f: i64) -> i64 {
     return sum
 }
 
-fn main() {
+on start() {
     let mut total: i64 = 0
     for f in 0..40 as i64 {
         let mut sum = frame(f)

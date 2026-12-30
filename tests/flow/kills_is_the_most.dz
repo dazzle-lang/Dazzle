@@ -17,7 +17,7 @@ fn fill(xs: &mut List<i32>, ys: &mut List<i32>) kills xs {
     ys.push(2)
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String("a"))
     let first = &names[0]

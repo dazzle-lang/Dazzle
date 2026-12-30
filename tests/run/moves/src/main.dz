@@ -32,7 +32,7 @@ impl Clone for Holder {
     }
 }
 
-fn main() {
+on start() {
     let mut a = Holder{ name: String("a"), tracked: Tracked{ id: 1 } }
     let b = a.clone()                // a copy: Tracked's copy runs once
     let c = a          // a move: no copy, and `a` is left at its defaults

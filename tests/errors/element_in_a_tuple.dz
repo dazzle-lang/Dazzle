@@ -3,7 +3,7 @@
 // An element that is not plain data is not moved out of its container by a tuple or an array, as
 // `let s = names[0]` does not: `&names[0]` refers to it (spec §11.2, D-0178).
 
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String("ann"))
     let t = (names[0], 1)

@@ -133,20 +133,20 @@ fn a_crlf_file_keeps_its_line_endings() {
         assert_eq!(crlf, lf.formatted.replace('\n', "\r\n"), "{name} in CRLF");
         assert_eq!(fmt(&crlf), crlf, "{name} in CRLF is not idempotent");
     }
-    unchanged("fn main() {\r\n    let x = 1\r\n}\r\n");
+    unchanged("on start() {\r\n    let x = 1\r\n}\r\n");
 }
 
 /// A raw string keeps its line breaks as written (D-0159), whichever the file's are; a file
 /// of mixed endings is written with `\n`, as it always was, its raw strings untouched.
 #[test]
 fn a_raw_string_keeps_its_line_breaks_in_any_file() {
-    let crlf = "fn main() {\r\n    let s = `one\r\ntwo`\r\n}\r\n";
+    let crlf = "on start() {\r\n    let s = `one\r\ntwo`\r\n}\r\n";
     unchanged(crlf);
-    let mixed = "fn main() {\r\n    let s = `one\ntwo`\r\n}\r\n";
-    assert_eq!(fmt(mixed), "fn main() {\n    let s = `one\ntwo`\n}\n");
+    let mixed = "on start() {\r\n    let s = `one\ntwo`\r\n}\r\n";
+    assert_eq!(fmt(mixed), "on start() {\n    let s = `one\ntwo`\n}\n");
     assert_eq!(
-        fmt("fn main() {\n    let s = `one\r\ntwo`\n}\n"),
-        "fn main() {\n    let s = `one\r\ntwo`\n}\n"
+        fmt("on start() {\n    let s = `one\r\ntwo`\n}\n"),
+        "on start() {\n    let s = `one\r\ntwo`\n}\n"
     );
 }
 
@@ -230,7 +230,7 @@ impl Clone for S { // opt-in
 fn empty() { // nothing yet
 }
 
-fn main() { // entry
+on start() { // entry
     while true { // forever
         break
     } // after the loop
@@ -260,7 +260,7 @@ fn main() { // entry
 fn trailing_comments_keep_the_column_they_were_written_at() {
     unchanged(
         "\
-fn main() {
+on start() {
     let a = Image(64, 64)
     let b = a.clone()                // a copy: runs `clone`
     let c = a                        // a move: `a` is reset to its defaults
@@ -476,7 +476,7 @@ fn a_comment_inside_a_macro_or_an_invocation_is_kept_once() {
     unchanged(
         "macro twice -> expr {\n    // doubles\n    pattern { ( $e: expr ) }\n    expand { $e * 2 }\n}\n\n\
          #machine Door() {\n    // closed first\n    state Closed {}\n}\n\n\
-         fn main() {\n    trace!(\"here\") // why\n    let x = twice!(\n        // four\n        4\n    )\n}\n",
+         on start() {\n    trace!(\"here\") // why\n    let x = twice!(\n        // four\n        4\n    )\n}\n",
     );
 }
 
@@ -590,7 +590,7 @@ fn an_array_with_an_element_over_several_lines_breaks_past_the_width() {
 /// after `defer` or a whole `switch` stays by it.
 #[test]
 fn comments_beside_an_expression_keep_their_place() {
-    let source = "fn main() {
+    let source = "on start() {
     xs.sort_by(fn(a, b) { return a.hp < b.hp }) // weakest first
     let q = area(1, // the width
         bigger!(2, 3))
@@ -606,7 +606,7 @@ fn comments_beside_an_expression_keep_their_place() {
     switch x { case 1 { g() } } // after all
 }
 ";
-    let want = "fn main() {
+    let want = "on start() {
     xs.sort_by(fn(a, b) { return a.hp < b.hp }) // weakest first
     let q = area(1, bigger!(2, 3)) // the width
     let t = [
@@ -655,7 +655,7 @@ fn a_formatted_file_that_would_lose_something_is_refused() {
         let style = dz_fmt::Style::default();
         dz_fmt::format_checked_against(map.get(id), &parsed.ast, told, &lexed.comments, style)
     };
-    let source = "// first\nfn main() {\n  let x = 1 // second\n}\n";
+    let source = "// first\non start() {\n  let x = 1 // second\n}\n";
     assert!(checked(source, false).is_ok());
     assert_eq!(checked(source, true), Err("the result loses a comment"));
 }

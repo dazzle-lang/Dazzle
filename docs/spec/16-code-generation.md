@@ -361,16 +361,16 @@ there, is refused. A desktop build copies them beside the program, so the folder
 is in is the whole program, ready to be zipped. Only what changed is copied, after every
 build, one with nothing to compile too; what an earlier build copied and the project no longer
 names is taken away, and what the program itself wrote there, a save, stays. **A program that
-names `files` starts in its own folder**, before `main`, so it finds them however it is
+names `files` starts in its own folder**, before `on start`, so it finds them however it is
 started: by `dz run`, a double click, a shortcut, or a terminal in another folder. One that
 names none starts where it was started, as a tool that reads the paths it is given must.
 
 **A page reads and writes files as a desktop program does**, through `File` and `Directory`
 (§14.4), at the same relative paths: its working folder is `/`. What it reads at start is what
 `files` names, packed beside the page as `<name>.data`, which the page downloads before
-`main`, showing a bar of how much has come. **What it writes outlives the tab**: every file closed or
+`on start`, showing a bar of how much has come. **What it writes outlives the tab**: every file closed or
 flushed after a write, every file and folder removed or made, is kept in the browser's
-IndexedDB and is there again before the next run's `main`, over a preloaded file of the same
+IndexedDB and is there again before the next run's `on start`, over a preloaded file of the same
 path. Nothing is kept where there is no IndexedDB, under Node, and a write the tab is closed
 during may be lost.
 
@@ -380,7 +380,7 @@ page's memory, and one that cannot is built without, and runs on any host. A thr
 needs memory shared with its workers, which a browser gives only to a page served isolated
 across origins, with `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`: `dz run --target web` sends both, `dz build`
-says so, and a page served without them stops before `main`, saying what its host must send.
+says so, and a page served without them stops before `on start`, saying what its host must send.
 Its workers are made as it starts, four more than the machine's cores, so a thread starts at
 once as on the desktop; a thread started while every worker runs one is refused, and `spawn`
 panics (§22). A thread a C library starts itself is not seen, and its library is built
@@ -482,7 +482,7 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
   (§16.5), so their time is their caller's, as it is in the optimised program, and a debug
   build's profile names the same functions as an optimised one's, though its C compiler
   inlined nothing. The
-  program's `main` and each `#[test]` are timed whatever their size, so a run's total is
+  program's `on start` and each `#[test]` are timed whatever their size, so a run's total is
   theirs. Every way out of a function is timed: each `return`, the end of its body, and a
   `!->` failure.
 - **Own time and total time.** A function's own time is its body's, less what the functions

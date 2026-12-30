@@ -70,7 +70,7 @@ fn go(_p: Loud) {
     print!("{},{} ", one_if([1, (counts().get(&0) or 2)] != [1, 1]), 1)
 }
 
-fn main() {
+on start() {
     go(made(1))
     println!("end")
 }
@@ -88,7 +88,7 @@ fn an_open_range_panics_past_its_largest_value() {
     let manifest = "[module]\nname = \"past_max\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
     for ty in ["i8", "u8"] {
         let source = format!(
-            "fn main() {{\n    for b in 125 as {ty}.. {{\n        println!(\"{{}}\", b)\n    }}\n}}\n"
+            "on start() {{\n    for b in 125 as {ty}.. {{\n        println!(\"{{}}\", b)\n    }}\n}}\n"
         );
         let dir = scratch(&format!("dz_open_range_{ty}"), manifest, &source);
         for mode in [None, Some("--release")] {
@@ -126,7 +126,7 @@ fn formatting_dispatches_statically_and_keeps_temporaries() {
     let dir = scratch(
         "dz_static_format",
         "[module]\nname = \"statics\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "struct Loud {\n    pub label: String\n\n    pub fn text(&self) -> &str in self.label@text {\n        return self.label.as_str()\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", self.label)\n    }\n}\n\nfn make(s: &str) -> Loud {\n    return Loud{ label: String(s) }\n}\n\nfn main() {\n    let n = 7\n    let p: ^i32 = &n\n    println!(\"{} {} {}\", make(\"a\").text(), make(\"b\").text(), p)\n}\n",
+        "struct Loud {\n    pub label: String\n\n    pub fn text(&self) -> &str in self.label@text {\n        return self.label.as_str()\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", self.label)\n    }\n}\n\nfn make(s: &str) -> Loud {\n    return Loud{ label: String(s) }\n}\n\non start() {\n    let n = 7\n    let p: ^i32 = &n\n    println!(\"{} {} {}\", make(\"a\").text(), make(\"b\").text(), p)\n}\n",
     );
     let out =
         Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
@@ -190,7 +190,7 @@ fn an_inline_body_is_copied_into_each_file_that_calls_it() {
     let dir = scratch(
         "dz_inline_header",
         "[module]\nname = \"inl\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "#[inline]\nfn twice(x: i32) -> i32 {\n    return x * 2\n}\n\nfn thrice(x: i32) -> i32 {\n    return x * 3\n}\n\nstruct Box2 {\n    pub const SIDE: i32 = 2\n\n    #[inline]\n    pub fn area(&self) -> i32 {\n        return 4\n    }\n}\n\nfn main() {\n    println!(\"{} {} {}\", twice(1), thrice(1), Box2{}.area())\n}\n",
+        "#[inline]\nfn twice(x: i32) -> i32 {\n    return x * 2\n}\n\nfn thrice(x: i32) -> i32 {\n    return x * 3\n}\n\nstruct Box2 {\n    pub const SIDE: i32 = 2\n\n    #[inline]\n    pub fn area(&self) -> i32 {\n        return 4\n    }\n}\n\non start() {\n    println!(\"{} {} {}\", twice(1), thrice(1), Box2{}.area())\n}\n",
     );
     let out =
         Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
@@ -216,7 +216,7 @@ fn another_modules_inline_reaches_its_instances() {
     let dir = scratch(
         "dz_inline_instances",
         "[module]\nname = \"inst\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "struct Stored {\n    m_a: i32 = 0\n\n    pub Stored(a: i32) {\n        m_a = a\n    }\n\n    pub fn a(&self) -> i32 {\n        return m_a\n    }\n}\n\nstruct Doubled {\n    m_a: i32 = 0\n\n    pub Doubled(a: i32) {\n        m_a = a * 2\n    }\n\n    pub fn a(&self) -> i32 {\n        return m_a\n    }\n}\n\nfn sum(xs: &List<i32>) -> i32 {\n    let mut t = 0\n    for i in 0..xs.len() {\n        t += xs[i]\n    }\n    for &x in xs {\n        t += x\n    }\n    return t\n}\n\nfn main() {\n    let mut xs = List<i32>()\n    xs.push(3)\n    println!(\"{} {} {}\", sum(&xs), Stored(1).a(), Doubled(1).a())\n}\n",
+        "struct Stored {\n    m_a: i32 = 0\n\n    pub Stored(a: i32) {\n        m_a = a\n    }\n\n    pub fn a(&self) -> i32 {\n        return m_a\n    }\n}\n\nstruct Doubled {\n    m_a: i32 = 0\n\n    pub Doubled(a: i32) {\n        m_a = a * 2\n    }\n\n    pub fn a(&self) -> i32 {\n        return m_a\n    }\n}\n\nfn sum(xs: &List<i32>) -> i32 {\n    let mut t = 0\n    for i in 0..xs.len() {\n        t += xs[i]\n    }\n    for &x in xs {\n        t += x\n    }\n    return t\n}\n\non start() {\n    let mut xs = List<i32>()\n    xs.push(3)\n    println!(\"{} {} {}\", sum(&xs), Stored(1).a(), Doubled(1).a())\n}\n",
     );
     let emit = |mode: &str| {
         let out = Command::new(dz())
@@ -291,7 +291,7 @@ fn a_map_iterator_reads_no_slot_without_an_entry() {
     for (name, change) in cases {
         for iter in ["iter", "iter_mut"] {
             let main = format!(
-                "fn main() {{\n    let mut map = HashMap<i32, String>()\n    \
+                "on start() {{\n    let mut map = HashMap<i32, String>()\n    \
                  map.insert(1, String(\"a text long enough to have memory of its own\"))\n    \
                  let mut it = map.{iter}()\n    println!(\"{{}}\", it.get().1)\n{change}    \
                  println!(\"unreached {{}}\", it.get().1)\n}}\n"
@@ -331,7 +331,7 @@ fn a_viewed_list_is_still_bounds_checked() {
     let dir = scratch(
         "dz_viewed_bounds",
         "[module]\nname = \"viewed\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn scale(dst: &mut List<i32>, src: &List<i32>) {\n    for i in 0..src.len() {\n        dst[i] = src[i] * 3\n    }\n}\n\nfn grow(xs: &mut List<i32>) kills xs@items {\n    let n = xs.len()\n    for i in 0..n {\n        xs.push(xs[i])\n    }\n}\n\nfn main() {\n    let mut src = List<i32>()\n    let mut dst = List<i32>()\n    for i in 0..3 {\n        src.push(i)\n        dst.push(0)\n    }\n    grow(&mut src)\n    scale(&mut dst, &src)\n    println!(\"unreached {}\", dst[0])\n}\n",
+        "fn scale(dst: &mut List<i32>, src: &List<i32>) {\n    for i in 0..src.len() {\n        dst[i] = src[i] * 3\n    }\n}\n\nfn grow(xs: &mut List<i32>) kills xs@items {\n    let n = xs.len()\n    for i in 0..n {\n        xs.push(xs[i])\n    }\n}\n\non start() {\n    let mut src = List<i32>()\n    let mut dst = List<i32>()\n    for i in 0..3 {\n        src.push(i)\n        dst.push(0)\n    }\n    grow(&mut src)\n    scale(&mut dst, &src)\n    println!(\"unreached {}\", dst[0])\n}\n",
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
@@ -366,7 +366,7 @@ fn a_field_of_a_temporary_is_hoisted_as_a_value() {
     let dir = scratch(
         "dz_field_of_temporary",
         "[module]\nname = \"hoisted\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn main() {\n    let x = Vec3{ x: 1, y: 0, z: 0 }\n    let y = Vec3{ x: 0, y: 1, z: 0 }\n    println!(\"{} {} {}\", x.distance(y) * x.distance(y), x.lerp(y, 0.5).x, x == y)\n}\n",
+        "on start() {\n    let x = Vec3{ x: 1, y: 0, z: 0 }\n    let y = Vec3{ x: 0, y: 1, z: 0 }\n    println!(\"{} {} {}\", x.distance(y) * x.distance(y), x.lerp(y, 0.5).x, x == y)\n}\n",
     );
     let out = Command::new(dz())
         .args(["run", "--release", dir.to_str().unwrap()])
@@ -395,7 +395,7 @@ fn a_module_may_share_a_name_with_the_runtime() {
     let dir = scratch(
         "dz_runtime_names",
         "[module]\nname = \"panic\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstr = { path = \"str\" }\n",
-        "fn main() {\n    println!(\"{}\", str::index(4))\n}\n",
+        "on start() {\n    println!(\"{}\", str::index(4))\n}\n",
     );
     std::fs::create_dir_all(dir.join("str/src")).unwrap();
     std::fs::write(
@@ -428,7 +428,7 @@ fn a_union_switch_ends_in_else() {
     let dir = scratch(
         "dz_switch_else",
         "[module]\nname = \"switching\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "union Shape {\n    Circle { r: f32 }\n    Square { side: f32 }\n    Tri { b: f32, h: f32 }\n}\n\nenum Dir {\n    Left\n    Right\n}\n\nfn area(s: &Shape) -> f32 {\n    switch s {\n        case Circle(&c) {\n            return c.r * c.r * 3\n        }\n        case Square(&q) {\n            return q.side * q.side\n        }\n        case Tri(&t) {\n            return t.b * t.h / 2\n        }\n    }\n}\n\nfn sign(d: Dir) -> i32 {\n    switch d {\n        case Left {\n            return -1\n        }\n        case Right {\n            return 1\n        }\n    }\n}\n\nfn main() {\n    println!(\"{} {} {}\", area(&Shape::Tri{ b: 2, h: 3 }), area(&Shape::Square{ side: 2 }), sign(Dir::Right))\n}\n",
+        "union Shape {\n    Circle { r: f32 }\n    Square { side: f32 }\n    Tri { b: f32, h: f32 }\n}\n\nenum Dir {\n    Left\n    Right\n}\n\nfn area(s: &Shape) -> f32 {\n    switch s {\n        case Circle(&c) {\n            return c.r * c.r * 3\n        }\n        case Square(&q) {\n            return q.side * q.side\n        }\n        case Tri(&t) {\n            return t.b * t.h / 2\n        }\n    }\n}\n\nfn sign(d: Dir) -> i32 {\n    switch d {\n        case Left {\n            return -1\n        }\n        case Right {\n            return 1\n        }\n    }\n}\n\non start() {\n    println!(\"{} {} {}\", area(&Shape::Tri{ b: 2, h: 3 }), area(&Shape::Square{ side: 2 }), sign(Dir::Right))\n}\n",
     );
     let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -466,7 +466,7 @@ fn a_checks_location_is_a_constant_of_its_function() {
     let dir = scratch(
         "dz_location_constant",
         "[module]\nname = \"located\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn pick(xs: &[]i32, i: usize, d: i32) -> i32 {\n    return xs[i] / d + xs[i + 1] / d\n}\n\nfn main() {\n    let xs: [3]i32 = [10, 20, 30]\n    println!(\"{}\", pick(&xs, 0, 5))\n    println!(\"{}\", pick(&xs, 2, 5))\n}\n",
+        "fn pick(xs: &[]i32, i: usize, d: i32) -> i32 {\n    return xs[i] / d + xs[i + 1] / d\n}\n\non start() {\n    let xs: [3]i32 = [10, 20, 30]\n    println!(\"{}\", pick(&xs, 0, 5))\n    println!(\"{}\", pick(&xs, 2, 5))\n}\n",
     );
     let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -501,7 +501,7 @@ fn a_moved_union_is_left_plain_and_a_variant_is_built_in_place() {
     let dir = scratch(
         "dz_union_moves",
         "[module]\nname = \"moves\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "union Tree {\n    Leaf { value: i32 }\n    Node { left: Box<Tree>, right: Box<Tree> }\n}\n\nstruct Noisy {\n    pub id: i32 = 0\n}\n\nimpl Drop for Noisy {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nunion Held {\n    Empty {}\n    Full { n: Noisy }\n}\n\nfn main() {\n    let mut t = Tree::Leaf{ value: 1 }\n    t = Tree::Node{ left: Box<Tree>(t), right: Box<Tree>(Tree::Leaf{ value: 2 }) }\n    let h = Held::Full{ n: Noisy{ id: 3 } }\n    let g = h\n}\n",
+        "union Tree {\n    Leaf { value: i32 }\n    Node { left: Box<Tree>, right: Box<Tree> }\n}\n\nstruct Noisy {\n    pub id: i32 = 0\n}\n\nimpl Drop for Noisy {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nunion Held {\n    Empty {}\n    Full { n: Noisy }\n}\n\non start() {\n    let mut t = Tree::Leaf{ value: 1 }\n    t = Tree::Node{ left: Box<Tree>(t), right: Box<Tree>(Tree::Leaf{ value: 2 }) }\n    let h = Held::Full{ n: Noisy{ id: 3 } }\n    let g = h\n}\n",
     );
     let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -530,7 +530,7 @@ fn inline_forces_every_call_in_an_optimised_build() {
     let dir = scratch(
         "dz_inline_always",
         "[module]\nname = \"inlined\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "#[inline]\npub fn twice(x: i64) -> i64 {\n    return x * 2\n}\n\n#[inline]\npub fn fact(n: i64) -> i64 {\n    if n <= 1 {\n        return 1\n    }\n    return n * fact(n - 1)\n}\n\n#[inline]\npub fn even(n: i64) -> bool {\n    if n == 0 {\n        return true\n    }\n    return odd(n - 1)\n}\n\n#[inline]\npub fn odd(n: i64) -> bool {\n    if n == 0 {\n        return false\n    }\n    return even(n - 1)\n}\n\nfn main() {\n    println!(\"{} {} {}\", twice(21), fact(5), even(10))\n}\n",
+        "#[inline]\npub fn twice(x: i64) -> i64 {\n    return x * 2\n}\n\n#[inline]\npub fn fact(n: i64) -> i64 {\n    if n <= 1 {\n        return 1\n    }\n    return n * fact(n - 1)\n}\n\n#[inline]\npub fn even(n: i64) -> bool {\n    if n == 0 {\n        return true\n    }\n    return odd(n - 1)\n}\n\n#[inline]\npub fn odd(n: i64) -> bool {\n    if n == 0 {\n        return false\n    }\n    return even(n - 1)\n}\n\non start() {\n    println!(\"{} {} {}\", twice(21), fact(5), even(10))\n}\n",
     );
     let compilers: Vec<&str> = ["clang", "gcc"]
         .into_iter()
@@ -614,7 +614,7 @@ fn a_function_that_never_returns_is_noreturn() {
     let dir = scratch(
         "dz_noreturn",
         "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn fail(i: usize) {\n    panic!(\"bad {}\", i)\n}\n\nfn spin() {\n    loop {\n        fail(1)\n    }\n}\n\nfn maybe(i: usize) {\n    if i > 5 {\n        return\n    }\n    panic!(\"small {}\", i)\n}\n\nfn checks(i: usize) -> usize {\n    if i > 3 {\n        fail(i)\n    }\n    return i\n}\n\nfn none_yet() -> i32 {\n    panic!(\"not yet\")\n}\n\nfn main() {\n    maybe(9)\n    println!(\"{}\", checks(2))\n    if checks(2) == 5 {\n        println!(\"{}\", none_yet())\n    }\n    if checks(3) == 4 {\n        spin()\n    }\n    fail(7)\n}\n",
+        "fn fail(i: usize) {\n    panic!(\"bad {}\", i)\n}\n\nfn spin() {\n    loop {\n        fail(1)\n    }\n}\n\nfn maybe(i: usize) {\n    if i > 5 {\n        return\n    }\n    panic!(\"small {}\", i)\n}\n\nfn checks(i: usize) -> usize {\n    if i > 3 {\n        fail(i)\n    }\n    return i\n}\n\nfn none_yet() -> i32 {\n    panic!(\"not yet\")\n}\n\non start() {\n    maybe(9)\n    println!(\"{}\", checks(2))\n    if checks(2) == 5 {\n        println!(\"{}\", none_yet())\n    }\n    if checks(3) == 4 {\n        spin()\n    }\n    fail(7)\n}\n",
     );
     let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
@@ -744,7 +744,7 @@ fn shelve_noisy(shelf: &mut List<Noisy>) !-> void kills shelf@items {
     shelf.push(n)
 }
 
-fn main() {
+on start() {
     let all = gather(3) or unreachable
     let some = collect_some(3) or unreachable
     println!(\"{} {} {}\", all.len(), some.len(), all[2].tags[0])
@@ -780,7 +780,7 @@ struct Sprite {
     pub x: i32
 }
 
-fn main() {
+on start() {
     let tex = Rc<Texture>(Texture{ width: 4 })
     let mut sprites = List<Sprite>()
     for i in 0..4 {
@@ -819,7 +819,7 @@ fn touch<T: Send>(xs: &mut List<T>) lends xs {
     }
 }
 
-fn main() {
+on start() {
     let icon = Rc<Icon>(Icon{ size: 2 })
     let mut xs = List<i32>()
     xs.push(1)
@@ -919,7 +919,7 @@ fn a_parameter_moved_on_is_used_in_place() {
     let dir = scratch(
         "dz_param_in_place",
         "[module]\nname = \"shelving\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "struct Loud {\n    pub id:  i32\n    m_owned: own ^mut i32 = null\n\n    pub Loud(id: i32) {\n        self.id = id\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nfn shelve(name: String, shelf: &mut List<String>) kills shelf@items sends name to shelf {\n    shelf.push(name)\n}\n\nfn shelve_loud(l: Loud, shelf: &mut List<Loud>) kills shelf@items sends l to shelf {\n    shelf.push(l)\n}\n\nfn measure(name: String) -> usize {\n    return name.byte_len()\n}\n\nfn shelve_some(name: String, shelf: &mut List<String>, keep: bool) kills shelf@items sends name to shelf {\n    if keep {\n        shelf.push(name)\n    }\n}\n\nfn main() {\n    let mut shelf = List<String>()\n    shelve(String(\"a name long enough to be on the heap\"), &mut shelf)\n    shelve_some(String(\"another that is on the heap as well\"), &mut shelf, true)\n    shelve_some(String(\"and one dropped where it was passed\"), &mut shelf, false)\n    println!(\"{} {} {}\", shelf.len(), shelf[1], measure(String(\"four\")))\n    let mut loud = List<Loud>()\n    shelve_loud(Loud(7), &mut loud)\n    println!(\"shelved\")\n}\n",
+        "struct Loud {\n    pub id:  i32\n    m_owned: own ^mut i32 = null\n\n    pub Loud(id: i32) {\n        self.id = id\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nfn shelve(name: String, shelf: &mut List<String>) kills shelf@items sends name to shelf {\n    shelf.push(name)\n}\n\nfn shelve_loud(l: Loud, shelf: &mut List<Loud>) kills shelf@items sends l to shelf {\n    shelf.push(l)\n}\n\nfn measure(name: String) -> usize {\n    return name.byte_len()\n}\n\nfn shelve_some(name: String, shelf: &mut List<String>, keep: bool) kills shelf@items sends name to shelf {\n    if keep {\n        shelf.push(name)\n    }\n}\n\non start() {\n    let mut shelf = List<String>()\n    shelve(String(\"a name long enough to be on the heap\"), &mut shelf)\n    shelve_some(String(\"another that is on the heap as well\"), &mut shelf, true)\n    shelve_some(String(\"and one dropped where it was passed\"), &mut shelf, false)\n    println!(\"{} {} {}\", shelf.len(), shelf[1], measure(String(\"four\")))\n    let mut loud = List<Loud>()\n    shelve_loud(Loud(7), &mut loud)\n    println!(\"shelved\")\n}\n",
     );
     let out =
         Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
@@ -1003,7 +1003,7 @@ fn a_module_named_after_a_build_directory_does_not_collide() {
     }
     let src = "#[bench]\nfn measured() {\n    blackbox(1)\n}\n\n\
                #[test]\nfn checked() {}\n\n\
-               fn main() {\n    println!(\"ok\")\n}\n";
+               on start() {\n    println!(\"ok\")\n}\n";
     // And modules named after what the runtime shim declares, which once collided with it
     // in `namespace dz` (T-0034); the shim is in `dz::rt` now, and a module `rt` is renamed.
     for name in ["bench", "test", "cpp", "bin", "obj", "index", "len", "str", "panic", "rt"] {
@@ -1037,7 +1037,7 @@ fn a_module_named_after_a_build_directory_does_not_collide() {
 /// statement under one `#line`, was reported two lines down, on the `print!`.
 #[test]
 fn a_float_literal_beside_an_f32_is_an_f32_on_its_own_line() {
-    let source = "fn main() {\n    let x: f32 = 0.5\n    let a = [x.cos(), -1.0]\n    let b = [-1.0, x.cos()]\n    let c = [x.cos(), 1.0, 2.0 * 3.0]\n    let d = [x, -1.0, x]\n    let e = if x > 0.0 { x.cos() } else { -1.0 }\n    print!(\"{} {} {} {} {}\\n\", a[1], b[0], c[2], d[1], e)\n}\n";
+    let source = "on start() {\n    let x: f32 = 0.5\n    let a = [x.cos(), -1.0]\n    let b = [-1.0, x.cos()]\n    let c = [x.cos(), 1.0, 2.0 * 3.0]\n    let d = [x, -1.0, x]\n    let e = if x > 0.0 { x.cos() } else { -1.0 }\n    print!(\"{} {} {} {} {}\\n\", a[1], b[0], c[2], d[1], e)\n}\n";
     let dir = scratch(
         "dz_f32_literals",
         "[module]\nname = \"literals\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n[build]\noutput = \"executable\"\n",
@@ -1048,7 +1048,8 @@ fn a_float_literal_beside_an_f32_is_an_f32_on_its_own_line() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let c = std::fs::read_to_string(dir.join("build/c/literals.c")).expect("generated C");
     let lines: Vec<&str> = c.lines().collect();
-    let start = lines.iter().position(|l| l.contains("literals__main_(void) {")).expect("main");
+    let start =
+        lines.iter().position(|l| l.contains("literals__on_0estart(void) {")).expect("main");
     let end = start + lines[start..].iter().position(|l| *l == "}").expect("main's end");
     let main = &lines[start..=end];
     let text = main.join("\n");
@@ -1133,7 +1134,7 @@ pub struct Cell<T: Clone> {
 }
 ";
     const MAIN: &str = "\
-fn main() {
+on start() {
     let c = Cell<i32>{ value: 5 }
     println!(\"{}\", c.get())
 }
@@ -1182,13 +1183,13 @@ struct Pair<A: Clone> {
 }
 ";
     const BEFORE: &str = "\
-fn main() {
+on start() {
     let p = Pair<i32>{ first: 1 }
     println!(\"{}\", p.repeat(3))
 }
 ";
     const AFTER: &str = "\
-fn main() {
+on start() {
     for _ in 0..2 {
         println!(\"again\")
     }
@@ -1241,7 +1242,7 @@ fn type_info_none_refuses_reflection_and_all_describes_everything() {
     let source = "struct Probe {\n    pub a: i32 = 0\n    pub bytes: List<u8>\n}\n\n\
                   struct Holder<T> {\n    pub item: T\n}\n\n\
                   union Shape {\n    Circle { radius: f32 }\n    Dot {}\n}\n\n\
-                  fn main() {\n    println!(\"{}\", typeof<Probe>().name())\n    \
+                  on start() {\n    println!(\"{}\", typeof<Probe>().name())\n    \
                   let h = Holder<List<u8>>{ item: List<u8>() }\n    println!(\"{}\", h.item.len())\n    \
                   let s = Shape::Dot{}\n    let _ = s\n}\n";
     let none = scratch(
@@ -1291,7 +1292,7 @@ fn a_type_knows_its_generic_and_a_default_one_names_none() {
     let own = scratch(
         "dz_type_own_list",
         manifest,
-        "struct List<T> {\n    pub top: T\n}\n\nfn main() {\n    \
+        "struct List<T> {\n    pub top: T\n}\n\non start() {\n    \
          let mine = typeof<List<i32>>()\n    \
          println!(\"{} {}\", mine.generic_type() == typeof<std::List>(), \
          mine.generic_type() == typeof<List>())\n}\n",
@@ -1299,7 +1300,7 @@ fn a_type_knows_its_generic_and_a_default_one_names_none() {
     let unset = scratch(
         "dz_type_unset",
         manifest,
-        "fn main() {\n    let t: Type\n    println!(\"{}\", t.name())\n}\n",
+        "on start() {\n    let t: Type\n    println!(\"{}\", t.name())\n}\n",
     );
     if !["clang++", "g++"]
         .iter()
@@ -1337,7 +1338,7 @@ fn the_access_helpers_cost_nothing_in_the_generated_code() {
         "dz_zero_overhead",
         "[module]\nname = \"perf\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn sum(xs: &[]i32) -> i32 {\n    let mut total = 0\n    for i in 0..xs.len {\n        \
-         total += xs[i]\n    }\n    return total\n}\n\nfn main() {\n    println!(\"{}\", 0)\n}\n",
+         total += xs[i]\n    }\n    return total\n}\n\non start() {\n    println!(\"{}\", 0)\n}\n",
     );
     let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));

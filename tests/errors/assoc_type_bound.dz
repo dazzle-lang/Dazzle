@@ -66,4 +66,4 @@ impl Both for Row {
     type Item = Held // DZ0531, DZ0531
 }
 
-fn main() {}
+on start() {}

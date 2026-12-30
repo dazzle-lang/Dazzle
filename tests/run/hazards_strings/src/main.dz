@@ -4,7 +4,7 @@ fn id(x: usize) -> usize {
     return x
 }
 
-fn main() {
+on start() {
     let text = "héllo wörld ✓"
     println!("{} {}", text.byte_len, text.len())
     println!("{}", text.slice_bytes(id(0), id(2)) or "none")

@@ -109,7 +109,7 @@ fn in_branch_of_condition(n: i32) -> i32 {
     return k
 }
 
-fn main() {
+on start() {
     println!("if {}", of_if(1))
     println!("if {}", of_if(2))
     println!("switch {}", of_switch(1).id)

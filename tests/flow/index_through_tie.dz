@@ -37,7 +37,7 @@ impl Index<usize> for Shelf {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Shelf{}
     s.add(String::from("a title long enough to own a heap block"))
     s.grows_under()

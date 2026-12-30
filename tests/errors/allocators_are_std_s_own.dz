@@ -11,7 +11,7 @@ struct Pool {
     }
 }
 
-fn main() {
+on start() {
     let _p = unsafe { Allocators::Global.alloc(16, 8) }
     let _q = Pool()
 }

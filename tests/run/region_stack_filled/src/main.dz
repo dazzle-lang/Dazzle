@@ -44,7 +44,7 @@ fn on_a_thread(count: i32) {
     println!("{} {}", many(count), nested(5))
 }
 
-fn main() {
+on start() {
     println!("{}", many(100))
     println!("{}", many(40000))
     // After it, the stack is empty again and used.

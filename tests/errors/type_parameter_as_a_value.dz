@@ -15,6 +15,6 @@ fn f<T: Clone + Ord>(x: T) -> Ordering {
     return x.cmp(&T)
 }
 
-fn main() {
+on start() {
     let _o = f(1)
 }

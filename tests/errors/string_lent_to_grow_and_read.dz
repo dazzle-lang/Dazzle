@@ -15,7 +15,7 @@ fn grow(a: &mut String, b: &String) kills a@text {
     println!("{}", was)
 }
 
-fn main() {
+on start() {
     let mut s = String("a text too long to be kept in place")
     let other = String("another")
     grow(&mut s, &other)

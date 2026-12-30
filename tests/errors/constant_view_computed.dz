@@ -49,7 +49,7 @@ fn last(xs: &[]i32 = &[two(), 5]) -> i32 {
     return xs[1]
 }
 
-fn main() {
+on start() {
     println!("{} {} {} {}", CALLED[0], OF_CALLED[0], DROPS[0].id, NESTED[0][0])
     println!("{} {} {}", PAIR.1[0], LOCAL[0], Defaults{}.rows[0])
     println!("{} {}", S{ n: 1 }.add(), last())

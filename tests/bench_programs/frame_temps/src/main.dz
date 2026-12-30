@@ -90,7 +90,7 @@ fn fold(particles: &mut List<Particle>, labels: &List<String>, sum: u64) -> u64 
     return h
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let frames = if args.len() > 1 {
         args[1].parse_i64() or 500

@@ -54,7 +54,7 @@ impl Named for Enemy {
     }
 }
 
-fn main() {
+on start() {
     let mut p = Player {}
     let e = Enemy {}
     p.hit()
@@ -101,7 +101,7 @@ fn a_name_or_a_place_says_what_it_is_and_where_it_is_used() {
     let uses = prints(&dir, &["query", "references", "Player::health"]);
     assert!(uses.contains("src/main.dz:2:9  (declaration)\n"), "{uses}");
     assert!(uses.contains("src/main.dz:5:9  in game::Player::hit\n    health -= 1\n"), "{uses}");
-    assert!(uses.contains("src/main.dz:33:19  in game::main\n"), "{uses}");
+    assert!(uses.contains("src/main.dz:33:19  in game::on start\n"), "{uses}");
     assert!(uses.ends_with("3 places\n"), "{uses}");
 
     // A local has no path, only a place, by column or by what the line says.
@@ -120,7 +120,7 @@ fn a_name_or_a_place_says_what_it_is_and_where_it_is_used() {
     );
 
     let json = prints(&dir, &["query", "--format=json", "references", "twice"]);
-    assert!(json.contains("\"in\":\"game::main\"") && json.contains("\"declaration\":true"));
+    assert!(json.contains("\"in\":\"game::on start\"") && json.contains("\"declaration\":true"));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -154,7 +154,7 @@ fn rename_changes_what_means_the_same_and_nothing_else() {
 fn a_rename_that_would_change_what_a_name_means_writes_nothing() {
     let dir = project("hides");
     let text = "struct Pair {\n    pub left: i32\n    pub right: i32\n\n    pub fn sum(&self, \
-                more: i32) -> i32 {\n        return left + right + more\n    }\n}\n\nfn main() {\n    \
+                more: i32) -> i32 {\n        return left + right + more\n    }\n}\n\non start() {\n    \
                 let outer = 1\n    if outer > 0 {\n        let inner = 2\n        \
                 println!(\"{} {}\", outer, inner)\n    }\n    let p = Pair{ left: 1, right: 2 }\n    \
                 println!(\"{}\", p.sum(3))\n}\n";

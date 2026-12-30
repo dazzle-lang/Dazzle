@@ -7,7 +7,7 @@ fn keep(v: String, out: &List<String>) sends v to out {
     println!("{} {}", v, out.len())
 }
 
-fn main() {
+on start() {
     let names = List<String>()
     keep(String::from("one"), &names)
 }

@@ -30,7 +30,7 @@ fn pick(xs: &List<i32>, first: bool) -> i32 {
     return r
 }
 
-fn main() {
+on start() {
     let mut ages = HashMap<String, i32>()
     ages.insert(String("ada"), 36)
     let a = ages.get(&String("bob")) or &0

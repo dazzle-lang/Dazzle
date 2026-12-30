@@ -5,7 +5,7 @@ fn run(f: view fn()) {
     f()
 }
 
-fn main() {
+on start() {
     let mut n = 0
     parallel for _i in 0..1000 {
         run(fn() { n += 1 })

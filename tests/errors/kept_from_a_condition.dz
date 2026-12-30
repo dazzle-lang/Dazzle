@@ -86,7 +86,7 @@ fn read_in_time() {
     println!("{}", p)
 }
 
-fn main() {
+on start() {
     guarded()
     guarded_before()
     lent()

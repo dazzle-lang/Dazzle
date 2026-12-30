@@ -166,7 +166,7 @@ fn anywhere() {
     derived.go() // and this function, which calls one
 }
 
-fn main() {
+on start() {
     threads()
     at_once()
     anywhere()

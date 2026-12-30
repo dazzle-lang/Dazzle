@@ -137,7 +137,7 @@ fn virtual_cpp() {
     blackbox(base::baseline_virtual(blackbox(N)))
 }
 
-fn main() {
+on start() {
     // A benchmark project still needs an entry point; running it checks the two halves
     // agree on what they compute, which is what makes the comparison meaningful.
     let xs = filled()

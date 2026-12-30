@@ -45,7 +45,7 @@ struct Machine {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(3)
     println!("{} {}", last(&mut xs), last(&mut xs))

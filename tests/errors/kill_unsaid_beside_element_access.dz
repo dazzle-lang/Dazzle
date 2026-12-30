@@ -39,7 +39,7 @@ impl Drop for Stack {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Stack{}
     s.add(1)
     let r = s.first()

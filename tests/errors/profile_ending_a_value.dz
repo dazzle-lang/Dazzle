@@ -2,7 +2,7 @@
 //
 // Nor does it give one to the block it ends (spec §16.7).
 
-fn main() {
+on start() {
     let n = 3
     let m = if n > 2 {
         #profile("one") {

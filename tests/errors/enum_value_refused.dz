@@ -29,7 +29,7 @@ enum Around {
     B = Around::A as i32
 }
 
-fn main() {
+on start() {
     println!("{} {}", Sorts::Bool as i32, Small::Named as u8)
     println!("{} {}", Divided::ByZero as i32, Around::A as i32)
 }

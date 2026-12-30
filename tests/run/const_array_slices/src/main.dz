@@ -27,7 +27,7 @@ view struct Window {
     pub items: &[]i32 = NONE
 }
 
-fn main() {
+on start() {
     let empty: &[]i32 = NONE
     let full: &[]i32 = SOME
     println!("let: {} {} and {} {}", empty.len(), sum(empty), full.len(), sum(full))

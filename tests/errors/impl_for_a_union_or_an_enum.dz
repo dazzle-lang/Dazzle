@@ -34,6 +34,6 @@ impl Turn for Dir {
     fn turned(&self) -> Dir { return Dir::South }
 }
 
-fn main() {
+on start() {
     println!("{} {}", Dir::North.turned() == Dir::South, Dir::North.is_north())
 }

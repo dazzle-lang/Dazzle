@@ -20,7 +20,7 @@ struct World {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     w.level.cells.push(1)
     w.level.cells.push(2)

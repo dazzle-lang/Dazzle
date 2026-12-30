@@ -52,7 +52,7 @@ fn check(entries: i32, take: i32) -> bool {
     return keys == left && values == n as i64
 }
 
-fn main() {
+on start() {
     let mut wrong = 0
     for entries in 0..150 {
         for take in [0, 1, 2, 3, 10] {

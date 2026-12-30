@@ -12,7 +12,7 @@ fn depth() -> i32 {
     return 3
 }
 
-fn main() {
+on start() {
     let mut most = "none"
     most = max(most, depth())
     let k = max(depth(), most)

@@ -516,7 +516,7 @@ def whole(cases):
         out.append(text.replace("@", f"case_{i}_").replace("%", "@"))
         kills |= " kills NAMES" in text
         calls.append(f"    println!(\"= {name}\")\n    case_{i}_()\n")
-    out.append("fn main()" + (" kills NAMES" if kills else "") + " {\n" + "".join(calls) + "}\n")
+    out.append("on start()" + (" kills NAMES" if kills else "") + " {\n" + "".join(calls) + "}\n")
     return "".join(out)
 
 

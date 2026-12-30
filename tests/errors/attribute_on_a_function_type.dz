@@ -5,4 +5,4 @@ fn run(f: #[inline] fn()) {
     f()
 }
 
-fn main() {}
+on start() {}

@@ -12,7 +12,7 @@ fn longest(names: ..String) -> &str in names {
     return best
 }
 
-fn main() {
+on start() {
     let mut names = [String("ann"), String("a name too long to be kept in place")]
     let found = longest(..names)
     println!("{} {}", found, names[0])

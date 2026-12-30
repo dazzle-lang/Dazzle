@@ -25,7 +25,7 @@ fn half(x: f64) -> f64 {
     return x / 2.0
 }
 
-fn main() {
+on start() {
     let big = 300
     let _a = small(big)
     let k = 7

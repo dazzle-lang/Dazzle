@@ -17,7 +17,7 @@ union Event {
     Quit {}
 }
 
-fn main() {
+on start() {
     let a = Event::Named
     let b = Event::Seen
     let _c = Event::Sized

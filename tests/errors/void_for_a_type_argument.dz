@@ -52,7 +52,7 @@ impl Gives<void> for A {
     fn give(&self) {}
 }
 
-fn main() {
+on start() {
     keep(nothing())
     run(nothing)
     call(fn() {

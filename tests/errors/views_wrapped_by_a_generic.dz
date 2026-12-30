@@ -43,7 +43,7 @@ fn of_its_own(_l: &List<i32>) -> Wrap<(&i32, i32)> in _l {
     return wrap((&m[0], 1))
 }
 
-fn main() {
+on start() {
     let mut l = numbers()
     let a = wrap((&l[0], 1))
     l.push(2)

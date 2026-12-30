@@ -42,7 +42,7 @@ impl Twice for Node {
     }
 }
 
-fn main() {
+on start() {
     let a: Self = 1
     let b = List<Self>()
     let c = Self{ x: 1 }

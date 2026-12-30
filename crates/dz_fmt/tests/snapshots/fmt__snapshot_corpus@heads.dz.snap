@@ -15,7 +15,7 @@ fn id(p: P) -> P {
     return p
 }
 
-fn main() {
+on start() {
     if let &x = (P{ a: 1, o: 2 }).o {
         println!("{}", x)
     }

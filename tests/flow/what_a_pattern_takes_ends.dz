@@ -95,4 +95,4 @@ fn what_a_closure_returned_in_time() {
     xs.push(2)
 }
 
-fn main() {}
+on start() {}

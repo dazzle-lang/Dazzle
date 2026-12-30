@@ -22,7 +22,7 @@ fn game_loop(w: &mut World) kills w.positions@items, w.velocities@items {
     frame(w)
 }
 
-fn main() {
+on start() {
     let mut w = World{ positions: List<i32>(), velocities: List<i32>() }
     game_loop(&mut w)
 }

@@ -157,7 +157,7 @@ fn declared_before_its_text() {
     }
 }
 
-fn main() {
+on start() {
     list_after_growth()
     copied_out_after_growth()
     popped_after_growth()

@@ -20,7 +20,7 @@ fn job(id: u64) {
 
 static TOTAL: Atomic<u64> = Atomic<u64>(0)
 
-fn main() {
+on start() {
     let args = Process::args()
     let n = if args.len() > 1 {
         args[1].parse_i64() or 20000

@@ -144,4 +144,4 @@ fn at_once(r: &mut Row) kills r.pair lends r {
     }
 }
 
-fn main() {}
+on start() {}

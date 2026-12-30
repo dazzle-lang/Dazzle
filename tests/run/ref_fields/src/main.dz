@@ -44,7 +44,7 @@ fn first(p: Peek) -> &i32 in p {
     return p.n()
 }
 
-fn main() {
+on start() {
     let b = Bag{}
     let c = Bag{ n: 10 }
 

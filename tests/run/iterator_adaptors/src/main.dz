@@ -17,7 +17,7 @@ fn id_of(u: &Unit) -> i32 {
     return u.id
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     xs.push(2)

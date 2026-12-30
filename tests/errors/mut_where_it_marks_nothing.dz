@@ -6,7 +6,7 @@ fn both() -> (i32, i32) {
     return (1, 2)
 }
 
-fn main() {
+on start() {
     let mut (a, mut b) = both()
     let (c, mut _) = both()
     let mut mut d = 1

@@ -17,7 +17,7 @@ struct Shelf {
     }
 }
 
-fn main() {
+on start() {
     let s = Shelf{}
     let pair = s.keep_two(Lock{ n: 5 })
     let _ = pair

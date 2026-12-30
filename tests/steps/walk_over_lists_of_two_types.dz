@@ -177,7 +177,7 @@ fn one_put_in_its_place() {
     }
 }
 
-fn main() {
+on start() {
     the_first()
     the_second()
     one_put_in_its_place()

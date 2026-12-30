@@ -43,7 +43,7 @@ fn hp_of(u: (&Unit)?) -> i32 {
     return -1
 }
 
-fn main() {
+on start() {
     let mut units = List<Unit>()
     units.push(Unit{ hp: 3 })
     units.push(Unit{ hp: 9 })

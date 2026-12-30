@@ -95,7 +95,7 @@ fn worker(id: u64, requests: usize, big: usize, out: Sender<u64>) {
     out.send(sum ^^ cache.len() as u64)
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let workers = if args.len() > 1 {
         args[1].parse_i64() or 4

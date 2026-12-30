@@ -33,7 +33,7 @@ fn grow(s: &Stack, by: Stack) {
     by.n = 2
 }
 
-fn main() {
+on start() {
     let t = Stack{ n: 1 }
     t.push(1)
     t.n = 3

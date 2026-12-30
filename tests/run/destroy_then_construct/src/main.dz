@@ -74,7 +74,7 @@ fn number(at: &mut i32) {
     }
 }
 
-fn main() {
+on start() {
     let mut a = loud("a")
     renew(&mut a, "b")
     println!("{}", a.name)

@@ -12,7 +12,7 @@ fn take(s: String) {
     println!("{}", s)
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     let s = String::from("a")
     each(&xs, fn(x) { take(s) })

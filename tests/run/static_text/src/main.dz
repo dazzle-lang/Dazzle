@@ -18,7 +18,7 @@ fn copied(p: ^cstr) -> String {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     let n = name()
     println!("{} on {}, {} bytes", n, renderer(), n.len())
     let first = copied(version::version_last_error())

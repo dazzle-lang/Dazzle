@@ -69,7 +69,7 @@ fn c_length(raw: ^cstr) -> usize {
     return unsafe { text as &str }.byte_len
 }
 
-fn main() {
+on start() {
     println!("spans {}", spans())
     let some: i32? = 4
     let nothing: i32? = none

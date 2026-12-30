@@ -40,7 +40,7 @@ fn asm(near: i32, far: i32) -> i32 {
 const linux = 40
 const _Static_assert = 2
 
-fn main() {
+on start() {
     let w = Words{ asm: 100, _Bool: 200 }
     println!("{} {}", w.complex(), w._Generic())
     println!("{} {}", typeof(1, 2), asm(9, 4))

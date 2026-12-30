@@ -7,7 +7,7 @@ fn apply(xs: &mut List<i32>, f: view fn(a: &mut List<i32>)) {
     f(xs)
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     apply(&mut xs, fn(a) { a.push(1) })
 }

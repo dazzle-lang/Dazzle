@@ -474,9 +474,8 @@ pub const BAD_OVERRIDE: &str = "DZ0544";
 /// there is nothing to call: only a derived type that supplies one can exist (spec §7.3).
 pub const ABSTRACT_TYPE: &str = "DZ0545";
 /// A `#[test]` on something that cannot be run as one: a function that takes an argument,
-/// returns a value, is fallible, is generic, or has no body (spec §19 M14). And a program's
-/// `main` that takes an argument, returns a value or is generic, or a library's that can fail
-/// (spec §3.1, T-1000).
+/// returns a value, is fallible, is generic, or has no body (spec §19 M14). Until r538 a program's
+/// `main` of the wrong form too, which is `BAD_EVENT` now.
 pub const BAD_TEST: &str = "DZ0546";
 /// A `case` label that is not a constant, or not the kind of label the subject takes: a
 /// value on an enum or union, a payload binding on an integer, a `switch` on a float
@@ -740,9 +739,14 @@ pub const EXPORT_NOT_C: &str = "DZ0713";
 
 // --- DZ08xx: code generation ---------------------------------------------------
 
+/// An event that is none, or not of the form its caller needs: `on frame()`, an `on tick` that
+/// takes something else than what `on start` made, or either in a library (spec §3.1, D-0282).
+pub const BAD_EVENT: &str = "DZ0938";
+/// `fn main()` in a program with no `on start`, which it was until r538 (spec §3.1, D-0282).
+pub const MAIN_REMOVED: &str = "DZ0939";
 /// A construct the code generator does not handle yet.
 pub const CODEGEN_UNSUPPORTED: &str = "DZ0801";
-/// The project has no `main`, or it has the wrong shape.
+/// The project has no `on start`, so nothing begins it.
 pub const NO_ENTRY_POINT: &str = "DZ0802";
 /// The C++ compiler could not be found, or failed on the generated code.
 pub const CPP_COMPILER_FAILED: &str = "DZ0803";

@@ -60,7 +60,7 @@ struct Raw {
     pub p: ^mut i32 = null
 }
 
-fn main() {
+on start() {
     let xs = [1, 2, 3, 4]
     let mut n = 0
     go(fn() { n += xs[0] })

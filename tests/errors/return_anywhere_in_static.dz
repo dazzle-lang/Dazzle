@@ -22,6 +22,6 @@ fn table_anywhere() -> &List<i32> in TABLE@* {
     return TABLE.get()
 }
 
-fn main() {
+on start() {
     println!("{} {}", table()[0], table_anywhere()[0])
 }

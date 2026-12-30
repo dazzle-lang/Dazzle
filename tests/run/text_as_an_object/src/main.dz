@@ -130,7 +130,7 @@ fn size_of(x: &Named) -> i32 {
     return x.size()
 }
 
-fn main() {
+on start() {
     let v: &str = "text"
     show(&v)
     show(&"literal")

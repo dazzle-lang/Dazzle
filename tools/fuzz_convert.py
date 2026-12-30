@@ -405,7 +405,7 @@ def written(left):
         for line in text:
             lines.append(line)
             owner[len(lines)] = n
-    return lines + ["fn main() {"] + [f"    case_{n}()" for n in left] + ['    println!("end")', "}"], owner
+    return lines + ["on start() {"] + [f"    case_{n}()" for n in left] + ['    println!("end")', "}"], owner
 
 
 def blame(err, owner, left):

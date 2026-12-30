@@ -238,6 +238,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 match self.g.static_place(sym, &ty) {
                     Some(global) if self.g.constant_statics.contains(&global) => Expr::raw(global),
+                    // Reached through a pointer, or a call that gives one (`hot.rs`).
+                    Some(name) if self.g.hot_places.contains_key(&name) => {
+                        let (c, of_thread) = &self.g.hot_places[&name];
+                        let at = format!("{name}__at");
+                        if *of_thread {
+                            Expr::Cast(format!("{c}*"), Box::new(Expr::call(at, vec![]))).deref()
+                        } else {
+                            Expr::raw(at).deref()
+                        }
+                    }
                     Some(get) => Expr::call(get, vec![]).deref(),
                     None => {
                         self.unsupported(format!("the static `{}`", self.g.res.symbol(sym).name))
@@ -262,14 +272,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                         let packed = self.g.fn_body(sym, &args).filter(|b| b.pack_param.is_some());
                         match (packed, ty.clone()) {
                             (Some(b), Ty::Fn { params, ret, .. }) => {
-                                self.flat_wrapper(&f, &b, &params, &ret)
+                                let flat = self.flat_wrapper(&f, &b, &params, &ret);
+                                Expr::raw(self.g.hot_fn(flat.text(), &ty))
                             }
                             (None, Ty::Fn { params, ret, .. }) => {
                                 let fails = matches!(
                                     self.g.table.get(sym),
                                     Some(ItemSig::Fn(s)) if s.fallible
                                 );
-                                Expr::raw(self.g.value_of_type(&f, fails, &params, &ret))
+                                let f = self.g.value_of_type(&f, fails, &params, &ret);
+                                Expr::raw(self.g.hot_fn(f, &ty))
                             }
                             _ => Expr::raw(f),
                         }
@@ -304,7 +316,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 });
                 match (f, ty.clone()) {
                     (Some(f), Ty::Fn { params, ret, .. }) => {
-                        Expr::raw(self.g.value_of_type(&f, fails, &params, &ret))
+                        let f = self.g.value_of_type(&f, fails, &params, &ret);
+                        Expr::raw(self.g.hot_fn(f, &ty))
                     }
                     (Some(f), _) => Expr::raw(f),
                     (None, _) => self.unsupported("a method used as a value"),

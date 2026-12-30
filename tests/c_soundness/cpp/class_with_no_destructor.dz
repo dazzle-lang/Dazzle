@@ -39,4 +39,4 @@ fn by_one_that_says_so() {
     println!("{}", r)
 }
 
-fn main() {}
+on start() {}

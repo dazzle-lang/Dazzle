@@ -34,7 +34,9 @@ calls C libraries straight from their headers, without writing bindings.
 - **Builds that keep up with you.** From 0.4, the C backend with TCC rebuilds a
   one-function edit of a game in about a quarter of a second; the same C builds with
   clang, GCC or MSVC for release. A Cranelift backend is planned beside it, for faster
-  builds still and a JIT for hot reload.
+  builds still.
+- **New code in a running program.** `dz dev` puts what you changed into a game as it runs,
+  with its state, its window and its sounds where they were. New since 0.6.
 - **Direct C interoperability.** Use C libraries from their headers, built from
   source by `dz`, without writing a wrapper layer.
 - **Safe threads, checked at compile time.** `parallel for` and `parallel` blocks
@@ -86,13 +88,16 @@ There's also a [Breakout game](examples/breakout),
 
 ## Safe references without giving up useful aliasing
 
+> The code here is for the Dazzle being built, 0.7. In 0.6, the release, a program starts at `fn main()`
+> where it says `on start()`.
+
 ```rust
 struct Order {
     pub number: i32
     pub total_cents: i32
 }
 
-fn main() {
+on start() {
     let mut orders = List<Order>()
     orders.push(Order{ number: 17, total_cents: 2000 })
 
@@ -119,7 +124,7 @@ fn add_notice(messages: &mut List<String>) kills messages@items {
     messages.push(String("Your order is ready for pickup."))
 }
 
-fn main() {
+on start() {
     let mut notices = List<String>()
     add_notice(&mut notices)
     println!("{}", notices[0])
@@ -129,8 +134,8 @@ fn main() {
 Nothing in `add_notice` says where the new string's memory comes from. In Rust
 or C++ it would be a heap allocation, freed string by string; in Zig or Odin
 you would pass an allocator. In Dazzle the compiler decides: the string goes
-into the same memory as the list it's pushed into, here `main`'s scope, and is
-released with it in one step when `main` ends. Call `add_notice` with a list
+into the same memory as the list it's pushed into, here `on start`'s scope, and is
+released with it in one step when `on start` ends. Call `add_notice` with a list
 from another scope, and the string follows that scope. When the compiler can't
 prove that's safe, it uses the heap. `dz placements` shows each decision.
 
@@ -151,7 +156,7 @@ fn quarter(n: i32) !-> i32 {
     return half(h) or return
 }
 
-fn main() {
+on start() {
     let a = quarter(8) or 0
     let b = quarter(6) or { e ->
         println!("failed: {}", e.message)
@@ -195,7 +200,7 @@ fn total(xs: &List<i32>, out: &mut i32) {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     for i in 0..1000 {
         xs.push(i)
@@ -222,7 +227,7 @@ another reads, at compile time. `spawn`, `Mutex<T>` and `Atomic<T>` are there fo
 This is Dazzle calling **raylib's C API**:
 
 ```rust
-fn main() {
+on start() {
     rl::InitWindow(800, 450, "Dazzle + raylib")
     defer rl::CloseWindow()
     rl::SetTargetFPS(60)
@@ -330,8 +335,8 @@ and continues to change. The standard library is growing, and parts of the edito
 are unfinished. Dazzle has safe multithreading checked at compile time, on the desktop and
 the web: `parallel for` loops, `parallel` blocks and their results, threads, a mutex,
 atomics, `Once` and channels, and closures. Freestanding embedded targets are not
-implemented yet. References are checked twice, by two checkers written apart. Next: the
-Cranelift backend, and hot reload through its JIT.
+implemented yet. References are checked twice, by two checkers written apart. `dz dev` puts new code in a running
+program. Next: the Cranelift backend.
 
 Safe Dazzle code has **no undefined behavior, on one thread or many**: no use of
 freed memory and no data races, checked at compile time. That is the rule the compiler is
@@ -353,8 +358,8 @@ C++ as a backend, and has two instead:
 - **C**, built by whichever C compiler you have: clang, GCC, MSVC or TCC. TCC makes a
   development build in a fraction of the time; an optimising compiler makes the release
   build. It runs on any platform with a C compiler;
-- **Cranelift**, generating code inside `dz` itself, for even faster builds and a **JIT**,
-  which is what hot reload is built on (planned).
+- **Cranelift**, generating code inside `dz` itself, for even faster builds and a **JIT**
+  (planned).
 
 Its foreign interface is **C's**. C++ headers are still imported, and the C reaches them
 through `extern "C"` wrappers `dz` generates.

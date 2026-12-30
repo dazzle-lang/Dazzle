@@ -110,7 +110,7 @@ fn made(editor: &mut Editor) -> String in editor@home kills editor {
     return editor.last() or String("nothing")
 }
 
-fn main() {
+on start() {
     let mut text = String()
     {
         let mut editor = Editor()

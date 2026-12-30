@@ -9,7 +9,7 @@ macro constant -> decl {
 
 #constant ANSWER = 42
 
-fn main() {
+on start() {
     let x = #constant(ANSWER = 1)
     println!("{} {}", ANSWER, x)
 }

@@ -108,7 +108,7 @@ fn swap_out(store: &mut Store) -> String in store@home kills store.names@items, 
     return old
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>(), nested: List<List<String>>() }
     {
         let s = make3(1)

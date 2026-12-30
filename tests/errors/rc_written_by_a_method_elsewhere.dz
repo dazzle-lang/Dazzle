@@ -33,7 +33,7 @@ struct Derived : Tool {
     pub Derived(u: &Rc<Unit>) : Tool(1, u) {}
 }
 
-fn main() {
+on start() {
     let rc = Rc<Unit>(Unit{ name: String("a name too long to be kept in place") })
     let other = Rc<Unit>(Unit{ name: String("another, as long as the first one was") })
     if let &n = rc {

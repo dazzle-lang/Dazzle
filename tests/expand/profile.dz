@@ -12,7 +12,7 @@ macro timed -> stmt {
     }
 }
 
-fn main() {
+on start() {
     let n = 5
     #profile("outer") {
         timed! { "inner",

@@ -237,7 +237,7 @@ fn a_missing_clause_is_labelled_where_its_path_is_killed() {
     .unwrap();
     let source = "struct Ui {\n    pub line: String\n    pub last: String\n}\n\n\
                   fn recall(ui: &mut Ui) {\n    ui.line.clear()\n    ui.line = ui.last.clone()\n}\n\n\
-                  fn main() {\n    let mut ui = Ui{}\n    recall(&mut ui)\n}\n";
+                  on start() {\n    let mut ui = Ui{}\n    recall(&mut ui)\n}\n";
     std::fs::write(dir.join("src/main.dz"), source).unwrap();
     let outcome = analyse(&dir);
     let _ = std::fs::remove_dir_all(&dir);
@@ -275,7 +275,7 @@ fn hosted_in(root: hir::BodyRoot, block: &str) -> Option<String> {
     Some(format!(
         "fn made() -> String {{ return String(\"text too long to be kept in place\") }}\n{host}\n\
          #[no_heap]\nfn quiet() -> i32 {{ return host() }}\n\
-         fn main() {{ println!(\"{{}}\", host() + quiet()) }}\n"
+         on start() {{ println!(\"{{}}\", host() + quiet()) }}\n"
     ))
 }
 

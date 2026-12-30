@@ -221,7 +221,7 @@ fn the_shape_of_the_documentation() {
     println!("{}", f.drawn())
 }
 
-fn main() {
+on start() {
     lent_used_and_used_again()
     an_owner_lends_one_of_two()
     a_list_of_them()

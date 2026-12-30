@@ -1237,7 +1237,7 @@ fn update(
     return true
 }
 
-fn main() {
+on start() {
     let mut window = rl::Window::open(WIDTH, HEIGHT, "Roguelike — Dazzle") or { e ->
         eprintln!("{}", e.message)
         return

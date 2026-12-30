@@ -77,7 +77,7 @@ fn mix(checksum: u64, value: f32) -> u64 {
     return (checksum ^^ bits as u64) * 1099511628211
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let count = if args.len() > 1 {
         args[1].parse_i64() or 4000

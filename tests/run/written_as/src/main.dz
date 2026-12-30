@@ -119,7 +119,7 @@ trait Measured : As<Meters> {
 
 impl Measured for Feet {}
 
-fn main() {
+on start() {
     let f = Feet{ v: 10 }
     let m = f as Meters
     println!("let {} from {}", m.v, f.v)

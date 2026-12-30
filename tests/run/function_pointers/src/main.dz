@@ -44,7 +44,7 @@ fn find(name: &cstr) -> (fn(i32) -> i32)? {
     return unsafe { p as (fn(i32) -> i32)? }
 }
 
-fn main() {
+on start() {
     let raw = loader::loader_find("add")
     let add: loader::AddProc = unsafe { raw as loader::AddProc }
     let sum = add or return

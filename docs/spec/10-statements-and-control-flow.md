@@ -430,7 +430,7 @@ impl As<Meters> for Feet {
     fn convert(&self) -> Meters { return Meters{ v: v * 0.3048 } }
 }
 
-fn main() {
+on start() {
     let height = Feet{ v: 10 } as Meters
     println!("{}", height.v)
 

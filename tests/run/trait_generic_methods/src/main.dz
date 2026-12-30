@@ -82,7 +82,7 @@ fn total(ws: &[]^Writer) -> i32 {
     return sum
 }
 
-fn main() {
+on start() {
     let mut log = Log{}
     log.write(1)
     log.write("two")

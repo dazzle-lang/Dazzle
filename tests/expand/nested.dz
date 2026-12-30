@@ -16,7 +16,7 @@ macro count -> expr {
     expand { $xs.len as i32 }
 }
 
-fn main() {
+on start() {
     let xs = [5, 6]
     println!("{} {}", max3!(1, 7, 3), count![xs])
 }

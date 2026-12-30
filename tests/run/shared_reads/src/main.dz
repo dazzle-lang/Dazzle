@@ -73,7 +73,7 @@ fn steer(head: Write<Heading>, vel: Read<Velocity>) {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World()
     let mut ps = List<Position>()
     let mut vs = List<Velocity>()

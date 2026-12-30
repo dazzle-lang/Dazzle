@@ -43,7 +43,7 @@ fn literals_of_each() {
     println!("{} {}", small(m), g())
 }
 
-fn main() {
+on start() {
     a_reference_to_one_around_it()
     literals_of_each()
 }

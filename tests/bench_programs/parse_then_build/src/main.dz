@@ -45,7 +45,7 @@ fn build(n: usize) -> List<String> {
     return world
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let n = if args.len() > 1 {
         args[1].parse_i64() or 2000000

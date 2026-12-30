@@ -11,7 +11,7 @@ struct Stone {
     pub weight: i32 = 0
 }
 
-fn main() {
+on start() {
     let n = 5
     let p: ^i32 = &n
     let kept = [p]

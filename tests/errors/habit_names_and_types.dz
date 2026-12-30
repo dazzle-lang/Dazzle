@@ -12,7 +12,7 @@ struct Node {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.add(3)
     println!("{} {}", "abc".size(), "abc".to_string())

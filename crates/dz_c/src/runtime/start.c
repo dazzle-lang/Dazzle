@@ -14,7 +14,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <time.h>
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_MSC_VER) && !defined(__clang__) && !defined(DZ_SWAP)
 void* volatile dz_blackbox_escape;
 #endif
 #if defined(_WIN32)
@@ -85,7 +85,13 @@ __declspec(dllimport) DWORD WINAPI DiscardVirtualMemory(PVOID, SIZE_T);
 static size_t g_arg_count;
 static dz_str* g_args;
 
+#if defined(DZ_SWAP)
+void dz_thread_statics_drop(void);
+static _Thread_local dz_trace_frame* dz_trace_mine;
+dz_trace_frame** dz_trace_here(void) { return &dz_trace_mine; }
+#else
 _Thread_local dz_trace_frame* dz_trace_top;
+#endif
 
 /* What a panic says, written to the error stream and kept: for the program's log (spec §12.9),
    and for a Windows program of no console (`console = false`, T-0538), which has no stream to

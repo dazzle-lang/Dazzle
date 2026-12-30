@@ -22,6 +22,6 @@ fn right(f: view fn(me: &mut Grid, ctx: &mut Grid) kills (me, ctx), n: i32) -> i
     return n
 }
 
-fn main() {
+on start() {
     println!("{}", 1)
 }

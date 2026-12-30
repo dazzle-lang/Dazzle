@@ -80,7 +80,7 @@ fn asked_for() {
     println!("{} {} {}", w.0, r.0, r.1)
 }
 
-fn main() {
+on start() {
     swapped()
     kept()
     arguments()

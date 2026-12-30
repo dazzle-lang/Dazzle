@@ -56,7 +56,7 @@ fn borrower(c: &mut Commands) {
     c.draw(4)
 }
 
-fn main() {
+on start() {
     let mut d = Device::new()
     {
         let mut c = d.frame()

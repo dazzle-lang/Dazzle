@@ -1,0 +1,378 @@
+//! `dz dev`: a program runs, its source is changed, and the new code takes its place (T-1580).
+//!
+//! Each test runs the real `dz dev` on a copy of a project of `tests/dev`, whose every tick prints one
+//! line, and asks for what it wants from a second process, as an agent does.
+
+use std::collections::HashMap;
+use std::io::BufRead;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// How long a line may take to come: the first has a whole build before it, on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(240);
+
+struct Dev {
+    dir: PathBuf,
+    child: Child,
+    said: Arc<Mutex<Vec<String>>>,
+}
+
+/// One tick's line: its words by name.
+type Tick = HashMap<String, String>;
+
+fn number(t: &Tick, name: &str) -> i64 {
+    t[name].parse().unwrap_or_else(|_| panic!("{name} in {t:?}"))
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let (path, target) = (entry.path(), to.join(entry.file_name()));
+        if path.is_dir() {
+            if entry.file_name() != "build" {
+                copy(&path, &target);
+            }
+        } else {
+            std::fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
+fn no_compiler() -> bool {
+    let runs = |cc: &str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
+    let none = !["cc", "clang", "gcc"].into_iter().any(runs) && std::env::var_os("DZ_CC").is_none();
+    if none {
+        eprintln!("skipping: no C compiler available");
+    }
+    none
+}
+
+impl Dev {
+    fn new(project: &str, name: &str, flags: &[&str]) -> Dev {
+        // A letter that is not English's: a user's own folder may have any.
+        let dir = std::env::temp_dir().join(format!("dz_dév_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/dev").join(project), &dir);
+        let mut child = Command::new(env!("CARGO_BIN_EXE_dz"))
+            .arg("dev")
+            .arg(&dir)
+            .args(flags)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("dz dev starts");
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let out = child.stdout.take().unwrap();
+        let err = child.stderr.take().unwrap();
+        fn read(from: impl std::io::Read + Send + 'static, to: Arc<Mutex<Vec<String>>>) {
+            std::thread::spawn(move || {
+                for line in std::io::BufReader::new(from).lines().map_while(Result::ok) {
+                    to.lock().unwrap().push(line);
+                }
+            });
+        }
+        read(out, said.clone());
+        read(err, said.clone());
+        Dev { dir, child, said }
+    }
+
+    fn edit(&self, changes: &[(&str, &str)]) {
+        let path = self.dir.join("src/main.dz");
+        let mut text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+        for (from, to) in changes {
+            assert!(text.contains(from), "`{from}` is not in the program");
+            text = text.replace(from, to);
+        }
+        std::fs::write(&path, text).unwrap();
+    }
+
+    /// Asks from another process: whether that is good news, and what it answers.
+    fn ask(&self, what: &str) -> (bool, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_dz"))
+            .args(["dev", what])
+            .arg(&self.dir)
+            .output()
+            .expect("dz dev answers");
+        let text = [out.stdout, out.stderr].concat();
+        (out.status.success(), String::from_utf8_lossy(&text).into_owned())
+    }
+
+    fn all(&self) -> String {
+        let said = self.said.lock().unwrap();
+        said[said.len().saturating_sub(40)..].join("\n")
+    }
+
+    /// Waits for a line `good` takes, and gives the first.
+    fn wait(&self, what: &str, good: impl Fn(&str) -> bool) -> String {
+        let since = Instant::now();
+        while since.elapsed() < PATIENCE {
+            if let Some(l) = self.said.lock().unwrap().iter().find(|l| good(l)) {
+                return l.clone();
+            }
+            // Nothing more comes then.
+            if self.said.lock().unwrap().last().is_some_and(|l| l == "the program was not started")
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("never saw {what}; the last of what there is:\n{}", self.all());
+    }
+
+    /// The first tick of the code whose lines start with `version`.
+    fn first(&self, version: &str) -> Tick {
+        let line = self.wait(version, |l| {
+            l.strip_prefix(version).is_some_and(|l| l.starts_with(" n=")) && l.contains(" greet=")
+        });
+        line.split(' ')
+            .filter_map(|w| w.split_once('='))
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .collect()
+    }
+
+    /// Asks for the new code, and checks that it says it is swapped.
+    fn swap(&self) {
+        let (good, said) = self.ask("reload");
+        assert!(good && said.contains("swapped in"), "{said}\n{}", self.all());
+    }
+
+    /// Asks for code the state does not fit, and checks that it says so by `why`.
+    fn again(&self, why: &str) {
+        let (good, said) = self.ask("reload");
+        assert!(good && said.contains("has started again") && said.contains(why), "{said}");
+    }
+}
+
+impl Drop for Dev {
+    fn drop(&mut self) {
+        let _ = self.ask("stop");
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// What holds in every tick, whichever code it is of.
+fn whole(t: &Tick) {
+    let n = number(t, "n");
+    assert_eq!(number(t, "ticks"), n, "a static: {t:?}");
+    assert_eq!(number(t, "mine"), 100 + n, "a thread's own static: {t:?}");
+    assert_eq!(number(t, "items"), n, "a list: {t:?}");
+    assert_eq!(number(t, "names"), 1, "a static `start` filled: {t:?}");
+    assert_eq!(number(t, "sum"), 4950, "a `parallel for`: {t:?}");
+    assert_eq!(number(t, "hp"), 77, "a `TypeMap`'s value by its type: {t:?}");
+    assert_eq!(number(t, "opened"), 1, "the C library, opened once: {t:?}");
+    assert_eq!(number(t, "level"), 1 + n, "a variable of the C library: {t:?}");
+    assert_eq!(t["same"], "true", "a function in the state and by its name: {t:?}");
+    assert_eq!(t["greet"], "made-by-v1", "text of the first code: {t:?}");
+    let (got, beats) = (number(t, "got"), number(t, "beats"));
+    assert!((beats - got).abs() < 100, "a thread's channel, and its static: {t:?}");
+}
+
+#[test]
+fn new_code_takes_the_place_of_the_old_and_the_state_stays() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("swap", "swap", &[]);
+    let one = dev.first("v1");
+    whole(&one);
+    assert_eq!((&*one["op"], &*one["area"], &*one["step"]), ("2", "9", "2001"));
+
+    // A saved function, a virtual one, a function C was given, and a type before the others in
+    // the type table.
+    dev.edit(&[
+        ("v1 n=", "v2 n="),
+        ("return x * 2", "return x * 40"),
+        ("return self.side * self.side", "return self.side + 100"),
+        ("return n + 1", "return n + 6"),
+        ("struct Health {", "struct Fresh {\n    pub x: i32 = 5\n}\n\nstruct Health {"),
+        (
+            "    let mut parts = TypeMap()\n",
+            "    let mut other = TypeMap()\n    other.insert(Fresh{})\n    let mut parts = TypeMap()\n",
+        ),
+    ]);
+    dev.swap();
+    let two = dev.first("v2");
+    whole(&two);
+    let n = number(&two, "n");
+    assert!(n > 1, "it went on where it was: {two:?}");
+    assert_eq!((&*two["op"], &*two["area"]), ("40", "103"), "{two:?}");
+    assert_eq!(number(&two, "step"), 7000 + n, "{two:?}");
+
+    // A C function not called before, a static more, and another first value of one there is.
+    dev.edit(&[
+        ("v2 n=", "v3 n="),
+        ("c::device_step(1)", "c::device_later(c::device_step(1))"),
+        ("static TICKS: i32 = 0", "static TICKS: i32 = 900\nstatic BY: i32 = 1"),
+        ("TICKS += 1", "TICKS += BY"),
+    ]);
+    dev.swap();
+    let three = dev.first("v3");
+    whole(&three);
+    let n = number(&three, "n");
+    assert_eq!(number(&three, "step"), 7000 + n + n, "{three:?}");
+
+    let (good, said) = dev.ask("reload");
+    assert!(good && said.contains("nothing has changed"), "{said}");
+
+    let (good, said) = dev.ask("stop");
+    assert!(good && said.contains("stopped"), "{said}");
+    dev.wait("the state's drop", |l| l == "dropped");
+}
+
+#[test]
+fn a_state_the_new_code_cannot_use_starts_again_and_says_why() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("swap", "types", &[]);
+    whole(&dev.first("v1"));
+    let from_the_start = |version: &str| {
+        let t = dev.first(version);
+        whole(&t);
+        assert_eq!(number(&t, "n"), 1, "{t:?}");
+    };
+
+    dev.edit(&[("v1 n=", "v2 n="), ("    Calm\n    Angry", "    Angry\n    Calm")]);
+    dev.again("`Mood`");
+    from_the_start("v2");
+
+    dev.edit(&[("v2 n=", "v3 n="), ("pub hp: i32 = 77", "pub hp: i64 = 77")]);
+    dev.again("`Health` had `hp: i32`, which is now `hp: i64`");
+    from_the_start("v3");
+
+    dev.edit(&[
+        ("v3 n=", "v4 n="),
+        ("struct Square : Shape {", "struct Square : Shape {\n    pub more: i32 = 0\n"),
+    ]);
+    dev.again("`Square` now has `more: i32`");
+    from_the_start("v4");
+
+    // A change to the C library's source is one to what stays.
+    let c = dev.dir.join("vendor/device.c");
+    let text = std::fs::read_to_string(&c).unwrap();
+    std::fs::write(&c, text.replace("* 1000 + steps", "* 3000 + steps")).unwrap();
+    dev.again("C library");
+}
+
+/// Memory made as one type and used as another, each of which happened: the new code was held
+/// to the one before it alone, and to what the state reaches.
+#[test]
+fn what_an_earlier_version_or_a_thread_still_has_is_never_taken_for_another_type() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("types", "others", &[]);
+    let right = |version: &str, area: i64| {
+        let t = dev.first(version);
+        assert_eq!((number(&t, "area"), number(&t, "found")), (area, 50), "{t:?}");
+        assert_eq!(number(&t, "broken"), 0, "the thread's own value: {t:?}");
+        number(&t, "n")
+    };
+    right("v1", 40);
+
+    // The thread's type alone: nothing of the state's, so it is swapped, and the thread goes on
+    // with its own code.
+    dev.edit(&[
+        ("v1 n=", "v2 n="),
+        ("pub side: i32 = 7", "pub name: String = String(\"own\")\n    pub side: i32 = 7"),
+        ("return self.side\n", "return self.side + self.name.len() as i32 - 3\n"),
+    ]);
+    dev.swap();
+    assert!(right("v2", 40) > 1);
+    std::thread::sleep(Duration::from_millis(100));
+
+    // A type the state holds a value of is gone from the source, then back with a field more.
+    let path = dev.dir.join("src/main.dz");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let (from, to) = (text.find("// SQUARE").unwrap(), text.find("// END").unwrap());
+    let square = text[from..to].to_owned();
+    dev.edit(&[
+        (&square, "// SQUARE\n"),
+        ("v2 n=", "v3 n="),
+        ("shape: Box<Square>(Square{}), ", ""),
+    ]);
+    dev.swap();
+    assert!(right("v3", 40) > 1);
+    let more = square.replace("pub side", "pub name: String = String(\"a\")\n    pub side");
+    dev.edit(&[
+        ("// SQUARE\n", &more),
+        ("v3 n=", "v4 n="),
+        (", ids: ids", ", shape: Box<Square>(Square{}), ids: ids"),
+    ]);
+    dev.again("`Square` now has `name: String`");
+    assert_eq!(right("v4", 40), 1);
+
+    // Where a map put its keys.
+    dev.edit(&[("v4 n=", "v5 n="), ("return self.v.hash()", "return (self.v + 1).hash()")]);
+    dev.again("`Id` has changed: its hash or order");
+    right("v5", 40);
+}
+
+#[test]
+fn what_goes_wrong_is_told_and_leaves_dz_dev_running() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("swap", "wrong", &[]);
+    dev.first("v1");
+
+    dev.edit(&[("v1 n=", "v2 n="), ("return x * 2", "return y * 2")]);
+    let (good, said) = dev.ask("reload");
+    assert!(!good && said.contains("DZ0301"), "{said}");
+    assert!(said.contains("runs on as it was"), "{said}");
+    assert!(dev.ask("status").1.contains("the program is running"));
+
+    dev.edit(&[("return y * 2", "return x * 2"), ("    TICKS += 1", "    panic!(\"on purpose\")")]);
+    dev.ask("reload");
+    dev.wait("the panic", |l| l.contains("on purpose"));
+    let since = Instant::now();
+    while !dev.ask("status").1.contains("not running") {
+        assert!(since.elapsed() < PATIENCE, "the program ended: {}", dev.all());
+    }
+
+    dev.edit(&[
+        ("v2 n=", "v3 n="),
+        ("    panic!(\"on purpose\")", "    TICKS += 1"),
+        (
+            "    let (tx, rx)",
+            "    if true {\n        panic!(\"no start\")\n    }\n    let (tx, rx)",
+        ),
+    ]);
+    let (good, said) = dev.ask("restart");
+    assert!(!good && said.contains("ended with"), "a start that fails is not a start: {said}");
+
+    // A start that takes longer than a tick may is waited for: it may be about to fail.
+    dev.edit(&[("    if true {", "    Time::sleep(Duration::from_secs(6))\n    if false {")]);
+    let (good, said) = dev.ask("reload");
+    assert!(good && said.contains("has started"), "{said}");
+    dev.first("v3");
+}
+
+#[test]
+fn a_save_is_enough_where_it_is_asked_to_watch() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("swap", "watch", &["--watch"]);
+    dev.first("v1");
+    dev.edit(&[("v1 n=", "v2 n=")]);
+    whole(&dev.first("v2"));
+}
+
+/// Killed, it cannot ask the program to end, which would run on with nobody to stop it.
+#[test]
+fn a_program_ends_where_its_dz_dev_is_killed() {
+    if no_compiler() {
+        return;
+    }
+    let mut dev = Dev::new("swap", "killed", &[]);
+    dev.first("v1");
+    dev.child.kill().unwrap();
+    dev.wait("the end", |l| l.contains("`dz dev` has gone"));
+    dev.wait("the state's drop", |l| l == "dropped");
+}

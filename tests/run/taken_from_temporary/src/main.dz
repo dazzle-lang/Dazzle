@@ -80,7 +80,7 @@ fn fill() kills KEPT@items, LISTS@items {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     fill()
     // Something else in the memory `fill` gave up.
     let mut other = List<String>()

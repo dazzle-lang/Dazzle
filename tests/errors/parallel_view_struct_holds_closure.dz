@@ -11,7 +11,7 @@ fn work(j: Job) {
     g()
 }
 
-fn main() {
+on start() {
     let mut n = 0
     let job = Job{ f: fn() { n += 1 } }
     parallel {

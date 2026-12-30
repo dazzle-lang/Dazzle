@@ -12,6 +12,6 @@ fn frame() {
     tick()
 }
 
-fn main() {
+on start() {
     frame()
 }

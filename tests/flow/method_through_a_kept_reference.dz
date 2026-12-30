@@ -124,6 +124,6 @@ fn dead_with_its_block() {
     println!("{}", q)
 }
 
-fn main() {
+on start() {
     written_by_its_name()
 }

@@ -16,7 +16,7 @@ fn widen(s: &Sprite) {
     }
 }
 
-fn main() {
+on start() {
     let s = Sprite{ texture: Rc<Texture>(Texture{}) }
     widen(&s)
 }

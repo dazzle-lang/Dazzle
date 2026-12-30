@@ -19,7 +19,7 @@ fn codes(name: &str, bytes: &[u8]) -> Vec<&'static str> {
     codes
 }
 
-const PROGRAM: &str = "fn main() {\n    println!(\"caf\u{e9}\")\n}\n";
+const PROGRAM: &str = "on start() {\n    println!(\"caf\u{e9}\")\n}\n";
 
 #[test]
 fn a_file_that_is_not_utf_8_is_refused() {

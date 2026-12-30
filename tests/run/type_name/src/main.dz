@@ -18,7 +18,7 @@ fn named<T>() {
     println!("{} {}", T::name, T::name.len())
 }
 
-fn main() {
+on start() {
     let k = Kind::Large
     println!("{} {}", k.name(), Kind::name)
     println!("{} {}", Point::name, i32::name)

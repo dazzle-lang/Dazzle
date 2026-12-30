@@ -31,7 +31,7 @@ struct Entry {
     pub tags: List<i32>
 }
 
-fn main() {
+on start() {
     let mut i = Index{}
     i.put(1, 10)
     i.put(2, 20)

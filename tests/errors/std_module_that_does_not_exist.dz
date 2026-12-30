@@ -5,4 +5,4 @@
 
 import std::physics as physics
 
-fn main() {}
+on start() {}

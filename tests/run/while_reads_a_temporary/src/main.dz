@@ -27,7 +27,7 @@ fn there(n: i32) -> bool {
     return next(n) != none
 }
 
-fn main() {
+on start() {
     let mut n = 0
     while next(n) != none {
         println!("pass {}", n)

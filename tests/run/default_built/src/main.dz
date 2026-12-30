@@ -45,7 +45,7 @@ fn filled(n: i32) -> List<i32> {
     return out
 }
 
-fn main() {
+on start() {
     let mut t: Tally
     t.bump()
     println!("tally {}", t.count)

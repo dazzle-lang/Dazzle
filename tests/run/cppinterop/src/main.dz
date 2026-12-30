@@ -9,7 +9,7 @@ fn bump_global(by: i32) -> i32 {
     return shapes::counter_global
 }
 
-fn main() {
+on start() {
     // A namespace is a nested scope: `shp` is the header, `shapes` the namespace in it.
     let a = shp::shapes::Point{ x: 1, y: 2 }
     // The manifest's `namespaces` names `shapes` bare too, so the header's key can be left

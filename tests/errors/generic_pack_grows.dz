@@ -7,6 +7,6 @@ fn f<..A>(n: i32, a: ..A) {
     }
 }
 
-fn main() {
+on start() {
     f(3, 1)
 }

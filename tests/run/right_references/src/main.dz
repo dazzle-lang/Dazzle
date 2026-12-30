@@ -167,7 +167,7 @@ fn made_by_a_type() {
     println!("{}", k.first())
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     one_owner_twice(&mut w)
     let mut all = SlotMap<Entity>()

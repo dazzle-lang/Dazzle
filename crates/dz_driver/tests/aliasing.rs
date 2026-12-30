@@ -357,7 +357,7 @@ fn program(u: &Use, pair: &Pair) -> String {
         })
         .collect();
     format!(
-        "{SETUP}\n{helpers}{function}\nfn main() {{\n    let mut xs = List<i32>()\n    xs.push(1)\n    \
+        "{SETUP}\n{helpers}{function}\non start() {{\n    let mut xs = List<i32>()\n    xs.push(1)\n    \
          let mut ys = List<i32>()\n    ys.push(2)\n    let mut p = Pair{{ left: List<i32>(), \
          right: List<i32>() }}\n    let mut ls = List<List<i32>>()\n    ls.push(List<i32>())\n    \
          ls.push(List<i32>())\n    let i: usize = 0\n    let j: usize = 1\n    let mut rc = \

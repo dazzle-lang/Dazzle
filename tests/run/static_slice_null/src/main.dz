@@ -1,6 +1,6 @@
 // `static_slice` of a null pointer panics where it is called, rather than making a view of
 // nothing that a read would fault on (spec §5.3, D-0176).
-fn main() {
+on start() {
     let p: ^u32 = null
     let none_kept = unsafe {
         static_slice(p, 4)

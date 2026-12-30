@@ -60,7 +60,7 @@ struct Input {
     }
 }
 
-fn main() {
+on start() {
     pad::pad_push_key(65, true)
     pad::pad_push_motion(1.5, -2.0)
     pad::pad_push_key(66, false)

@@ -5,4 +5,4 @@ fn total(xs: &Vec<i32>) -> i32 {
     return 0
 }
 
-fn main() {}
+on start() {}

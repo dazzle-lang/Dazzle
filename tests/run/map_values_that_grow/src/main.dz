@@ -73,7 +73,7 @@ fn nested() {
     println!("{}", m.len())
 }
 
-fn main() {
+on start() {
     lists()
     words()
     units()

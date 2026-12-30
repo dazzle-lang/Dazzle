@@ -290,4 +290,4 @@ fn an_rc_s_value_by_a_callback(rc: &Rc<Names>) {
     }
 }
 
-fn main() {}
+on start() {}

@@ -3,7 +3,7 @@
 
 fn plain() {}
 
-fn main() {
+on start() {
     let f: fn() = plain
     let g = unsafe { f as fn(i32) -> i32 }
     println!("{}", unsafe { g(1) })

@@ -2,7 +2,7 @@
 //
 // An integer is not a sequence.
 
-fn main() {
+on start() {
     for x in 5 {
         println!("{}", x)
     }

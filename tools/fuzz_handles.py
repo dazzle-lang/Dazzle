@@ -366,7 +366,7 @@ def check(dz, at, names, without=False):
         first = src.count("\n")
         src += case(op, view, without)
         lines[name] = (first, src.count("\n"))
-    src += "\nfn main() {\nlet which = Process::args()\nlet a = Rc<World>(filled())\nlet n = Weak<World>(&a)\nlet name = if which.len() > 1 { which[1].as_str() } else { \"\" }\n"
+    src += "\non start() {\nlet which = Process::args()\nlet a = Rc<World>(filled())\nlet n = Weak<World>(&a)\nlet name = if which.len() > 1 { which[1].as_str() } else { \"\" }\n"
     src += "".join("if name == \"%s\" { %s(&a, &n) }\n" % (n, n) for n in names) + "}\n"
     shutil.rmtree(at, ignore_errors=True)
     os.makedirs(os.path.join(at, "src"))

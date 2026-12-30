@@ -22,7 +22,7 @@ fn pick(i: i32) -> (const &str)? {
     return none
 }
 
-fn main() {
+on start() {
     let im = Image{ m_uri: String("planks.png") }
     let empty = Image{ m_uri: String() }
     println!("{}", im.uri() == "planks.png")

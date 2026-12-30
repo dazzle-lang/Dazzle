@@ -8,7 +8,7 @@ view struct Cursor {
 
 fn peek(_c: &Cursor) {}
 
-fn main() {
+on start() {
     let mut n = 1
     let c = Cursor{ at: &mut n }
     parallel {

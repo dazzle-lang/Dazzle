@@ -26,7 +26,7 @@ fn swap_in(l: &mut Lock, by: Lock) {
     l = by
 }
 
-fn main() {
+on start() {
     let mut a = Texture{}
     let mut b = Texture{}
     let mut l = a.lock()

@@ -86,7 +86,7 @@ fn widths() {
     println!("clone apart {} {}", copy.load(), flag.load())
 }
 
-fn main() {
+on start() {
     widths()
     native::run_workers(work, WORKERS)
 

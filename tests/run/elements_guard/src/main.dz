@@ -37,7 +37,7 @@ impl Drop for Names {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     let mut n = Names{}
     n.add(String("ada lovelace, analyst"))
     n.add(String("grace hopper, admiral"))

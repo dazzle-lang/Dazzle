@@ -79,7 +79,7 @@ fn crossed(a: &Id, b: &Id, c: &Id) -> bool {
     return a.index == b.index && a.generation == c.generation
 }
 
-fn main() {
+on start() {
     let a = Id{ index: 1, generation: 2 }
     println!("{} {} {}", a == Id{ index: 1, generation: 2 }, a == Id{ index: 9, generation: 2 }, a == Id{ index: 1, generation: 9 })
 

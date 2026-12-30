@@ -153,7 +153,7 @@ fn steer(q: Query<&mut Velocity, &Position>) {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World()
     parallel {
         physics(w.query<&mut Position, &Velocity>())

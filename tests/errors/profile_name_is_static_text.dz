@@ -3,7 +3,7 @@
 // The report reads a zone's name after the block has ended, so it is text that is always there,
 // a `const &str` (spec §16.7), in a build with the profiler off too.
 
-fn main() {
+on start() {
     let name = format!("level {}", 1)
     #profile(name.as_str()) {
         println!("a")

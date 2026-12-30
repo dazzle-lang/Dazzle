@@ -116,7 +116,7 @@ fn remove_dead(world: &mut World) kills world {
     }
 }
 
-fn main() {
+on start() {
     let mut world = World()
     let scout = world.spawn(0, 2, 1)
     let runner = world.spawn(4, -2, 3)

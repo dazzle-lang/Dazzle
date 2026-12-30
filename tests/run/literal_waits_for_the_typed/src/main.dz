@@ -91,7 +91,7 @@ fn small() -> u8 {
     return 1
 }
 
-fn main() {
+on start() {
     let n: usize = 5
     let u: u8 = 7
     let f: f32 = 1.5

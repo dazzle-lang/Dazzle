@@ -134,7 +134,7 @@ fn the_rest() {
     println!("words {} removed {} beta {}", words.len(), gone, words.contains_str("beta"))
 }
 
-fn main() {
+on start() {
     removed_and_added()
     sliding_window()
     one_hash()

@@ -20,7 +20,7 @@ fn taken_before(p: &mut Pack) -> i32 kills p.items {
     return first + old.len() as i32
 }
 
-fn main() {
+on start() {
     let mut p = Pack{}
     p.items.push(1)
     println!("{} {}", taken_before(&mut p), taken_under(&mut p))

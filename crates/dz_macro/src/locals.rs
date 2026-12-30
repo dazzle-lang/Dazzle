@@ -344,6 +344,8 @@ impl Hoist<'_> {
     /// The lifted name for a declaration written `name` here: unique in the module.
     fn hidden(&mut self, name: &str) -> String {
         let base = self.path.join("::");
+        // What is declared in an event is no event itself (spec §3.1).
+        let base = base.strip_prefix(dz_ast::EVENT).unwrap_or(&base);
         let mut candidate = format!("{base}::{name}");
         let mut n = 2;
         while self.used.contains(&candidate) {

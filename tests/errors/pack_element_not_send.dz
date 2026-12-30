@@ -7,7 +7,7 @@ fn work(n: i32, _shared: Rc<i32>) {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     let mut t = spawn(work, 1, Rc<i32>(2))
     t.join()
 }

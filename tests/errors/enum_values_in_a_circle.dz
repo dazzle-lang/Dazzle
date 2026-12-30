@@ -46,7 +46,7 @@ enum Twice {
     C = Twice::A as i32
 }
 
-fn main() {
+on start() {
     println!("{} {}", Needs::Two as i32, Three::D as i32)
     println!("{} {}", Left::A as i32, Right::A as i32)
     println!("{} {}", Through::A as i32, Twice::C as i32)

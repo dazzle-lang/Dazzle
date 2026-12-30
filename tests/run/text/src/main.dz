@@ -54,7 +54,7 @@ fn char_counts() {
     println!("chars at 200 lengths: {} wrong, {} in all, {} bytes", wrong, s.len(), s.byte_len())
 }
 
-fn main() {
+on start() {
     raw_strings()
     let line = String("  player=Ada;score=42;zone=été  ")
     let t = line.trim()

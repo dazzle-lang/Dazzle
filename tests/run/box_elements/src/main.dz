@@ -39,7 +39,7 @@ fn first(units: &mut List<Box<Unit>>) kills units[*] {
     u.show()
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     w.units.push(unit(1))
     w.units.push(unit(2))

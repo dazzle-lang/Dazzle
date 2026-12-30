@@ -67,7 +67,7 @@ fn ends(name: &str, dir: &Path, args: &[&str], env: &[(&'static str, &'static st
 
 const LEVELS: &str =
     "fn costly(n: i32) -> i32 {\n    println!(\"asked for {}\", n)\n    return n\n}\n\n\
-     fn main() {\n    let only_logged = costly(1)\n    log_debug!(\"debug {}\", only_logged)\n    \
+     on start() {\n    let only_logged = costly(1)\n    log_debug!(\"debug {}\", only_logged)\n    \
      log_debug!(\"debug {}\", costly(2))\n    log_info!(\"info {}\", costly(3))\n    \
      log_warn!(\"warn\")\n    log_error!(\"error {}\", 5)\n}\n";
 
@@ -138,7 +138,7 @@ fn a_call_below_the_level_is_not_in_the_c() {
             "fn describe(n: i32) -> String {{\n    let mut s = String()\n    for i in 0..n {{\n        \
              s.push_str(\"marker\")\n        s.push((65 + i) as char)\n    }}\n    return s\n}}\n\n\
              fn step(n: i32) -> i32 {{\n    {log}\n    return n + 1\n}}\n\n\
-             fn main() {{\n    println!(\"{{}} {{}}\", step(1), describe(1))\n}}\n"
+             on start() {{\n    println!(\"{{}} {{}}\", step(1), describe(1))\n}}\n"
         )
         .replace("(65 + i) as char", "'a'")
     };
@@ -168,7 +168,7 @@ fn a_call_below_the_level_is_not_in_the_c() {
 fn every_level_is_checked_the_same() {
     let dir = project(
         "checked",
-        "fn told(s: String) -> usize {\n    return s.byte_len()\n}\n\nfn main() {\n    \
+        "fn told(s: String) -> usize {\n    return s.byte_len()\n}\n\non start() {\n    \
          let s = String(\"text\")\n    log_debug!(\"{}\", told(s))\n    println!(\"{}\", s)\n}\n",
     );
     let [debug, error] = ["debug", "error"].map(|l| dz(&dir, &["check", "--log", l]));
@@ -183,7 +183,7 @@ fn lines_of_several_threads_are_whole() {
     let dir = project(
         "threads",
         "fn work(id: i32) {\n    for _ in 0..500 {\n        log_info!(\"{}{:1500}\", id, id)\n        \
-         log_warn!(\"short {}\", id)\n    }\n}\n\nfn main() {\n    \
+         log_warn!(\"short {}\", id)\n    }\n}\n\non start() {\n    \
          let mut threads = List<Thread>()\n    for id in 1..5 {\n        \
          threads.push(spawn(work, id))\n    }\n    for &mut t in threads {\n        t.join()\n    }\n}\n",
     );
@@ -213,14 +213,14 @@ fn a_panic_is_told_to_the_programs_function() {
          log_warn!(\"from inside\")\n    \
          println!(\"[{} at {}: {}]\", level, at.line, text)\n    Log::stderr(level, text, at)\n}\n\n\
          fn broken(xs: &[]i32, i: usize) -> i32 {\n    return xs[i]\n}\n\n\
-         fn main() {\n    Log::set_sink(keep)\n    log_info!(\"started\")\n    \
+         on start() {\n    Log::set_sink(keep)\n    log_info!(\"started\")\n    \
          let xs = [1, 2, 3]\n    println!(\"{}\", broken(xs, 7))\n}\n",
     );
     let ran = dz(&dir, &["run"]);
     assert!(!ran.ok);
     let inside = "warn: from inside (src/main.dz:2:5)\n";
     let stack = "stack, innermost first:\n  talk::broken at src/main.dz:8\n  \
-                 talk::main at src/main.dz:15";
+                 talk::on start at src/main.dz:15";
     let said = "index 7 is out of bounds for length 3";
     assert_eq!(
         ran.stdout,
@@ -252,7 +252,7 @@ fn a_panic_ends_the_program_whatever_its_function_does() {
              fn keep(level: LogLevel, text: &str, at: SourceLocation) {{\n    let _ = at\n    {sink}\n}}\n\n\
              fn draw() {{\n    let mut lines = LINES.lock()\n    \
              lines.get_mut().push(String(\"drawn\"))\n    panic!(\"while drawing {{}}\", 3)\n}}\n\n\
-             fn main() {{\n    Log::set_sink(keep)\n    log_info!(\"started\")\n    draw()\n}}\n"
+             on start() {{\n    Log::set_sink(keep)\n    log_info!(\"started\")\n    draw()\n}}\n"
         )
     };
     for (name, sink, also) in [
@@ -288,7 +288,7 @@ fn the_log_under_track_memory() {
         "fn keep(level: LogLevel, text: &str, at: SourceLocation) {\n    let _ = at\n    \
          let copy = format!(\"{} {} {}\", level, text.byte_len, text)\n    \
          println!(\"{}\", copy.byte_len())\n}\n\n\
-         fn main() {\n    log_info!(\"{:2000}\", 1)\n    Log::set_sink(keep)\n    \
+         on start() {\n    log_info!(\"{:2000}\", 1)\n    Log::set_sink(keep)\n    \
          log_info!(\"{:2000}\", 1)\n}\n",
     );
     let ran = dz(&dir, &["run", "--track-memory"]);
@@ -302,7 +302,7 @@ fn the_log_under_track_memory() {
         "fn keep(level: LogLevel, text: &str, at: SourceLocation) {\n    let _ = at\n    \
          let copy = format!(\"{} {} and more text than is kept in place\", level, text)\n    \
          println!(\"{}\", copy)\n}\n\n\
-         fn main() {\n    Log::set_sink(keep)\n    let mut a = List<i64>()\n    a.push(1)\n    \
+         on start() {\n    Log::set_sink(keep)\n    let mut a = List<i64>()\n    a.push(1)\n    \
          let p: ^mut List<i64> = unsafe { &mut a }\n    \
          unsafe { (p as ^mut usize)[2] += 1 }\n    println!(\"{}\", a.len())\n}\n",
     );
@@ -319,7 +319,7 @@ fn a_profiled_program_reads_its_log() {
     let dir = project(
         "kept",
         "fn work() {\n    log_warn!(\"on another {}\", \"thread\")\n}\n\n\
-         fn main() {\n    for i in 0..9000 {\n        log_info!(\"line {}\", i)\n    }\n    \
+         on start() {\n    for i in 0..9000 {\n        log_info!(\"line {}\", i)\n    }\n    \
          let mut t = spawn(work)\n    t.join()\n    let all = Profile::log(100000)\n    \
          println!(\"{}\", all.len())\n    let mut sorted = true\n    \
          for i in 1..all.len() {\n        sorted = sorted && all[i - 1].time <= all[i].time\n    }\n    \
@@ -344,7 +344,7 @@ fn tests_take_a_level_too() {
     let dir = project(
         "tests",
         "#[test]\nfn fails() {\n    log_debug!(\"looking at {}\", 4)\n    panic!(\"broken\")\n}\n\n\
-         fn main() {}\n",
+         on start() {}\n",
     );
     let ran = dz(&dir, &["test", "--log", "debug"]);
     assert!(ran.stdout.contains("debug: looking at 4 (src/main.dz:3:5)"), "{}", ran.stdout);

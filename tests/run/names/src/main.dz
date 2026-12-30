@@ -46,7 +46,7 @@ fn later() -> usize {
     return 4
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(3)
     xs.push(4)

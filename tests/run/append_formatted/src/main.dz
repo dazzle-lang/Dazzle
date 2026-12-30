@@ -61,7 +61,7 @@ fn add(out: &mut String, x: &f64) kills out@text {
     out += format!("<{:>8.2}|{:<5}|{:x}>", x, true, 255)
 }
 
-fn main() {
+on start() {
     // Read from the text that grows, which moves as it does.
     let mut s = String("ab")
     for _ in 0..3 {

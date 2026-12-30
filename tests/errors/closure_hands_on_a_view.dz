@@ -12,7 +12,7 @@ fn keep(p: &mut Kept, v: &[]i32) sends v to p {
     p.xs = v
 }
 
-fn main() {
+on start() {
     let a = [1, 2, 3]
     let b = [4, 5]
     let mut p = Kept{ xs: a[..] }

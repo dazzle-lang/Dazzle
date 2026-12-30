@@ -17,7 +17,7 @@ enum Keys: u8 {
     Down = 2
 }
 
-fn main() {
+on start() {
     let hp = 5
     let a = Hero{ hp, String("all") }
     let b = Hero{ name: String("named"), hp: hp }

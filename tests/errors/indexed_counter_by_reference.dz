@@ -2,7 +2,7 @@
 //
 // The pass count is a number the loop makes up, with nothing to refer to.
 
-fn main() {
+on start() {
     let xs = [1, 2]
     for &i, x in xs.indexed() {
         println!("{} {}", i, x)

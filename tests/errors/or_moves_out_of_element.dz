@@ -10,7 +10,7 @@ struct Formula {
     pub text: String
 }
 
-fn main() {
+on start() {
     let mut found = List<Formula?>()
     found.push(Formula{ text: String("a formula long enough for the heap") })
     let f = found[0] or return

@@ -17,7 +17,7 @@ fn render(positions: &List<i32>) {
     println!("{}", positions.len())
 }
 
-fn main() {
+on start() {
     let mut w = World{ positions: List<i32>(), velocities: List<i32>() }
     parallel {
         physics(&mut w.positions, &w.velocities)

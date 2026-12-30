@@ -19,7 +19,7 @@ fn big(x: &i32) -> bool {
     return x > 5
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let a = &xs[0]

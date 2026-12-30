@@ -9,6 +9,6 @@ fn seven() -> i32 {
 
 static COMPUTED: i32 = seven()
 
-fn main() {
+on start() {
     println!("{}", COMPUTED)
 }

@@ -56,7 +56,7 @@ fn a_binding_is_generated_from_a_header() {
          std = { open = true }\nlib = { cpp = \"lib\" }\n\n[cpp.libs.lib]\n\
          sources = [\"lib.c\"]\ninclude_dirs = [\".\"]\nimport = [\"lib.h\"]\n\
          thread_safe = true\nkeeps = [\"set_title\"]\n",
-        "fn main() {\n    println!(\"{}\", lib::add(1, 2))\n}\n",
+        "on start() {\n    println!(\"{}\", lib::add(1, 2))\n}\n",
     );
     std::fs::write(dir.join("lib.h"), header).unwrap();
     std::fs::write(dir.join("lib.c"), source).unwrap();
@@ -147,7 +147,7 @@ fn a_binding_is_generated_from_a_header() {
         std::fs::write(dir.join("src/main.dz"), main).unwrap();
         Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap()
     };
-    let out = app("fn main() {\n    lib::set_title(\"t\")\n    \
+    let out = app("on start() {\n    lib::set_title(\"t\")\n    \
                    let v = lib::scale(Vec2{ x: 1, y: 2 }, 3)\n    \
                    println!(\"{} {} {} {} {}\", lib::add(1, 2), v.y, lib::brightness(lib::RED), \
                    lib::text_len(\"four\"), lib::ticks())\n    \
@@ -157,7 +157,7 @@ fn a_binding_is_generated_from_a_header() {
     assert!(out.status.success(), "{stderr}");
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "3 6 326 4 7\n1 2 9");
     assert!(!stderr.contains("warning"), "{stderr}");
-    let out = app("fn main() {\n    lib::wait_for(3)\n}\n");
+    let out = app("on start() {\n    lib::wait_for(3)\n}\n");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(stderr.contains("error[DZ0327]: `wait_for` has not been reviewed yet"), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -177,7 +177,7 @@ fn a_binding_drafts_std_s_vectors() {
          std = { open = true }\nlib = { cpp = \"lib\" }\n\n[cpp.libs.lib]\n\
          sources = [\"lib.c\"]\ninclude_dirs = [\".\"]\nimport = [\"lib.h\"]\n\
          thread_safe = true\nkeeps = []\n",
-        "fn main() {\n}\n",
+        "on start() {\n}\n",
     );
     std::fs::write(
         dir.join("lib.h"),
@@ -274,7 +274,7 @@ fn a_binding_drafts_std_s_vectors() {
     .unwrap();
     std::fs::write(
         dir.join("src/main.dz"),
-        "fn main() {\n    \
+        "on start() {\n    \
          let v = lib::v2_add(Vec2{ x: 1, y: 2 }, Vec2{ x: 10, y: 20 })\n    \
          let p = lib::p2_flip(Vec2i{ x: 3, y: 4 })\n    \
          let w = lib::v3_scale(Vec3{ x: 1, y: 2, z: 3 }, 2)\n    \
@@ -321,7 +321,7 @@ fn a_binding_follows_its_header() {
          std = { open = true }\nlib = { cpp = \"lib\" }\n\n[cpp.libs.lib]\n\
          sources = [\"lib.c\"]\ninclude_dirs = [\".\"]\nimport = [\"lib.h\"]\n\
          thread_safe = true\nkeeps = []\n",
-        "fn main() {\n    println!(\"{}\", lib::add(1, 2))\n}\n",
+        "on start() {\n    println!(\"{}\", lib::add(1, 2))\n}\n",
     );
     std::fs::write(dir.join("lib.h"), header("")).unwrap();
     std::fs::write(
@@ -468,7 +468,7 @@ fn a_binding_is_generated_from_a_cpp_header() {
          std = { open = true }\nui = { cpp = \"ui\" }\n\n[cpp.libs.ui]\n\
          sources = [\"ui.cpp\"]\ninclude_dirs = [\".\"]\nimport = [\"ui.hpp\"]\n\
          thread_safe = true\nkeeps = []\n",
-        "fn main() {\n    println!(\"{}\", ui::ui::area(2, 3))\n}\n",
+        "on start() {\n    println!(\"{}\", ui::ui::area(2, 3))\n}\n",
     );
     std::fs::write(dir.join("ui.hpp"), header).unwrap();
     std::fs::write(dir.join("ui.cpp"), "#include \"ui.hpp\"\n").unwrap();
@@ -515,13 +515,13 @@ fn a_binding_is_generated_from_a_cpp_header() {
     };
     let typed = program(
         "dz_bind_cpp_user",
-        "fn main() {\n    let m: b::ui::Mode = b::mode_of(1)\n    if m == b::ui::Mode::Slow {\n        \
+        "on start() {\n    let m: b::ui::Mode = b::mode_of(1)\n    if m == b::ui::Mode::Slow {\n        \
          println!(\"{}\", b::area(2, 3))\n    }\n}\n",
     );
     assert!(!typed.contains("error[") && !typed.contains("warning["), "{typed}");
     let refused = program(
         "dz_bind_cpp_user_bad",
-        "fn main() {\n    println!(\"{}\", b::ui::area(2, 3))\n}\n",
+        "on start() {\n    println!(\"{}\", b::ui::area(2, 3))\n}\n",
     );
     assert_eq!(refused.matches("error[").count(), 1, "{refused}");
     assert!(refused.contains("has no `area`"), "{refused}");
@@ -552,7 +552,7 @@ fn a_binding_renames_what_dazzle_cannot_name() {
         "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
          std = { open = true }\nk = { cpp = \"k\" }\n\n[cpp.libs.k]\n\
          include_dirs = [\".\"]\nimport = [\"k.hpp\"]\nthread_safe = true\nkeeps = []\n",
-        "fn main() {}\n",
+        "on start() {}\n",
     );
     std::fs::write(dir.join("k.hpp"), header).unwrap();
     let out =
@@ -623,7 +623,7 @@ fn a_binding_is_written_over_another_bindings_types() {
          std = { open = true }\nbase = { cpp = \"base\" }\n\n[cpp.libs.base]\n\
          sources = [\"base.c\"]\ninclude_dirs = [\".\"]\nimport = [\"base.h\"]\nkeeps = []\n",
     );
-    write("base/src/main.dz", "fn main() {}\n");
+    write("base/src/main.dz", "on start() {}\n");
     let bind = |args: &[&str]| {
         let out = Command::new(dz()).arg("bind").args(args).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -651,7 +651,7 @@ fn a_binding_is_written_over_another_bindings_types() {
          include_dirs = [\".\"]\nimport = [\"top.h\"]\nuses = [\"base\"]\nkeeps = []\n\
          spans = [\"top_fill(out, n)\"]\n",
     );
-    write("top/src/main.dz", "fn main() {}\n");
+    write("top/src/main.dz", "on start() {}\n");
     let top = dir.join("top");
     let (ok, said) = bind(&["top", "--path", top.to_str().unwrap(), "--strip-prefix", "top_"]);
     assert!(ok, "{said}");
@@ -681,7 +681,7 @@ fn a_binding_is_written_over_another_bindings_types() {
     );
     write(
         "user/src/main.dz",
-        "fn main() {\n    println!(\"{}\", top::sum(top::base::Box{ w: 3, h: 4 }, 2))\n}\n",
+        "on start() {\n    println!(\"{}\", top::sum(top::base::Box{ w: 3, h: 4 }, 2))\n}\n",
     );
     let out =
         Command::new(dz()).args(["run", dir.join("user").to_str().unwrap()]).output().unwrap();

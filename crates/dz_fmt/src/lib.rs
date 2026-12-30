@@ -897,10 +897,11 @@ impl<'a> Printer<'a> {
 
     fn fn_decl(&mut self, vis: &str, f: &FnDecl) {
         let head = format!(
-            "{vis}{}{}{}fn {}{}",
+            "{vis}{}{}{}{}{}{}",
             if f.is_extern { "extern " } else { "" },
             dispatch_str(f.dispatch),
             if f.is_unsafe { "unsafe " } else { "" },
+            if f.is_event() { "" } else { "fn " },
             f.name.name,
             generics_str(&f.generics)
         );

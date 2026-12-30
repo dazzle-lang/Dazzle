@@ -8,7 +8,7 @@ fn describe(x: i32) -> i32 {
     return x
 }
 
-fn main() {
+on start() {
     let a = describe@(i32)(7)
     println!("{} {}", a, describe@(i32)(8))
 }

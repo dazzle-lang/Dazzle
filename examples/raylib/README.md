@@ -10,7 +10,7 @@ dz run examples/raylib
 ```
 
 ```dz
-fn main() {
+on start() {
     // The window is a value, closed when it goes out of scope; a failure to open one says why.
     let mut window = rl::Window::open(800, 450, "Dazzle + raylib") or { e ->
         eprintln!("{}", e.message)

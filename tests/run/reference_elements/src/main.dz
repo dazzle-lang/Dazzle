@@ -6,7 +6,7 @@ struct Name {
     pub n:    i32
 }
 
-fn main() {
+on start() {
     let a = 1
     let b = 2
     let mut h = [&a, &a]

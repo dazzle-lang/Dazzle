@@ -8,7 +8,7 @@ fn bump() {
     COUNT += 1
 }
 
-fn main() {
+on start() {
     let f: fn() = bump
     f()
 }

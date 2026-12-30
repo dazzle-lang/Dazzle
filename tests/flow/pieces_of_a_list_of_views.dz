@@ -15,7 +15,7 @@ fn words_of(runs: &List<Run>) -> usize {
     return words.len()
 }
 
-fn main() {
+on start() {
     let mut runs = List<Run>()
     runs.push(Run{ text: "a b" })
     println!("{}", words_of(&runs))

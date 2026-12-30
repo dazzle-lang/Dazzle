@@ -32,4 +32,4 @@ impl Drop for Stack {
     }
 }
 
-fn main() {}
+on start() {}

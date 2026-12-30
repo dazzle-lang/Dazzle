@@ -36,7 +36,7 @@ fn sum(t: &Tree) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     let mut kids = List<Tree>()
     kids.push(Tree::Leaf{ value: 1 })
     kids.push(Tree::Leaf{ value: 2 })

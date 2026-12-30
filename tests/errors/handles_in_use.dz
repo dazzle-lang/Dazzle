@@ -12,7 +12,7 @@ fn read(n: &Rc<Node>) -> i32 {
     return node.value
 }
 
-fn main() {
+on start() {
     let mut a: Rc<Node> = null
     if a == null {
         a = Rc<Node>(Node{ value: 1 })

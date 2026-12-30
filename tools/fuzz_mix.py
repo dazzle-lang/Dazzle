@@ -1607,7 +1607,7 @@ def program(fns):
     for name, f in fns:
         at[text.count("\n") + 1] = name
         text += f + "\n"
-    text += "fn main() {\n"
+    text += "on start() {\n"
     for name, f in fns:
         fails, ret = head_of(f)
         for n in (1, 2):

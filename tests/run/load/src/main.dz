@@ -12,7 +12,7 @@ struct Sign {
     pub text: const &str = #load(`../data/breeds.txt`)
 }
 
-fn main() {
+on start() {
     // The text is the file's, byte for byte: its quotes, its backslash and its `??=`.
     print!("{}", BREEDS)
     let mut lines = 0

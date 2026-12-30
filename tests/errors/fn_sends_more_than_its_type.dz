@@ -15,7 +15,7 @@ fn put(
     f(xs, String::from("kept"))
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     put(stash, &mut names)
 }

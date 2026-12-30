@@ -23,7 +23,7 @@ fn byte(n: u8) -> u8 {
     return n * 2
 }
 
-fn main() {
+on start() {
     println!("{} {} {} {}", BYTES, LOW, HALF, FROM_ANOTHER)
     println!("{} {} {}", wide(SUM), MASK, TOP)
     println!("{}", byte(FROM_ANOTHER))

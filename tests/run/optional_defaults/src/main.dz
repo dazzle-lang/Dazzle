@@ -156,7 +156,7 @@ fn arrays() {
     println!("{}", later[0] or 0)
 }
 
-fn main() {
+on start() {
     let s = Settings{}
     println!("{} {} {}", s.width or 0, s.small or 0, s.ratio or 0.0)
     println!("{} {} {}", s.label or "", s.limit or 0, s.empty or -1)

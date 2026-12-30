@@ -169,7 +169,7 @@ fn editor_mode_survives_every_damaged_program() {
 fn editor_mode_reports_exactly_what_build_mode_reports() {
     parallel::for_each(&programs(), |(root, text)| {
         for broken in
-            [text.clone(), text.replacen('{', "", 1), text.replacen("fn main", "fn 1main", 1)]
+            [text.clone(), text.replacen('{', "", 1), text.replacen("on start", "on 1start", 1)]
         {
             let build = analyse(root, &broken, Mode::Build);
             let editor = analyse(root, &broken, Mode::Editor);

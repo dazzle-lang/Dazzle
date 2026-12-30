@@ -27,7 +27,7 @@ view struct Plain {
     }
 }
 
-fn main() {
+on start() {
     let mut ts = List<Trail>()
     ts.push(Trail{ points: List<i32>() })
     let mut w = Write{ items: &mut ts }

@@ -8,4 +8,4 @@ fn adds() {
     assert(1 + 1 == 2)
 }
 
-fn main() {}
+on start() {}

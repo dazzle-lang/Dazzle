@@ -80,7 +80,7 @@ fn text(n: i64) !-> String {
     return format!("{} and a text of its own", measured(n) or return)
 }
 
-fn main() {
+on start() {
     let a = chain(4, 0) or Tree::Leaf{ value: -1 }
     println!("chain 4: {}", sum(&a))
     let b = chain(6, 4) or Tree::Leaf{ value: -1 }

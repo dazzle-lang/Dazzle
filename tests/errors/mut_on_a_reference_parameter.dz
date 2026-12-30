@@ -8,7 +8,7 @@ fn reset(mut n: &mut i32) {
     n = 0
 }
 
-fn main() {
+on start() {
     let mut x = 5
     reset(&mut x)
 }

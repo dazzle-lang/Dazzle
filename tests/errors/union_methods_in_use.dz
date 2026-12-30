@@ -27,7 +27,7 @@ union Light {
     }
 }
 
-fn main() {
+on start() {
     let mut l = Light::initial()
     l.toggle()
     println!("{}", l.level())

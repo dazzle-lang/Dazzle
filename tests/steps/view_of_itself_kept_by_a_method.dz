@@ -7,7 +7,7 @@ view struct S {
     }
 }
 
-fn main() {
+on start() {
     let other = [1, 2]
     let mut l = List<i32>()
     l.push(5)

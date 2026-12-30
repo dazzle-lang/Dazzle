@@ -9,7 +9,7 @@ fn maybe() -> String? {
     return none
 }
 
-fn main() {
+on start() {
     let k = 1
     let a = (maybe() or String("a")).as_str()
     let b = (if k == 1 { String("b") } else { String("c") }).as_str()

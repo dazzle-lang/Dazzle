@@ -18,7 +18,7 @@ fn total(s: &Stats, kills: i32, n: i32) -> i32 {
     return s.deaths + n
 }
 
-fn main() {
+on start() {
     let s = Stats{ kills: 1, own: 2, deaths: 3 }
     println!("{}", s.deaths)
 }

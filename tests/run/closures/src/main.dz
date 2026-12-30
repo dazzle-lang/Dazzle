@@ -75,7 +75,7 @@ pub struct Board {
     }
 }
 
-fn main() {
+on start() {
     // A named function is a `view fn` too.
     println!("{}", twice(add_one, 5))
     let step = 3

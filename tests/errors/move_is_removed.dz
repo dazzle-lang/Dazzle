@@ -17,7 +17,7 @@ fn take(s: String) -> usize {
     return s.byte_len()
 }
 
-fn main() {
+on start() {
     let a = String("text")
     let b = move(a)
     let n = take(move(b))

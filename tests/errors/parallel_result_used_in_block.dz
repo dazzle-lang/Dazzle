@@ -14,7 +14,7 @@ fn scale(n: i32) -> i32 {
     return n * 2
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     parallel {
         let sum = total(&xs)

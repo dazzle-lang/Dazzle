@@ -68,7 +68,7 @@ fn take(s: Sub) {
     println!("took sub {}", s.x)
 }
 
-fn main() {
+on start() {
     {
         let sh = Shape{ id: 1 }
         let sq = Square{ id: 7, side: 3 }

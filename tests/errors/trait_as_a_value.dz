@@ -47,7 +47,7 @@ fn id<T>(x: T) -> T in x@home {
     return x
 }
 
-fn main() {
+on start() {
     let n = id<Shape>
     let s = Square{ side: 2 }
     let b: Box<Shape> = Box(s)

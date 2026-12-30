@@ -18,7 +18,7 @@ impl Source for Bag {
     }
 }
 
-fn main() {
+on start() {
     let mut bag = Bag{}
     let s = bag.take() or return
     println!("{}", s)

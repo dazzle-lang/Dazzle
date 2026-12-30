@@ -94,7 +94,7 @@ fn generic<T>(xs: &List<T>, x: T) -> usize {
     return n + xs.len()
 }
 
-fn main() {
+on start() {
     let mut xs: List<i32> = List()
     xs.push(3)
     println!("let {} {}", xs.len(), xs[0])

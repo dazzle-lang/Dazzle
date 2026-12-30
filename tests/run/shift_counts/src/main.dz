@@ -13,7 +13,7 @@ fn three() -> i8 {
     return 3
 }
 
-fn main() {
+on start() {
     let bits: u32 = 0x01020304
     for i in 0..4 {
         print!("{} {} ", bits >> 8 * i & 0xff, bits >> i * 8 & 0xff)

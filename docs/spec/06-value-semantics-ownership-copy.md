@@ -131,7 +131,7 @@ impl Drop for File {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     let f = File{}
     let f2 = f              // moves: `f` is gone
     let f3 = f2.clone()     // error[DZ0403]: `File` cannot be cloned
@@ -175,7 +175,7 @@ impl Drop for Buffer {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     let a = Buffer{}
     let b = Buffer{ data: a.data }   // error[DZ0528]: `a` owns this pointer too
 }
@@ -190,7 +190,7 @@ compiler tracks that with flow analysis. A use after a move is `DZ0401`, and its
 `.clone()` where the value moved:
 
 ```dz error=DZ0401
-fn main() {
+on start() {
     let a = String("hello")
     let b = a
     println!("{}", a.len())   // error[DZ0401]: `a` was moved on line 3 and cannot be used
@@ -204,7 +204,7 @@ fn consume(s: String) {
     println!("{}", s)
 }
 
-fn main() {
+on start() {
     let s = String("x")
     if s.len() > 0 {
         consume(s)
@@ -262,7 +262,7 @@ impl Drop for Session {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     let s = Session{ log: Log{ id: 1 } }
     let kept = s.log            // error[DZ0440]: `Session`'s `drop` needs this field
 }
@@ -350,7 +350,7 @@ impl Drop for Loud {
     }
 }
 
-fn main() {
+on start() {
     let l = Loud{ name: String("first") }
     defer { println!("defer sees {}", l.name) }
     let m = Loud{ name: String("second") }
@@ -456,7 +456,7 @@ Ownership (§6.4) already rules out a use after a move. **Ties** rule out the ot
 reference into storage that a call has since grown, shrunk or replaced. (D-0091)
 
 ```dz error=DZ0413
-fn main() {
+on start() {
     let mut counts = HashMap<String, i32>()
     let n = counts.get_or_insert(String("a"), 0)
     counts.insert(String("b"), 1)   // may grow the table
@@ -594,7 +594,7 @@ fn hero_of(w: &mut World) -> &mut Actor in w.hero {
     return &mut w.hero
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     let h = hero_of(&mut w)
     h.pack.push(5)          // kills `w.hero.pack@items`: the array, not the `Actor` `h` is
@@ -757,7 +757,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
       fn drop(&mut self) { list.truncate(len) }                        // error[DZ0415]
   }
 
-  fn main() {}
+  on start() {}
   ```
 - **A constructor says it too**, after its parameters and any base initialiser, where a
   function's return type would be: `Registry(all: &mut List<i32>) kills all@items { … }`.
@@ -819,7 +819,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
 - **A path may start at a static** (§7.7), named as an expression names it: `SCORES`, or
   `world::SCORES` from another module. A static is one place for the whole program, so its
   kills are no caller's own: every caller names them in its clause too, up to an entry point
-  (`main`, a `#[test]` or a `#[bench]`), which needs no clause for them because nothing called
+  (`on start`, a `#[test]` or a `#[bench]`), which needs no clause for them because nothing called
   it. A function's clause names only a static every caller can see, so a `pub` function's
   names a `pub` static (`DZ0563`). A result tied to one says so with `in`:
   `fn first() -> &i32 in SCORES.list@items`. A kill of a static inside `unsafe` is vouched for
@@ -985,7 +985,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   }
 
   #[main_thread]
-  fn main() {
+  on start() {
       SCORES.list.push(5)
       grow_and_read(&mut SCORES.list)
   }
@@ -1113,7 +1113,7 @@ struct, a tuple or a list itself. So a view that died is `DZ0413` to read whiche
 and writing one that lives in its place makes the reading valid again (T-1136):
 
 ```dz error=DZ0413
-fn main() {
+on start() {
     let mut a = [7, 7]
     let mut p = &mut a[..]
     {
@@ -1246,7 +1246,7 @@ fn cursor_at(text: &str into @text, opts: &Options) -> Cursor {
     return Cursor(text, opts)
 }
 
-fn main() {
+on start() {
     let src = String("abc")
     let mut opts = Options{}
     let c = cursor_at(src.as_str(), &opts)

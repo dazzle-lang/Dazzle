@@ -38,7 +38,7 @@ fn fine() {
     println!("{} {} {} {}", parts[1], g.text, literals[0], numbers[2])
 }
 
-fn main() {
+on start() {
     array_after_growth()
     struct_after_growth()
     fine()

@@ -6,7 +6,7 @@ fn fail(n: i32) !-> i32 {
     return error("failure {}", n)
 }
 
-fn main() {
+on start() {
     let mut errs = List<Error>()
     for i in 0..6 {
         fail(i) or { e ->

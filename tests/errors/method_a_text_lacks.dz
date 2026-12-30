@@ -7,6 +7,6 @@ fn blank(name: &str) -> bool {
     return name.trim().is_emty()
 }
 
-fn main() {
+on start() {
     println!("{}", blank("  ") && "x".trim().is_empty() == false)
 }

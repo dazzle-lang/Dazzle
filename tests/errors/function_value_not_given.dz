@@ -24,7 +24,7 @@ view struct Held {
     pub f: view fn() -> i32
 }
 
-fn main() {
+on start() {
     let _a = Button{ label: String("Play") }
     let _b: fn(i32) -> i32
     let _c: (i32, fn())

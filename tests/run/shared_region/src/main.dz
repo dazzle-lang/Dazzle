@@ -87,7 +87,7 @@ fn blocks() -> bool {
     return ok
 }
 
-fn main() {
+on start() {
     // Built without a loop, so each unit's lists are placed with `units`, in its shared
     // region; pushed in a loop, they would be the heap's.
     let mut units = List<Unit>()

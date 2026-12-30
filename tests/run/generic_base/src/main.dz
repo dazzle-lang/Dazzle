@@ -62,7 +62,7 @@ fn name_of(p: &Panel<f32>) -> &str in p@* {
     return p.describe()
 }
 
-fn main() {
+on start() {
     let mut b = Button("ok", 2)
     b.click()
     b.click()

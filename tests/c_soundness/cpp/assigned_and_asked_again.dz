@@ -26,7 +26,7 @@ fn put(t: &mut c::Node) kills t {
     t = c::Node()
 }
 
-fn main() {
+on start() {
     let mut t = c::Node()
     println!("{}", t.at())
     t = c::Node()

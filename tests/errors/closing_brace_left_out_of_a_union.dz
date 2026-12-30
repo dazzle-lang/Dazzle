@@ -15,4 +15,4 @@ impl Format for After {
     }
 }
 
-fn main() {}
+on start() {}

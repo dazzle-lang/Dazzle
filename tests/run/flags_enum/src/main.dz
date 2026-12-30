@@ -30,7 +30,7 @@ fn sum(v: V2) -> f32 {
     return v.x + v.y
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", bits(.Vsync), bits(.{ .Vsync, .Resizable }), bits(.{}))
     let mut w: Window = .{ .Hidden }
     w.insert(.Resizable)

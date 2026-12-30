@@ -66,6 +66,7 @@ compile. The primer is one page of whole programs and a table of what differs.
 | find where a name is used | `dz query references Player::health` |
 | rename it | `dz rename Player::health hp` |
 | test, run | `dz test`, `dz run` (`dz test --format=json` for a tool) |
+| put new code in a running program | `dz dev` in one terminal, `dz dev reload` from another: it prints the errors, or what became of it |
 | format | `dz fmt` (every file of the project), `dz fmt src/main.dz` |
 | look something up | `dz doc search hash map`, `dz doc §9.4` |
 | copy a working program | `dz examples`, `dz examples show ecs` |
@@ -100,7 +101,7 @@ quaternion are `std`'s `Vec2`, `Vec3`, `Vec4`, `Mat4` and `Quat`. The first buil
 raylib, and `dz test` compiles its own copy once.
 
 ```dz
-fn main() {
+on start() {
     // The window is a value, closed when it goes out of scope; a failure to open one says why.
     let mut window = rl::Window::open(800, 450, "Dazzle + raylib") or { e ->
         eprintln!("{}", e.message)
@@ -138,8 +139,8 @@ ways:
 
 1. **Keep the rules in a module of their own, with no window.** The game's state, and an
    `update` that takes the time step and the player's input as a value, use only `std`;
-   `main` draws the state and reads the keys into that value. `examples/breakout` does
-   this: `game/` is Breakout's rules, and its `main` only draws them (`dz examples show
+   `on start` draws the state and reads the keys into that value. `examples/breakout` does
+   this: `game/` is Breakout's rules, and its `on start` only draws them (`dz examples show
    breakout`).
 2. **Write what should happen as a test of the rules.** `dz test` runs it with no window:
 
@@ -176,7 +177,7 @@ ways:
        return -1
    }
 
-   fn main() {
+   on start() {
        let limit = frames_to_run()
        let mut window = rl::Window::open(800, 450, "Dazzle + raylib") or { e ->
            eprintln!("{}", e.message)

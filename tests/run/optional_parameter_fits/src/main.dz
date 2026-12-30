@@ -83,7 +83,7 @@ fn plain(u: &Unit) {
     println!("plain {}", u.name)
 }
 
-fn main() {
+on start() {
     let mut us = [Unit{ name: String("ann"), health: 10 }, Unit{ name: String("bob"), health: 7 }]
     let f: fn(&Unit) = show
     f(&us[0])

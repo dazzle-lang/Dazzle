@@ -59,7 +59,7 @@ fn first(b: &B, k: bool) -> (&A)? in b {
     return none
 }
 
-fn main() {
+on start() {
     let mut b = B{ n: 3, m: 4 }
     let c = C{ n: 5, m: 6 }
     println!("{} {} {}", read(&b), read(&c), read(none))

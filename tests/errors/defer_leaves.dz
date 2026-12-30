@@ -118,7 +118,7 @@ fn passes() {
     }
 }
 
-fn main() {
+on start() {
     let _ = value() + value_of_no_type() + nothing_given() + failure_nowhere_to_go()
     let _ = failure() or 0
     in_a_clause()

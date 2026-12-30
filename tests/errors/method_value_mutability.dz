@@ -12,7 +12,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let f: fn(c: &Counter, by: i32) = Counter::add
     let _ = f
 }

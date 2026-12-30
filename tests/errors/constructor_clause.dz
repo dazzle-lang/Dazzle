@@ -31,7 +31,7 @@ struct Read {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     println!("{} {} {}", Entry(3).n, Wrong(&mut xs).n, Read(&xs).n)
 }

@@ -65,7 +65,7 @@ LOOP = """\
 // alive goes to the heap, unless what it makes dies within the same pass. `s`, `xs` and
 // `label` are reassigned on every pass, so what is assigned to them is never placed in the
 // region of `main`; `t` is a `let` inside the loop, in a region of each pass.
-fn main() {
+on start() {
     let args = Process::args()
     let n = if args.len() > 1 {
         args[1].parse_i64() or 1000000

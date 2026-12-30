@@ -29,7 +29,7 @@ fn takes(c: &cstr) -> usize {
     return (c as &str).byte_len
 }
 
-fn main() {
+on start() {
     let c = String::from("hero").as_cstr()
     let w = words()[0].as_str()
     let f = Named().name.as_str()

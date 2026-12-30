@@ -8,7 +8,7 @@ fn clear(xs: &mut [2]i32) {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = [1, 2]
     clear(&mut xs)
     println!("{}", xs[0])

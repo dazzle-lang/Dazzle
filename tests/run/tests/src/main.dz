@@ -41,6 +41,6 @@ fn a_counter_counts() {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", add(1, 2))
 }

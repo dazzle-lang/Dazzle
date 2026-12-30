@@ -21,7 +21,7 @@ fn project(name: &str) -> PathBuf {
 /// Prints `n`, and then waits, long enough for any build here, where it is given an argument.
 fn write_main(dir: &Path, n: i32) {
     let text = format!(
-        "fn main() {{\n    println!(\"{n}\")\n    if Process::args().len() > 1 {{\n        \
+        "on start() {{\n    println!(\"{n}\")\n    if Process::args().len() > 1 {{\n        \
          Time::sleep(Duration::from_secs(600))\n    }}\n}}\n"
     );
     std::fs::write(dir.join("src/main.dz"), text).unwrap();

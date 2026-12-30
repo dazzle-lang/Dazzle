@@ -9,7 +9,7 @@ fn parse(text: &str) !-> i32 {
     return 1
 }
 
-fn main() {
+on start() {
     parallel {
         let a = parse("1")
         let b = parse("") or 0

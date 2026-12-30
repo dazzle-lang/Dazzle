@@ -124,7 +124,7 @@ fn a_unions_methods_are_known() {
                pub fn area(&self) -> f32 {\n        switch self {\n            \
                case Circle(c) { return c.r * c.r * 3.0 }\n            \
                case Dot { return 0.0 }\n        }\n    }\n}\n\n\
-               fn main() {\n    let s = Shape::Dot{}\n    println!(\"{}\", s.area())\n}\n";
+               on start() {\n    let s = Shape::Dot{}\n    println!(\"{}\", s.area())\n}\n";
     let (a, f) = program("union-methods", src);
     let parsed = ide::parse(Path::new("main.dz"), src);
     let outline = ide::decls(src, &parsed.ast);
@@ -515,7 +515,7 @@ fn pick() -> Shape {
     return .Dot
 }
 
-fn main() {
+on start() {
     let mut m: Mode = .Idle
     draw_color(.RED)
     // here
@@ -604,13 +604,13 @@ fn offers(src: &str, wanted: &[&str], unwanted: &[&str]) {
 #[test]
 fn completion_after_a_dot_on_a_built_in_type() {
     let text = ["trim", "split_whitespace", "len"];
-    offers("fn main() {\n    \"a b\".¦\n}\n", &text, &["let", "sin"]);
-    offers("fn f(s: &str) {\n    s.¦\n}\n\nfn main() {}\n", &text, &["let"]);
-    offers("fn main() {\n    let x = 1.5\n    x.¦\n}\n", &["sin", "sqrt", "clamp"], &["let"]);
-    offers("fn main() {\n    let y = 1.5.¦\n}\n", &["sin"], &["let"]);
-    offers("fn main() {\n    let n = 5\n    n.¦\n}\n", &["abs", "min"], &["sin"]);
-    offers("fn main() {\n    let n = [1, 2]\n    n.¦\n}\n", &["len", "get"], &["sin", "join"]);
-    assert!(offered("fn main() {\n    let y = 1.¦\n}\n").is_empty(), "a number being typed");
+    offers("on start() {\n    \"a b\".¦\n}\n", &text, &["let", "sin"]);
+    offers("fn f(s: &str) {\n    s.¦\n}\n\non start() {}\n", &text, &["let"]);
+    offers("on start() {\n    let x = 1.5\n    x.¦\n}\n", &["sin", "sqrt", "clamp"], &["let"]);
+    offers("on start() {\n    let y = 1.5.¦\n}\n", &["sin"], &["let"]);
+    offers("on start() {\n    let n = 5\n    n.¦\n}\n", &["abs", "min"], &["sin"]);
+    offers("on start() {\n    let n = [1, 2]\n    n.¦\n}\n", &["len", "get"], &["sin", "join"]);
+    assert!(offered("on start() {\n    let y = 1.¦\n}\n").is_empty(), "a number being typed");
 }
 
 const LAMP: &str = "struct Lamp {\n    m_lit: bool = false\n    pub watts: i32 = 40\n\n    \
@@ -622,11 +622,11 @@ const LAMP: &str = "struct Lamp {\n    m_lit: bool = false\n    pub watts: i32 =
 /// A value offers what may be called on it from there (T-0859).
 #[test]
 fn completion_after_a_dot_leaves_out_private_and_associated_functions() {
-    let outside = format!("{LAMP}fn main() {{\n    let mut l = Lamp{{}}\n    l.¦\n}}\n");
+    let outside = format!("{LAMP}on start() {{\n    let mut l = Lamp{{}}\n    l.¦\n}}\n");
     offers(&outside, &["light", "watts"], &["wire", "fuse", "m_lit", "bright"]);
-    let inside = format!("{LAMP}fn main() {{}}\n").replace("self.wire()", "self.¦");
+    let inside = format!("{LAMP}on start() {{}}\n").replace("self.wire()", "self.¦");
     offers(&inside, &["light", "watts", "wire", "fuse", "m_lit"], &["bright"]);
-    let in_static = format!("{LAMP}fn main() {{}}\n").replace(
+    let in_static = format!("{LAMP}on start() {{}}\n").replace(
         "return Lamp{ watts: watts }",
         "let l = Lamp{ watts: watts }\n        l.¦\n        return l",
     );
@@ -638,11 +638,11 @@ fn completion_after_a_dot_leaves_out_private_and_associated_functions() {
 fn completion_offers_a_struct_literals_fields() {
     let brush = "pub struct Brush {\n    pub color: i32 = 0\n    pub width: f32 = 1\n    \
                  secret: i32 = 0\n}\n\nunion Shape {\n    Circle{ radius: f32 }\n    Dot{}\n}\n\n";
-    let main = |body: &str| format!("{brush}fn main() {{\n    {body}\n}}\n");
+    let main = |body: &str| format!("{brush}on start() {{\n    {body}\n}}\n");
     offers(&main("let b = Brush{ ¦ }"), &["color", "width"], &["secret", "radius"]);
     offers(&main("let b = Brush{ color: 1, wi¦ }"), &["width"], &["color", "secret"]);
     offers(&main("let s = Shape::Circle{ ¦ }"), &["radius"], &["color"]);
-    offers(&main("let b = Brush{ color: ¦ }"), &["main"], &["width"]);
+    offers(&main("let b = Brush{ color: ¦ }"), &["Shape"], &["width", "on start"]);
 }
 
 /// A `case` offers the variants no arm names yet (spec §17.4).
@@ -650,7 +650,7 @@ fn completion_offers_a_struct_literals_fields() {
 fn completion_offers_a_switchs_missing_cases() {
     let shape = "union Shape {\n    Circle{ r: f32 }\n    Dot{}\n    Line{}\n}\n\n\
                  fn name(s: &Shape) {\n    switch s {\n        case Dot { let far = 1 }\n";
-    let rest = "\n    }\n}\n\nfn main() {}\n";
+    let rest = "\n    }\n}\n\non start() {}\n";
     for typed in ["case ¦", "case L¦"] {
         offers(&format!("{shape}        {typed}{rest}"), &["Circle", "Line"], &["Dot", "let"]);
     }
@@ -663,7 +663,7 @@ fn completion_offers_a_switchs_missing_cases() {
 fn completion_offers_what_is_in_scope() {
     let src = "fn pick<Thing: Clone>(xs: List<Thing>) {\n    for &first in xs {\n        \
                let inner = first.clone()\n        println!(\"{}\", 1)\n    }\n    \
-               let after = 1\n    println!(\"https://x {}\", ¦after)\n}\n\nfn main() {}\n";
+               let after = 1\n    println!(\"https://x {}\", ¦after)\n}\n\non start() {}\n";
     offers(src, &["after", "xs", "Thing"], &["first", "inner"]);
     let got = offered(src);
     assert!(!got.iter().any(|(label, _)| label.contains('·')), "a macro's own name: {got:?}");
@@ -1093,11 +1093,11 @@ fn call_hierarchy_in_and_out() {
     let item = ide::call_item_at(&a, f, at(&a, f, "fn largest", 4)).expect("an item");
     assert_eq!((item.name.as_str(), item.kind), ("largest", ide::CallKind::Function));
 
-    // `main` calls it twice; asked from a call, it is the same function.
+    // `on start` calls it twice; asked from a call, it is the same function.
     let incoming = ide::incoming_calls(&a, f, at(&a, f, "fn largest", 4));
     let callers: Vec<(&str, usize)> =
         incoming.iter().map(|(c, spans)| (c.name.as_str(), spans.len())).collect();
-    assert_eq!(callers, [("main", 2)], "{incoming:?}");
+    assert_eq!(callers, [("on start", 2)], "{incoming:?}");
     assert_eq!(ide::call_item_at(&a, f, at(&a, f, "largest(3, 9)", 1)), Some(item));
 
     // An implementation is called through its trait: `shout`'s default calls `name`.
@@ -1390,7 +1390,7 @@ fn insert_str_at(at: usize, s: &str) -> usize {
     return at + s.len()
 }
 
-fn main() {
+on start() {
     let n = insert_str_at(3, "x")
     println!("{}", n)
 }
@@ -1444,7 +1444,7 @@ fn typing_three_slashes_above_a_function_offers_its_doc_comment() {
 fn three_slashes_offer_nothing_where_there_is_nothing_to_stub() {
     let none = [
         "///|\n/// Already written.\nfn f(a: i32) {}\n",
-        "///|\nfn main() {}\n",
+        "///|\non start() {}\n",
         "///| more\nfn f(a: i32) {}\n",
         "////|\nfn f(a: i32) {}\n",
         "///|\nstruct S {}\n",
@@ -1485,7 +1485,7 @@ fn doxygen_commands_render_as_markdown() {
 #[test]
 fn formatting_refuses_broken_source_and_is_idempotent() {
     let path = Path::new("t.dz");
-    assert!(ide::format(&ide::parse(path, "fn main( {")).is_none());
+    assert!(ide::format(&ide::parse(path, "on start( {")).is_none());
     let (a, f) = generics();
     let once = ide::format(&ide::parse(path, a.map.get(f).text())).unwrap();
     let twice = ide::format(&ide::parse(path, &once)).unwrap();
@@ -1827,7 +1827,7 @@ fn same_named_types_in_two_modules_keep_their_methods_apart() {
              impl {trait_name} for Vec2 {{\n    fn {method}(&self) -> i32 {{\n        return x\n    }}\n}}\n"
         )
     };
-    let app = "fn main() {\n    let v = engine::Vec2{}\n    let w = ui::Vec2{}\n    println!(\"{} {}\", v.spin(), w.paint())\n}\n";
+    let app = "on start() {\n    let v = engine::Vec2{}\n    let w = ui::Vec2{}\n    println!(\"{} {}\", v.spin(), w.paint())\n}\n";
     for (sub, toml, src) in [
         (
             "app",
@@ -1967,7 +1967,7 @@ fn laid_out() -> (Analysis, FileId) {
     program("sizes", SIZES)
 }
 
-const SIZES: &str = "trait Drawable {\n    fn draw(&self) -> i32\n}\n\nstruct Sprite {\n    pub id: u8\n    pub pos: i64\n    pub tag: u16\n}\n\nimpl Drawable for Sprite {\n    fn draw(&self) -> i32 {\n        return id as i32\n    }\n}\n\nstruct Owner {\n    pub n: i32\n    m_held: own ^mut i32 = null\n}\n\nimpl Drop for Owner {\n    fn drop(&mut self) {}\n}\n\nfn measure(shape: &Drawable, sprite: &Sprite) -> i32 {\n    return shape.draw() + sprite.draw()\n}\n\nfn main() {\n    let s = Sprite{ id: 1, pos: 2, tag: 3 }\n    let bytes = List<u8>()\n    let o = Owner{ n: 4 }\n    println!(\"{} {} {}\", measure(&s, &s), bytes.len(), o.n)\n}\n";
+const SIZES: &str = "trait Drawable {\n    fn draw(&self) -> i32\n}\n\nstruct Sprite {\n    pub id: u8\n    pub pos: i64\n    pub tag: u16\n}\n\nimpl Drawable for Sprite {\n    fn draw(&self) -> i32 {\n        return id as i32\n    }\n}\n\nstruct Owner {\n    pub n: i32\n    m_held: own ^mut i32 = null\n}\n\nimpl Drop for Owner {\n    fn drop(&mut self) {}\n}\n\nfn measure(shape: &Drawable, sprite: &Sprite) -> i32 {\n    return shape.draw() + sprite.draw()\n}\n\non start() {\n    let s = Sprite{ id: 1, pos: 2, tag: 3 }\n    let bytes = List<u8>()\n    let o = Owner{ n: 4 }\n    println!(\"{} {} {}\", measure(&s, &s), bytes.len(), o.n)\n}\n";
 
 #[test]
 fn hover_on_a_struct_shows_its_size_and_a_field_its_offset() {
@@ -2056,7 +2056,7 @@ fn walk(xs: List<Res>) {
     println!(\"{}\", sum)
 } // walk
 
-fn main() {
+on start() {
     println!(\"{} {} \", load(true), make().n)
     discard(Res{ n: 9 })
     let mut xs = List<Res>()
@@ -2124,7 +2124,7 @@ fn drop_hints_can_be_turned_off() {
 fn colouring_a_long_file_takes_as_long_a_name() {
     let mut a_name = Vec::new();
     for n in [50, 500] {
-        let mut src = String::from("fn main() {}\n\n");
+        let mut src = String::from("on start() {}\n\n");
         for i in 0..n {
             src += &format!(
                 "struct Item{i} {{\n    pub size: i32 = {i}\n\n    pub fn grown(&self, by: i32) -> i32 {{\n        \
@@ -2170,7 +2170,7 @@ struct Two {
 
 impl Show for Two {}
 
-fn main() {
+on start() {
     println!(\"{}\", Two{ a: 1, b: 2 }.show())
 }
 ";
@@ -2186,7 +2186,7 @@ enum Mode { Slow, Fast }
 
 fn first(p: &Part) -> [N]i32 { return [p.a, 0, 0] }
 
-fn main() {
+on start() {
     const N: usize = 2
     struct Part { pub a: i64 = 2 }
     enum Mode { Off, On }

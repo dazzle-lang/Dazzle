@@ -321,7 +321,7 @@ fn negated() {
     println!("{} {}", (-id_i8(-128)) as i32, (-id_i16(-32768)) as i64)
 }
 
-fn main() {
+on start() {
     wrapping()
     constants()
     narrow()

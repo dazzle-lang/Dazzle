@@ -46,7 +46,7 @@ fn rename_seen(w: &mut World, seen: &List<String>) kills w.names@items {
     let _ = seen.len()
 }
 
-fn main() {
+on start() {
     let mut ys = List<String>()
     ys.push(String::from("a"))
     append_copy(&mut ys, &ys)

@@ -100,7 +100,7 @@ fn pair(n: i32) -> Pair {
     return Pair{ a: mk(n), xs: xs }
 }
 
-fn main() {
+on start() {
     {
         let mut p = pair(10)
         p.leave_all()

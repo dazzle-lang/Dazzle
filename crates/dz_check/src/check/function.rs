@@ -143,6 +143,7 @@ impl Body<'_, '_> {
             );
         }
         self.require_field_values(f);
+        self.check_event(f, sig);
         self.settle_main_thread(f, sig);
         self.lends_within_ceiling(sig);
         self.pop();

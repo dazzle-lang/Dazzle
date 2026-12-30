@@ -11,7 +11,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     // Two passes, for the two elements there were when the loop began.
     let mut xs = List<i32>()
     xs.push(1)

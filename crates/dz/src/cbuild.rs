@@ -379,6 +379,8 @@ pub fn build(
     // A library's own build; `dz test` of one makes a program, as of any project.
     let library = (mode == dz_c::Mode::Program && ws.module(ws.root).is_library())
         .then(|| ws.module(ws.root).build.output);
+    // A program whose code can be swapped while it runs, a library itself (`hot.rs`).
+    let hot = ws.hot && mode == dz_c::Mode::Program;
     if let Some(why) = library.and_then(|_| crate::library::refused(ws)) {
         eprintln!("error: {why}");
         return Err(ExitCode::FAILURE);
@@ -526,8 +528,12 @@ pub fn build(
     }
     let opt = optimisation_flags(&cc, optimize);
     flags.extend(opt.iter().cloned());
-    let pic = library.map(|kind| crate::library::object_flags(kind, &cc)).unwrap_or_default();
+    let placed = library.or(hot.then_some(dz_project::OutputKind::StaticLib));
+    let pic = placed.map(|kind| crate::library::object_flags(kind, &cc)).unwrap_or_default();
     flags.extend(pic.iter().cloned());
+    if hot {
+        flags.push(crate::toolchain::define(&cc, "DZ_SWAP"));
+    }
     // A web program that can start a thread is built with Emscripten's threads, every object
     // of it, and its page needs isolating across origins; one that cannot runs on any host
     // (the user's call, T-0503).
@@ -544,8 +550,9 @@ pub fn build(
     // measured with and without it, the link optimises nothing across files (T-0501).
     // Nor a static library: its objects are linked by whatever builds the program, which may
     // read no other compiler's half-compiled code.
+    // Nor one whose code is swapped: its link is asked for at every change.
     let archive = library == Some(dz_project::OutputKind::StaticLib);
-    let mut lto = (!tcc && !web && !archive && optimize != Optimize::Debug)
+    let mut lto = (!tcc && !web && !archive && !hot && optimize != Optimize::Debug)
         .then(|| crate::toolchain::lto(&cc, optimize, !msvc && crate::build::is_gcc(&cc)));
     // Not every toolchain links with it: clang whose system linker has no LLVM plugin, for
     // one. A link that fails with it is tried once without it, and says so; where that works
@@ -611,7 +618,7 @@ pub fn build(
     let cxx = cxx_of(&native_cc, ws, compilers.cxx);
     let with = |compiler| {
         let mut opt = library_flags(&optimisation_flags(compiler, optimize), web);
-        opt.extend(library.iter().flat_map(|k| crate::library::object_flags(*k, compiler)));
+        opt.extend(placed.iter().flat_map(|k| crate::library::object_flags(*k, compiler)));
         if threads {
             opt.push("-pthread".into());
         }
@@ -683,11 +690,11 @@ pub fn build(
     let wrappers = wrappers.unwrap_or_default();
     let mut dll_header = String::new();
     let mut dlls = None;
-    if native.is_some() {
+    if native.is_some() || (hot && cfg!(windows)) {
         let read = crate::dlls::Libraries::read(&lib_objects, &wrappers, &ws.link_inputs());
         let read = read.and_then(|libraries| {
             let (extra, text) = libraries
-                .write_header(c_dir, &foreign_variables(ws))
+                .write_header(c_dir, &foreign_variables(ws), native.is_some())
                 .map_err(|e| format!("cannot write the header of their variables: {e}"))?;
             flags.extend(extra);
             dll_header = text;
@@ -695,6 +702,10 @@ pub fn build(
         });
         match read {
             Ok(libraries) => dlls = Some(libraries),
+            Err(why) if native.is_none() => {
+                eprintln!("error: the libraries cannot be kept apart from the program: {why}");
+                return Err(ExitCode::FAILURE);
+            }
             Err(why) => return without_dlls(&why, true, timings),
         }
     }
@@ -813,7 +824,7 @@ pub fn build(
                     eprintln!("{}", warnings.trim_end());
                 }
             }
-            Ok(o) if dlls.is_some() => {
+            Ok(o) if native.is_some() => {
                 refused.push_str(&crate::toolchain::complaints(&cc, &o));
                 done.discard();
             }
@@ -847,6 +858,31 @@ pub fn build(
         let error = |l: &&str| !l.starts_with("In file included");
         let first = refused.lines().find(error).unwrap_or("nothing more");
         return without_dlls(&format!("it says\n{first}"), true, timings);
+    }
+    if hot {
+        let made = crate::hot::link(&crate::hot::Link {
+            ws,
+            cc: &cc,
+            native_cc: &native_cc,
+            native_cxx: if wrapped || has_cpp_sources(ws) { &cxx } else { &native_cc },
+            flags: &flags,
+            objects: &objects,
+            lib_objects: &lib_objects,
+            libraries: dlls.as_ref(),
+            c_dir,
+            bin_dir: &bin_dir,
+        })?;
+        timings.lap("link", started);
+        return Ok(Built {
+            exe: made.code,
+            cc,
+            libs: lib_objects,
+            store: out.store,
+            layout: out.layout,
+            facts: out.facts,
+            reflects: out.reflects,
+            placements,
+        });
     }
     let mut linked = None;
     if let Some(libraries) = &dlls {

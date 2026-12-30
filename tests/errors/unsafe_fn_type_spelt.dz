@@ -5,5 +5,5 @@
 fn go(f: unsafe view fn()) {
 }
 
-fn main() {
+on start() {
 }

@@ -20,7 +20,7 @@ fn cursor_of(text: &str into @text, other: &str) -> Cursor {
     return Cursor(other)
 }
 
-fn main() {
+on start() {
     let c = cursor_of("a", "b")
     println!("{}", c.len())
 }

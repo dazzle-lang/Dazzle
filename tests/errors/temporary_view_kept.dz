@@ -138,7 +138,7 @@ fn on_a_branch(c: bool) {
     println!("{}", no_text or named("or").text.as_str())
 }
 
-fn main() {
+on start() {
     println!("{}", returned("k"))
     handed_on()
     stored()

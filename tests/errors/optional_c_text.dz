@@ -6,6 +6,6 @@ fn go(text: (^cstr)?) {
     println!("{}", same == none)
 }
 
-fn main() {
+on start() {
     go(none)
 }

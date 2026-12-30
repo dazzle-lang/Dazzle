@@ -87,7 +87,7 @@ fn only_read() {
     println!("{} {}", n, a.clone().d.name)
 }
 
-fn main() {
+on start() {
     still_there()
     println!("")
     over_its_own()

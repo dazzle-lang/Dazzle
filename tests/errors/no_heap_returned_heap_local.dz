@@ -18,6 +18,6 @@ fn count(n: i32) -> usize {
     return last(n).len()
 }
 
-fn main() {
+on start() {
     println!("{}", count(4))
 }

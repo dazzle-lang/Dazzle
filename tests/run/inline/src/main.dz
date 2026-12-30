@@ -46,7 +46,7 @@ impl Hash for Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Counter{}
     c.bump()
     c.bump()

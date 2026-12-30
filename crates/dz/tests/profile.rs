@@ -61,7 +61,7 @@ fn function<'a>(r: &'a Value, name: &str) -> Option<&'a Value> {
 fn a_profiled_run_times_its_functions_and_writes_a_report() {
     let dir = project(
         "run",
-        "fn main() {\n    let mut t = 0\n    for i in 0..3 {\n        t = t + work(i)\n    }\n    \
+        "on start() {\n    let mut t = 0\n    for i in 0..3 {\n        t = t + work(i)\n    }\n    \
          println!(\"{}\", t)\n}\n",
     );
     let out = dz(&dir, &["run", "--profile"]);
@@ -76,7 +76,7 @@ fn a_profiled_run_times_its_functions_and_writes_a_report() {
     let work = function(&r, "prof::work").unwrap_or_else(|| panic!("no `work`: {r}"));
     assert_eq!((work["calls"].as_u64(), work["line"].as_u64()), (Some(3), Some(1)), "{r}");
     assert!(work["file"].as_str().unwrap().ends_with("main.dz"), "{r}");
-    let main = function(&r, "prof::main").unwrap_or_else(|| panic!("no `main`: {r}"));
+    let main = function(&r, "prof::on start").unwrap_or_else(|| panic!("no `main`: {r}"));
     assert_eq!(main["calls"], 1, "{r}");
     // What `main` took includes `work`'s calls.
     assert!(main["total_ns"].as_u64() >= work["total_ns"].as_u64(), "{r}");
@@ -97,7 +97,7 @@ fn a_profiled_run_times_its_functions_and_writes_a_report() {
 fn a_run_that_panics_still_writes_its_report() {
     let dir = project(
         "panic",
-        "fn main() {\n    let xs = [1, 2, 3]\n    let mut t = work(1)\n    \
+        "on start() {\n    let xs = [1, 2, 3]\n    let mut t = work(1)\n    \
          for i in 0..5 {\n        t = t + xs[i]\n    }\n    println!(\"{}\", t)\n}\n",
     );
     let out = dz(&dir, &["run", "--profile"]);
@@ -106,7 +106,7 @@ fn a_run_that_panics_still_writes_its_report() {
     let r = report(&dir);
     assert_eq!(function(&r, "prof::work").map(|f| f["calls"].clone()), Some(1.into()), "{r}");
     // `main` was on the stack when it panicked, and is counted as ended there.
-    assert_eq!(function(&r, "prof::main").map(|f| f["calls"].clone()), Some(1.into()), "{r}");
+    assert_eq!(function(&r, "prof::on start").map(|f| f["calls"].clone()), Some(1.into()), "{r}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -131,7 +131,7 @@ fn memory_is_charged_to_the_line_that_asked_for_it() {
          n.room.push(1) // grows\n    }\n    return Rc<Node>(n) // kept\n}\n\n\
          fn local() -> usize {\n    let mut xs = List<i32>()\n    for i in 0..5000 {\n        \
          xs.push(i) // in a region\n    }\n    return xs.len()\n}\n\n\
-         fn main() {\n    cycle()\n    let mut t = local()\n    {\n        let held = big() or return\n        \
+         on start() {\n    cycle()\n    let mut t = local()\n    {\n        let held = big() or return\n        \
          t += held.room.len()\n    }\n    println!(\"{}\", t)\n}\n",
     );
     let out = dz(&dir, &["run", "--profile"]);
@@ -179,7 +179,7 @@ fn drops_are_timed_by_type() {
          fn chain(n: i32) -> Slow {\n    let mut s = Slow{}\n    for i in 0..10 {\n        \
          s.parts.push(Part{ name: format!(\"part {} of a slow one, in a long name\", i) })\n    }\n    \
          if n > 1 {\n        s.next = Box<Slow>(chain(n - 1))\n    }\n    return s\n}\n\n\
-         fn main() {\n    let h = Holder{ first: chain(8) }\n    \
+         on start() {\n    let h = Holder{ first: chain(8) }\n    \
          println!(\"{}\", h.first.parts.len())\n}\n",
     );
     let out = dz(&dir, &["run", "--profile"]);
@@ -220,7 +220,7 @@ fn waits_and_threads_are_told_by_line() {
          let n = t.get_mut()\n    n += SLOW.get() as i64 // built\n}\n\n\
          fn add(n: i64) {\n    let mut t = TOTAL.lock() // locked in add\n    \
          let to = t.get_mut()\n    to += n\n}\n\n\
-         fn main() {\n    let (out, from) = channel<i32>()\n    \
+         on start() {\n    let (out, from) = channel<i32>()\n    \
          let mut holding = spawn(hold, out) // started\n    \
          let _ = from.recv() // received\n    \
          { let _held = TOTAL.lock() } // contended\n    holding.join()\n    \
@@ -243,7 +243,7 @@ fn waits_and_threads_are_told_by_line() {
     let contended = wait("mutex", "// contended");
     assert_eq!((n(contended, "times"), n(contended, "waited")), (1, 1), "{r}");
     assert!(n(contended, "wait_ns") >= 100_000_000, "{r}");
-    assert_eq!(contended["function"], "prof::main", "{r}");
+    assert_eq!(contended["function"], "prof::on start", "{r}");
     // Thread 1 is `main`'s.
     assert_eq!(contended["by_thread"][0]["thread"], 1, "{r}");
     assert!(n(wait("mutex", "// locked in add"), "times") == 1002, "{r}");
@@ -260,7 +260,7 @@ fn waits_and_threads_are_told_by_line() {
     assert!(n(spawned, "join_end_ns") <= n(spawned, "join_ns"), "{r}");
     assert_eq!(spawned["each"][0]["thread"], 2, "{r}");
     let text = std::fs::read_to_string(dir.join("build/profile/prof.txt")).unwrap();
-    assert!(text.contains("a Mutex           prof::main  src/main.dz:"), "{text}");
+    assert!(text.contains("a Mutex           prof::on start  src/main.dz:"), "{text}");
     assert!(!text.contains("<std>/sync/mutex"), "a wait is told of `std`'s line\n{text}");
     assert!(stderr.contains("\nlocks: "), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -283,7 +283,7 @@ fn what_is_held_at_an_early_exit_is_not_leaked() {
 /// which the C linker said.
 #[test]
 fn the_profile_flag_is_not_turned_on_by_hand() {
-    let dir = project("flag", "fn main() {\n    println!(\"hi\")\n}\n");
+    let dir = project("flag", "on start() {\n    println!(\"hi\")\n}\n");
     let out = dz(&dir, &["run", "--flag", "std::PROFILE"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{stderr}");
@@ -386,7 +386,7 @@ fn row(t: &ProfileTables, name: &str) -> i64 {
     return 0
 }
 
-fn main() {
+on start() {
     let start = Profile::now()
     let tables = Profile::tables()
     let done = sums(100000)
@@ -441,7 +441,7 @@ fn main() {
 
 #[test]
 fn without_profile_the_c_has_no_profiler() {
-    let dir = project("off", "fn main() {\n    println!(\"{}\", work(1))\n}\n");
+    let dir = project("off", "on start() {\n    println!(\"{}\", work(1))\n}\n");
     let out = dz(&dir, &["c"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     for entry in std::fs::read_dir(dir.join("build/c")).unwrap() {
@@ -565,7 +565,7 @@ fn a_profiled_run_writes_a_trace() {
          + work(n + 7) + work(n + 8) + work(n + 9) + work(n + 10)\n}\n\n\
          fn on_a_thread(n: i32) {\n    #profile(\"job\") {\n        \
          log_warn!(\"job {}\", slow(n))\n    }\n}\n\n\
-         fn main() {\n    #profile(\"frame\") {\n        \
+         on start() {\n    #profile(\"frame\") {\n        \
          #profile(\"in \\\"quotes\\\"\") {\n            slow(1)\n            \
          log_info!(\"two\\nlines, a \\\"quote\\\", a \\\\ and a \\t tab\")\n        }\n    }\n    \
          let mut t = spawn(on_a_thread, 5)\n    t.join()\n}\n",
@@ -589,7 +589,7 @@ fn a_profiled_run_writes_a_trace() {
     assert_eq!(slow.iter().map(|e| e["tid"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2]);
     assert!(slow.iter().all(|e| e["dur"].as_f64().unwrap() >= 1000.0), "{slow:?}");
     assert!(slow[0]["args"]["at"].as_str().unwrap().contains("main.dz:"), "{slow:?}");
-    assert_eq!(of("call", "prof::main").len(), 1);
+    assert_eq!(of("call", "prof::on start").len(), 1);
     assert!(of("call", "prof::work").len() < 22, "every call is on it, and not the slow ones");
     let (frame, inner) = (of("zone", "frame")[0], of("zone", "in \"quotes\"")[0]);
     assert!(frame["ts"].as_f64() <= inner["ts"].as_f64(), "{frame} {inner}");
@@ -703,7 +703,7 @@ fn profile_blocks() -> String {
 fn a_trace_is_bounded_and_written_at_a_panic() {
     let dir = project(
         "trace-end",
-        "fn main() {\n    for i in 0..200000 {\n        #profile(\"tick\") {\n            \
+        "on start() {\n    for i in 0..200000 {\n        #profile(\"tick\") {\n            \
          if i < 10000 {\n                log_info!(\"tick {}\", i)\n            }\n        }\n    }\n    \
          if work(1) != 0 {\n        panic!(\"over {}\", work(1))\n    }\n}\n",
     );
@@ -717,7 +717,7 @@ fn a_trace_is_bounded_and_written_at_a_panic() {
     let (_, events) = trace(&dir);
     assert_eq!(events.iter().filter(|e| e["cat"] == "zone").count(), 1 << 17);
     assert_eq!(events.iter().filter(|e| e["cat"] == "log").count(), 8192);
-    assert!(events.iter().any(|e| e["cat"] == "call" && e["name"] == "prof::main"));
+    assert!(events.iter().any(|e| e["cat"] == "call" && e["name"] == "prof::on start"));
     let last = events.iter().rfind(|e| e["cat"] == "log").unwrap();
     assert!(last["name"].as_str().unwrap().starts_with("panic: over "), "{last}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -728,7 +728,7 @@ fn a_trace_is_bounded_and_written_at_a_panic() {
 #[test]
 fn two_profiles_are_compared() {
     let source = |times: i32| {
-        format!("fn main() {{\n    let mut t = 0\n    for i in 0..{times} {{\n        t = work(i)\n    }}\n    println!(\"{{}}\", t)\n}}\n")
+        format!("on start() {{\n    let mut t = 0\n    for i in 0..{times} {{\n        t = work(i)\n    }}\n    println!(\"{{}}\", t)\n}}\n")
     };
     let dir = project("diff", &source(10));
     assert!(dz(&dir, &["run", "--profile"]).status.success());

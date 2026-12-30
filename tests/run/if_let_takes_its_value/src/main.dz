@@ -21,7 +21,7 @@ fn striker(actors: &List<Actor>, i: usize) -> String? {
     }
 }
 
-fn main() {
+on start() {
     let mut actors = List<Actor>()
     actors.push(Actor{ breed: String("goblin chieftain") })
     actors.push(Actor{ breed: String("rat") })

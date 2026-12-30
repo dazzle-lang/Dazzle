@@ -221,7 +221,7 @@ fn two_maps_one_written_from_the_other() {
     }
 }
 
-fn main() {
+on start() {
     they_live_and_are_read_after()
     a_copy_got_from_a_map_outlives_it()
     put_back_before_the_end()

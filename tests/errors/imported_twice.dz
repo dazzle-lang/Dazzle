@@ -5,7 +5,7 @@ import std::{ Mat4, Mat4 }
 import std::{ Quat }
 import std::{ Quat }
 
-fn main() {
+on start() {
     let _m = Mat4()
     let _q = Quat()
 }

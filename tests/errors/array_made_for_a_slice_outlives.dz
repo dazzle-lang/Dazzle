@@ -24,7 +24,7 @@ fn pick(w: &W, k: bool) -> &[]i32 in w@* {
     return same(if k { w.xs } else { make() }, 3)
 }
 
-fn main() {
+on start() {
     let t = [5, 6]
     let k = t[0] == 5
     let u = U::A{ xs: [3, 4] }

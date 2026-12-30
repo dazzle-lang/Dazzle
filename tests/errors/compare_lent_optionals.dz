@@ -15,7 +15,7 @@ fn empty(a: &String?) -> bool {
     return a == none
 }
 
-fn main() {
+on start() {
     let a: String? = String("a")
     let n: i32? = 1
     println!("{} {} {}", same(&a, &a), differ(&n, &n), empty(&a))

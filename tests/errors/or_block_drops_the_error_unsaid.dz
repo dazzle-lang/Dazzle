@@ -49,7 +49,7 @@ fn all_said() !-> void {
     println!("{} {} {} {}", a, b, c, d)
 }
 
-fn main() {
+on start() {
     looks_like_propagation() or ignore
     in_a_plain_function()
     all_said() or ignore

@@ -27,7 +27,7 @@ fn outlived() -> List<String> {
     return names
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     let name = String("Ada Lovelace, the first programmer")
     keep(&mut names, name)

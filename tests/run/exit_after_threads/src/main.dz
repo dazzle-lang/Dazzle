@@ -45,7 +45,7 @@ fn work() {
     DONE.add(1)
 }
 
-fn main() {
+on start() {
     let mut a = spawn(work)
     let mut b = spawn(work)
     a.join()

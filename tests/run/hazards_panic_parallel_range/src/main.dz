@@ -13,7 +13,7 @@ fn id_i64(x: i64) -> i64 {
     return x
 }
 
-fn main() {
+on start() {
     let top = id_i32(2147483647)
     parallel for _ in top - 3..=top {
         SEEN.add(1)

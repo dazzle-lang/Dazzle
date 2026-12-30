@@ -48,7 +48,7 @@ struct Right : Base {
     pub Right(l: i32) : Base(call(fn(z) { return z + l + EXTRA + w })) {}
 }
 
-fn main() {
+on start() {
     let _plain = Plain(1)
     let _generic = Generic<i32>(1)
     let _closure = Closure(1)

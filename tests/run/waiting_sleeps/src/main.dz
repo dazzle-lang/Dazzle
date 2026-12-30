@@ -24,7 +24,7 @@ fn add(times: i32) {
     }
 }
 
-fn main() {
+on start() {
     let before = cpu::cpu_ms()
     let (out, from) = channel<i32>()
     let mut late = spawn(send_late, out.clone())

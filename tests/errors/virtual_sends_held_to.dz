@@ -56,7 +56,7 @@ fn through_a_reference(shelf: &mut Shelf) kills shelf {
     shelf.n += 1
 }
 
-fn main() {
+on start() {
     let mut line = String("a line too long to be kept in place")
     let mut plain = Shelf{ n: 0 }
     plain.keep(line.as_str())

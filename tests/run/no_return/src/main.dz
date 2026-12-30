@@ -70,7 +70,7 @@ fn named() -> usize {
     return names.len()
 }
 
-fn main() {
+on start() {
     let p = Parser{ line: 7 }
     println!("{} {} {}", port("80"), name(Kind::Small), name(Kind::Large))
     println!("{} {}", size(Kind::Small), p.digit(53))

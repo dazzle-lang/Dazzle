@@ -47,7 +47,7 @@ fn one_of_two(n: i32) {
     }
 }
 
-fn main() {
+on start() {
     statement(1)
     from_an_if(value(1))
     one_of_two(1)

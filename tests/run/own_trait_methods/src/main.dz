@@ -946,7 +946,7 @@ fn arena() {
     l.show()
 }
 
-fn main() {
+on start() {
     println!("{} methods", 125)
     let v0: i8 = -4
     println!("i8: {} {} {} {}", by_bound(&v0), by_object(&v0), v0.by_default(), by_name(&v0))

@@ -30,7 +30,7 @@ fn parse(line: &str) -> Sentence in line {
     return Sentence{ verb: line.cut_bytes(0, space), object: line.cut_bytes(space + 1, line.byte_len) }
 }
 
-fn main() {
+on start() {
     println!("{}", str::from_utf8([65u8, 66]) or "none")
     let bytes = [67u8, 68]
     let text = str::from_utf8(bytes)

@@ -398,7 +398,7 @@ fn what_was_in_it_grows_then_it_is_read() {
     }
 }
 
-fn main() {
+on start() {
     a_program_s_own_iterator()
     the_iterator_has_a_name()
     a_map_s_pairs()

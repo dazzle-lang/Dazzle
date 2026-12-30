@@ -12,7 +12,7 @@ fn round_trip_f32(x: f32) -> bool {
     return format!("{}", back) == text && (back == x || back.is_nan() && x.is_nan())
 }
 
-fn main() {
+on start() {
     let zero = 0.0
     let zero_f32: f32 = 0
     for x in [0.1, 1e21, -0.0, 1.0 / zero, -1.0 / zero, zero / zero, 5e-324] {

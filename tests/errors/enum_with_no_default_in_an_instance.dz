@@ -13,7 +13,7 @@ fn make<T>() -> T {
     return x
 }
 
-fn main() {
+on start() {
     let mut why = Failure::Long
     let _was = replace(&mut why, Failure::Short)
     let _taken = take(&mut why)

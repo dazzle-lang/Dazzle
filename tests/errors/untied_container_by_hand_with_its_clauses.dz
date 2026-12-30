@@ -64,7 +64,7 @@ impl Drop for Stack {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Stack{}
     s.push(String::from("a"))
     s.push(String::from("b"))

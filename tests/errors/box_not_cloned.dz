@@ -42,7 +42,7 @@ fn generic<T: Clone>(b: &Box<T>) -> Box<T> {
     return b.clone()
 }
 
-fn main() {
+on start() {
     let shape: Box<Shape> = Box(Circle{})
     let a = shape.clone()
 

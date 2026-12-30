@@ -142,7 +142,7 @@ fn only_read(rc: &Rc<Unit>, other: &Rc<Unit>) {
     }
 }
 
-fn main() {
+on start() {
     two_handles()
     let mut list = List<String>()
     list.push(String::from("a"))

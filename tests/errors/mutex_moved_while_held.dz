@@ -4,7 +4,7 @@
 
 fn take(_m: Mutex<i32>) {}
 
-fn main() {
+on start() {
     let m = Mutex<i32>(1)
     let _held = m.lock()
     take(m)

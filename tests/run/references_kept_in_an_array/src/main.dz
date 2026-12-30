@@ -21,7 +21,7 @@ fn pick(a: &[]&i32, i: usize) -> &i32 in a@* {
     return a[i]
 }
 
-fn main() {
+on start() {
     let l = nums(5)
 
     // It outlives the array it was in.

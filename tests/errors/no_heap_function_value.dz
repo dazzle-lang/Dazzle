@@ -37,7 +37,7 @@ fn through_field(h: &Hooks) -> i32 {
     return (h.on_note)(1)
 }
 
-fn main() {
+on start() {
     let hooks = Hooks{ on_note: inc }
     println!("{} {}", through_grow(2), through_field(&hooks))
 }

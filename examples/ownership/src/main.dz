@@ -136,7 +136,7 @@ struct Book {
     pub year:  i32
 }
 
-fn main() {
+on start() {
     let mut fiction = Shelf<Book>("fiction", 2)
     fiction.push(Book{ title: "Dune", year: 1965 })
     fiction.push(Book{ title: "Solaris", year: 1961 })

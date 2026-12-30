@@ -8,4 +8,4 @@ struct Suite {
     fn check(&self) {}
 }
 
-fn main() {}
+on start() {}

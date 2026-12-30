@@ -7,7 +7,7 @@ fn told(s: String) -> usize {
     return s.byte_len()
 }
 
-fn main() {
+on start() {
     let s = String("text")
     log_debug!("{}", told(s))
     log_info!("{}", s)

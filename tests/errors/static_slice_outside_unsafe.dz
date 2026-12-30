@@ -10,4 +10,4 @@ fn table(p: ^u32, values: &[]u32) -> const &[]u32 {
     return all
 }
 
-fn main() {}
+on start() {}

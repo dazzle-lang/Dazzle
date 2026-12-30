@@ -23,7 +23,7 @@ fn raise(g: &mut MutexGuard<i32>) {
 
 fn idle() {}
 
-fn main() {
+on start() {
     let (tx, rx) = channel<i32>()
     tx.send(1)
     let inbox = Mutex<Inbox>(Inbox{ rx: rx })

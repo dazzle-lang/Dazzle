@@ -47,7 +47,7 @@ fn grow(b: &mut Bag) kills b.xs@items {
     b.xs.push(2)
 }
 
-fn main() {
+on start() {
     let mut bag = Bag{ xs: List<i32>() }
     bag.xs.push(1)
     let a = &bag.xs[0]

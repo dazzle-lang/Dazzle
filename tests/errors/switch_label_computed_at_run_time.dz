@@ -2,7 +2,7 @@
 //
 // A label must be known while compiling; `if` compares against a variable.
 
-fn main() {
+on start() {
     let n = 3
     let m = 4
     switch n {

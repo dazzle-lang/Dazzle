@@ -2,4 +2,4 @@
 // An entry point is on the main thread already.
 
 #[main_thread]
-fn main() {}
+on start() {}

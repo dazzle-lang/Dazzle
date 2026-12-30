@@ -8,4 +8,4 @@ macro nothing -> declaration {
     expand { }
 }
 
-fn main() {}
+on start() {}

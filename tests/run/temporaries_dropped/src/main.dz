@@ -173,7 +173,7 @@ fn judged(j: &Judge) -> bool {
     return j.same(&a, &mk(1))
 }
 
-fn main() {
+on start() {
     println!("{} {}", by_reference(7), by_reference(-1))
     tally("if let &x")
     println!("{}", changed())

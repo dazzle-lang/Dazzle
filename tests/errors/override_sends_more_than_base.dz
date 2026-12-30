@@ -25,7 +25,7 @@ fn stash(b: &mut Base) kills b {
     b.take_from(&mut xs)
 }
 
-fn main() {
+on start() {
     let mut d: Derived
     stash(&mut d)
     println!("{}", d.items[0])

@@ -98,7 +98,7 @@ fn written_through_a_slice_twice() {
     println!("{}", s[1][0])
 }
 
-fn main() {
+on start() {
     no_swap_another_element_replaced()
     pushed_which_moves_the_array_and_not_the_order()
     swapped_and_read()

@@ -18,7 +18,7 @@ fn same<T: Ord>(a: &T) -> bool {
     return a.cmp(a) == Ordering::Equal
 }
 
-fn main() {
+on start() {
     println!("{}", at_least_none(3))
     let tiny: f32 = 1e-50
     let less: f32 = -1e-50

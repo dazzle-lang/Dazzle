@@ -23,7 +23,7 @@ fn pass(k: i32) !-> i32 {
     return b
 }
 
-fn main() {
+on start() {
     let p = Point{ x: 1 }
     let v = Vec2{ x: 1, y: 2 }
     let w = v * p.y

@@ -32,7 +32,7 @@ fn describe<E: Enum>(e: E) -> String {
     return format!("{} of {}", e.name(), E::variants().len)
 }
 
-fn main() {
+on start() {
     let k = Kind::from_value(6) or Kind::Rat
     println!("{} {}", k.name(), k as i32)
     println!("4 names nothing: {}", Kind::from_value(4) == none)

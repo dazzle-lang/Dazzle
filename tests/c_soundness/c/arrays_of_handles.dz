@@ -50,7 +50,7 @@ fn grid(name: &str) -> Grid {
     return g
 }
 
-fn main() {
+on start() {
     let p = pair()
     println!("{}", c::obj_get(p.two[1]) > 0)
     let mut all = List<Pair>()

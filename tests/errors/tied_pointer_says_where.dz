@@ -76,7 +76,7 @@ fn which_of_two() {
     lend_two(&mut e, &mut e).show()
 }
 
-fn main() {
+on start() {
     returned_from_the_function_that_owns_it()
     through_a_trait()
     which_of_two()

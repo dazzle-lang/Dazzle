@@ -1,6 +1,6 @@
 // Types a C struct declares inside it are at the file scope, under their own names, and an
 // unnamed `enum` gives its enumerators to the scope it is in (T-0956, T-0965, spec §15.2).
-fn main() {
+on start() {
     println!("{} {} {}", c::ANON_A, c::ANON_B as i32, c::ANON_NEG)
     println!("{} {}", c::OUT_MIN, c::OUT_MAX)
 

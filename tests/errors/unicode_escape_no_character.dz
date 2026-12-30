@@ -3,7 +3,7 @@
 // `\u{…}` names a character, and a surrogate or a value past U+10FFFF is none (spec §2.5,
 // T-0831). Each was read as U+FFFD.
 
-fn main() {
+on start() {
     let a = '\u{d800}'
     let b = '\u{110000}'
     let c = "\u{DFFF} and \u{FFFFFFFFFF}"

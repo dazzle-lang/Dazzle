@@ -20,7 +20,7 @@ impl IndexMut<usize> for Grid {
     }
 }
 
-fn main() {
+on start() {
     let mut g = Grid{ cells: [1, 2, 3, 4], hits: 0 }
     let mut xs = List<i32>()
     xs.resize(100)

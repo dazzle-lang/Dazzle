@@ -1,6 +1,6 @@
 fn told(n: &Named) -> String { return n.short() }
 
-fn main() {
+on start() {
     let bus = Bus{ n: 3 }
     println!("{} {} {}", bus.n, bus.queue.len(), bus.names.len())
     let depot: Depot

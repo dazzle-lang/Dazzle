@@ -97,7 +97,7 @@ fn previous() {
     }
 }
 
-fn main() {
+on start() {
     same_element()
     not_known_apart(2)
     next_pass()

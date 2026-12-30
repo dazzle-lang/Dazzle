@@ -84,7 +84,7 @@ def programs(depth, valid):
             said = list(enumerate(clauses(path)))
             for k, clause in said[-1:] if valid else said:
                 lines = [*structs, "", f"fn g(x: {param}) kills x{clause} {{ x{path}.reserve(1000) }}"]
-                lines += ["", "fn main() {"]
+                lines += ["", "on start() {"]
                 if valid:
                     lines += ["    let mut other = List<i32>()", "    other.push(8)"]
                 lines += [f"    {line}" for line in body]

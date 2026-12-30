@@ -1,4 +1,4 @@
-fn main() {
+on start() {
     let mut w = World::new_game()
     w.tick()
     w.tick()

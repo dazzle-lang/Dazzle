@@ -27,7 +27,7 @@ enum Mode {
     Off
 }
 
-fn main() {
+on start() {
     let e = Either::Small{ x: 77 }
     switch e {
         case Small(_), Text(&t) {

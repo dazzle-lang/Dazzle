@@ -54,7 +54,7 @@ fn play(out: Output, sound: Sound, done: Sender<i32>) {
     done.send(out.total())
 }
 
-fn main() {
+on start() {
     let (done, results) = channel<i32>()
     let mut threads = List<Thread>()
     for i in 1..=3 {

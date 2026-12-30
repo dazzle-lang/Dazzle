@@ -254,7 +254,7 @@ fn sharing(stack: bool) {
     println!("two recurring sites in one slot keep it {}", !stack || least >= -2)
 }
 
-fn main() {
+on start() {
     let reserved = native::reserved_mib()
     probe()
     // A stack is 16 GiB; a region on the heap, or the heap, reserves nothing like half that.

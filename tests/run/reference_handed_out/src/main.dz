@@ -47,7 +47,7 @@ fn add(xs: &mut List<i32>, n: i32) kills xs@items {
     xs.push(n)
 }
 
-fn main() {
+on start() {
     let mut h = Hero{}
     let coins = h.coins()
     for i in 0..40 {

@@ -1,0 +1,4 @@
+// No code calls an event, so it has no visibility (spec §3.1).
+// expect: DZ0201
+
+pub on start() {}

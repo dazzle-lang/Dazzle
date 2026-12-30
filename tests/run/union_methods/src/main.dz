@@ -68,7 +68,7 @@ union Slot<T: Clone> {
     }
 }
 
-fn main() {
+on start() {
     let mut g = Gait::initial()
     println!("{} {}", g.name(), g.speed())
     println!("{}", g.is_like(&Walking{ speed: 2 }))

@@ -17,7 +17,7 @@ struct Holder<T> {
     }
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     let h = Holder(xs)
 }

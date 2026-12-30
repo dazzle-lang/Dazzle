@@ -82,7 +82,7 @@ fn last(n: i32) -> String {
     return said
 }
 
-fn main() {
+on start() {
     println!("{} {}", number(true), picked(1))
     println!("{} {}", wanted(5) + 1, wanted(5))
     find(0) or {

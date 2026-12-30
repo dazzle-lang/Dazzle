@@ -132,7 +132,7 @@ fn reload(t: &Rc<Texture>) {
     }
 }
 
-fn main() !-> void {
+on start() !-> void {
     let mut textures = Cache<Texture>()
     let mut materials = Cache<Material>()
     let stone = textures.get("stone.png", load_texture) or return

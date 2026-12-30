@@ -8,7 +8,7 @@ struct Pair {
     pub b: String
 }
 
-fn main() {
+on start() {
     let s = String("hello")
     let p = Pair{ b: s, a: s.clone() }
     println!("{} {}", p.a, p.b)

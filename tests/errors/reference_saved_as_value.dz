@@ -25,7 +25,7 @@ fn step(i: &mut usize) {
     println!("{}", i)
 }
 
-fn main() {
+on start() {
     let mut i: usize = 0
     println!("{}", token_len("ab cd", &mut i))
     skip(&mut i)

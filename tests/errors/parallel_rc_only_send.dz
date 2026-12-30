@@ -34,7 +34,7 @@ fn alone(i: Inbox) {
 
 fn idle() {}
 
-fn main() {
+on start() {
     let (tx, rx) = channel<i32>()
     tx.send(1)
     let a = Rc<Inbox>(Inbox{ rx: rx })

@@ -378,7 +378,7 @@ fn native_join(args: &mut List<Value>) !-> Value kills args {
     return .Str{ s: out }
 }
 
-fn main() !-> void {
+on start() !-> void {
     let mut vm = Vm{}
     vm.native("len", native_len)
     vm.native("join", native_join)

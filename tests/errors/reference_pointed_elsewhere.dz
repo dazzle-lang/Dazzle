@@ -15,4 +15,4 @@ fn last(from: &Node) -> i32 {
     return at.n
 }
 
-fn main() {}
+on start() {}

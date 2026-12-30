@@ -60,7 +60,7 @@ fn in_a_list() {
     l.reserve(1000)
 }
 
-fn main() {
+on start() {
     in_a_tuple()
     in_an_array()
     in_an_optional()

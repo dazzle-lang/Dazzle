@@ -75,7 +75,7 @@ fn refilled(passes: i64) -> i64 {
     return sum
 }
 
-fn main() {
+on start() {
     println!("interleaved {}", interleaved(5000))
     println!("many {}", many(3000))
     println!("refilled {}", refilled(2000))

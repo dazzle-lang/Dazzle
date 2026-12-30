@@ -812,7 +812,7 @@ def program(seed, cases, size):
         except Ret:
             pass
         m.out.append("%d %d" % (m.made, m.made))
-    text.append("fn main() {\n%s\n}\n" % "\n".join(mains))
+    text.append("on start() {\n%s\n}\n" % "\n".join(mains))
     return "".join(text), m.out
 
 

@@ -100,7 +100,7 @@ fn apart_from_the_cycle() {
     }
 }
 
-fn main() {
+on start() {
     let mut root = Rc<Node>(Node{ next: null })
     process(&mut root)
     let mut many = Rc<Many>(Many{ items: List<Rc<Many>>() })

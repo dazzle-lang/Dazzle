@@ -27,7 +27,7 @@ unsafe fn read_only(r: &String) {
     }
 }
 
-fn main() {
+on start() {
     let mut s = String("s")
     let mut n: i64 = 0
     unsafe {

@@ -2,7 +2,7 @@
 // The passes write the elements of `grids[0]`, and each reads `grids[i]`, which may be the same
 // list: a pass would read what another writes (spec §22.3, T-0273). `grids[1]` would be apart.
 
-fn main() {
+on start() {
     let mut grids = List<List<i32>>()
     grids.push(List<i32>())
     grids.push(List<i32>())

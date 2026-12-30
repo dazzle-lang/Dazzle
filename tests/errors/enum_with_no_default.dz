@@ -64,7 +64,7 @@ struct Calls {
     }
 }
 
-fn main() {
+on start() {
     let _a: Failure
     let _b: (i32, [2]Failure)
     let _c: Report

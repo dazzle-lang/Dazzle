@@ -217,7 +217,7 @@ impl<T> Drop for Generic<T> {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     println!("literal writes every field")
     let mut a = Holder{ inner: counted("written"), id: 1 }
     println!("literal leaves a field out")

@@ -98,7 +98,7 @@ fn size_of(s: &Sized) -> i64 {
     return s.size()
 }
 
-fn main() {
+on start() {
     let mut a = Actor{ x: 1, layer: 2, hp: 100, on: true, id: 9 }
     move_to(&mut a, Pos{ x: 7, layer: 8 })
     println!("{} {} {} {} {}", a.x, a.layer, a.hp, a.on, a.id)

@@ -178,7 +178,7 @@ fn cleanup(data: ^mut void) {
     app.cleanup()
 }
 
-fn main() {
+on start() {
     let mut fountain: Fountain
     let ptr: ^mut Fountain = &mut fountain
     let data = unsafe {

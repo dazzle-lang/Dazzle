@@ -27,7 +27,7 @@ fn grow_then_read(a: &mut List<i32>, b: &Look) kills a@items {
     println!("{}", b.of()[0])
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(7)
     let look = Look(&xs)

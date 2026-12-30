@@ -3,7 +3,7 @@
 // A `&[3]i32` read as a `&&[]i32` is a reference to a slice made for it. A pointer keeps nothing alive, so
 // one to an array is none to a slice: it read the array's elements as a slice (spec §5.2, T-1524).
 
-fn main() {
+on start() {
     let a: [3]i32 = [1, 2, 3]
     let r: &[3]i32 = &a
     let made: &&[]i32 = r

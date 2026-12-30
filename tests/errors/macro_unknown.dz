@@ -8,6 +8,6 @@ macro twice -> expr {
     expand { $e * 2 }
 }
 
-fn main() {
+on start() {
     println!("{}", twise!(4))
 }

@@ -146,7 +146,7 @@ fn double(xs: &mut []u8) {
     }
 }
 
-fn main() {
+on start() {
     numbers()
     floats()
     nested()

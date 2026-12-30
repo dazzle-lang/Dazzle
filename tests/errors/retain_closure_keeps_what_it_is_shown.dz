@@ -134,4 +134,4 @@ fn j() {
     }
 }
 
-fn main() {}
+on start() {}

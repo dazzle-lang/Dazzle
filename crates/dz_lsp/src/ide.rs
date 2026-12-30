@@ -1345,16 +1345,20 @@ pub fn prepare_rename(a: &Analysis, file: FileId, offset: u32) -> Result<Span, S
     if name == "_" {
         return Err("`_` is no name: it says nothing is kept here".to_owned());
     }
+    // An event's name is two words, `on start`, so neither of them is the symbol's by itself.
+    let is_event = |s: &dz_resolve::Symbol| {
+        s.name.starts_with(dz_ast::EVENT)
+            && s.file == file
+            && s.span.start <= tok.span.start
+            && tok.span.end <= s.span.end
+    };
+    if q.res.symbols.iter().any(is_event) {
+        return Err(format!("`{name}` is an event, run by that name (spec §3.1)"));
+    }
     let key = q
         .target_at(file, &tokens, text, i)
         .and_then(|t| q.key(&t))
         .ok_or_else(|| format!("`{name}` does not name anything declared in this project"))?;
-    let is_main = |s: &dz_resolve::Symbol| {
-        name == "main" && s.kind == SymbolKind::Fn && (s.file, s.span) == key
-    };
-    if q.res.symbols.iter().any(is_main) {
-        return Err("`main` is where the program starts, by that name (spec §7.2)".to_owned());
-    }
     let declared = a.map.get(key.0).path();
     if is_pseudo(declared) {
         return Err(format!("`{name}` is declared by the prelude, which cannot be edited"));

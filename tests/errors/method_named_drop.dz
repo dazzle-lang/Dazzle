@@ -10,7 +10,7 @@ struct Noisy {
     }
 }
 
-fn main() {
+on start() {
     let n = Noisy{ name: String("n") }
     println!("{}", n.name)
 }

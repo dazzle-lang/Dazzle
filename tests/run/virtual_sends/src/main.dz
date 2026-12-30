@@ -51,7 +51,7 @@ fn boxed() -> Box<Shelf> {
     return s
 }
 
-fn main() {
+on start() {
     let mut shelves = Bookcase{}
     {
         let near = String("made nearby, too long to be kept in place")

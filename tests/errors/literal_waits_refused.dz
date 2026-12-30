@@ -11,7 +11,7 @@ fn by_slice<T>(a: T, b: &[]T) {
 fn each<T>(xs: ..T) {
 }
 
-fn main() {
+on start() {
     let u: u8 = 1
     let n: i64 = 2
     two(300, u)

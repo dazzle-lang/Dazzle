@@ -10,7 +10,7 @@ fn make() -> String {
     return String::from("a temporary long enough for the heap")
 }
 
-fn main() {
+on start() {
     let mut xs = List<String>()
     xs.push(String::from("first, long enough for the heap"))
     let s = xs[0].as_str()

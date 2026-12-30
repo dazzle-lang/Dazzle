@@ -261,7 +261,7 @@ fn built_once() {
     let _ = Over()
 }
 
-fn main() {
+on start() {
     droppings()
     placed()
     defaults()

@@ -25,6 +25,6 @@ impl Shape for Square {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", Square{ side: 2 }.area())
 }

@@ -60,7 +60,7 @@ fn held() {
     }
 }
 
-fn main() {
+on start() {
     println!("bare: {}", total([1, 2]))
     println!("u32: {} {}", total(&[1, 4_000_000_000]), total(&[]))
     println!("f32: {}", mean(&[1.0, 2.0]))

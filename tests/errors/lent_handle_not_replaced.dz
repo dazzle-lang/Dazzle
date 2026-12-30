@@ -19,4 +19,4 @@ fn empties(c: &mut Commands) {
     let _gone = take(&mut c)
 }
 
-fn main() {}
+on start() {}

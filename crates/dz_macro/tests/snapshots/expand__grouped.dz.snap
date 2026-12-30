@@ -43,7 +43,7 @@ fn four() -> i32 {
     return 4
 }
 
-fn main() {
+on start() {
     let xs = [1, 2]
     let s = Size{ w: 8 }
     println!("{} {}", (1 + 2) * (1 + 2), 2 * (-3 * -3))

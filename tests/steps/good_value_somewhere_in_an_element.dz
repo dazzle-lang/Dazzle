@@ -29,7 +29,7 @@ struct Table<V> {
     }
 }
 
-fn main() {
+on start() {
     let mut m = Table<String>{}
     m.put(1, String("one"))
     m.put(1, String("another"))

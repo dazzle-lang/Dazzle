@@ -77,7 +77,7 @@ pub struct Guarded : Sized {
     }
 }
 
-fn main() {
+on start() {
     let mut d = Dialog{ left: 3, top: 4, title: "dialog", modal: false }
 
     // Inherited fields and methods, at every depth of the chain.

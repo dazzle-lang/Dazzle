@@ -71,7 +71,7 @@ macro described -> decl {
     Dog "Dog": 40
 }
 
-fn main() {
+on start() {
     let c = Cat{ age: 1 }
     let d = Dog{ age: 2 }
     println!("{} {} {}", c.name(), c.size(), c.twice())

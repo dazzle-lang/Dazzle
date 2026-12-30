@@ -132,7 +132,7 @@ const GREETING: &str = "hello"
 const MODE: Step = Step::Stop
 const PICK: i32 = if LIMIT > 10 { 7 } else { 8 }
 
-fn main() {
+on start() {
     // A `break` in an arm leaves the loop, not the `switch`: there is no fallthrough to
     // break out of. This printed 2 while `switch` was a C++ `switch`.
     let steps = [Step::Go, Step::Stop, Step::Go]

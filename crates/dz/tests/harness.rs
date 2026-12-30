@@ -41,7 +41,7 @@ fn told_apart(name: &str, backend: &[&str]) {
         "fn add(a: i32, b: i32) -> i32 {\n    return a + b\n}\n\n\
          #[test]\nfn adds() {\n    println!(\"adding\")\n    assert(add(1, 2) == 3)\n}\n\n\
          #[test]\nfn wrong() {\n    assert(add(1, 1) == 3, \"one and one\")\n}\n\n\
-         #[bench]\nfn adding() {\n    let _sum = add(1, 2)\n}\n\nfn main() {}\n",
+         #[bench]\nfn adding() {\n    let _sum = add(1, 2)\n}\n\non start() {}\n",
     );
     let with = |args: &[&str]| -> Vec<String> {
         args.iter().chain(backend).map(|s| (*s).to_owned()).collect()
@@ -75,7 +75,7 @@ fn told_apart(name: &str, backend: &[&str]) {
         Command::new(env!("CARGO_BIN_EXE_dz")).args(with(&["test"])).current_dir(&dir).output();
     assert_eq!(human.unwrap().status.code(), Some(2));
 
-    std::fs::write(dir.join("src/main.dz"), "fn main() {\n    let n: i32 = \"x\"\n}\n").unwrap();
+    std::fs::write(dir.join("src/main.dz"), "on start() {\n    let n: i32 = \"x\"\n}\n").unwrap();
     let (code, broken) = run(&["test", "--format=json"]);
     assert_eq!(code, 1, "{broken}");
     assert_eq!(broken["diagnostics"][0]["code"].as_str(), Some("DZ0501"), "{broken}");
@@ -131,7 +131,7 @@ fn a_librarys_tests_are_not_the_projects() {
     module(&app, "app", &deps, "true");
     module(&app.join("near"), "near", "", "true");
     let mut main = std::fs::read_to_string(app.join("src/lib.dz")).unwrap();
-    main += "\nfn main() {}\n";
+    main += "\non start() {}\n";
     std::fs::write(app.join("src/lib.dz"), main).unwrap();
 
     let names = |ran: &Value, key: &str| {

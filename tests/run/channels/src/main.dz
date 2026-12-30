@@ -62,7 +62,7 @@ fn answer_one(jobs: Receiver<Ask>, asked: Receiver<i32>) {
     let _queued = asked.recv()
 }
 
-fn main() {
+on start() {
     // Eight threads ask for the table at once, and it is built once.
     let (totals, results) = channel<i64>()
     let mut threads = List<Thread>()

@@ -19,7 +19,7 @@ impl<T> Show for ^T {
     }
 }
 
-fn main() {
+on start() {
     let p = Person{ age: 30 }
     println!("{}", p.age)
 }

@@ -49,7 +49,7 @@ fn value(n: &mut i32) -> &str in n {
     return "v"
 }
 
-fn main() {
+on start() {
     let mut out = String("a")
     out += "b"
     out += format!("{}", 3)

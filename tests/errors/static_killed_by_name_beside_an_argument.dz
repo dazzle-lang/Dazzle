@@ -21,7 +21,7 @@ fn read_and_grow(xs: &List<i32>) kills SCORES.list@items {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     SCORES.list.push(5)
     read_and_grow(&SCORES.list)
 }

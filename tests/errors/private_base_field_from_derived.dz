@@ -42,7 +42,7 @@ impl Derived {
     }
 }
 
-fn main() {
+on start() {
     let d = Derived{}
     println!("{} {} {} {}", d.bare(), d.through_self(), d.allowed(), d.m_id)
 }

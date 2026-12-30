@@ -73,7 +73,7 @@ fn counted(from: &mut List<i32>, store: &mut Store) kills from@items, store.coun
     store.counts.push(n)
 }
 
-fn main() {
+on start() {
     let mut store = Store{ names: List<String>(), counts: List<i32>() }
     let mut xs = List<String>()
     xs.push(String::from("a"))

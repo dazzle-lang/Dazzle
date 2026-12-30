@@ -36,7 +36,7 @@ fn render(pixels: &mut List<u8>, time: f32) {
     }
 }
 
-fn main() {
+on start() {
     rgfw::RGFW_init("Dazzle", 0)
     defer rgfw::RGFW_deinit()
 

@@ -20,7 +20,7 @@ struct Hero {
     }
 }
 
-fn main() {
+on start() {
     let mut h = Hero{}
     h.coins().push(1)
     let a = h.coins()

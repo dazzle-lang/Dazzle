@@ -36,4 +36,4 @@ impl Win {
     fn has(&self) -> bool { return true }
 }
 
-fn main() {}
+on start() {}

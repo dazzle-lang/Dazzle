@@ -141,7 +141,7 @@ impl Gen<'_> {
         let name = module.name.clone();
         let stem = name.replace("::", "_");
         let (init, shutdown) = module.setup_names();
-        let has_main = self.res.lookup(self.ws.root, "main").is_some();
+        let has_main = self.res.lookup(self.ws.root, dz_ast::EVENT_START).is_some();
         let docs: HashMap<&str, String> = files
             .get(&self.ws.root)
             .into_iter()

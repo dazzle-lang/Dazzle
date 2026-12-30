@@ -146,7 +146,7 @@ fn joined() {
     println!("[{}]", List<&str>().join(", "))
 }
 
-fn main() {
+on start() {
     queues()
     queues_that_are_one()
     dropped_once()

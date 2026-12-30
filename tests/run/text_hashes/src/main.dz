@@ -32,7 +32,7 @@ fn clashes(len: usize, places: &[]usize) -> i32 {
     return same
 }
 
-fn main() {
+on start() {
     let places: [6]usize = [3, 7, 11, 15, 19, 23]
     for len in 1..41 as usize {
         let mut fit = 0 as usize

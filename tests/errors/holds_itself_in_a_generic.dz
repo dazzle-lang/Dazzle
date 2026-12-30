@@ -20,7 +20,7 @@ struct Same<T> {
     pub next:  Same<T>?
 }
 
-fn main() {
+on start() {
     let n = Node{}
     let t = Tree<i32>{ value: 1 }
 }

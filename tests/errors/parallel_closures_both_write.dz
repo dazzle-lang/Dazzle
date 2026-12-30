@@ -6,7 +6,7 @@ fn run(f: view fn()) {
     f()
 }
 
-fn main() {
+on start() {
     let mut n = 0
     parallel {
         run(fn() { n += 1 })

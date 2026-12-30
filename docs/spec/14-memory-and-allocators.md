@@ -19,7 +19,7 @@ among them, and ties check every reference into them. An allocator a program hel
 freed into itself, would get around both. (D-0047, D-0091)
 
 ```dz error=DZ0301
-fn main() {
+on start() {
     let heap = Allocators::Global     // error[DZ0301]: the allocators are `std`'s
 }
 ```
@@ -765,9 +765,9 @@ everywhere, including on Windows. (D-0068)
 first, in UTF-8 on every platform; `Process::env(name)`, a variable as a `String?`;
 `Process::flush()`, which sends out what `print!` and `println!` hold (§12.9); and
 `Process::exit(code)`, which flushes output and ends the program at once, without dropping
-what is still alive — returning from `main` is the normal way to end. It never comes back, so it
+what is still alive — an `on tick` that gives `.Stop` is the normal way to end (§3.1). It never comes back, so it
 may stand where a value is needed, `or Process::exit(1)`, and end a function that returns one. Where two threads end the
-program at once, by `Process::exit` or by returning from `main`, the first decides the code and the
+program at once, by `Process::exit` or by coming to its end, the first decides the code and the
 other waits for the end.
 
 ## 14.5 Handles: `Rc`, `Weak` and `Box`
@@ -824,7 +824,7 @@ leave the rest of it out, so it is move-only and `b.clone()` is `DZ0403`.
 struct World { pub tick: i32 = 0 }
 struct Play  { pub world: Box<World> }
 
-fn main() {
+on start() {
     let now = Play{ world: Box(World{ tick: 3 }) }
     let before = now.clone()                       // a World of its own
     if let &w = before.world { println!("{}", w.tick) }
@@ -838,7 +838,7 @@ Generic code is checked at its definition, where a `T` may be a type with a `vir
 fn copy<T: Clone>(b: &Box<T>) -> Box<T> { return b.clone() }   // error[DZ0403]
 fn copy_of<H: Clone>(h: &H) -> H { return h.clone() }          // a Box<World> is an H
 
-fn main() {}
+on start() {}
 ```
 
 **While the value is used, it cannot be freed.** `or` and `if let` on an `Rc` or a `Weak`
@@ -959,7 +959,7 @@ fn rename(text: &str, other: &mut Rc<Unit>) {
     println!("{}", text)
 }
 
-fn main() {
+on start() {
     let rc = Rc<Unit>(Unit{ name: String("a name") })
     let mut other = rc.clone()
     if let &n = rc { rename(n.name.as_str(), &mut other) }    // `text` is what `rename` frees
@@ -989,7 +989,7 @@ fn rename(other: &mut Rc<Unit>) {
     }
 }
 
-fn main() {
+on start() {
     let rc = Rc<Unit>(Unit{ name: String::from("a name too long to be kept in place") })
     let mut other = rc.clone()
     if let &n = rc {
@@ -1064,8 +1064,8 @@ fn evens(n: i32) -> List<i32> {
     return xs
 }
 
-fn main() {
-    let e = evens(10)               // in `main`'s region
+on start() {
+    let e = evens(10)               // in `on start`'s region
     println!("{} {}", total(4), e.len())
 }
 ```

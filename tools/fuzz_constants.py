@@ -234,7 +234,7 @@ def program(seed, each):
     # One function of all the calls would be long for some compilers.
     groups = [calls[k:k + 40] for k in range(0, len(calls), 40)]
     said_in = "".join(("#[main_thread]\n" if any(re.search(r"\bS\d", x) for x in c) else "") + f"fn say{k}() {{\n" + "\n".join(c) + "\n}\n" for k, c in enumerate(groups))
-    main = "fn main() {\n" + "".join(f"    say{k}()\n" for k in range(len(groups))) + "}\n"
+    main = "on start() {\n" + "".join(f"    say{k}()\n" for k in range(len(groups))) + "}\n"
     return "\n".join([head, *top, *fns, said_in, main]), want
 
 

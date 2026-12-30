@@ -7,7 +7,7 @@ view struct Window {
     pub items: &[]String
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     for &x in xs {

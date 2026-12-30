@@ -38,7 +38,7 @@ fn show(id: i32 = next_id()) {
     println!("{}", id)
 }
 
-fn main() {
+on start() {
     let n = Named(String("a name too long to be kept in place"))
     let first = NAMES[n.at].as_str()
     let u: Unit

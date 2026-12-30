@@ -60,7 +60,7 @@ impl Loaded {
         let dir = std::env::temp_dir().join(format!("dazzle-std-{}", std::process::id()));
         let written = std::fs::create_dir_all(&dir)
             .and_then(|()| std::fs::write(dir.join("dazzle.toml"), EMPTY))
-            .and_then(|()| std::fs::write(dir.join("main.dz"), "fn main() {}\n"));
+            .and_then(|()| std::fs::write(dir.join("main.dz"), "on start() {}\n"));
         written.map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
         let analysis = analyse(&dir.join("dazzle.toml"));
         Ok(Loaded { analysis, root: None, scratch: Some(dir) })

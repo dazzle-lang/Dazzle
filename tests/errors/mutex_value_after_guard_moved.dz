@@ -3,7 +3,7 @@
 
 fn take(_g: MutexGuard<i32>) {}
 
-fn main() {
+on start() {
     let m = Mutex<i32>(1)
     let mut held = m.lock()
     let v = held.get_mut()

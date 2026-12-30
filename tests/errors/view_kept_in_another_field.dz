@@ -14,7 +14,7 @@ view struct W {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let ys = [5, 6]

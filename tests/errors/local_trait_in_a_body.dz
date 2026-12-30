@@ -2,7 +2,7 @@
 //
 // A `trait` is about the module, so a function body cannot declare one (D-0172).
 
-fn main() {
+on start() {
     trait Named {
         fn name(&self) -> String
     }

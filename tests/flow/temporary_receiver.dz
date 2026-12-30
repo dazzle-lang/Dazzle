@@ -10,7 +10,7 @@ fn make() -> List<String> {
     return xs
 }
 
-fn main() {
+on start() {
     make().push(String::from("x"))
     make().clear()
     let n = make().len()

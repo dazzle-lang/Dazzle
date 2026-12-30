@@ -78,7 +78,7 @@ impl Drop for Edit {
     }
 }
 
-fn main() {
+on start() {
     let mut state = State{ depth: 1, items: list_of(3) }
     let first = &state.items[0]
     {

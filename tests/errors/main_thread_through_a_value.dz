@@ -5,4 +5,4 @@ fn run(f: #[main_thread] fn()) {
     f()
 }
 
-fn main() {}
+on start() {}

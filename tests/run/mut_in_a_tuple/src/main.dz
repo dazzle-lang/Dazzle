@@ -24,7 +24,7 @@ fn right() -> i32 {
     return 7
 }
 
-fn main() {
+on start() {
     let (a, mut b) = both()
     b.push_str("!")
     println!("{} {}", a, b)

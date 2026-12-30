@@ -203,6 +203,14 @@ pub struct GenericParam {
     pub default: Option<Type>,
 }
 
+/// What the name of an event's handler begins with: `on start` is a function by that name, which
+/// no code can write, so nothing calls it but the program's own beginning (spec §3.1).
+pub const EVENT: &str = "on ";
+/// Makes the program's state, once.
+pub const EVENT_START: &str = "on start";
+/// Is lent the state again and again.
+pub const EVENT_TICK: &str = "on tick";
+
 #[derive(Clone, Debug)]
 pub struct FnDecl {
     pub span: Span,
@@ -254,6 +262,13 @@ pub struct FnDecl {
     /// This build leaves out a part of it, `#if DEBUG { … }` in a release: what the rest does not
     /// need, another build may (spec §12.10, T-1568).
     pub part_left_out: bool,
+}
+
+impl FnDecl {
+    /// Whether it is written `on start() { … }`: an event's handler, not an `fn` (spec §3.1).
+    pub fn is_event(&self) -> bool {
+        self.name.name.starts_with(EVENT)
+    }
 }
 
 /// How a method is dispatched (spec §7.3, 18.32).

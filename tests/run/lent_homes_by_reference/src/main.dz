@@ -96,7 +96,7 @@ fn show(names: &List<String>) {
     }
 }
 
-fn main() {
+on start() {
     let mut kept = List<String>()
     {
         let mut world = World()

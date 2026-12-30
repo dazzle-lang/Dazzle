@@ -4,7 +4,7 @@ expression: "parse_report(&name, &source)"
 input_file: tests/parse/profile.dz
 ---
 === AST ===
-fn main()
+event on start()
   block
     profile
       str "physics"

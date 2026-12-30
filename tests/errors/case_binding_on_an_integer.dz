@@ -2,7 +2,7 @@
 //
 // Only a union variant has a payload to bind.
 
-fn main() {
+on start() {
     let n = 3
     switch n {
         case X(x) {}

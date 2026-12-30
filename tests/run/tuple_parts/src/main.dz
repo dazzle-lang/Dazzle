@@ -56,7 +56,7 @@ fn set_part(t: &mut (String, i32), s: String) kills t sends s to t {
     t.1 = 7
 }
 
-fn main() {
+on start() {
     println!("assigned")
     let mut row = Row{ pair: (named("a"), 1) }
     row.pair.0 = named("b")

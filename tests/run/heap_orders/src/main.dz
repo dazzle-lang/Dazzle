@@ -41,7 +41,7 @@ impl Ord for Job {
     }
 }
 
-fn main() {
+on start() {
     let mut rng = Rng{ state: 1465 }
     let mut wrong = 0
     for n in 0..200 {

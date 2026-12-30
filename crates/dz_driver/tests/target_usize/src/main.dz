@@ -1,6 +1,6 @@
 // Pointer-sized literals at the edges of 32 bits (T-0660): lines 4, 6 and 9 do not fit a
 // 32-bit `usize` or `isize`, and are refused for the web alone.
-fn main() {
+on start() {
     let a: usize = 4294967296
     let b: usize = 4294967295
     let c: isize = 2147483648

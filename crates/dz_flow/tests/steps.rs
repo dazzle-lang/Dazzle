@@ -878,7 +878,7 @@ fn gives_its_own(ys: &List<i32>) {
     }
 }
 
-fn main() {
+on start() {
     let mut h = Rc<Team>(Team{})
     let g = h.clone()
     aliased_by_a_value(&h, emptied_beside)

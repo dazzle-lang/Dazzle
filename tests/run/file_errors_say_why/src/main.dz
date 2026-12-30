@@ -2,7 +2,7 @@
 // T-0886): `cannot open` alone was said of a program with too many files open.
 
 // The folder is named after the clock, so runs in parallel never meet, and shown as `dir`.
-fn main() {
+on start() {
     let name = format!("dz_why_{}", Time::unix().as_nanos() % 1000000007)
     let show = fn(what: &str, message: &str) { println!("{}: {}", what, message.replace(name, "dir")) }
     let dir = Path(name)

@@ -10,7 +10,7 @@ fn point() -> Borrowed {
     return Borrowed{ at: null }
 }
 
-fn main() {
+on start() {
     parallel {
         let b = point()
     }

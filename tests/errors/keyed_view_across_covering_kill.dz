@@ -34,7 +34,7 @@ view struct Read<T> {
     tie @items = m_set
 }
 
-fn main() {
+on start() {
     let mut w = World()
     w.add(List<Position>())
     let pos = w.read<Position>()

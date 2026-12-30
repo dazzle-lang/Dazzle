@@ -81,7 +81,7 @@ fn eighth(n: i32) !-> i32 {
     return halve(q)
 }
 
-fn main() {
+on start() {
     println!("quarter(3) is none: {}", quarter(3) == none)
     println!("quarter(8) is {}", quarter(8) or -1)
     println!("named(3) is none: {}", named("words", 3) == none)

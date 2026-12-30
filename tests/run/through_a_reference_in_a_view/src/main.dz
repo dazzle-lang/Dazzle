@@ -89,7 +89,7 @@ fn written_over() {
     println!("{} {}", list[0], noise.len())
 }
 
-fn main() {
+on start() {
     let mut out = List<String>()
     by_a_field(&mut out)
     by_a_method(&mut out)

@@ -96,7 +96,7 @@ fn a_list_beside_what_is_read() {
     s.go()
 }
 
-fn main() {
+on start() {
     a_list_beside_what_is_read()
     past_the_struct()
     another_is_written()

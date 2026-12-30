@@ -10,7 +10,7 @@ fn names() -> List<String> {
     return out
 }
 
-fn main() {
+on start() {
     let first = &names()[0]
     println!("{}", first)
 }

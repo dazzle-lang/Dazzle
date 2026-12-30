@@ -38,7 +38,7 @@ struct Node {
     }
 }
 
-fn main() {
+on start() {
     let root = Node{ name: String("a") }
     println!("{} {}", root.find("b") == none, root.found("b") == none)
 }

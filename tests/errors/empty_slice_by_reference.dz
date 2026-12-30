@@ -36,7 +36,7 @@ fn said(t: &mut (&[]i32, i32), x: &[]i32) sends x to t {
     t.0 = x
 }
 
-fn main() {
+on start() {
     let mut l = List<i32>()
     l.push(1)
     let mut one = One{ s: l[..] }

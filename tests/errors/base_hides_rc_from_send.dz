@@ -29,7 +29,7 @@ fn worker(b: Box<Base>) {
     }
 }
 
-fn main() {
+on start() {
     let mut shared = Rc<Counter>(Counter{ n: 0 })
     let boxed: Box<Base> = Box<Holds>(Holds{ count: shared.clone() })
     let t = spawn(worker, boxed)

@@ -239,7 +239,7 @@ fn render(scene: &Scene, width: i32, height: i32, grid: i32, rng: &mut Rng) -> L
     return pixels
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let width = if args.len() > 1 {
         args[1].parse_i64() or 960

@@ -12,4 +12,4 @@ fn sign(o: Op) -> i32 {
     return 0
 }
 
-fn main() {}
+on start() {}

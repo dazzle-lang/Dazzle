@@ -31,7 +31,7 @@ std = { open = true }
 [build]
 output = "executable"
 `;
-const SOURCE = `fn main() {
+const SOURCE = `on start() {
     println!("{}", greeting("world"))
 }
 
@@ -46,7 +46,7 @@ const broken = join(scratch, "broken");
 mkdirSync(empty);
 for (const [dir, source] of [
   [project, SOURCE],
-  [broken, 'fn main() {\n    let n: i32 = "x"\n}\n'],
+  [broken, 'on start() {\n    let n: i32 = "x"\n}\n'],
 ]) {
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "dazzle.toml"), MANIFEST);

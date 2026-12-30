@@ -212,6 +212,6 @@ mod tests {
     #[test]
     fn a_prefix_that_does_not_match_says_nothing() {
         assert!(next("#machine Button(input: &Input) {\n    banana |\n}\n").is_none());
-        assert!(next("fn main() {\n    let x = |1\n}\n").is_none(), "no invocation");
+        assert!(next("on start() {\n    let x = |1\n}\n").is_none(), "no invocation");
     }
 }

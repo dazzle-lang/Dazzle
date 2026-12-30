@@ -44,7 +44,7 @@ fn bad() {
     }
     println!("{}", r)
 }
-fn main() {
+on start() {
     good()
     bad()
 }

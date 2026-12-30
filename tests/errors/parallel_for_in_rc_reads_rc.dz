@@ -6,7 +6,7 @@ struct Bag {
     pub items: List<i32>
 }
 
-fn main() {
+on start() {
     let mut items = List<i32>()
     items.push(1)
     items.push(2)

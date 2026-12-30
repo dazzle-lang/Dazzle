@@ -65,7 +65,7 @@ struct Box2 {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", rect(1, 2, h: 5))
     println!("{}", rect(y: 2, x: 1, label: "named"))
     println!("{}", rect(h: say(4), x: say(1), y: say(2)))

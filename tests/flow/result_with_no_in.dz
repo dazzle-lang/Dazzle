@@ -31,7 +31,7 @@ struct Widget {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World{}
     hero_of(&mut w).hp = 1
     hero_named(&mut w).hp = 2

@@ -270,7 +270,7 @@ fn in_a_pass() !-> void {
     }
 }
 
-fn main() {
+on start() {
     println!("adopt")
     {
         let b = Rc<Loud>(make("given away"))

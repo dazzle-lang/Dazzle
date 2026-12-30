@@ -13,7 +13,7 @@ fn update(enemies: &mut List<Enemy>) kills enemies[*].seen@items {
     }
 }
 
-fn main() {
+on start() {
     let mut enemies = List<Enemy>()
     enemies.push(Enemy{ seen: List<i32>() })
     update(&mut enemies)

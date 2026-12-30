@@ -20,7 +20,7 @@ fn put(h: &mut Look, s: &str) sends s to h {
     h.text = s
 }
 
-fn main() {
+on start() {
     let kept = String("kept")
 
     // Given something shorter-lived first, then something that lasts: only the last counts.

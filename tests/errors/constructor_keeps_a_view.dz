@@ -45,7 +45,7 @@ struct Derived<view T> : Kept<T> {
     }
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String("a name too long to be kept in place"))
     let said = Said(names[0].as_str())

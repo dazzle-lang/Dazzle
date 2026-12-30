@@ -2,6 +2,6 @@
 // `File::write_text`, and the help names it (spec §14.4).
 // expect: DZ0501
 
-fn main() {
+on start() {
     File::write(&Path("x.txt"), "hello") or ignore
 }

@@ -12,7 +12,7 @@ view struct Aim {
     pub at: &mut Unit
 }
 
-fn main() {
+on start() {
     let mut a = Unit{ hp: 0 }
     let mut names = List<&str>()
     names.push("one")

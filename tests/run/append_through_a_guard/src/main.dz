@@ -21,7 +21,7 @@ fn give(
     to.append(from)
 }
 
-fn main() {
+on start() {
     let shared = Mutex<List<i32>>(List<i32>())
     let mut found = List<i32>()
     found.push(1)

@@ -90,7 +90,7 @@ fn containers() {
     println!("map {} has w99 {}", counts.len(), counts.contains_str(key))
 }
 
-fn main() {
+on start() {
     grow()
     edits()
     copies()

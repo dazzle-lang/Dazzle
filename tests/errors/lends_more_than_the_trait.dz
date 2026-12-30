@@ -24,7 +24,7 @@ impl System for i32 {
     }
 }
 
-fn main() {
+on start() {
     let mut s: i32 = 0
     let mut lists = Lists{ a: List<i32>(), b: List<i32>() }
     s.run(&mut lists)

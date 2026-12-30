@@ -9,7 +9,7 @@ fn mix(out: &[]f32, history: &mut List<f32>) kills history@items {
     history.push(out[0])
 }
 
-fn main() {
+on start() {
     let out: [2]f32 = [0.5, 0.25]
     let mut history = List<f32>()
     mix(&out, &mut history)

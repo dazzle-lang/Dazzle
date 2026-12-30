@@ -180,8 +180,14 @@ impl Gen<'_> {
             );
             fields.push(format!(".{} = {thunk}", names::field(&key)));
         }
-        let _ =
-            writeln!(self.vtable_defs, "static const {tt} {name} = {{ {} }};", fields.join(", "));
+        // One that is swapped is written over with the new code's (`hot.rs`).
+        let constant = if self.ws.hot { "" } else { "const " };
+        let _ = writeln!(
+            self.vtable_defs,
+            "static {constant}{tt} {name} = {{ {} }};",
+            fields.join(", ")
+        );
+        self.hot_table(&name, &tt, sym, &t);
         name
     }
 }

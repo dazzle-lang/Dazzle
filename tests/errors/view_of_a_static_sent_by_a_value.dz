@@ -10,7 +10,7 @@ fn pick(t: &mut &str) sends NAMES to t {
     t = NAMES[0].as_str()
 }
 
-fn main() {
+on start() {
     let mut t: &str = ""
     let said: fn(t: &mut &str) sends NAMES to t = pick
     said(&mut t)

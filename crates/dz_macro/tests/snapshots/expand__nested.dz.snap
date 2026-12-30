@@ -20,7 +20,7 @@ macro count -> expr {
     expand { $xs.len as i32 }
 }
 
-fn main() {
+on start() {
     let xs = [5, 6]
     println!("{} {}", if if 1 > 7 {
         1

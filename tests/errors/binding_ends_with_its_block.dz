@@ -15,7 +15,7 @@ fn fails() !-> i32 {
     return error("no")
 }
 
-fn main() {
+on start() {
     let zero = 0
     let mut o: (&i32)? = none
     for i in 0..3 {

@@ -6,7 +6,7 @@ fn leak(m: &Mutex<i32>) -> &mut i32 in m {
     return held.get_mut()
 }
 
-fn main() {
+on start() {
     let m = Mutex<i32>(1)
     let v = leak(&m)
     v = 2

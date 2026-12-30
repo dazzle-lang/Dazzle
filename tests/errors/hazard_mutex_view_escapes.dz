@@ -11,7 +11,7 @@ fn first(m: &Mutex<Score>) -> &i32 in m {
     return &s.points[0]
 }
 
-fn main() {
+on start() {
     let m = Mutex<Score>(Score{ points: List<i32>() })
     let mut g = m.lock()
     let v = g.get_mut()

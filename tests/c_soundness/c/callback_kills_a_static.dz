@@ -161,4 +161,4 @@ fn the_whole_static() {
     c::call(replaced)
 }
 
-fn main() {}
+on start() {}

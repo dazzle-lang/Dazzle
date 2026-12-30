@@ -14,7 +14,7 @@ fn total(ls: &List<List<i32>>) -> i32 {
     return s
 }
 
-fn main() {
+on start() {
     let mut ls = List<List<i32>>()
     ls.push(List<i32>())
     ls[0].push(1)

@@ -58,7 +58,7 @@ impl<'a> Ctx<'a> {
         sig.no_heap = attrs.iter().find(|a| a.name.name == "no_heap").map(|a| a.span);
         // Only a function at module level can be one; its caller passes its symbol.
         sig.entry_point = sym.is_some()
-            && (f.name.name == "main"
+            && (f.is_event()
                 || attrs.iter().any(|a| matches!(a.name.name.as_str(), "test" | "bench")));
         sig
     }

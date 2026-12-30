@@ -106,7 +106,7 @@ fn probe_all<..A: Probe>(at: usize, probes: ..A) -> usize {
     return first_found(..probes.find(at))
 }
 
-fn main() {
+on start() {
     call_some(takes_options, 4, 5.5)
     println!("{}", probe_all(2, Box3{ w: 1 }, Box3{ w: 3 }))
     println!("{}", probe_all(1, Box3{ w: 2 }))

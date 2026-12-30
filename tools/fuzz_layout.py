@@ -137,7 +137,7 @@ def program(seed, structs):
         )
         main.append(f"    let v{k} = c::S{k}{{ {', '.join(given)} }}\n    check{k}(v{k})")
     h.append("#endif")
-    main = "fn main() {\n" + "\n".join(main) + "\n    println!(\"done\")\n}\n"
+    main = "on start() {\n" + "\n".join(main) + "\n    println!(\"done\")\n}\n"
     return "\n".join(h) + "\n", "\n".join(c) + "\n", "\n".join(fns) + "\n" + main
 
 

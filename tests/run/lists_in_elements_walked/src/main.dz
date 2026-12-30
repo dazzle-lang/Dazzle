@@ -26,7 +26,7 @@ fn reset(w: &mut World, by: &i32) kills w {
     w.score = w.score + by
 }
 
-fn main() {
+on start() {
     let mut clubs = List<Club>()
     clubs.push(Club{ name: String::from("a") })
     clubs.push(Club{ name: String::from("b") })

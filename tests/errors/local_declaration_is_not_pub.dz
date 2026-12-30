@@ -2,7 +2,7 @@
 //
 // Nothing outside its block can name a local declaration, so it takes no `pub` (D-0172).
 
-fn main() {
+on start() {
     pub struct Point {
         pub x: i32
     }

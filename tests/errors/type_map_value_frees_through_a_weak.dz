@@ -19,7 +19,7 @@ impl Drop for Tag {
     }
 }
 
-fn main() {
+on start() {
     let mut shelf = Rc<Shelf>(Shelf{ names: List<String>() })
     let mut m = TypeMap()
     m.insert(Tag{ shelf: Weak<Shelf>(&shelf) })

@@ -132,7 +132,7 @@ fn strings(s: &mut String) kills s@text {
     }
 }
 
-fn main() {
+on start() {
     let mut list = List<String>()
     lists(&mut list)
     list.push(String("a word that is long enough for the heap"))

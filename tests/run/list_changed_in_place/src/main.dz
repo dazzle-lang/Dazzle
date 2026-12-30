@@ -82,7 +82,7 @@ fn is_retained(count: i32, rule: view fn(i32) -> bool) -> bool {
     return true
 }
 
-fn main() {
+on start() {
     let mut reversed = 0
     let mut retained = 0
     for count in 0..40 {

@@ -23,7 +23,7 @@ fn read(a: (&A)?) {
 fn derived(b: (&B)?) {
 }
 
-fn main() {
+on start() {
     let b = B{ n: 1, m: 2 }
     let a = A{ n: 1 }
     let o = Other{ n: 1 }

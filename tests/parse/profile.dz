@@ -1,6 +1,6 @@
 // `#profile(name) { … }` is a statement, wherever one goes (spec §12.7, §16.7).
 
-fn main() {
+on start() {
     #profile("physics") {
         step(&mut world)
         #profile(names::INNER) { collide() }

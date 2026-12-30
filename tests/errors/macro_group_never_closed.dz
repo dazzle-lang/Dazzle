@@ -11,7 +11,7 @@ fn wrong() {
     let _x = twice!(1 + 2]
 }
 
-fn main() {
+on start() {
     let _x = twice!(1 + 2
 }
 

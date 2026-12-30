@@ -7,6 +7,6 @@ fn tick() {
     FRAME_COUNT += 1
 }
 
-fn main() {
+on start() {
     tick()
 }

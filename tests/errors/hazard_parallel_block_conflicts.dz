@@ -14,7 +14,7 @@ fn read(xs: &List<i32>) {
     println!("{}", xs.len())
 }
 
-fn main() {
+on start() {
     let mut w = World{ xs: List<i32>(), ys: List<i32>() }
     w.xs.push(1)
     parallel {

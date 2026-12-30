@@ -83,7 +83,7 @@ fn integers_are_numbers<T: Integer>(x: &T) -> f64 {
     return x.to_f64()
 }
 
-fn main() {
+on start() {
     seeded()
     ranges()
     floats_and_chances()

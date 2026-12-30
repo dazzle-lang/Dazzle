@@ -20,7 +20,7 @@ union Event {
     Resize { w: i32, h: i32 }
 }
 
-fn main() {
+on start() {
     println!("{}", Shape::Last == Shape::Dot)
     let e = Event::Resize{ w: 1, h: 2 }
     println!("{}", e.kind() == Event::Quit)

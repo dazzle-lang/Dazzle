@@ -31,7 +31,7 @@ fn sum(xs: &[]i32) -> i32 {
     return t
 }
 
-fn main() {
+on start() {
     let mut b = List<i32>()
     for i in 0..20 {
         b.push(i)

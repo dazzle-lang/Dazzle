@@ -124,7 +124,7 @@ fn kept_by_object(bag: &mut Source) -> i32 kills bag {
     return churn()
 }
 
-fn main() {
+on start() {
     let mut store = List<String>()
     through_object(&mut store)
     through_parameter(&mut store)

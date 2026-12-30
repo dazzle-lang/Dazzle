@@ -25,7 +25,7 @@ fn codes(dir: &Path, mode: Mode) -> Vec<&'static str> {
 const MANIFEST: &str = "[module]\nname = \"app\"\nsources = [\"src/*.dz\"]\n\n\
     [dependencies]\ntally = { cpp = \"tally\" }\n\n\
     [cpp.libs.tally]\ncmake = \"vendor/tally\"\nimport = [\"tally.h\"]\n";
-const MAIN: &str = "fn main() {\n    let n: i32 = tally::tally_add(1, 2)\n}\n";
+const MAIN: &str = "on start() {\n    let n: i32 = tally::tally_add(1, 2)\n}\n";
 const CMAKELISTS: &str = "cmake_minimum_required(VERSION 3.16)\nproject(tally C)\n";
 
 #[test]
@@ -123,7 +123,7 @@ fn uses_names_another_recipe_of_the_manifest() {
         "uses",
         &[
             ("dazzle.toml", manifest),
-            ("src/main.dz", "fn main() {}\n"),
+            ("src/main.dz", "on start() {}\n"),
             ("vendor/tally/CMakeLists.txt", CMAKELISTS),
             ("vendor/tally/tally.c", "int tally;\n"),
         ],
@@ -158,7 +158,7 @@ fn uses_names_a_recipe_of_a_dependency() {
                  base = { path = \"base\" }\n\n[cpp.libs.top]\nsources = [\"top.c\"]\n\
                  uses = [\"basel\"]\n",
             ),
-            ("src/main.dz", "fn main() {}\n"),
+            ("src/main.dz", "on start() {}\n"),
             ("top.c", "int top;\n"),
             (
                 "base/dazzle.toml",
@@ -190,7 +190,7 @@ fn a_cmake_recipe_refuses_the_keys_that_build_from_source() {
         "keys",
         &[
             ("dazzle.toml", manifest),
-            ("src/main.dz", "fn main() {}\n"),
+            ("src/main.dz", "on start() {}\n"),
             ("vendor/tally/CMakeLists.txt", CMAKELISTS),
             ("vendor/tally/tally.c", "int tally;\n"),
         ],
@@ -228,7 +228,7 @@ fn two_versions_of_a_library_are_said_once() {
         one = { path = \"one\" }\ntwo = { path = \"two\" }\n";
     let codes_with = |second: &str| {
         let mut files =
-            vec![("dazzle.toml", app.to_owned()), ("src/main.dz", "fn main() {}\n".to_owned())];
+            vec![("dazzle.toml", app.to_owned()), ("src/main.dz", "on start() {}\n".to_owned())];
         for (at, name) in [
             (["one/dazzle.toml", "one/imgui.h", "one/fonts.h", "one/src/a.dz"], "imgui"),
             (["two/dazzle.toml", "two/imgui.h", "two/fonts.h", "two/src/a.dz"], second),
@@ -257,7 +257,7 @@ fn a_recipe_named_like_std_s_own_is_refused_at_the_recipe_alone() {
     let manifest = "[module]\nname = \"app\"\nsources = [\"src/*.dz\"]\n\n\
         [cpp.libs.libc]\nimport = [\"stdlib.h\"]\n";
     let dir =
-        project("libc_recipe", &[("dazzle.toml", manifest), ("src/main.dz", "fn main() {}\n")]);
+        project("libc_recipe", &[("dazzle.toml", manifest), ("src/main.dz", "on start() {}\n")]);
     let analysis = analyse_with(&dir, &|_| None, Mode::Build);
     let clashes: Vec<_> = analysis.diags.iter().filter(|d| d.code == Some("DZ0004")).collect();
     assert_eq!(clashes.len(), 1, "{clashes:?}");

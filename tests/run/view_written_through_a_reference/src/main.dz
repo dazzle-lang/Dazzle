@@ -44,7 +44,7 @@ fn h(s: &mut (&Name)?, x: &List<Name>) kills s sends x to s {
     }
 }
 
-fn main() {
+on start() {
     let name = Name{ text: String("ada") }
     let mut t: &str = "none"
     f(&mut t, &name)

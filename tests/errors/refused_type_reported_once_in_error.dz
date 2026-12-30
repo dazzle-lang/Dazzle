@@ -10,7 +10,7 @@ fn f() !-> i32 {
     return error("bad {}", parts.peek())
 }
 
-fn main() {
+on start() {
     let n = f() or 0
     println!("{}", n)
 }

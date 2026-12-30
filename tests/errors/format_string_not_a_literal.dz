@@ -3,7 +3,7 @@
 // `format!`'s format string is checked where it is written, so it must be a literal
 // (spec §12.9).
 
-fn main() {
+on start() {
     let pattern = "{} hp"
     let _ = format!(pattern, 10)
 }

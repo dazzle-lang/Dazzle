@@ -23,7 +23,7 @@ fn generic<T>(f: fn((&T)?)) -> fn(&T) {
     return f
 }
 
-fn main() {
+on start() {
     // May be given `none`.
     wants(needs)
     // Stored differently.

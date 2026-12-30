@@ -6,6 +6,6 @@ fn named(at: ^mut u8 = #placement) -> bool {
     return at == null
 }
 
-fn main() {
+on start() {
     println!("{}", named(null))
 }

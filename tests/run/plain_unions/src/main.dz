@@ -31,7 +31,7 @@ fn area(s: &Shape) -> f32 {
     }
 }
 
-fn main() {
+on start() {
     let mut shapes = List<Shape>()
     for i in 0..10 {
         shapes.push(Shape::Dot{ x: i })

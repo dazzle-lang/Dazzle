@@ -4,6 +4,6 @@
 // the heap beneath is the standard library's own. A program that wants raw memory imports
 // `malloc` and `free` from `stdlib.h` with a recipe (spec §15.1).
 
-fn main() {
+on start() {
     let p = alloc(16, 8)
 }

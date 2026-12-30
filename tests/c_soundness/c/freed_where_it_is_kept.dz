@@ -270,4 +270,4 @@ fn read_in_what_it_is_in() {
     println!("{}", c::obj_get(q.o))
 }
 
-fn main() {}
+on start() {}

@@ -34,7 +34,7 @@ fn appended() -> i32 {
     return first[0]
 }
 
-fn main() {
+on start() {
     println!("{}", moved_within())
     println!("{}", appended())
 }

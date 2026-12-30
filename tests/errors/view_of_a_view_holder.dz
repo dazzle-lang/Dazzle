@@ -220,7 +220,7 @@ fn given_and_beside(look: &mut Look, b: &mut String) kills b@text sends b to loo
     by_ref(look, b)
 }
 
-fn main() {
+on start() {
     a_reference()
     an_object()
     one_in_a_view_struct()

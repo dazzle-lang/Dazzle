@@ -154,7 +154,7 @@ fn unread(n: u32) -> u32 {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     println!("{}", returns(1))
     println!("{}", gives_a_value(2))
     println!("{}", breaks_and_continues(3))

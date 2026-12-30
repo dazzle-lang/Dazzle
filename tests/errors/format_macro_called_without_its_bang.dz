@@ -4,6 +4,6 @@
 // written; the bare `println(…)` it replaced is no longer a name, and the help says what to
 // write instead (spec §12.9).
 
-fn main() {
+on start() {
     println("{}", 1)
 }

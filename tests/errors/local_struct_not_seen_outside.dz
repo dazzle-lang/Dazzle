@@ -3,7 +3,7 @@
 // A local type is seen in its block and the blocks inside it, not after the block ends
 // (D-0172 rule 2).
 
-fn main() {
+on start() {
     {
         struct Inner {
             pub n: i32

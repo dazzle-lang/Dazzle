@@ -63,7 +63,7 @@ fn errors(a: &dz_driver::Analysis) -> Vec<&'static str> {
 }
 
 const USES: &str = "\
-fn main() {
+on start() {
     let s = gui::Style{ size: 2 }
     let t: gui::Style = s
     println!(\"{} {} {}\", gui::draw(t.size), detail::inner(), lib::global_fn())
@@ -101,35 +101,35 @@ fn a_name_already_taken_is_one_error_on_the_manifest() {
         (
             "key",
             "lib = { cpp = \"lib\", namespaces = [\"gui\"] }\ngui = { cpp = \"lib\" }",
-            "fn main() {\n    println!(\"{}\", gui::global_fn())\n}\n",
+            "on start() {\n    println!(\"{}\", gui::global_fn())\n}\n",
             codes::NAMESPACE_NAME_TAKEN,
         ),
         // A declaration of the module.
         (
             "decl",
             "lib = { cpp = \"lib\", namespaces = [\"gui\"] }",
-            "struct gui {}\n\nfn main() {\n    let _ = gui{}\n}\n",
+            "struct gui {}\n\non start() {\n    let _ = gui{}\n}\n",
             codes::NAMESPACE_NAME_TAKEN,
         ),
         // Two namespaces lifted to one name: `detail` twice.
         (
             "twice",
             "lib = { cpp = \"lib\", namespaces = [\"gui::detail\", \"gui::detail\"] }",
-            "fn main() {\n    println!(\"{}\", detail::inner())\n}\n",
+            "on start() {\n    println!(\"{}\", detail::inner())\n}\n",
             codes::NAMESPACE_NAME_TAKEN,
         ),
         // A namespace the header does not declare.
         (
             "missing",
             "lib = { cpp = \"lib\", namespaces = [\"widgets\"] }",
-            "fn main() {\n    println!(\"{}\", lib::global_fn())\n}\n",
+            "on start() {\n    println!(\"{}\", lib::global_fn())\n}\n",
             codes::UNRESOLVED_NAME,
         ),
         // A namespace that is a function of the header, not a namespace.
         (
             "notns",
             "lib = { cpp = \"lib\", namespaces = [\"global_fn\"] }",
-            "fn main() {\n    println!(\"{}\", lib::global_fn())\n}\n",
+            "on start() {\n    println!(\"{}\", lib::global_fn())\n}\n",
             codes::UNRESOLVED_NAME,
         ),
     ];
@@ -176,7 +176,7 @@ fn a_lifted_namespace_written_in_full_is_a_hint_with_a_fix() {
     let dir = workspace(
         "nohint",
         "lib = { cpp = \"lib\", namespaces = [\"gui::detail\"] }",
-        "fn main() {\n    println!(\"{}\", lib::gui::draw(1))\n}\n",
+        "on start() {\n    println!(\"{}\", lib::gui::draw(1))\n}\n",
     );
     let Some(a) = analyse(&dir) else { return };
     let rendered = dz_diag::render_to_string(&a.map, &a.diags);
@@ -194,7 +194,7 @@ fn namespaces_takes_a_header() {
             "app",
             "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
              util = { path = \"../util\", namespaces = [\"inner\"] }\n\n[build]\noutput = \"executable\"\n",
-            "fn main() {\n    util::hello()\n}\n",
+            "on start() {\n    util::hello()\n}\n",
         ),
         (
             "util",

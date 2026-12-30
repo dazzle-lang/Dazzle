@@ -24,7 +24,7 @@ fn deeper(n: i32) -> bool {
     return ok && deeper(n - 1)
 }
 
-fn main() {
+on start() {
     let some = [wide::Wide32{}, wide::Wide32{}, wide::Wide32{}]
     println!("{} {}", wide::at_32(&some[0]), wide::at_32(&some[1]))
     let h = Holder{ n: 1, wide: wide::Wide32{} }

@@ -16,7 +16,7 @@ fn wrong(name: &str, is: &String, n: i32) -> i32 {
     return bad
 }
 
-fn main() {
+on start() {
     let path = var("PATH")
     let home = var("HOME")
     let root = var("SystemRoot")

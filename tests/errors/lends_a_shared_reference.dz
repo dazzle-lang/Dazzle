@@ -6,7 +6,7 @@ fn count(xs: &List<i32>) lends xs {
     println!("{}", xs.len())
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     count(&xs)
 }

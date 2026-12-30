@@ -16,4 +16,4 @@ fn sum<const N: usize, T>(xs: [N]T) -> i32 {
     return 0
 }
 
-fn main() {}
+on start() {}

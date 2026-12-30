@@ -391,7 +391,7 @@ fn defaults() {
     }
 }
 
-fn main() {
+on start() {
     defaults()
     unions()
     literals()

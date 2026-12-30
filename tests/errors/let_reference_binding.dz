@@ -15,7 +15,7 @@ fn probe(a: ^u32?) {
     println!("{}", c)
 }
 
-fn main() {
+on start() {
     let mut n: u32? = 7
     probe(&mut n)
 }

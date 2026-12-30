@@ -17,7 +17,7 @@ fn first_longer(words: &List<String>, n: usize) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     let mut words = List<String>()
     words.push(String("a"))
     words.push(String("tree"))

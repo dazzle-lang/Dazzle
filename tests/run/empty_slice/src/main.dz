@@ -52,7 +52,7 @@ fn clear(xs: &mut []i32) {
 
 const NONE: &[]i32 = []
 
-fn main() {
+on start() {
     let w = World{ units: List<Named>() }
     println!("{} {}", w.found(false).len, w.found(true).len)
     for n in 0..3 {

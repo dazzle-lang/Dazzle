@@ -418,4 +418,4 @@ fn in_a_list_after_a_swap(t: &mut Texture, u: &mut Texture) {
     p[0] = 9
 }
 
-fn main() {}
+on start() {}

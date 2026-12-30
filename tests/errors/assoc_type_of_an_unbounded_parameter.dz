@@ -7,4 +7,4 @@ fn item_of<T>(x: T) -> T::Item {
     return x
 }
 
-fn main() {}
+on start() {}

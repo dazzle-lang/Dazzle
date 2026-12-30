@@ -5,4 +5,4 @@
 #[cfg(os = "windows")]
 fn platform() {}
 
-fn main() {}
+on start() {}

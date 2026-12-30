@@ -5,7 +5,7 @@ fn visited(large: parts::PartsLarge, small: parts::PartsSmall, scale: f32) -> pa
     return parts::PartsLarge{ d: large.d * 2, i: large.i + 1, f: (small.x + small.y) * scale }
 }
 
-fn main() {
+on start() {
     // The library's variables, read and written on both sides.
     println!("count {} table {}", parts::parts_count, parts::parts_table[2])
     parts::parts_count += 10

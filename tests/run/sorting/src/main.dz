@@ -422,7 +422,7 @@ fn shapes() {
     println!("shapes: {} wrong", wrong)
 }
 
-fn main() {
+on start() {
     integers()
     move_only()
     text()

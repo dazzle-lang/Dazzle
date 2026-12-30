@@ -40,7 +40,7 @@ fn hello() {
     println!("hello")
 }
 
-fn main() {
+on start() {
     let mut n = 0
     let bump = fn() { n += 1 }
     let show = fn() { println!("{}", n) }

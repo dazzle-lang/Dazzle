@@ -46,4 +46,4 @@ fn given_back_once(one: bool) {
     println!("{} {}", gone.name, n.name)
 }
 
-fn main() {}
+on start() {}

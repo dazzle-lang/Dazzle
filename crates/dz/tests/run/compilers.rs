@@ -362,7 +362,7 @@ fn a_toolchain_that_cannot_link_with_lto_is_remembered() {
     let dir = scratch(
         "dz_no_lto",
         "[module]\nname = \"nolto\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n[build]\noptimize = \"release\"\n",
-        "fn main() {\n    println!(\"linked\")\n}\n",
+        "on start() {\n    println!(\"linked\")\n}\n",
     );
     let script = dir.join("cc.sh");
     std::fs::write(
@@ -426,7 +426,7 @@ fn release_takes_thin_lto_with_clang_and_shipping_full() {
     let dir = scratch(
         "dz_thin_lto",
         "[module]\nname = \"thin\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn main() {\n    println!(\"linked\")\n}\n",
+        "on start() {\n    println!(\"linked\")\n}\n",
     );
     // The compiler, which writes down each command it runs.
     let log = dir.join("commands.log");
@@ -466,7 +466,7 @@ fn the_c_compiler_can_be_chosen_at_four_levels() {
         eprintln!("skipping: no C compiler available");
         return;
     }
-    let src = "fn main() {\n    println!(\"ok\")\n}\n";
+    let src = "on start() {\n    println!(\"ok\")\n}\n";
     let plain = "[module]\nname = \"cx\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
     let with_cc = format!("{plain}\n[build]\ncc = \"dz-not-a-compiler\"\n");
 
@@ -666,7 +666,7 @@ fn a_debug_build_links_with_a_faster_linker_when_one_works() {
     let dir = scratch(
         &format!("dz_fast_linker_{}", std::process::id()),
         manifest,
-        "fn main() {\n    println!(\"linked\")\n}\n",
+        "on start() {\n    println!(\"linked\")\n}\n",
     );
     let bin = dir.join("linkers");
     std::fs::create_dir_all(&bin).unwrap();
@@ -814,7 +814,7 @@ impl Save for Written {
     }
 }
 
-fn main() {
+on start() {
     let mut out = Out{}
     Looped{ hp: 1, speed: 2 }.save(&mut out)
     Written{ hp: 1, speed: 2 }.save(&mut out)

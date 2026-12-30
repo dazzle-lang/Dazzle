@@ -20,7 +20,7 @@ fn grow(n: &mut i32) {
     n += 1
 }
 
-fn main() {
+on start() {
     let mut t = 1
     t^ += 1
     t^ = 1

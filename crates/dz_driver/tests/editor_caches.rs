@@ -42,7 +42,7 @@ fn second(r: Res, flag: bool) -> bool {
     return take(r)
 }
 
-fn main() {
+on start() {
     println!(\"{}\", middle(1))
 }
 ";
@@ -225,7 +225,7 @@ fn a_later_module_trait_does_not_change_a_dependency() {
         "pub struct Thing {\n    pub x: i32\n}\n\npub fn make() -> Thing {\n    return Thing::conjure()\n}\n\npub fn grab() {\n    let _f = Thing::conjure\n}\n",
     )
     .unwrap();
-    let main = "fn main() {\n    let t = make()\n    println!(\"{}\", t.x)\n}\n";
+    let main = "on start() {\n    let t = make()\n    println!(\"{}\", t.x)\n}\n";
     std::fs::write(dir.join("src").join("main.dz"), main).unwrap();
     let at = Path::new("main.dz");
 
@@ -333,7 +333,7 @@ fn kept_bodies_are_what_checking_afresh_makes() {
 
     // A declaration added: every body is checked again.
     let added = spaced
-        .replace("fn main() {", "fn added(r: &Res) -> bool {\n    return true\n}\n\nfn main() {");
+        .replace("on start() {", "fn added(r: &Res) -> bool {\n    return true\n}\n\non start() {");
     let (checked, _, _) = same_as_afresh(&dir, &added);
     assert_eq!(checked.0, 0, "{checked:?}");
 
@@ -369,7 +369,7 @@ fn above(n: i32) -> i32 {
     return a + b
 }
 
-fn main() {
+on start() {
     let (_x, _y) = twice(2.5)
     let mut s = Sized(3)
     let old = take(&mut s)

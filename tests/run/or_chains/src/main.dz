@@ -62,7 +62,7 @@ fn names(a: &List<String>, b: &List<String>) -> usize {
     return s.len()
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", pick(none, 3) or 0, pick(2, 3) or 0, pick(none, none) or 0)
     println!("{} {}", pick(none, none) == none, pick(none, 1) != none)
 

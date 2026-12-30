@@ -7,7 +7,7 @@ union Choice<T> {
     Neither {}
 }
 
-fn main() {
+on start() {
     let c = Choice::One{ value: 4 }
     let f: Choice<f32> = c
 }

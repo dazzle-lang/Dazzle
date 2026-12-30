@@ -6,6 +6,6 @@ fn area(w: i32, h: i32) -> i32 {
     return w * h
 }
 
-fn main() {
+on start() {
     let _ = area(2, w: 3)
 }

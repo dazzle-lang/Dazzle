@@ -37,7 +37,7 @@ fn any<E: Enum, N: Integer>(n: N) -> E? {
     return E::from_value(n)
 }
 
-fn main() {
+on start() {
     println!("{} {}", say(Foot::from_value(200u8)), say(Foot::from_value(0u8)))
     println!("{} {} {}", say(Foot::from_value(200i16)), say(Foot::from_value(200usize)), say(Foot::from_value(200)))
     // 256 and 456 are 0 and 200 in a `u8`.

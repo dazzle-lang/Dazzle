@@ -97,7 +97,7 @@ fn in_a_parameter(n: usize = three().len) {
     println!("default {}", n)
 }
 
-fn main() {
+on start() {
     println!("{}", three().len)
     let a = three().len
     println!("{} {}", zero().len, a)

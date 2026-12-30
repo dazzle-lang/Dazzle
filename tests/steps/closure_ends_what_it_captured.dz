@@ -31,7 +31,7 @@ fn beyond_its_type(xs: &mut List<i32>) {
     hands(xs, fn(ys) { ys.push(1) })
     println!("{}", first)
 }
-fn main() {
+on start() {
     let mut w = World{ units: List<i32>(), other: List<i32>() }
     w.units.push(7)
     w.other.push(7)

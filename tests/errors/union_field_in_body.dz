@@ -7,4 +7,4 @@ union Shape {
     pub scale: f32
 }
 
-fn main() {}
+on start() {}

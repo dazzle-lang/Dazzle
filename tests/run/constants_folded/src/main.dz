@@ -113,7 +113,7 @@ fn matched(n: u32) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     wrapped()
     lengths()
     values()

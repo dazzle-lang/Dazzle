@@ -86,4 +86,4 @@ fn on_one_way_out(early: bool) -> List<i32> {
     return xs
 }
 
-fn main() {}
+on start() {}

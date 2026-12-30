@@ -569,7 +569,7 @@ fn value_u16(r: u64) -> u16 {
     return (r % 7) as u16
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let n = if args.len() > 1 {
         args[1].parse_i64() or 200000

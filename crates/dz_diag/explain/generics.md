@@ -14,7 +14,7 @@ fn first<T: Point>(xs: &[]T) -> T {
     return xs[0]
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -22,7 +22,7 @@ fn first<T: Clone>(xs: &[]T) -> T {
     return xs[0].clone()
 }
 
-fn main() {
+on start() {
     let xs = [3, 4]
     println!("{}", first(xs[..]))
 }
@@ -46,7 +46,7 @@ fn larger<T: Clone>(a: T, b: T) -> T in (a@home, b@home) {
     return b
 }
 
-fn main() {
+on start() {
     println!("{}", larger(3, 4))
 }
 ```
@@ -59,7 +59,7 @@ fn larger<T: Clone + Ord>(a: T, b: T) -> T in (a@home, b@home) {
     return b
 }
 
-fn main() {
+on start() {
     println!("{}", larger(3, 4))
 }
 ```
@@ -85,7 +85,7 @@ impl Shape for Square {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -108,7 +108,7 @@ impl Shape for Square {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0533
@@ -134,7 +134,7 @@ impl Shape for Square {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -152,7 +152,7 @@ impl Shape for Square {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0534
@@ -165,7 +165,7 @@ fn total(xs: List<i32, i32>) -> usize {
     return xs.len()
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -173,7 +173,7 @@ fn total(xs: &List<i32>) -> usize {
     return xs.len()
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0536
@@ -190,7 +190,7 @@ fn nest<T: Clone>(x: T, n: i32) -> i32 {
     return nest([x], n - 1)
 }
 
-fn main() {
+on start() {
     println!("{}", nest(1, 3))
 }
 ```
@@ -203,7 +203,7 @@ fn nest<T: Clone>(x: T, n: i32) -> i32 {
     return 1 + nest(x, n - 1)
 }
 
-fn main() {
+on start() {
     println!("{}", nest(1, 3))
 }
 ```
@@ -227,7 +227,7 @@ struct Sprite {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -243,7 +243,7 @@ struct Sprite {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0538
@@ -269,7 +269,7 @@ struct Span {
     }
 }
 
-fn main() {
+on start() {
     let s = Span(4)
     println!("{}", s.to)
 }
@@ -291,7 +291,7 @@ struct Span {
     }
 }
 
-fn main() {
+on start() {
     let s = Span(4, 0)
     println!("{}", s.to)
 }
@@ -316,7 +316,7 @@ impl Add for i32 {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -332,7 +332,7 @@ impl Add for Meters {
     }
 }
 
-fn main() {
+on start() {
     let d = Meters{ v: 1 } + Meters{ v: 2 }
     println!("{}", d.v)
 }
@@ -363,7 +363,7 @@ impl Named for Unit {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -380,7 +380,7 @@ impl Named for Unit {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0541
@@ -394,7 +394,7 @@ struct Node : Node {
     pub value: i32
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -406,7 +406,7 @@ struct Leaf : Node {
     pub weight: f32 = 1.0
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0542
@@ -424,7 +424,7 @@ struct Circle : Shape {
     pub color: i32
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -436,7 +436,7 @@ struct Circle : Shape {
     pub radius: f32 = 1.0
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0543
@@ -462,7 +462,7 @@ struct Square : Shape {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -482,7 +482,7 @@ struct Square : Shape {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0544
@@ -500,7 +500,7 @@ struct Button : Widget {
     pub override fn render(&self) {}
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -512,7 +512,7 @@ struct Button : Widget {
     pub override fn draw(&self) {}
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0545
@@ -529,7 +529,7 @@ struct Widget {
     pub virtual fn draw(&self)
 }
 
-fn main() {
+on start() {
     let w = Widget{}
 }
 ```
@@ -549,7 +549,7 @@ fn show(w: &Widget) {
     w.draw()
 }
 
-fn main() {
+on start() {
     let l = Label{}
     show(&l)
 }
@@ -561,18 +561,13 @@ fn main() {
 by returning and fails by panicking (spec §19 M14). So it takes no arguments, returns no
 value, cannot fail, is not generic, and has a body.
 
-A program's `main` is called with nothing too: `fn main()`, or `fn main() !-> void` for one that
-can fail, whose error ends the program with the exit code 1 (spec §3.1). What the program was
-started with is `Process::args()`, and `Process::exit(code)` gives another code. A library's `main`
-runs in its init and cannot fail.
-
 ```dz
 #[test]
 fn adds(n: i32) {
     assert(n + n == 2 * n)
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -582,7 +577,7 @@ fn adds() {
     assert(n + n == 2 * n)
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0547
@@ -592,7 +587,7 @@ a variant on an enum or union — and only a union's variant binds a payload, `c
 (spec §10.3). A float is not switched on, since equal floats are rarely what was meant.
 
 ```dz
-fn main() {
+on start() {
     let n = 3
     switch n {
         case X(x) {}
@@ -602,7 +597,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let n = 3
     switch n {
         case 3 {
@@ -619,7 +614,7 @@ Each variant or value is handled by one `case`: a second would never run. Labels
 first, so `2 + 2` and `4` are the same label. A `switch` has one `default` too.
 
 ```dz
-fn main() {
+on start() {
     let n = 4
     switch n {
         case 4 {}
@@ -630,7 +625,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let n = 4
     switch n {
         case 4 {}
@@ -647,7 +642,7 @@ into as many names as it has parts, without brackets — `for a, b in pairs` —
 only to elements that live somewhere.
 
 ```dz
-fn main() {
+on start() {
     let pairs = [(1, 2.5)]
     for (a, b) in pairs {
         println!("{} {}", a, b)
@@ -656,7 +651,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let pairs = [(1, 2.5)]
     for a, b in pairs {
         println!("{} {}", a, b)
@@ -670,7 +665,7 @@ fn main() {
 Outside every loop there is nothing to leave; a function is left with `return`.
 
 ```dz
-fn main() {
+on start() {
     let n = 3
     if n > 2 {
         break
@@ -679,7 +674,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let n = 3
     if n > 2 {
         return
@@ -699,7 +694,7 @@ union State {
     Running { speed: f32 }
 }
 
-fn main() {
+on start() {
     let s = State::Running{ speed: 1.0 }
 }
 ```
@@ -710,7 +705,7 @@ union State {
     Running { speed: f32 }
 }
 
-fn main() {
+on start() {
     let s = State::Running{ speed: 1.0 }
 }
 ```
@@ -733,7 +728,7 @@ struct Boxed : Sized {
     pub Boxed(width: i32?) : Sized(width or return) {}
 }
 
-fn main() {
+on start() {
     let b = Boxed(none)
 }
 ```
@@ -751,7 +746,7 @@ struct Boxed : Sized {
     pub Boxed(width: i32?) : Sized(width or 0) {}
 }
 
-fn main() {
+on start() {
     let b = Boxed(none)
     println!("{}", b.w)
 }
@@ -759,9 +754,9 @@ fn main() {
 
 ## DZ0553
 
-A `static` is built before `main` runs, so its initialiser is made of constants: literals,
+A `static` is built before `on start` runs, so its initialiser is made of constants: literals,
 `const`s, literals of those, and a constructor called with them, `List<String>()`. A call of
-a function is refused, and so is a constructor given one (spec §7.7). Set it in `main` if it
+a function is refused, and so is a constructor given one (spec §7.7). Set it in `on start` if it
 must be computed, or build it on first use with a `Once`.
 
 ```dz
@@ -771,7 +766,7 @@ fn seven() -> i32 {
 
 static COMPUTED: i32 = seven()
 
-fn main() {
+on start() {
     println!("{}", COMPUTED)
 }
 ```
@@ -781,7 +776,7 @@ const SEVEN: i32 = 7
 
 static COMPUTED: i32 = SEVEN
 
-fn main() {
+on start() {
     println!("{}", COMPUTED)
 }
 ```
@@ -797,7 +792,7 @@ fn sum(xs: ..i32, ys: ..i32) -> i32 {
     return 0
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -809,7 +804,7 @@ fn sum(xs: ..i32) -> i32 {
     return total
 }
 
-fn main() {
+on start() {
     println!("{}", sum(1, 2, 3))
 }
 ```
@@ -830,7 +825,7 @@ abstract, and the standard library's `extern fn`s, whose bodies the compiler sup
 ```dz
 fn ticks() -> u64
 
-fn main() {
+on start() {
     println!("{}", ticks())
 }
 ```
@@ -840,7 +835,7 @@ fn ticks() -> u64 {
     return 0
 }
 
-fn main() {
+on start() {
     println!("{}", ticks())
 }
 ```
@@ -858,7 +853,7 @@ struct Widget {
     pub virtual fn notify<T>(&self, event: T) {}
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -866,7 +861,7 @@ struct Widget {
     pub virtual fn notify(&self, event: i32) {}
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0558
@@ -884,7 +879,7 @@ fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
     return x + y * w
 }
 
-fn main() {
+on start() {
     println!("{}", rect(1, wdith: 3, y: 2))
 }
 ```
@@ -894,7 +889,7 @@ fn rect(x: i32, y: i32, w: i32 = 10) -> i32 {
     return x + y * w
 }
 
-fn main() {
+on start() {
     println!("{}", rect(1, w: 3, y: 2))
 }
 ```
@@ -916,7 +911,7 @@ union Shape {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -929,7 +924,7 @@ union Shape {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0560
@@ -943,7 +938,7 @@ fn first<view T: Iterate>(it: &mut T) -> T::Element {
     return it.get()
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -951,7 +946,7 @@ fn first<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(7)
     let mut it = xs.iter()
@@ -970,7 +965,7 @@ fn scaled<T: Mul<f32> + Mul<i32> + Clone>(v: T) -> T::Output {
     return v * 2.0
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -978,7 +973,7 @@ fn scaled<T: Mul<f32> + Clone>(v: T) -> T::Output {
     return v * 2.0
 }
 
-fn main() {
+on start() {
     let x: f32 = 1.5
     println!("{}", scaled(x))
 }
@@ -994,13 +989,13 @@ each declare one.
 ```dz
 fn first<..A, B>(_b: B) {}
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
 fn first<B, ..A>(_b: B) {}
 
-fn main() {
+on start() {
     first<i32>(1)
 }
 ```
@@ -1019,7 +1014,7 @@ fn first<..A>(args: ..A) {
     let _x = args.0
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -1031,7 +1026,7 @@ fn call<..A>(f: fn(..A), args: ..A) {
     f(..args)
 }
 
-fn main() {
+on start() {
     call(show, 1, 2.5)
 }
 ```
@@ -1054,7 +1049,7 @@ fn pair() -> (i32, i32) {
     return (1, 2)
 }
 
-fn main() {
+on start() {
     println!("{}", add(..pair()))
 }
 ```
@@ -1068,7 +1063,7 @@ fn pair() -> (i32, i32) {
     return (1, 2)
 }
 
-fn main() {
+on start() {
     let p = pair()
     println!("{}", add(..p))
 }

@@ -76,7 +76,7 @@ fn in_a_loop() -> i32 {
     return k
 }
 
-fn main() {
+on start() {
     for n in [6, 4, 2, 0] {
         println!("either {}", n)
         println!("{}", either(n))

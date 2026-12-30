@@ -11,7 +11,7 @@ pub struct Log {
     ///     Log::stderr(level, text, at)
     /// }
     ///
-    /// fn main() {
+    /// on start() {
     ///     Log::set_sink(to_console)
     ///     log_info!("ready")
     /// }

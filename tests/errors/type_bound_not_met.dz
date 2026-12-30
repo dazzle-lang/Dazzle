@@ -72,7 +72,7 @@ fn state() -> State {
     return State{ n: Rc<i32>(1) }
 }
 
-fn main() {
+on start() {
     Holder<State>::take_it(state()) // DZ0531
     let a = Holder<State>{ s: state() } // DZ0531
     let b = Made(state()) // DZ0531

@@ -2,7 +2,7 @@
 //
 // A float is never matched exactly.
 
-fn main() {
+on start() {
     let x: f32 = 1
     switch x {
         default {}

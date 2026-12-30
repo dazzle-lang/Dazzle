@@ -7,7 +7,7 @@ struct Point {
     pub y: i32
 }
 
-fn main() {
+on start() {
     let mut words = List<u64>()
     words.push(1)
     let was = words[0]

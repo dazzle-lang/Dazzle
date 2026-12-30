@@ -10,4 +10,4 @@ fn keep<T: Iterate>(it: &mut T, f: fn(T::Item)) {
     f(x)
 }
 
-fn main() {}
+on start() {}

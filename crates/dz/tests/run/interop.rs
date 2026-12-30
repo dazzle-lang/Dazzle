@@ -98,7 +98,7 @@ fn a_call_into_c_is_type_checked_like_any_other() {
     let dir = scratch(
         "dz_import_types",
         "[module]\nname = \"t\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n",
-        "fn main() {\n    let xs: [2]i32 = [1, 2]\n    api::fill(xs.ptr, 2)\n    \
+        "on start() {\n    let xs: [2]i32 = [1, 2]\n    api::fill(xs.ptr, 2)\n    \
          let n: i64 = 3\n    api::fill(null, n)\n}\n",
     );
     std::fs::write(dir.join("api.h"), "#pragma once\nextern \"C\" void fill(int *out, int n);\n")
@@ -119,7 +119,7 @@ fn a_call_into_c_is_type_checked_like_any_other() {
 #[test]
 fn keeps_vouches_for_the_calls_that_take_a_pointer() {
     // `fill` takes a pointer and `scale` only a value: lines 3 and 4 of the program.
-    let source = "fn main() {\n    let mut xs: [2]i32\n    api::fill(xs.ptr, 2)\n    \
+    let source = "on start() {\n    let mut xs: [2]i32\n    api::fill(xs.ptr, 2)\n    \
                   let _ = api::scale(2)\n}\n";
     let header = "#pragma once\nextern \"C\" void fill(int *out, int n);\n\
                   extern \"C\" int scale(int v);\n";
@@ -173,7 +173,7 @@ fn an_own_field_takes_what_owns_lists() {
     // Line 9 stores a creator's result, line 10 a getter's.
     let source = "struct Person {\n    pub h: own ^mut api::Person = null\n}\n\n\
                   impl Drop for Person {\n    fn drop(&mut self) {}\n}\n\
-                  fn main() {\n    let a = Person{ h: api::make_person() }\n    \
+                  on start() {\n    let a = Person{ h: api::make_person() }\n    \
                   let b = Person{ h: api::partner(a.h) }\n}\n";
     let header = "#pragma once\ntypedef struct Person Person;\n\
                   extern \"C\" Person *make_person(void);\n\
@@ -236,7 +236,7 @@ fn a_recipes_rename_is_checked_against_the_header() {
                   struct both { int b; int get() const { return b; } };\n\
                   inline int both(int n) { struct both v = { n }; return v.get() + 1; }\n}\n\
                   inline int plain(int n) { return n; }\ninline int other(int n) { return n; }\n";
-    let source = "fn main() {\n    let v = api::m::Impl{ in_: 4 }\n    \
+    let source = "on start() {\n    let v = api::m::Impl{ in_: 4 }\n    \
                   println!(\"{} {} {} {}\", v.later(5), api::m::Impl::kind(6), api::m::use_it(api::m::Kind::Match), api::plain(1))\n    \
                   println!(\"{} {}\", api::m::Both{ b: 8 }.get(), api::m::both(8))\n}\n";
     let project = |rename: &str| {
@@ -291,7 +291,7 @@ fn a_recipes_rename_is_checked_against_the_header() {
 fn text_from_a_string_is_a_pointer_c_may_keep() {
     // Lines 3 to 6: a literal, then a `String` to each function, then a struct holding text.
     let source =
-        "fn main() {\n    let name = String(\"Ada\")\n    api::remember(\"literal\")\n    \
+        "on start() {\n    let name = String(\"Ada\")\n    api::remember(\"literal\")\n    \
                   api::remember(name)\n    let _ = api::len(name)\n    \
                   api::show(api::Label{ t: \"x\" })\n}\n";
     let header = "#pragma once\nextern \"C\" void remember(const char *t);\n\
@@ -363,7 +363,7 @@ fn a_c_handle_passed_on_is_told_to_live_in_a_binding() {
         (!stderr.contains("DZ0703")).then_some(stderr)
     };
     let raw = "fn start(h: ^mut void) kills h {\n    lib::use_handle(h)\n}\n\n\
-               fn main() {\n    let h = lib::make_handle()\n    start(h)\n    \
+               on start() {\n    let h = lib::make_handle()\n    start(h)\n    \
                lib::free_handle(h)\n}\n";
     let Some(raw) = check(raw) else { return };
     assert_eq!(raw.matches("error[").count(), 1, "{raw}");
@@ -376,7 +376,7 @@ fn a_c_handle_passed_on_is_told_to_live_in_a_binding() {
                    impl Drop for Handle {\n    fn drop(&mut self) {\n        \
                    lib::free_handle(self.h)\n    }\n}\n\n\
                    fn start(handle: &mut Handle) {\n    handle.use()\n}\n\n\
-                   fn main() {\n    let mut handle = Handle::new()\n    start(&mut handle)\n    \
+                   on start() {\n    let mut handle = Handle::new()\n    start(&mut handle)\n    \
                    handle.use()\n}\n";
     let binding = check(binding).unwrap();
     assert!(!binding.contains("error"), "{binding}");
@@ -393,7 +393,7 @@ fn a_clause_names_a_static_in_another_module() {
          std = { open = true }\nworld = { path = \"world\" }\n",
         "#[main_thread]\nfn named(v: i32) kills world::SCORES.list@items {\n    world::add(v)\n}\n\n\
          #[main_thread]\nfn unnamed(v: i32) {\n    world::add(v)\n}\n\n\
-         fn main() {\n    named(1)\n    unnamed(2)\n}\n",
+         on start() {\n    named(1)\n    unnamed(2)\n}\n",
     );
     std::fs::create_dir_all(dir.join("world/src")).unwrap();
     std::fs::write(
@@ -433,7 +433,7 @@ fn an_imported_handle_cannot_be_held_by_value() {
         "dz_import_handle",
         "[module]\nname = \"h\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
         "fn keep(h: ^api::Handle) -> ^api::Handle {\n    return h\n}\n\n\
-         fn main() {\n    let h = api::api_open()\n    let _ = keep(h)\n    \
+         on start() {\n    let h = api::api_open()\n    let _ = keep(h)\n    \
          let bad: api::Handle\n}\n",
     );
     std::fs::write(
@@ -462,7 +462,7 @@ fn a_handle_is_named_by_another_handle_but_never_held_by_value() {
     let dir = scratch(
         "dz_import_handle_args",
         "[module]\nname = \"h\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.hpp\"]\n",
-        "fn main() {\n    let names: ^mut api::std::vector<api::std::string> = api::names()\n    \
+        "on start() {\n    let names: ^mut api::std::vector<api::std::string> = api::names()\n    \
          let _ = names\n    let bad = List<api::std::string>()\n    let _ = bad\n}\n",
     );
     std::fs::write(
@@ -487,7 +487,7 @@ fn a_c_union_literal_sets_one_member() {
     let dir = scratch(
         "dz_import_union",
         "[module]\nname = \"u\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
-        "fn main() {\n    let one = api::Value{ as_int: 1 }\n    \
+        "on start() {\n    let one = api::Value{ as_int: 1 }\n    \
          let two = api::Value{ as_int: 1, as_float: 2.0 }\n    \
          println!(\"{} {}\", one.as_int, two.as_int)\n}\n",
     );
@@ -514,7 +514,7 @@ fn a_cpp_class_with_virtual_functions_is_not_built_with_a_literal() {
     let dir = scratch(
         "dz_import_virtual_literal",
         "[module]\nname = \"v\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nlib = { cpp = \"api\", namespaces = [\"pr\"] }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.hpp\"]\nkeeps = []\n",
-        "fn main() {\n    let mut p = pr::Poly{ x: 2 }\n    let mut q = pr::Poly()\n    \
+        "on start() {\n    let mut p = pr::Poly{ x: 2 }\n    let mut q = pr::Poly()\n    \
          let plain = pr::Plain{ x: 1 }\n    \
          println!(\"{} {} {}\", pr::call(&mut p), pr::call(&mut q), plain.x)\n}\n",
     );
@@ -776,7 +776,7 @@ struct HoldsOwner {
                  std = {{ open = true }}\nlib = {{ cpp = \"api\", namespaces = [\"hz\"] }}\n\n\
                  [cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.hpp\"]\n{keeps}"
             ),
-            &format!("fn main() {{\n{body}}}\n"),
+            &format!("on start() {{\n{body}}}\n"),
         );
         std::fs::write(dir.join("api.hpp"), HEADER).unwrap();
         let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
@@ -1016,7 +1016,7 @@ int twice(int n);
              [cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n\
              frees = [\"free_person\"]\nspans = [\"fill_n(out, n)\"]\n\
              same_thread = [\"run_cb_here\", \"Hooks.on_main\"]\n",
-            &format!("fn main() {{\n{body}}}\n"),
+            &format!("on start() {{\n{body}}}\n"),
         );
         std::fs::write(dir.join("api.h"), HEADER).unwrap();
         let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
@@ -1042,7 +1042,7 @@ fn a_recipe_frees_and_spans_what_the_header_declares() {
     let dir = scratch(
         "dz_import_frees_spans",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nfrees = [\"free_nobody\", \"fill_n\"]\nspans = [\"fill_n(v, n)\", \"fill_n(out, count)\", \"fill_n(out, n)\"]\n",
-        "fn main() {\n    let mut xs = [1, 2]\n    api::fill_n(&mut xs, 0)\n}\n",
+        "on start() {\n    let mut xs = [1, 2]\n    api::fill_n(&mut xs, 0)\n}\n",
     );
     std::fs::write(
         dir.join("api.h"),
@@ -1068,7 +1068,7 @@ fn a_c_headers_enum_is_the_headers_own_type() {
     let dir = scratch(
         "dz_import_enum_type",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n",
-        "fn main() {\n    let mut m = api::Mode::MODE_A\n    api::get_mode(&mut m)\n    let mut s = api::Side::SIDE_L\n    api::get_side(&mut s)\n}\n",
+        "on start() {\n    let mut m = api::Mode::MODE_A\n    api::get_mode(&mut m)\n    let mut s = api::Side::SIDE_L\n    api::get_side(&mut s)\n}\n",
     );
     std::fs::write(
         dir.join("api.h"),
@@ -1099,7 +1099,7 @@ fn a_class_two_imports_read_keeps_each_recipe_s_word_on_it() {
     let dir = scratch(
         "dz_import_shared_class",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nuser = { cpp = \"user\" }\nvec = { cpp = \"vec\" }\n\n[cpp.libs.user]\ninclude_dirs = [\".\"]\nimport = [\"user.hpp\"]\nkeeps = []\n\n[cpp.libs.vec]\ninclude_dirs = [\".\"]\nimport = [\"vec.hpp\"]\nkeeps = []\nthread_safe = [\"V::V\"]\n",
-        "fn sum() -> f32 {\n    let v = vec::V(1, 2)\n    return v.x + v.y\n}\n\nfn main() {\n    let _ = sum()\n}\n",
+        "fn sum() -> f32 {\n    let v = vec::V(1, 2)\n    return v.x + v.y\n}\n\non start() {\n    let _ = sum()\n}\n",
     );
     std::fs::write(
         dir.join("vec.hpp"),
@@ -1131,7 +1131,7 @@ fn a_c_struct_literal_gives_its_array_member_a_value() {
     let dir = scratch(
         "dz_c_array_member_literal",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nnative = { cpp = \"info\" }\n\n[cpp.libs.info]\ninclude_dirs = [\".\"]\nimport = [\"info.h\"]\nkeeps = []\n",
-        "fn make(f: [4]u32, n: i32) -> native::Info {\n    return native::Info{ name: null, formats: f, count: n }\n}\n\nfn main() {\n    let a = native::Info{ name: null, formats: [1, 2, 3, 4], count: 0 }\n    let b = make([10, 20, 30, 40], 3)\n    let c = native::Info{ count: 5 }\n    println!(\"{} {} {} {}\", native::info_sum(a), native::info_sum(b), b.formats[2], native::info_sum(c))\n}\n",
+        "fn make(f: [4]u32, n: i32) -> native::Info {\n    return native::Info{ name: null, formats: f, count: n }\n}\n\non start() {\n    let a = native::Info{ name: null, formats: [1, 2, 3, 4], count: 0 }\n    let b = make([10, 20, 30, 40], 3)\n    let c = native::Info{ count: 5 }\n    println!(\"{} {} {} {}\", native::info_sum(a), native::info_sum(b), b.formats[2], native::info_sum(c))\n}\n",
     );
     std::fs::write(
         dir.join("info.h"),
@@ -1156,7 +1156,7 @@ fn a_recipe_same_thread_names_what_the_header_declares() {
     let dir = scratch(
         "dz_import_same_thread",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nsame_thread = [\"run_cb\", \"run_cbs\", \"Hooks.on_main\", \"Hooks.count\", \"Hook.on_main\", \"g_cb\", \"g_cbs\", \"g_count\"]\n",
-        "fn main() {\n}\n",
+        "on start() {\n}\n",
     );
     std::fs::write(
         dir.join("api.h"),
@@ -1182,7 +1182,7 @@ fn a_callback_without_its_mark_is_told_of_same_thread() {
     let source = |last: &str| {
         format!(
             "static n: i32 = 0\n\n#[main_thread]\nfn tick() {{\n    n += 1\n}}\n\nfn on_event(x: i32) -> i32 \
-             {{\n    unsafe {{\n        tick()\n    }}\n    return x\n}}\n\nfn main() {{\n    println!(\"{{}}\", \
+             {{\n    unsafe {{\n        tick()\n    }}\n    return x\n}}\n\non start() {{\n    println!(\"{{}}\", \
              {last}(on_event, 1))\n}}\n"
         )
     };
@@ -1226,9 +1226,9 @@ fn a_recipe_vouches_for_one_targets_functions_in_its_table() {
         )
     };
     let guarded = "static n: i32 = 0\n\n#if OS_WEB {\n    #[main_thread]\n    fn frame(x: i32) -> i32 \
-                   {\n        n += x\n        return n\n    }\n}\n\n#[main_thread]\nfn main() {\n    \
+                   {\n        n += x\n        return n\n    }\n}\n\n#[main_thread]\non start() {\n    \
                    n += 1\n    #if OS_WEB {\n        println!(\"{}\", api::run_cb(frame, 1))\n    }\n}\n";
-    let bare = "fn main() {\n    println!(\"{}\", api::count())\n}\n";
+    let bare = "on start() {\n    println!(\"{}\", api::count())\n}\n";
     let whole = "keeps = []\nthread_safe = [\"count\"]\nsame_thread = [\"run_cb\"]";
     let said = |test: &str, manifest: &str, main: &str, web: bool| {
         let dir = scratch(&format!("dz_import_one_target_{test}"), manifest, main);
@@ -1261,11 +1261,11 @@ fn a_recipe_vouches_for_one_targets_functions_in_its_table() {
     let web = said("unsaid", &manifest("", "keeps = []"), guarded, true);
     assert!(web.matches("error[").count() == 1 && web.contains("DZ0594"), "{web}");
     let web =
-        said("misspelt", &manifest("", "keeps = []\nowns = [\"cuont\"]"), "fn main() {}\n", true);
+        said("misspelt", &manifest("", "keeps = []\nowns = [\"cuont\"]"), "on start() {}\n", true);
     assert!(web.matches("error[").count() == 1 && web.contains("`cuont`"), "{web}");
     // A target's list adds to the base's, and its `false` answers a `true`, whichever is first.
     let calls = "fn off_the_main_thread() {\n    #if OS_WEB {\n        println!(\"{}\", api::count())\n    \
-                 }\n}\n\nfn main() {\n    off_the_main_thread()\n}\n";
+                 }\n}\n\non start() {\n    off_the_main_thread()\n}\n";
     let listed = manifest("thread_safe = [\"run_cb\"]", "keeps = []\nthread_safe = [\"count\"]");
     let web = said("listed", &listed, calls, true);
     assert!(!web.contains("error["), "{web}");
@@ -1284,7 +1284,7 @@ fn a_recipe_static_text_names_a_function_returning_text() {
     let dir = scratch(
         "dz_import_static_text",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nstatic_text = [\"api_name\", \"api_bytes\", \"api_nam\", \"api_count\"]\n",
-        "fn main() {\n}\n",
+        "on start() {\n}\n",
     );
     std::fs::write(
         dir.join("api.h"),
@@ -1308,7 +1308,7 @@ fn a_c_bit_field_has_no_address() {
     let dir = scratch(
         "dz_import_bitfield",
         "[module]\nname = \"b\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
-        "fn main() {\n    let mut bits: api::Bits\n    let on = &mut bits.on\n    \
+        "on start() {\n    let mut bits: api::Bits\n    let on = &mut bits.on\n    \
          let count = &mut bits.count\n    println!(\"{}\", bits.count)\n}\n",
     );
     std::fs::write(
@@ -1332,7 +1332,7 @@ fn a_c_array_member_is_copied_unless_its_struct_is_packed() {
     let dir = scratch(
         "dz_import_carray",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
-        "fn main() {\n    let mut box: api::Box\n    let first = box.items[0]\n    \
+        "on start() {\n    let mut box: api::Box\n    let first = box.items[0]\n    \
          let n = box.items.len\n    let copied = box.items\n    box.items = [1, 2, 3, 4]\n    \
          println!(\"{} {} {}\", first, n, copied[0])\n    let tight: api::Tight\n    \
          let one = tight.items[1]\n    let whole = tight.items\n    \
@@ -1366,7 +1366,7 @@ fn resize_of_a_class_with_no_default_is_refused() {
     let dir = scratch(
         "dz_import_no_default",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.hpp\"]\nkeeps = []\n",
-        "fn main() {\n    let mut xs = List<api::Pinned>()\n    xs.push(api::Pinned(1))\n    \
+        "on start() {\n    let mut xs = List<api::Pinned>()\n    xs.push(api::Pinned(1))\n    \
          xs.resize(3)\n    println!(\"{}\", xs.len())\n}\n",
     );
     std::fs::write(
@@ -1393,7 +1393,7 @@ fn an_imported_constant_is_range_checked_as_a_literal() {
     let dir = scratch(
         "dz_import_const_range",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
-        "fn main() {\n    let b: u8 = api::SOME_BIG\n    let s: u8 = api::SMALL\n    \
+        "on start() {\n    let b: u8 = api::SOME_BIG\n    let s: u8 = api::SMALL\n    \
          let w: i64 = api::SOME_BIG\n    println!(\"{} {} {}\", b, s, w)\n}\n",
     );
     std::fs::write(dir.join("api.h"), "#pragma once\n#define SOME_BIG 300\n#define SMALL 7\n")
@@ -1416,7 +1416,7 @@ fn an_imported_constant_is_range_checked_as_a_literal() {
 #[test]
 fn an_imported_constant_that_does_not_fit_is_refused_as_a_literal() {
     let source = "fn take(n: u32) {}\n\
-        fn main() {\n\
+        on start() {\n\
         \x20   let a = c::MASK\n\
         \x20   println!(\"{}\", c::BIG)\n\
         \x20   take(c::BIG)\n\
@@ -1497,7 +1497,7 @@ fn a_c_number_s_name_is_the_number() {
         let dir = scratch(
             &format!("dz_number_names_{name}"),
             "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nc = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\n",
-            &format!("fn main() {{\n{body}}}\n"),
+            &format!("on start() {{\n{body}}}\n"),
         );
         std::fs::write(
             dir.join("api.h"),
@@ -1537,7 +1537,7 @@ fn a_recipes_send_reaches_its_own_types_alone() {
             &format!(
                 "struct Held {{\n    pub s: own ^mut api::Stream = null\n{field}}}\n\nimpl Drop for Held \
                  {{\n{on_drop}    fn drop(&mut self) {{\n        api::stream_close(s)\n    \
-                 }}\n}}\n\nfn asks<T: {bound}>(_value: &T) {{\n}}\n\nfn main() {{\n    let h = \
+                 }}\n}}\n\nfn asks<T: {bound}>(_value: &T) {{\n}}\n\non start() {{\n    let h = \
                  Held{{}}\n    asks(&h)\n}}\n"
             ),
         );
@@ -1611,7 +1611,7 @@ fn a_sent_c_type_held_by_value_stays() {
                  Holder {{\n    pub b: api::Block\n}}\n\nunion Either {{\n    one {{\n        b: \
                  api::Block\n    }}\n    off {{}}\n}}\n\nfn asks<T: Send>(_value: &T) {{\n}}\n\nfn \
                  work(b: api::Block) {{\n    let _ = b\n}}\n\nfn bump(_b: &mut api::Block) {{\n}}\n\n\
-                 fn main() {{\n    let b = api::block_of(1)\n    {body}\n}}\n"
+                 on start() {{\n    let b = api::block_of(1)\n    {body}\n}}\n"
             ),
         );
         std::fs::write(
@@ -1701,7 +1701,7 @@ fn a_tagged_c_union_is_switched_on_by_its_tag() {
         let program = format!(
             "struct Held {{\n    pub ev: api::Event\n}}\n\nfn \
              bump(_n: &mut i32) {{\n}}\n\nfn f(ev: &mut api::Event, v: &mut api::Value, n: &mut \
-             api::Nums, h: &mut Held) kills ev, v, h.ev {{\n{body}\n}}\n\nfn main() {{\n    let mut \
+             api::Nums, h: &mut Held) kills ev, v, h.ev {{\n{body}\n}}\n\non start() {{\n    let mut \
              ev = api::Event{{}}\n    let mut v = api::Value{{}}\n    let mut n = api::Nums{{}}\n    \
              let mut h = Held{{}}\n    f(&mut ev, &mut v, &mut n, &mut h)\n}}\n"
         );
@@ -1776,7 +1776,7 @@ fn a_tagged_c_union_is_switched_on_by_its_tag() {
 /// Each name and value of a recipe's `tags` is held to the header (spec §15.1, D-0237).
 #[test]
 fn a_recipes_tags_are_checked_against_the_header() {
-    let program = "fn main() {\n    let ev = api::Event{}\n    println!(\"{}\", ev.type)\n}\n";
+    let program = "on start() {\n    let ev = api::Event{}\n    println!(\"{}\", ev.type)\n}\n";
     let first = tagged_check("keys_ok", TAGS, program);
     if first.contains("DZ0703") {
         return; // no libclang here
@@ -1828,7 +1828,7 @@ fn a_recipes_tags_are_checked_against_the_header() {
                \"Event.type\" = { key = 768, drag = 1024 } }\n\n[cpp.libs.api.target.macos]\ntags = { \
                \"Event.type\" = { key = 768, drag = 1024 } }";
     let uses =
-        "fn main() {\n    let ev = api::make(1)\n    switch ev {\n        case key(_) {}\n        \
+        "on start() {\n    let ev = api::make(1)\n    switch ev {\n        case key(_) {}\n        \
                 case drag(_) {}\n        case other(_) {}\n    }\n}\n";
     let there = tagged_check("keys_target", web, uses);
     assert!(!there.contains("error["), "{there}");

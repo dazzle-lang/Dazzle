@@ -123,7 +123,7 @@ fn pair(second: bool) -> i32 {
     return both.0.n + both.1.n
 }
 
-fn main() {
+on start() {
     let mut q = Query<Evens, Threes>{ pools: (Evens{ base: 100 }, Threes{ base: 200 }), rows: (0, 0) }
     for e in [3, 4, 6] {
         println!("{}:", e)

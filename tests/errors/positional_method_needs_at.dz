@@ -4,7 +4,7 @@
 // is `remove_at(i)`, so it is never read as a map's `remove(key)`, which gives `none` when
 // the key is missing. The old name is an unknown method, and `dz fix` renames it.
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let v = xs.remove(0)

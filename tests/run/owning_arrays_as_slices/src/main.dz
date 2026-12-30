@@ -16,7 +16,7 @@ fn shout(xs: &mut []String) kills xs[*]@text {
     }
 }
 
-fn main() {
+on start() {
     let mut names = [String("ada"), String("bo")]
     println!("{}", count(&names))
     println!("{}", count_t(&names))

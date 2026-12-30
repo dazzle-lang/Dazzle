@@ -18,6 +18,6 @@ fn passed_on(q: &i32) -> i32 {
     return r
 }
 
-fn main() {
+on start() {
     println!("{} {}", dangling(), passed_on(&5))
 }

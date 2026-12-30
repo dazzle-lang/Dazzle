@@ -19,13 +19,13 @@ name, not a digit. It is often a typographic character pasted from a document �
 quote, a long dash, a non-ASCII symbol.
 
 ```dz
-fn main() {
+on start() {
     let price = 3 € 4
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let price = 3 * 4
     println!("{}", price)
 }
@@ -38,14 +38,14 @@ nothing and would make two names that read alike differ. It is refused wherever 
 outside a string.
 
 ```dz
-fn main() {
+on start() {
     let count​ = 1
     println!("{}", count)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let count = 1
     println!("{}", count)
 }
@@ -57,14 +57,14 @@ A string literal ends at its closing quote, on the same line. A string that runs
 lines is a raw string, written between backticks, or several literals joined.
 
 ```dz
-fn main() {
+on start() {
     let s = "never closed
     println!("{}", s)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let s = "closed"
     println!("{}", s)
 }
@@ -76,7 +76,7 @@ A raw string runs from one backtick to the next, across lines; without the secon
 would swallow the rest of the file.
 
 ```dz
-fn main() {
+on start() {
     println!("{}", 1)
 }
 
@@ -84,7 +84,7 @@ const TEXT: &str = `begins and never ends
 ```
 
 ```dz
-fn main() {
+on start() {
     println!("{}", TEXT)
 }
 
@@ -98,7 +98,7 @@ A `/*` comment runs to its matching `*/` — block comments nest, so every `/*` 
 its own `*/` too.
 
 ```dz
-fn main() {
+on start() {
     println!("{}", 1)
 }
 
@@ -106,7 +106,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     println!("{}", 1)
 }
 
@@ -124,25 +124,25 @@ three bytes, the UTF-8 of U+E0D7; a Dazzle literal holds characters, not bytes, 
 character is written `\u{e0d7}`. The help decodes the run for you.
 
 ```dz
-fn main() {
+on start() {
     println!("\xEE\x83\x97 assets")
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     println!("\u{e0d7} assets")
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     println!("C:\Users")
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     println!("C:\\Users")
 }
 ```
@@ -153,13 +153,13 @@ A number is digits with at most one `.`, an optional exponent and an optional su
 points, a prefix with no digits after it or letters run into the digits are not a number.
 
 ```dz
-fn main() {
+on start() {
     let version = 1.2.3
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let version = 1.2
     println!("{}", version)
 }
@@ -171,13 +171,13 @@ The prefix sets the radix — `0b` binary, `0o` octal, `0x` hex — and every di
 to it.
 
 ```dz
-fn main() {
+on start() {
     let mask = 0b102
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let mask = 0b101
     println!("{}", mask)
 }
@@ -189,13 +189,13 @@ A suffix names the literal's type: `i8` to `i64`, `u8` to `u64`, `isize`, `usize
 or `f64`. Anything else after the digits is refused.
 
 ```dz
-fn main() {
+on start() {
     let small = 5u7
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let small = 5u8
     println!("{}", small)
 }
@@ -207,13 +207,13 @@ A `char` literal holds exactly one character between single quotes. Text is a `s
 double quotes.
 
 ```dz
-fn main() {
+on start() {
     let c = 'ab'
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let c = 'a'
     let s = "ab"
     println!("{} {}", c, s)
@@ -226,13 +226,13 @@ fn main() {
 nothing.
 
 ```dz
-fn main() {
+on start() {
     let big = 1_000_
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let big = 1_000
     println!("{}", big)
 }
@@ -249,14 +249,14 @@ find it. `dz fix` writes it in NFC form.
 The wrong program writes each `é` as `e` and U+0301; the right one writes it as U+00E9.
 
 ```dz
-fn main() {
+on start() {
     let café = 1
     println!("{}", café)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let café = 1
     println!("{}", café)
 }

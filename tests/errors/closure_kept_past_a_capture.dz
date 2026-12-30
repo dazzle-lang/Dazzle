@@ -24,7 +24,7 @@ fn held(p: &P) -> K in p {
     return k
 }
 
-fn main() {
+on start() {
     let a = 1
     let b = 2
     let mut f: view fn() -> i32 = fn() { return 0 }

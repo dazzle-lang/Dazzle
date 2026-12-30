@@ -7,7 +7,7 @@
 
 fn take<T>(_x: T) {}
 
-fn main() {
+on start() {
     let words = [String("a"), String("b")]
     take([1, "x"])
     take([[1, "x"], [2, 3]])

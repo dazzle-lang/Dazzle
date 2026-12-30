@@ -32,7 +32,7 @@ struct Report {
     pub count: i32
 }
 
-fn main() {
+on start() {
     let mut kept = List<Error>()
     let mut total: usize = 0
     for i in 0..9 {

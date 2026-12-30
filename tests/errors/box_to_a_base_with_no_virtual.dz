@@ -13,7 +13,7 @@ struct Circle : Shape {
     pub radius: f32 = 1.0
 }
 
-fn main() {
+on start() {
     let s: Box<Shape> = Box<Circle>(Circle{ radius: 2.0 })
     if let &shape = s {
         println!("{}", shape.x)

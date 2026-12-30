@@ -59,7 +59,7 @@ fn what_it_owned() {
     }
 }
 
-fn main() {
+on start() {
     the_optional()
     further_in()
     further_in_by_a_call()

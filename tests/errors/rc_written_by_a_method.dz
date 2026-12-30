@@ -82,7 +82,7 @@ struct Keeps {
     }
 }
 
-fn main() {
+on start() {
     let rc = Rc<Unit>(Unit{ name: String("a name too long to be kept in place") })
     let tool = Tool{}
     let mut made = Tool::make(&rc)

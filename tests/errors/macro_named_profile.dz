@@ -7,4 +7,4 @@ macro profile -> stmt {
     expand { println!("{}", $name) }
 }
 
-fn main() {}
+on start() {}

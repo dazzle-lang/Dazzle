@@ -39,7 +39,7 @@ fn text_in_storage(xs: &List<String>) -> &str in xs@items {
     return xs[0].as_str()
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     println!("{}", first_item(&xs))

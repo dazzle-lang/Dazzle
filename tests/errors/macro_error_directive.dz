@@ -20,4 +20,4 @@ macro machine -> decl {
 
 #machine Empty {}
 
-fn main() {}
+on start() {}

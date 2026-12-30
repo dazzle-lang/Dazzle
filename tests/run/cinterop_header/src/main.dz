@@ -2,7 +2,7 @@
 // and this generated code, while the library's own `defines` build only its source — so the
 // implementation is compiled once, and the declarations this call sees can link to it.
 
-fn main() {
+on start() {
     println!("doubled {}", shl::shl_double(21))
     println!("quadrupled {}", shl::shl_quadruple(5))
     // A C struct's fields keep the names its header gives them (T-0790).

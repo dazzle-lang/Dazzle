@@ -88,7 +88,7 @@ struct Boxed<T: Clone> {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", greet())
     println!("{}", greet("you"))
     let g = Greeter{}

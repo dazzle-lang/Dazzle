@@ -2,7 +2,7 @@
 //
 // C's and Python's statements, one error each (T-1550).
 
-fn main() {
+on start() {
     int a = 5
     var b = 5
     c := 5

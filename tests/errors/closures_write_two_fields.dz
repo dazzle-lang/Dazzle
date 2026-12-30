@@ -39,7 +39,7 @@ fn of_a_local() {
     println!("{} {}", p.a, p.b)
 }
 
-fn main() {
+on start() {
     let mut p = Pair{}
     p.both()
     of_a_parameter(&mut p)

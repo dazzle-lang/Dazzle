@@ -9,7 +9,7 @@ fn said(name: &str, text: &str) -> Vec<String> {
     let dir = std::env::temp_dir().join(format!("dz_keys_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(dir.join("src/main.dz"), "fn main() {}\n").unwrap();
+    std::fs::write(dir.join("src/main.dz"), "on start() {}\n").unwrap();
     std::fs::write(dir.join("dazzle.toml"), text).unwrap();
     let mut diags = Diagnostics::default();
     dz_project::load(&dir, &mut SourceMap::new(), &mut diags);
@@ -170,7 +170,7 @@ fn a_folder_of_another_target_is_looked_for_when_that_target_is_built() {
     let dir = std::env::temp_dir().join(format!("dz_keys_elsewhere_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(dir.join("src/main.dz"), "fn main() {}\n").unwrap();
+    std::fs::write(dir.join("src/main.dz"), "on start() {}\n").unwrap();
     let said = |tables: &str, target: dz_project::Target| {
         std::fs::write(dir.join("dazzle.toml"), format!("{MODULE}{DEPS}{tables}")).unwrap();
         let mut diags = Diagnostics::default();

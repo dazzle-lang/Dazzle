@@ -11,7 +11,7 @@ fn name_of(r: &Rc<Node>) -> &str in r {
     return n.name.as_str()
 }
 
-fn main() {
+on start() {
     let mut a = Rc<Node>(Node{ value: 7, name: String::from("a name longer than fifteen bytes") })
     let mut b = a.clone()
     let s = name_of(&a)

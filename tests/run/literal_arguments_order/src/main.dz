@@ -212,7 +212,7 @@ fn reads_what_changes() {
     read(K{ n: n + 1 }, bump(&mut n))
 }
 
-fn main() {
+on start() {
     order()
     reads_what_goes()
     reads_what_changes()

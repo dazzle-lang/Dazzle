@@ -165,4 +165,4 @@ fn constructed(a: &Rc<Node>) {
     println!("{} {}", s, m.k + m.j)
 }
 
-fn main() {}
+on start() {}

@@ -85,7 +85,7 @@ fn homed(n: u32) -> u64 {
     return sum
 }
 
-fn main() {
+on start() {
     println!("local {}", local())
     let bins = returned(4)
     let mut total: i32 = 0

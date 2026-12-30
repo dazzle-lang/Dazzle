@@ -31,7 +31,7 @@ fn keep_given(out: &mut List<&[]u8>, l: Lock) sends l to out kills out@items {
     out.push(l.pixels)
 }
 
-fn main() {
+on start() {
     let mut t = Texture{}
     let mut out = List<&[]u8>()
     keep(&mut out, &mut t)

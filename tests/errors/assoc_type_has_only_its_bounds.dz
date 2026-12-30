@@ -8,4 +8,4 @@ fn describe<T: Iterate>(it: &mut T) {
     x.describe()
 }
 
-fn main() {}
+on start() {}

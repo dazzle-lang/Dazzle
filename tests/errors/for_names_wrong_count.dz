@@ -2,7 +2,7 @@
 //
 // The element is a pair, so it has two parts to name, not three.
 
-fn main() {
+on start() {
     let pairs = [(1, 2.5)]
     for a, b, c in pairs {
         println!("{} {}", a, b)

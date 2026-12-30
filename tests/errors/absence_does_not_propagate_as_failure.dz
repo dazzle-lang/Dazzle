@@ -8,7 +8,7 @@ fn parse(line: &str) !-> i32 {
     return qty as i32
 }
 
-fn main() {
+on start() {
     let n = parse("3") or 0
     println!("{}", n)
 }

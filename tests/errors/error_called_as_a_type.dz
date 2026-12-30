@@ -13,7 +13,7 @@ fn half(n: i32) !-> i32 {
     return n / 2
 }
 
-fn main() {
+on start() {
     let e = Error("x")
     let p = Plain(1)
     println!("{} {} {}", half(3) or 0, e.message, p.x)

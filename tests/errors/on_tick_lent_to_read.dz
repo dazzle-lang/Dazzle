@@ -1,0 +1,11 @@
+// `on tick` may change the state, so it takes it as `&mut` (spec §3.1).
+// expect: DZ0938
+
+on start() -> i32 {
+    return 1
+}
+
+on tick(n: &i32) -> Flow {
+    println!("{}", n)
+    return .Stop
+}

@@ -60,7 +60,7 @@ fn fine() {
     step(&v.bus, &mut w)
 }
 
-fn main() {
+on start() {
     by_a_function()
     by_a_method()
     by_a_function_value()

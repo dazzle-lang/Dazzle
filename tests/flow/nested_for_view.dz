@@ -42,7 +42,7 @@ fn kept_while_the_line_lives() {
     println!("{} {}", keep, words.len())
 }
 
-fn main() {
+on start() {
     kept_after_growth()
     listed_after_growth()
     kept_while_the_line_lives()

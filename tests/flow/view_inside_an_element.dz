@@ -51,7 +51,7 @@ fn fine(names: &mut List<String>) kills names@items {
     use_str(after)
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String("a"))
     names.push(String("z"))

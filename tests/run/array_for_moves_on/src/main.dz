@@ -119,7 +119,7 @@ fn show(case_name: &str) {
     xs.clear()
 }
 
-fn main() {
+on start() {
     whole()
     show("whole")
     replaced()

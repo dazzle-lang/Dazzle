@@ -26,7 +26,7 @@ fn keep(r: Rc<i32>) {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World{ xs: List<i32>(), ys: List<i32>() }
     w.xs.push(1)
     let mut total = 0

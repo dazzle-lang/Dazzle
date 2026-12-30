@@ -293,7 +293,7 @@ fn steals() {
     }
 }
 
-fn main() {
+on start() {
     text()
     through_another()
     holds_it()

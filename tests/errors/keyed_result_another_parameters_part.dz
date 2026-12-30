@@ -29,7 +29,7 @@ struct World {
     }
 }
 
-fn main() {
+on start() {
     let mut w = World()
     w.list<B>().push(B{ n: 1 })
     let held = &w.swapped<A, B>()[0]

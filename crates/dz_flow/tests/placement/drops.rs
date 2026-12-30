@@ -6,7 +6,7 @@ use super::*;
 /// bodies themselves (T-0118).
 #[test]
 fn a_drop_only_frees_when_its_body_does_nothing_but_free() {
-    let a = analyse("fn main() {}\n");
+    let a = analyse("on start() {}\n");
     let (hir, table, res) =
         (a.hir.as_ref().unwrap(), a.table.as_ref().unwrap(), a.resolution.as_ref().unwrap());
     let d = dz_flow::release::Drops::new(hir, table, res);
@@ -140,7 +140,7 @@ fn kept() -> usize {
         noisy.items.len() + h.built.len()
 }
 
-fn main() {
+on start() {
     println!("{} {}", skipped(), kept())
 }
 "#,
@@ -393,7 +393,7 @@ fn kept(s: String, tag: &Tag) -> usize {
         texts.len() + kept_in_generic(1)
 }
 
-fn main() {
+on start() {
     let tag = Tag{ text: String::from("tag") }
     println!("{} {}", skipped(), kept(String::from("x"), &tag))
 }
@@ -559,7 +559,7 @@ fn kept() -> i32 {
     return size(&t) + wrap(leaf(1)) + (s or unreachable).n
 }
 
-fn main() {
+on start() {
     println!("{} {}", skipped(), kept())
 }
 "#,
@@ -731,7 +731,7 @@ fn appended(other: &mut List<String>) -> usize kills other@items, other[*] {
     return xs.len()
 }
 
-fn main() {
+on start() {
     let o = String::from("x")
     println!("{} {} {} {}", read(), grown(), compared(&o), parts())
     printed()
@@ -867,7 +867,7 @@ fn tuples(n: i32) -> i32 {
     return total
 }
 
-fn main() {
+on start() {
     let t = grown(3)
     let big = first_big(3)
     println!("{} {} {} {} {} {} {}", size(&t), size(&big), counted(3), reset(3), skipped(3),

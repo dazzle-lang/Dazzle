@@ -89,7 +89,7 @@ fn weight_u8(x: u8) -> i32 {
     return x as i32
 }
 
-fn main() {
+on start() {
     let p = Pair<f32>{ first: 0.5 }
     let t = p.with(7)
     let u = p.with<bool>(true)

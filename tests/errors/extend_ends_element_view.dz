@@ -1,7 +1,7 @@
 // expect: DZ0413
 // `extend` grows the list, which may move its elements: a reference to one taken before is
 // ended by it, as by `push` (spec §6.7, §14.4, T-0386).
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let k = &xs[0]

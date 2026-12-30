@@ -14,7 +14,7 @@ impl Drop for Loud {
 
 static KEPT: Mutex<Loud> = Mutex<Loud>(Loud{ name: String("a static") })
 
-fn main() {
+on start() {
     KEPT.lock().get_mut().name.push_str(" of the program")
     log::log_line(1)
     log::log_line(2)

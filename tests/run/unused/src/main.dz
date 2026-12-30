@@ -38,7 +38,7 @@ fn ignores(unused_param: i32, _deliberate: i32) -> i32 {
     return 0
 }
 
-fn main() {
+on start() {
     let never = 1
     let mut only_set = 0
     only_set = 2

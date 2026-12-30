@@ -2,7 +2,7 @@
 // release one (spec §14.4, T-1516): MinGW's `sqrt` rounded twice, and one in 4000 was off by its last bit.
 const ROOT: f64 = 2.0
 
-fn main() {
+on start() {
     let mut s: u64 = 88172645463325252
     let mut sum: u64 = 0
     println!("{:x}", f64::from_bits(0x7fefffffffffffff).sqrt().to_bits())

@@ -7,7 +7,7 @@ fn join(a: String, b: String) -> String {
     return format!("{}{}", a, b)
 }
 
-fn main() {
+on start() {
     let s = String("hello")
     println!("{}", join(s.clone(), s))
 }

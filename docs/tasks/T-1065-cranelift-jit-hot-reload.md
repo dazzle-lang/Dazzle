@@ -14,3 +14,5 @@ stages follow each other.
 code: what a reload keeps (statics, regions, threads), what it refuses (a struct whose fields
 changed), and how a program asks for it. The runtime as a DLL is what a host and a reloaded module
 would share.
+
+The design is settled (D-0282), and `dz dev` does it with the C backend (T-1580): this is the same swap with Cranelift's code, for a faster rebuild.

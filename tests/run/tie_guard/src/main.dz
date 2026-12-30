@@ -77,7 +77,7 @@ impl Drop for Stack {
     }
 }
 
-fn main() {
+on start() {
     let mut s = Stack{}
     for i in 0..4 {
         s.push(i)

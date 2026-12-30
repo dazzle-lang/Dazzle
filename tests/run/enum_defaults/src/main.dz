@@ -60,7 +60,7 @@ fn say(why: Failure) -> const &str {
     }
 }
 
-fn main() {
+on start() {
     let side: Side
     let order: Order
     let window: Window

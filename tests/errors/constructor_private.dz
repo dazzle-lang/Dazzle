@@ -9,7 +9,7 @@ struct Sealed {
     }
 }
 
-fn main() {
+on start() {
     let s = Sealed(1)
     println!("{}", s.n)
 }

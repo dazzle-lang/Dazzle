@@ -77,7 +77,7 @@ fn longest(words: &List<String>) {
     println!("longest {}", best)
 }
 
-fn main() {
+on start() {
     let t = build(4)
     println!("tree {} {}", count(&t), t.kids[1].kids[0].label)
     let e = chain(50)

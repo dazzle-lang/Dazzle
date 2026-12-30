@@ -195,4 +195,4 @@ fn by_a_type_alone_of_a_function() {
     xs.clear()
     println!("{}", t)
 }
-fn main() {}
+on start() {}

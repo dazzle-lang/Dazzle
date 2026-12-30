@@ -79,4 +79,4 @@ fn in_an_optional(r: &mut Rc<Node>) {
     }
 }
 
-fn main() {}
+on start() {}

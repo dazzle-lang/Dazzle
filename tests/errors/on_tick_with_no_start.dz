@@ -1,0 +1,7 @@
+// Nothing makes the state that `on tick` is lent (spec §3.1).
+// expect: DZ0938
+
+on tick(n: &mut i32) -> Flow {
+    n += 1
+    return .Stop
+}

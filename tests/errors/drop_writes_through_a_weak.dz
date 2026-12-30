@@ -345,7 +345,7 @@ fn generic() {
     }
 }
 
-fn main() {
+on start() {
     let_underscore()
     inner_scope()
     optional_none()

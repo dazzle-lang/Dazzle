@@ -26,7 +26,7 @@ fn pair() -> (i32, void)? {
     return none
 }
 
-fn main() {
+on start() {
     println!("{}", (1, nothing()).0)
     println!("{}", [nothing()].len)
     println!("{}", take(nothing()))

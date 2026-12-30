@@ -28,7 +28,7 @@ fn fine() -> usize {
     return n
 }
 
-fn main() {
+on start() {
     grows_separator()
     println!("{}", fine())
 }

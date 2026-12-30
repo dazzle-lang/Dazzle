@@ -83,7 +83,7 @@ fn events_in_a_fixed_array() {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     a_view_of_a_static_across_it()
     sorted()
     what_it_made()

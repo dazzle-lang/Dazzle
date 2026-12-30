@@ -15,7 +15,7 @@ fn give() -> u16? {
     return 70000
 }
 
-fn main() {
+on start() {
     let _a: u8? = 300
     let _b: u8? = -1
     let _c: i8? = -129

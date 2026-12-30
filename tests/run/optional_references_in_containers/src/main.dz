@@ -39,7 +39,7 @@ fn texts(o: &(&str)?) -> usize {
     return 0
 }
 
-fn main() {
+on start() {
     let mut a = List<i32>()
     a.push(1)
     let mut n = 5

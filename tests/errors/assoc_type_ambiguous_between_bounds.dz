@@ -5,4 +5,4 @@
 
 fn keep<T: Mul<f32> + Mul<i32>>(product: T::Output) {}
 
-fn main() {}
+on start() {}

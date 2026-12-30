@@ -79,7 +79,7 @@ struct Tree {
     pub root: Node<i32>?
 }
 
-fn main() {
+on start() {
     let u = Uses{ e: Ends<Dog>{ t: Dog{ n: 1 } } }
     let h = hold(Dog{ n: 2 })
     println!("{} {}", h.title(), Dog{ n: 3 }.same(&h))

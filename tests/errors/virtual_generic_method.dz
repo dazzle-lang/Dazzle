@@ -9,7 +9,7 @@ struct Widget {
     }
 }
 
-fn main() {
+on start() {
     let w = Widget{}
     w.notify(1)
 }

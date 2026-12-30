@@ -50,7 +50,7 @@ fn said() -> i32 {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     println!("{} {} {} {}", array(), tuple(), generic(), said())
     payload()
 }

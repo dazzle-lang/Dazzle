@@ -30,7 +30,7 @@ struct Node {
     pub value: i32 = Node{}.value
 }
 
-fn main() {
+on start() {
     println!("{} {} {} {}", WIDTH, step(), left(1), Node{}.value)
     println!("{}", LOOSE)
 }

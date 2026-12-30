@@ -22,7 +22,7 @@ struct Index {
     }
 }
 
-fn main() {
+on start() {
     let mut i = Index{}
     let a = i.first() or return
     i.order.push(1)

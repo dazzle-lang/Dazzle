@@ -31,6 +31,6 @@ union Token {
     }
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", Limits::Max, Table::Size, Token::End())
 }

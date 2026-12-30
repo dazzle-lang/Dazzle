@@ -12,7 +12,7 @@ struct Level {
     }
 }
 
-fn main() {
+on start() {
     let level = Rc(Level{ n: 1 })
     let mut l = level or return
     l.grow()

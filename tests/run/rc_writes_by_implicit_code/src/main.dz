@@ -118,7 +118,7 @@ fn after(a: &Rc<Node>) {
     println!("{}", s)
 }
 
-fn main() {
+on start() {
     let a = Rc(Node{ name: String("a name too long to be kept in place") })
     let o = Rc(Other{})
     others(&a, &o)

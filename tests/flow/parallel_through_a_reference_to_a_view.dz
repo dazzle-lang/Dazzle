@@ -60,7 +60,7 @@ fn the_same_by_a_name() {
     }
 }
 
-fn main() {
+on start() {
     two_calls_that_write_one_list()
     one_call_that_writes_the_slice_another_reads()
     the_same_by_a_name()

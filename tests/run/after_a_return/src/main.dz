@@ -39,7 +39,7 @@ struct Made {
     }
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", plain(1), tried(2) or 0, text(3))
     let g = fn(x: i32) -> i32 {
         return x

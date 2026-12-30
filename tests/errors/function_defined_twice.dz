@@ -11,7 +11,7 @@ fn apart(a: f32) -> bool {
     return a > 1.0
 }
 
-fn main() {
+on start() {
     let n = apart(3, 2) + 1
     if apart(2.5) {
         println!("{}", n)

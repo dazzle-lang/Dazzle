@@ -10,7 +10,7 @@ fn one(xs: &[]i32) -> &[]i32 in xs {
     return []
 }
 
-fn main() {
+on start() {
     let _unknown = []
     let _list: List<i32> = []
     let _perhaps: HashMap<i32, i32>? = []

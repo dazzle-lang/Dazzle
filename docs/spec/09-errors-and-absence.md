@@ -190,7 +190,7 @@ fn target(near: i32?, seen: i32?) -> i32? {
     return near or seen                       // an `i32?` still
 }
 
-fn main() {
+on start() {
     println!("{}", target(none, 3) or 0)      // 3
     let id = target(none, none) or target(4, none) or return
     println!("{}", id)                        // 4
@@ -420,7 +420,7 @@ fn need(what: &str, loc: SourceLocation = #location) {
     }
 }
 
-fn main() {
+on start() {
     need("config")
     assert(1 < 2)
 }

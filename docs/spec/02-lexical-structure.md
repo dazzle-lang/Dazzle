@@ -252,6 +252,7 @@ A keyword is never an identifier.
 | `into` | before `@` after a parameter's type | §6.7 |
 | `to` | in a `sends` pair | §6.7 |
 | `per` | in a pack's type, `..usize per A` | §8.7 |
+| `on` | before an event's name, where a declaration may begin | §3.1 |
 | `syntax`, `pattern`, `expand` | in a `macro`'s body | §12.1 |
 
 **Reserved for future use:** `async`, `await`, `where`, `yield`, `comptime`, `collect`

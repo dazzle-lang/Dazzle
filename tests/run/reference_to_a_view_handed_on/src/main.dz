@@ -78,7 +78,7 @@ fn made(n: i32) -> List<i32> {
     return xs
 }
 
-fn main() {
+on start() {
     let a = made(3)
     let b = made(5)
 

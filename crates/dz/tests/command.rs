@@ -21,7 +21,7 @@ fn two_projects(name: &str) -> PathBuf {
         std::fs::create_dir_all(dir.join(p).join("src")).unwrap();
         let toml = format!("[module]\nname = \"{p}\"\nsources = [\"src/**/*.dz\"]\n");
         std::fs::write(dir.join(p).join("dazzle.toml"), toml).unwrap();
-        std::fs::write(dir.join(p).join("src/main.dz"), "fn main() {\n  let x = 1\n}\n").unwrap();
+        std::fs::write(dir.join(p).join("src/main.dz"), "on start() {\n  let x = 1\n}\n").unwrap();
     }
     dir
 }
@@ -60,7 +60,7 @@ fn fmt_takes_folders() {
     assert!(out.status.success(), "{}", errors(&out));
     for p in ["a", "b"] {
         let text = std::fs::read_to_string(dir.join(p).join("src/main.dz")).unwrap();
-        assert_eq!(text.replace("\r\n", "\n"), "fn main() {\n    let x = 1\n}\n");
+        assert_eq!(text.replace("\r\n", "\n"), "on start() {\n    let x = 1\n}\n");
     }
     let out = dz(&["fmt", "."], &dir);
     assert!(errors(&out).contains("no dazzle.toml"), "{}", errors(&out));
@@ -72,7 +72,7 @@ fn fmt_takes_folders() {
 #[test]
 fn a_source_file_of_a_project_is_refused() {
     let dir = two_projects("lone");
-    std::fs::write(dir.join("lone.dz"), "fn main() {\n    let x = 1\n}\n").unwrap();
+    std::fs::write(dir.join("lone.dz"), "on start() {\n    let x = 1\n}\n").unwrap();
     for command in ["build", "test", "c"] {
         let out = dz(&[command, "lone.dz"], &dir);
         assert!(!out.status.success(), "{command}");
@@ -114,7 +114,7 @@ fn one_file_runs_and_leaves_nothing_beside_it() {
     };
     let program = |text: &str| {
         format!(
-            "fn main() {{\n    let args = Process::args()\n    println!(\"{text} {{}}\", args.len() - 1)\n    \
+            "on start() {{\n    let args = Process::args()\n    println!(\"{text} {{}}\", args.len() - 1)\n    \
              for &a in args.as_slice()[1..] {{ println!(\"{{}}\", a) }}\n    Process::exit(3)\n}}\n"
         )
     };
@@ -125,7 +125,7 @@ fn one_file_runs_and_leaves_nothing_beside_it() {
     }
     // Beside a project, and not in what it lists.
     std::fs::create_dir_all(two.join("src")).unwrap();
-    std::fs::write(two.join("src/main.dz"), "fn main() {}\n").unwrap();
+    std::fs::write(two.join("src/main.dz"), "on start() {}\n").unwrap();
     let manifest = "[module]\nname = \"two\"\nsources = [\"src/**/*.dz\"]\n";
     std::fs::write(two.join("dazzle.toml"), manifest).unwrap();
 
@@ -142,7 +142,7 @@ fn one_file_runs_and_leaves_nothing_beside_it() {
         assert!(out.status.success(), "{}", errors(&out));
     }
     // A mistake is the file's, by its own path.
-    std::fs::write(one.join("wrong.dz"), "fn main() {\n    let x: i32 = true\n}\n").unwrap();
+    std::fs::write(one.join("wrong.dz"), "on start() {\n    let x: i32 = true\n}\n").unwrap();
     let out = dz_in(&["check", "wrong.dz"], &one);
     let said = errors(&out);
     assert!(!out.status.success() && said.contains("DZ0501"), "{said}");
@@ -219,7 +219,7 @@ fn an_older_library_that_does_not_build_says_so() {
     };
     toml("a", "[dependencies]\nstd = { open = true }\nb = { path = \"../b\" }");
     toml("b", "dazzle = \"0.1\"");
-    std::fs::write(dir.join("a/src/main.dz"), "fn main() {\n    b::f()\n}\n").unwrap();
+    std::fs::write(dir.join("a/src/main.dz"), "on start() {\n    b::f()\n}\n").unwrap();
     let library = |body: &str| {
         let text = format!("pub fn f() {{\n    {body}\n}}\n");
         std::fs::write(dir.join("b/src/main.dz"), text).unwrap();
@@ -291,7 +291,7 @@ fn a_reader_that_stops_is_no_error() {
 #[test]
 fn expand_prints_a_file_that_parses() {
     let dir = two_projects("expand");
-    let text = "fn main() {\n    struct Pick {\n        pub n: i32\n    }\n\n    fn twice(n: i32) -> i32 {\n        \
+    let text = "on start() {\n    struct Pick {\n        pub n: i32\n    }\n\n    fn twice(n: i32) -> i32 {\n        \
                 return n * 2\n    }\n\n    let p = Pick{ n: twice(2) }\n    println!(\"{}\", p.n)\n}\n";
     std::fs::write(dir.join("a/src/main.dz"), text).unwrap();
     let out = dz(&["expand", "a/src/main.dz"], &dir);

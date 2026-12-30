@@ -84,7 +84,7 @@ fn worker(id: i32) {
     }
 }
 
-fn main() {
+on start() {
     Log::set_sink(to_stdout)
     log_info!("ready")
     log_info!("{} and {}", 1, "two")

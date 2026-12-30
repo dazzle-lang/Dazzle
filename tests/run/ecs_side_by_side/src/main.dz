@@ -44,7 +44,7 @@ fn rest(resting: Query<&mut Health, &Velocity>) -> i32 {
     return healed
 }
 
-fn main() {
+on start() {
     let mut world = World()
     // Every entity has a position; one in two moves or stands, one in three has health.
     for i in 0..3000 {

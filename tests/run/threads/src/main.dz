@@ -59,7 +59,7 @@ fn take(n: Noisy) {
     println!("thread has {}", n.name)
 }
 
-fn main() {
+on start() {
     // One thread, then its effect is visible after `join`.
     let mut one = spawn(count, 100)
     one.join()

@@ -14,7 +14,7 @@ fn grow(s: &Shape) {
     }
 }
 
-fn main() {
+on start() {
     let s = Shape::Point
     grow(&s)
 }

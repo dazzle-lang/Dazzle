@@ -110,7 +110,7 @@ struct Tank : Unit {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     STEPS = 100
 }
 

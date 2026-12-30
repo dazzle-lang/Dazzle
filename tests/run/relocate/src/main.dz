@@ -54,7 +54,7 @@ fn sum(t: &Tree) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     // Short text lives inside each String, long text behind a pointer.
     let mut words = List<String>()
     for i in 0..40 {

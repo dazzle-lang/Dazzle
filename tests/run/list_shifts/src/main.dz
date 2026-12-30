@@ -92,7 +92,7 @@ fn texts() -> bool {
     return t == before
 }
 
-fn main() {
+on start() {
     for len in [12, 100, 1023, 1024, 1025, 2048, 2049, 3000, 10000, 50000] {
         println!("{} {} {} {}", len, numbers(len), bytes(len as usize), wides(len as u32))
     }

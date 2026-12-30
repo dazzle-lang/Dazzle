@@ -20,7 +20,7 @@ fn first_square_above(limit: u32) -> u32 {
     return 0
 }
 
-fn main() {
+on start() {
     for i in 5.. {
         if i > 7 {
             break

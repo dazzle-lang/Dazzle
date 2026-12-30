@@ -26,6 +26,17 @@ description: Dazzle 0.6 is out. What 0.7 holds so far: a bigger standard library
 
 The [backlog](tasks.md) has every open task.
 
+## New code in a running program
+
+`dz dev` runs a program and puts new code in it as it runs, its state kept.
+
+| What | Tasks |
+|---|---|
+| A program is `on start` and `on tick`, and `dz dev` swaps its code between two ticks | T-1580 |
+| A library's events, such as a window's `frame` and `input` | T-1581 |
+| What a type does after its code changed, `impl Reload` | T-1582 |
+| A state whose fields changed is kept, matched by name | T-1583 |
+
 ## Libraries made for an older Dazzle
 
 A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not build with a newer `dz` says so once, above its errors. A release that changes the language is to use that line to help the libraries written before it. Code found to be unsafe is refused whatever the line says.
@@ -67,7 +78,6 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 ## After 0.7
 
 - **The Cranelift backend**, beside C: code generated inside `dz`, with no C compiler, for faster builds and debug builds that run faster than unoptimised C, and a JIT that compiles straight into memory.
-- **Hot reload:** a rebuilt module swapped into a running game, keeping its state, through Cranelift's JIT or a shared library the C backend rebuilds, with the stable ids of trait tables it needs.
 - **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32, on the targets the web brings.
 - **Packages:** a command that lists newer releases of a dependency pinned by `version`.
 - **The editor:** the rest of the quick fixes.

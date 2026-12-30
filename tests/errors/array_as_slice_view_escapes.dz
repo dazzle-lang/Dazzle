@@ -18,7 +18,7 @@ fn escape(other: &mut []i32) -> Evens in other {
     return evens(&mut ys)
 }
 
-fn main() {
+on start() {
     let mut xs = [1, 2]
     let _ = escape(&mut xs)
 }

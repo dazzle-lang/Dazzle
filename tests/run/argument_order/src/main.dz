@@ -45,7 +45,7 @@ fn both(p: Point, q: Point, n: i32) -> i32 {
     return p.x * 100 + q.x * 10 + n
 }
 
-fn main() {
+on start() {
     let mut m = [1, 2]
     println!("{}", by_value(m, bump(&mut m)))
 

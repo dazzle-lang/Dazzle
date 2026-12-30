@@ -55,7 +55,7 @@ fn vouched(v: i32) {
     }
 }
 
-fn main() {
+on start() {
     add(1)
     pushes(2)
     calls_add()

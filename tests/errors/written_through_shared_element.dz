@@ -9,7 +9,7 @@ struct P {
     }
 }
 
-fn main() {
+on start() {
     let a = P{ x: 1 }
     let n = 1
     let mut list = List<&P>()

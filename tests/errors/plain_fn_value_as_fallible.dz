@@ -10,7 +10,7 @@ fn apply(f: fn(r: i64) !-> i64, x: i64) -> i64 {
     return f(x) or -1
 }
 
-fn main() {
+on start() {
     let plain: fn(r: i64) -> i64 = double
     println!("{}", apply(plain, 3))
 }

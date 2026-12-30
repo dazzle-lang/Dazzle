@@ -9,7 +9,7 @@ struct Base {
     }
 }
 
-fn main() {
+on start() {
     let b = Base(1)
     println!("{}", b.n)
 }

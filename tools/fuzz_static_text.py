@@ -222,7 +222,7 @@ def batch(dz, work, seed, start, count):
             for line in c.text():
                 lines.append(line)
                 owner[len(lines)] = n
-        lines += ["fn main() {"] + [f"    case_{n}()" for n in cases] + ['    println!("end")', "}"]
+        lines += ["on start() {"] + [f"    case_{n}()" for n in cases] + ['    println!("end")', "}"]
         open(main, "w", newline="\n").write("\n".join(lines) + "\n")
         code, out, err = run([dz, "check", "--format=json", home], 100)
         wrong = {}

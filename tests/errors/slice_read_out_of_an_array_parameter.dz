@@ -43,7 +43,7 @@ fn total(h: &[2]&[]i32) -> i32 {
     return n + h[0][0] + h[1].len() as i32
 }
 
-fn main() {
+on start() {
     let z = 1
     let mut l = List<i32>()
     l.push(5)

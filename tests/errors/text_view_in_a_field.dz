@@ -7,7 +7,7 @@ struct Item {
     pub name: &str = ""
 }
 
-fn main() {
+on start() {
     let i = Item{ name: "sword" }
     println!("{}", i.name)
 }

@@ -39,7 +39,7 @@ struct Holder {
     pub rc: Rc<Node> = null
 }
 
-fn main() {
+on start() {
     let mut a = Rc<Node>(Node{ name: String::from("first node, long enough for the heap") })
     let w = Weak<Node>(&a)
     println!("weak null before {}", w == null)

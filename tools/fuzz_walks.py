@@ -195,7 +195,7 @@ def main():
                     at.append((text.count("\n") + 1, name))
                     text += body
             if at:
-                files.append((way, place, text + "fn main() {}\n", at))
+                files.append((way, place, text + "on start() {}\n", at))
 
     def one(case):
         way, place, text, at = case

@@ -123,7 +123,7 @@ fn find_movie(list: &mut List<Movie>, name: &str) -> Movie? {
     return none
 }
 
-fn main() {
+on start() {
     let mut list = List<Movie>(4)
     list.push(Movie{ 1, 7.1, "Fast and Furious" })
     list.push(Movie{ 2, 7.4, "Madagascar" })

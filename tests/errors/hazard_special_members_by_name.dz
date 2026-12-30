@@ -11,7 +11,7 @@ impl Drop for Res {
     }
 }
 
-fn main() {
+on start() {
     let mut r = Res{ xs: List<i32>() }
     r.xs.push(1)
     r.drop()

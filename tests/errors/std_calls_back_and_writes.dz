@@ -293,7 +293,7 @@ fn format() {
     }
 }
 
-fn main() {
+on start() {
     list_clear()
     list_truncate()
     list_pop_dropped()

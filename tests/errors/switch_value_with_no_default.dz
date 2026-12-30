@@ -12,7 +12,7 @@ fn returned(k: i32) -> i32 {
 
 fn takes(_n: i32) {}
 
-fn main() {
+on start() {
     let k = 3
     let a = switch k { case 1 { 2 } }
     let b = switch 'a' { case 'b' { 2 } }

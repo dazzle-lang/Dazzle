@@ -42,7 +42,7 @@ fn touch() {
     println!("{} {} {}", OWN.n, ALL.len(), FIRST.size)
 }
 
-fn main() {
+on start() {
     let mut a = spawn(touch)
     a.join()
     println!("{}", MAIN.n)

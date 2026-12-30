@@ -35,7 +35,7 @@ fn empty_mut(b: &mut Box<Node>) -> bool {
     return null == b
 }
 
-fn main() {
+on start() {
     let mut root = Node{ name: String("root") }
     root.children.push(node("a"))
     root.children.push(null)

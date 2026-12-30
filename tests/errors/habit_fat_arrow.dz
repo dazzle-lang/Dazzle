@@ -24,4 +24,4 @@ fn small(n: i32) -> bool {
     return false
 }
 
-fn main() {}
+on start() {}

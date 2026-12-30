@@ -493,7 +493,7 @@ fn whole_in_glue() {
     }
 }
 
-fn main() {
+on start() {
     named_bare()
     tag_in_a_union()
     found_once()

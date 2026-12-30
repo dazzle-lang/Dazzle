@@ -34,7 +34,7 @@ fn part_of_an_array() {
     }
     println!("{}", rows[0][0])
 }
-fn main() {
+on start() {
     let mut n = 0
     one_runs_it(&mut n)
     by_go(&mut n)

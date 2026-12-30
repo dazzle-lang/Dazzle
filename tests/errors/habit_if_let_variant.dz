@@ -7,7 +7,7 @@ union News {
     Quiet {}
 }
 
-fn main() {
+on start() {
     let n: News = .Slain{ who: 1 }
     if let News::Slain(k) = n {
         println!("{}", k.who)

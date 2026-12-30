@@ -727,7 +727,7 @@ fn to_json<view T>(value: &T) -> String {
     return out
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let count = if args.len() > 1 {
         args[1].parse_i64() or 100000

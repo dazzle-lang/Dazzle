@@ -1,7 +1,7 @@
 // expect: DZ0518
 // says: xor in place is `^^=`
 // C's `^=` on a number, which here follows a pointer and assigns (spec §11.1).
-fn main() {
+on start() {
     let mut x: u64 = 5
     x ^= x >> 3
     println!("{}", x)

@@ -54,7 +54,7 @@ fn beside_rc(a: &mut List<i32>, r: &Rc<List<i32>>) lends a {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     let ys = List<i32>()

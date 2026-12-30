@@ -6,4 +6,4 @@ fn call<..A, R>(f: fn(..A) -> R, args: ..A) -> R {
     return f(..args)
 }
 
-fn main() {}
+on start() {}

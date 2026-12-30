@@ -22,7 +22,7 @@ fn run(line: &String) {
     }
 }
 
-fn main() {
+on start() {
     run(&String("heal 5 "))
     run(&String("look"))
 

@@ -31,7 +31,7 @@ fn widen(s: &mut Sprite) {
     }
 }
 
-fn main() {
+on start() {
     // A field of a handle type starts `null`.
     let mut s = Sprite{}
     println!("empty: {} {}", s.texture == null, width_of(&s))

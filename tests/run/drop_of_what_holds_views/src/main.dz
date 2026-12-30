@@ -22,7 +22,7 @@ fn views(l: &List<i32>) -> List<&i32> in l@items {
     return q
 }
 
-fn main() {
+on start() {
     let mut l = nums(3)
     let a = (views(&l), 1)
     let b = [views(&l), views(&l)]

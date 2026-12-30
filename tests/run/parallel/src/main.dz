@@ -170,7 +170,7 @@ fn called() {
     CALLS.add(1)
 }
 
-fn main() {
+on start() {
     // A local's lists, lent to calls that grow them.
     let mut w = World{ positions: List<i32>(), velocities: List<i32>(), names: List<String>() }
     parallel {

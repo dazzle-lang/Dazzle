@@ -65,7 +65,7 @@ fn logged(n: i32) -> usize {
     return log.width() + w
 }
 
-fn main() {
+on start() {
     let mut filing = List<List<String>>()
     println!("summed {}", summed())
     println!("filed {}", filed(&mut filing))

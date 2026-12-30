@@ -17,7 +17,7 @@ fn frame(w: &mut World) kills w.positions@items, w.velocities@items lends w.posi
     }
 }
 
-fn main() {
+on start() {
     let mut w = World{ positions: List<i32>(), velocities: List<i32>() }
     frame(&mut w)
 }

@@ -14,7 +14,7 @@ fn from(xs: &[]i32, start: usize) -> i32 {
     return sum(&xs[start..])
 }
 
-fn main() {
+on start() {
     let empty = List<i32>()
     println!("empty list: {} {}", empty.as_slice().len(), sum(empty.as_slice()))
 

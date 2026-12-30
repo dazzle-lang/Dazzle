@@ -219,7 +219,7 @@ fn trace(came_from: &HashMap<Cell, Cell>, start: Cell, goal: Cell, width: i32) -
     return ((path.len() - 1) as i32, h)
 }
 
-fn main() {
+on start() {
     let args = Process::args()
     let side = if args.len() > 1 {
         args[1].parse_i64() or 400

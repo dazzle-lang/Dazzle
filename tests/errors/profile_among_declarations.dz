@@ -6,4 +6,4 @@
     println!("start")
 }
 
-fn main() {}
+on start() {}

@@ -1,7 +1,7 @@
 // A C++ exception that reaches Dazzle is a panic at the call (spec §15.6, D-0149): what
 // does not throw runs as before, and the first that throws ends the program, naming the
 // C++ function and the exception's `what()`.
-fn main() {
+on start() {
     #if ODD {
         println!("odd {}", thrower::odd_throw(-1))
     }

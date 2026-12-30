@@ -101,7 +101,7 @@ fn another(list: &mut List<i32>, other: &[]i32) kills list {
     }
 }
 
-fn main() {
+on start() {
     let mut list = List<i32>()
     another(&mut list, [1, 2][..])
 }

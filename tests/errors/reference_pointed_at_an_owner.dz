@@ -30,4 +30,4 @@ fn copied(a: &mut Node, b: &mut Node) {
     let _ = at
 }
 
-fn main() {}
+on start() {}

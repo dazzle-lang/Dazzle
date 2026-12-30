@@ -13,6 +13,6 @@ fn f<T>(n: i32) {
     }
 }
 
-fn main() {
+on start() {
     f<i32>(3)
 }

@@ -1,0 +1,127 @@
+// What a swap has to keep, in one program (T-1580): `crates/dz/tests/dev.rs` runs it under
+// `dz dev`, changes this file and asks for the new code. Each tick prints one line, whose first
+// word is the version.
+
+static TICKS: i32 = 0
+
+static NAMES: List<String> = List<String>()
+
+static BEATS: Atomic<i32> = Atomic<i32>(0)
+
+#[thread_local]
+static MINE: i32 = 100
+
+enum Mood {
+    Calm
+    Angry
+}
+
+struct Health {
+    pub hp: i32 = 77
+}
+
+struct Shape {
+    pub side: i32 = 3
+
+    pub virtual fn area(&self) -> i32 {
+        return 0
+    }
+}
+
+struct Square : Shape {
+    pub override fn area(&self) -> i32 {
+        return self.side * self.side
+    }
+}
+
+// A thread keeps the code it started with, and its channel and the static are the ones there are.
+fn worker(out: Sender<i32>) {
+    for i in 0..1000000 {
+        BEATS.add(1)
+        if !out.send(i) {
+            return
+        }
+        Time::sleep(Duration::from_millis(5))
+    }
+}
+
+fn double(x: i32) -> i32 {
+    return x * 2
+}
+
+// The library is given it once, at the start.
+fn each(n: i32) -> i32 {
+    return n + 1
+}
+
+struct Game {
+    pub n:      i32 = 0
+    pub items:  List<String> = List<String>()
+    pub inbox:  Receiver<i32>?
+    pub thread: Thread?
+    pub got:    i32 = 0
+    pub greet:  const &str = "made-by-v1"
+    pub op:     fn(i32) -> i32 = double
+    pub shape:  Box<Shape>
+    pub parts:  TypeMap = TypeMap()
+    pub mood:   Mood = .Calm
+}
+
+on start() -> Game {
+    let (tx, rx) = channel<i32>()
+    NAMES.push(String("one"))
+    let mut parts = TypeMap()
+    parts.insert(Health{})
+    unsafe {
+        c::device_open(each)
+    }
+    return Game{ thread: spawn(worker, tx), inbox: rx, shape: Box<Square>(Square{}), parts: parts }
+}
+
+on tick(g: &mut Game) -> Flow {
+    g.n += 1
+    TICKS += 1
+    MINE += 1
+    g.items.push(format!("item {}", g.n))
+    if let &mut inbox = g.inbox {
+        while inbox.try_recv() != none {
+            g.got += 1
+        }
+    }
+    let sum = Atomic<i32>(0)
+    parallel for i in 0..100 {
+        sum.add(i)
+    }
+    let area = if let &shape = g.shape {
+        shape.area()
+    } else {
+        0
+    }
+    let hp = if let &h = g.parts.get<Health>() {
+        h.hp
+    } else {
+        0
+    }
+    let step = unsafe {
+        c::device_step(1)
+    }
+    let opened = unsafe {
+        c::device_opened()
+    }
+    let level = unsafe {
+        c::device_level
+    }
+    print!("v1 n={} ticks={} mine={} items={}", g.n, TICKS, MINE, g.items.len())
+    print!(" names={} op={} same={}", NAMES.len(), g.op(1), g.op == double)
+    print!(" got={} beats={} sum={}", g.got, BEATS.load(), sum.load())
+    print!(" area={} hp={} mood={}", area, hp, g.mood as i32)
+    println!(" step={} opened={} level={} greet={}", step, opened, level, g.greet)
+    Time::sleep(Duration::from_millis(10))
+    return .Continue
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        println!("dropped")
+    }
+}

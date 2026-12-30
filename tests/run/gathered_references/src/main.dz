@@ -56,7 +56,7 @@ view struct Gather {
     }
 }
 
-fn main() {
+on start() {
     let mut l = List<i32>()
     for i in 1..4 {
         l.push(i)

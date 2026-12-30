@@ -1317,7 +1317,7 @@ fn an_array_of_view_structs_named_walked_by_value() {
     println!("{}", s[0])
 }
 
-fn main() {
+on start() {
     the_reported_one()
     killed_by_an_assignment()
     killed_by_growing()

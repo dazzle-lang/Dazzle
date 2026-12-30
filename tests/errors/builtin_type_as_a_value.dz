@@ -10,7 +10,7 @@ struct Plain {
     }
 }
 
-fn main() {
+on start() {
     let n: i32 = 3
     let whole = bool(n)
     let letter = char(n)

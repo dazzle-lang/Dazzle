@@ -117,7 +117,7 @@ def program(levels, view, got, way, bad):
         free = "    let ys = xs\n    println!(\"{}\", ys.len())\n"
     show = "    println!(\"{}\", " + use.format(r=read) + ")\n"
     call = "first(&r)" if way == "free" else "r.first()"
-    out.append("fn main() {\n    let mut xs = List<i32>()\n    xs.push(42)\n"
+    out.append("on start() {\n    let mut xs = List<i32>()\n    xs.push(42)\n"
                + "".join(f"    {f}\n" for f in first)
                + f"    let r = {value}\n    let n = {call}\n" + (free + show if bad else show + free) + "}\n")
     return "".join(out)

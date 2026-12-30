@@ -64,7 +64,7 @@ fn replaced_while_used() {
     }
 }
 
-fn main() {
+on start() {
     let a = bag("one")
     only_read(&a, &a)
     of_another_type(&Rc<Other>(Other{ bag: bag("two") }), &a)

@@ -28,7 +28,7 @@ fn copied(memcpy: [40]i32) -> i32 {
     return again[0] + again[39]
 }
 
-fn main() {
+on start() {
     let angle: f64 = 0.5
     let sin = angle.sin()
     let cos = angle.cos()

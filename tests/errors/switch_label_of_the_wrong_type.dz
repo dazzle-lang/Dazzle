@@ -2,7 +2,7 @@
 //
 // A `str` label on an integer subject.
 
-fn main() {
+on start() {
     let n = 1
     switch n {
         case "one" {}

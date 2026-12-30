@@ -58,7 +58,7 @@ fn draw(d: &rl::Frame, g: &Game, best: i32) {
     }
 }
 
-fn main() {
+on start() {
     let mut window = rl::Window::open(WIDTH, HEIGHT, "Breakout — Dazzle") or { e ->
         eprintln!("{}", e.message)
         return

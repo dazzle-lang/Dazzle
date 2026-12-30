@@ -15,4 +15,4 @@ unsafe fn twice(p: ^mut i32) {
     unsafe { poke(p, 3) }
 }
 
-fn main() {}
+on start() {}

@@ -11,7 +11,7 @@ const PROGRAM: &str = r#"fn show(n: usize) {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     let short = String("hi there")
     let long = String("a text longer than fifteen bytes, kept apart")
     let mut xs = List<i32>()

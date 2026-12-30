@@ -12,7 +12,7 @@ fn take(f: fn(xs: &mut List<String>) -> String kills xs, xs: &mut List<String>) 
     return f(xs)
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String::from("one"))
     println!("{}", take(last_of, &mut names))

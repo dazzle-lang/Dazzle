@@ -324,6 +324,9 @@ tests/run/error_owned
   src/main.dz:60:32 a copy of `kept[…]`  heap: passed to `spawn`
 tests/run/error_ring
   src/main.dz:19:23 String::from  heap: assigned to `errs[…].message`, which is not a local of this body nor a field of one
+tests/run/events
+  src/main.dz:59:23 List<String>  heap: stored in `shop.orders`
+  src/main.dz:59:24 String  heap: stored in `made·`: stored in `shop.orders`
 tests/run/exit_after_threads
   src/main.dz:28:53 String  heap: a static's value
   src/main.dz:30:54 String  heap: a static's value
@@ -509,8 +512,8 @@ tests/run/hazards_handles
   src/main.dz:67:17 Rc<Node>  heap: a `Weak` can outlive the scope
   src/main.dz:67:38 String::from  heap: passed to `Rc<Node>`
 tests/run/hazards_panic_parallel
-  src/main.dz:16:21 List<Cell>  shared region: `main`, lent to another thread
-  src/main.dz:18:33 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:16:21 List<Cell>  shared region: `on start`, lent to another thread
+  src/main.dz:18:33 List<String>  shared region: `on start`, lent to another thread
 tests/run/hazards_region_escapes
   src/main.dz:15:21 Kept{…}  heap: a static's value
   src/main.dz:64:13 make  heap: passed to `KEPT.names.push` (line 65)
@@ -554,11 +557,11 @@ tests/run/hazards_region_moves
   src/main.dz:45:35 String::from  heap: stored in `h.inner` (line 46)
   src/main.dz:45:98 List<String>  heap: stored in `h.inner` (line 46)
 tests/run/hazards_threads
-  src/main.dz:45:21 List<Cell>  shared region: `main`, lent to another thread
-  src/main.dz:47:33 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:45:21 List<Cell>  shared region: `on start`, lent to another thread
+  src/main.dz:47:33 List<String>  shared region: `on start`, lent to another thread
   src/main.dz:51:26 String  heap: passed to `c.items.push`
-  src/main.dz:69:17 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:70:17 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:69:17 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:70:17 List<String>  shared region: `on start`, lent to another thread
   src/main.dz:77:15 Rc<Tex>  heap: a `Weak` can outlive the scope
 tests/run/heap_orders
   src/main.dz:78:62 String  heap: stored in `jobs` on every pass of a loop
@@ -648,8 +651,8 @@ tests/run/lent_homes_by_reference
   src/main.dz:80:13 long  heap: passed to `ns.push`
   src/main.dz:87:13 long  heap: passed to `ns.push`
 tests/run/lent_part
-  src/main.dz:44:52 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:53:52 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:44:52 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:53:52 List<String>  shared region: `on start`, lent to another thread
 tests/run/list_changed_in_place
   src/main.dz:38:45 String  heap: passed to `words[…].eq`
   src/main.dz:54:20 String  heap: stored in `words` on every pass of a loop
@@ -716,9 +719,9 @@ tests/run/pack_patterns
   src/main.dz:113:31 Word  heap: passed to `total_size`
   src/main.dz:113:59 Word  heap: passed to `total_size`
 tests/run/pack_query
-  src/main.dz:174:18 List<Position>  shared region: `main`, lent to another thread
-  src/main.dz:175:18 List<Velocity>  shared region: `main`, lent to another thread
-  src/main.dz:176:18 List<Health>  shared region: `main`, lent to another thread
+  src/main.dz:174:18 List<Position>  shared region: `on start`, lent to another thread
+  src/main.dz:175:18 List<Velocity>  shared region: `on start`, lent to another thread
+  src/main.dz:176:18 List<Health>  shared region: `on start`, lent to another thread
 tests/run/pack_types
   src/main.dz:71:45 String  heap: passed to `Deferred<String, i32>`
 tests/run/packs
@@ -728,24 +731,24 @@ tests/run/packs
   src/main.dz:65:70 String  heap: passed to `how_many`
   src/main.dz:74:20 String  heap: passed to `around`
 tests/run/parallel
-  src/main.dz:175:35 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:175:60 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:175:80 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:189:35 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:189:60 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:189:80 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:196:19 Renderer  shared region: `main`, lent to another thread
-  src/main.dz:197:20 Renderer  shared region: `main`, lent to another thread
+  src/main.dz:175:35 List<i32>  shared region: `on start`, lent to another thread
+  src/main.dz:175:60 List<i32>  shared region: `on start`, lent to another thread
+  src/main.dz:175:80 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:189:35 List<i32>  shared region: `on start`, lent to another thread
+  src/main.dz:189:60 List<i32>  shared region: `on start`, lent to another thread
+  src/main.dz:189:80 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:196:19 Renderer  shared region: `on start`, lent to another thread
+  src/main.dz:197:20 Renderer  shared region: `on start`, lent to another thread
   src/main.dz:234:30 String  heap: given to a call in `parallel` (line 236)
-  src/main.dz:241:18 List<i32>  shared region: `main`, lent to another thread
-  src/main.dz:242:18 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:241:18 List<i32>  shared region: `on start`, lent to another thread
+  src/main.dz:242:18 List<i32>  shared region: `on start`, lent to another thread
 tests/run/parallel_for
-  src/main.dz:128:23 List<Enemy>  shared region: `main`, lent to another thread
+  src/main.dz:128:23 List<Enemy>  shared region: `on start`, lent to another thread
   src/main.dz:130:50 List<i32>  heap: stored in `enemies` on every pass of a loop
 tests/run/parallel_rc
   src/main.dz:96:15 Rc<Texture>  heap: a `Weak` can outlive the scope
   src/main.dz:101:21 Rc<Atlas>  heap: a `Weak` can outlive the scope
-  src/main.dz:150:20 List<Sprite>  shared region: `main`, lent to another thread
+  src/main.dz:150:20 List<Sprite>  shared region: `on start`, lent to another thread
 tests/run/parallel_results
   src/main.dz:78:26 build  heap: given to a call in `parallel`
   src/main.dz:86:17 parse  heap: given to a call in `parallel`
@@ -762,7 +765,7 @@ tests/run/parallel_results
   src/main.dz:122:24 label  heap: given to a call in `parallel`
 tests/run/parallel_systems
   src/main.dz:104:65 List<f64>  heap: stored in `other` on every pass of a loop
-  src/main.dz:106:21 World  shared region: `main`, lent to another thread
+  src/main.dz:106:21 World  shared region: `on start`, lent to another thread
   src/main.dz:108:71 List<f64>  heap: stored in `world` on every pass of a loop
 tests/run/part_of_a_clone
   src/main.dz:41:13 pack  heap: the value of a block (line 42)
@@ -981,10 +984,10 @@ tests/run/roguelike_sim
   src/main.dz:849:17 read_bestiary  heap: not kept by `let`
   src/main.dz:858:13 load_text  heap: not kept by `let`
   src/main.dz:863:13 replay  heap: not kept by `let`
-  src/main.dz:869:21 List<Game>  shared region: `main`, lent to another thread
-  src/main.dz:871:51 String  shared region: `main`, lent to another thread
+  src/main.dz:869:21 List<Game>  shared region: `on start`, lent to another thread
+  src/main.dz:871:51 String  shared region: `on start`, lent to another thread
   src/main.dz:874:27 play  heap: stored in `g.said` (line 875)
-  src/main.dz:905:21 World  shared region: `main`, lent to another thread
+  src/main.dz:905:21 World  shared region: `on start`, lent to another thread
 tests/run/script_vm
   src/main.dz:150:29 self.pop  heap: not kept by `let`
   src/main.dz:162:60 self.pop  heap: assigned to `self.stack[…]` on every pass of a loop
@@ -996,45 +999,45 @@ tests/run/script_vm
 tests/run/self_type
   src/main.dz:81:54 String  heap: stored in `node.next`
 tests/run/shared_reads
-  src/main.dz:78:18 List<Position>  shared region: `main`, lent to another thread
-  src/main.dz:79:18 List<Velocity>  shared region: `main`, lent to another thread
-  src/main.dz:80:18 List<Heading>  shared region: `main`, lent to another thread
+  src/main.dz:78:18 List<Position>  shared region: `on start`, lent to another thread
+  src/main.dz:79:18 List<Velocity>  shared region: `on start`, lent to another thread
+  src/main.dz:80:18 List<Heading>  shared region: `on start`, lent to another thread
 tests/run/shared_region
   src/main.dz:73:20 List<i64>  shared region: `blocks`, lent to another thread
   src/main.dz:74:21 List<i64>  shared region: `blocks`, lent to another thread
-  src/main.dz:93:21 List<Unit>  shared region: `main`, lent to another thread
-  src/main.dz:94:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:94:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:95:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:95:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:96:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:96:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:97:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:97:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:98:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:98:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:99:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:99:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:100:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:100:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:101:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:101:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:102:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:102:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:103:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:103:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:104:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:104:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:105:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:105:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:106:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:106:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:107:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:107:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:108:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:108:48 List<String>  shared region: `main`, lent to another thread
-  src/main.dz:109:28 List<i64>  shared region: `main`, lent to another thread
-  src/main.dz:109:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:93:21 List<Unit>  shared region: `on start`, lent to another thread
+  src/main.dz:94:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:94:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:95:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:95:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:96:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:96:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:97:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:97:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:98:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:98:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:99:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:99:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:100:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:100:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:101:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:101:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:102:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:102:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:103:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:103:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:104:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:104:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:105:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:105:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:106:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:106:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:107:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:107:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:108:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:108:48 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:109:28 List<i64>  shared region: `on start`, lent to another thread
+  src/main.dz:109:48 List<String>  shared region: `on start`, lent to another thread
   src/main.dz:112:32 List<i64>  heap: stored in `alone` on every pass of a loop
   src/main.dz:112:52 List<String>  heap: stored in `alone` on every pass of a loop
 tests/run/short_strings
@@ -1276,11 +1279,11 @@ tests/bench_programs/parse_then_build
   src/main.dz:58:17 build  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/roguelike_frames
   src/main.dz:312:21 World  shared region: `replay`, lent to another thread
-  src/main.dz:346:21 World  shared region: `main`, lent to another thread
+  src/main.dz:346:21 World  shared region: `on start`, lent to another thread
   src/main.dz:365:21 World  heap: assigned to `world` on every pass of a loop
   src/main.dz:381:19 world.autopilot  heap: stored in `world` on every pass of a loop
   src/main.dz:384:21 World  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-440 programs, 51 importing C++ or fetching with git left out
+441 programs, 51 importing C++ or fetching with git left out

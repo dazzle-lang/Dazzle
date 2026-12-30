@@ -9,7 +9,7 @@ struct B {
     pub a: A?
 }
 
-fn main() {
+on start() {
     let b = B{}
     let c = b.clone()
 }

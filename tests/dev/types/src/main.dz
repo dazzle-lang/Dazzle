@@ -1,0 +1,91 @@
+// Types a swap has to look at with more care than the fields of the state (T-1580):
+// `crates/dz/tests/dev.rs` changes this file under `dz dev`.
+
+struct Shape {
+    pub virtual fn area(&self) -> i32 {
+        return 1
+    }
+}
+
+// SQUARE
+struct Square : Shape {
+    pub side: i32 = 4
+
+    pub override fn area(&self) -> i32 {
+        return self.side * 10
+    }
+}
+
+// END
+
+// What only the thread has: it goes on with the one it started with.
+struct Sound {
+    pub virtual fn area(&self) -> i32 {
+        return 1
+    }
+}
+
+struct Own : Sound {
+    pub side: i32 = 7
+
+    pub override fn area(&self) -> i32 {
+        return self.side
+    }
+}
+
+static BROKEN: Atomic<i32> = Atomic<i32>(0)
+
+fn work() {
+    let mine: Box<Own> = Box<Own>(Own{})
+    let s: Box<Sound> = mine
+    for _i in 0..1000000 {
+        if let &x = s {
+            if x.area() != 7 {
+                BROKEN.add(1)
+            }
+        }
+        Time::sleep(Duration::from_millis(1))
+    }
+}
+
+struct Id {
+    pub v: i32
+}
+
+impl Eq for Id {
+    fn eq(&self, o: &Id) -> bool {
+        return self.v == o.v
+    }
+}
+
+impl Hash for Id {
+    fn hash(&self) -> u64 {
+        return self.v.hash()
+    }
+}
+
+struct Game {
+    pub n:      i32 = 0
+    pub thread: Thread?
+    pub shape:  Box<Shape>
+    pub ids:    HashMap<Id, i32> = HashMap<Id, i32>()
+}
+
+on start() -> Game {
+    let mut ids = HashMap<Id, i32>()
+    ids.insert(Id{ v: 5 }, 50)
+    return Game{ thread: spawn(work), shape: Box<Square>(Square{}), ids: ids }
+}
+
+on tick(g: &mut Game) -> Flow {
+    g.n += 1
+    let area = if let &s = g.shape {
+        s.area()
+    } else {
+        0
+    }
+    let found = g.ids.get(&Id{ v: 5 }) or 0
+    println!("v1 n={} area={} found={} broken={} greet=yes", g.n, area, found, BROKEN.load())
+    Time::sleep(Duration::from_millis(10))
+    return .Continue
+}

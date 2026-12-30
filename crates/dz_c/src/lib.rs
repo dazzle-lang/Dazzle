@@ -34,9 +34,11 @@ use dz_span::SourceMap;
 
 mod dyns;
 mod effects;
+mod events;
 mod fast;
 mod glue;
 mod header;
+mod hot;
 mod ir;
 mod layout;
 mod lower;
@@ -247,7 +249,7 @@ pub struct Gen<'a> {
     /// What the backend does not build yet, and where, when it knows.
     unsupported: Vec<(String, Option<(dz_span::FileId, dz_span::Span)>)>,
     /// The root module, when it has no `main` to build a program around.
-    no_main: Option<String>,
+    no_start: Option<String>,
     /// String literals, deduplicated.
     strings: HashMap<Vec<u8>, String>,
     /// Each file's path as a location names it (`Gen::location_path`).
@@ -296,6 +298,14 @@ pub struct Gen<'a> {
     /// `dz build --profile` (T-0510): where the report goes, and that every function but an
     /// `#[inline]` one is timed.
     profile: Option<String>,
+    /// Each static of literals in a build whose code can be swapped, by its name: its C type, and
+    /// whether each thread has its own (`hot.rs`).
+    hot_places: HashMap<String, (String, bool)>,
+    /// Those statics, and the others, as the library says them.
+    hot_statics: Vec<hot::HotStatic>,
+    /// Each function that is a value, with its type, and each table of functions.
+    hot_fns: Vec<(String, Ty)>,
+    hot_tables: Vec<hot::HotTable>,
 }
 
 /// `text` as the inside of a C string literal: quotes and backslashes escaped, and every byte
@@ -378,7 +388,7 @@ impl<'a> Gen<'a> {
             helper_defs: String::new(),
             vtable_defs: String::new(),
             unsupported: Vec::new(),
-            no_main: None,
+            no_start: None,
             strings: HashMap::new(),
             location_paths: HashMap::new(),
             string_texts: HashMap::new(),
@@ -416,6 +426,10 @@ impl<'a> Gen<'a> {
                 "DZ_SCRUB"
             },
             profile: None,
+            hot_places: HashMap::new(),
+            hot_statics: Vec::new(),
+            hot_fns: Vec::new(),
+            hot_tables: Vec::new(),
         }
     }
 }
@@ -492,14 +506,15 @@ pub fn lower(
         std::sync::Arc::new(dz_flow::rc_writes::RcWrites::of_handles(hir, table, res));
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
+    g.reflect.by_name = ws.hot;
     reflect::read_facts(&mut g, files, all_types);
-    // The program's `main`, or each test or benchmark with the name it is run by, qualified
+    // The program's events, or each test or benchmark with the name it is run by, qualified
     // by its module so two modules may each have a `roundtrips` (spec §3.2).
     let mut harness: Vec<(String, String)> = Vec::new();
     let entry = if mode == Mode::Program {
-        let entry = res.lookup(root, "main").and_then(|sym| g.fn_name(sym, &[]));
+        let entry = res.lookup(root, dz_ast::EVENT_START).and_then(|sym| g.fn_name(sym, &[]));
         if entry.is_none() && !ws.module(root).is_library() {
-            g.no_main = Some(ws.module(root).name.clone());
+            g.no_start = Some(ws.module(root).name.clone());
         }
         entry
     } else {
@@ -538,6 +553,8 @@ pub fn lower(
     }
     g.build_constants();
     g.forced_spans = forced_inline(hir, &g.inline_spans);
+    let runs = mode == Mode::Program && !ws.module(root).is_library();
+    let events = if runs { g.events() } else { None };
     // As they were asked for, and those they ask for after them; all there are at a time, so that
     // what is found of a body alone is found on several threads (T-1505).
     while !g.queue.is_empty() {
@@ -549,6 +566,8 @@ pub fn lower(
             g.define_pending();
         }
     }
+    // What the runtime asks a library whose code can be swapped for names more of the program.
+    let hot = events.as_ref().filter(|_| ws.hot).map(|e| g.hot_tail(e)).unwrap_or_default();
     // The type table, once every `typeof` is known; the types it holds are defined with the
     // rest.
     let type_table = reflect::table(&mut g);
@@ -641,7 +660,8 @@ pub fn lower(
     list.sort_by_key(|(sym, ..)| rank.get(sym).copied().unwrap_or(usize::MAX));
     // A thread's own statics, dropped as it ends (spec §7.7): the runtime calls this from
     // every thread that built one, but the main thread, whose go with the rest at exit.
-    let mut tail = String::from("\nvoid dz_thread_statics_drop(void) {\n");
+    let of_library = if ws.hot { "static " } else { "" };
+    let mut tail = format!("\n{of_library}void dz_thread_statics_drop(void) {{\n");
     for (sym, _, drop) in list.iter().rev() {
         if let (true, Some(d)) = (g.table.is_thread_local(*sym), drop) {
             let _ = writeln!(tail, "    {d}");
@@ -649,7 +669,7 @@ pub fn lower(
     }
     tail.push_str("}\n");
     let library = mode == Mode::Program && ws.module(root).is_library();
-    if entry.is_some() || library || mode != Mode::Program {
+    if entry.is_some() || library || ws.hot || mode != Mode::Program {
         tail.push_str("\nstatic void dz_statics_init(void) {\n");
         for (_, get, _) in &list {
             let _ = writeln!(tail, "    (void){get}();");
@@ -664,10 +684,12 @@ pub fn lower(
         }
         tail.push_str("}\n");
     }
-    if library {
+    if ws.hot && mode == Mode::Program {
+        tail.push_str(&hot);
+    } else if library {
         let text = g.library_tail(entry.as_deref());
         tail.push_str(&text);
-    } else if let Some(entry) = &entry {
+    } else if let Some(events) = &events {
         // A program that names `files` starts in its own folder, where they are (spec §3.1).
         let home = if g.ws.module(g.ws.root).build.files.is_empty() {
             ""
@@ -676,10 +698,10 @@ pub fn lower(
         };
         // The profiler's report is written after everything registered later has run (T-0511).
         let profile = if g.profile.is_some() { "    dz_prof_begin();\n" } else { "" };
-        let run = g.run_main(entry);
+        let (above, run) = Gen::run_events(events);
         let _ = write!(
             tail,
-            "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n{home}{profile}    dz_statics_init();\n    atexit(dz_statics_drop);\n{run}}}\n"
+            "{above}\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n{home}{profile}    dz_statics_init();\n    atexit(dz_statics_drop);\n{run}}}\n"
         );
         // A Windows program of no console (`console = false`, spec §3.1, T-0538) is linked for
         // the GUI subsystem, whose C runtime enters through `WinMain`: it runs `main`, which
@@ -711,14 +733,14 @@ pub fn lower(
     let reflects = !g.reflect.is_empty();
     let type_readers = std::mem::take(&mut g.reflect.readers);
     let mut diagnostics = dz_diag::Diagnostics::new();
-    if let Some(m) = g.no_main {
+    if let Some(m) = g.no_start {
         diagnostics.push(
             dz_diag::Diagnostic::error(
                 dz_diag::codes::NO_ENTRY_POINT,
-                format!("module `{m}` has no `main`"),
+                format!("module `{m}` has no `on start`"),
             )
             .with_help(
-                "a program needs `fn main()`; for a library C can link, set `output = \
+                "a program begins at `on start() { … }`; for a library C can link, set `output = \
                  \"static-lib\"` or `\"shared-lib\"` under `[build]` in dazzle.toml (spec §15.5)",
             ),
         );
@@ -1699,27 +1721,6 @@ impl<'a> Gen<'a> {
     /// Whether the emitted function named `f` takes a result placement.
     fn named_takes_result(&self, f: &str) -> bool {
         self.bodies.get(f).is_some_and(|b| self.takes_result(&b.owner))
-    }
-
-    /// The end of C's `main`: a call of the program's, `entry`. One that can fail hands its
-    /// error to `std`'s `main_failed`, which writes it and gives the exit code (spec §3.1,
-    /// T-1000).
-    fn run_main(&mut self, entry: &str) -> String {
-        let sym = self.res.lookup(self.ws.root, "main");
-        let fallible =
-            matches!(sym.and_then(|s| self.table.get(s)), Some(ItemSig::Fn(f)) if f.fallible);
-        let failed = self.res.lookup(self.res.prelude, "main_failed");
-        let Some(failed) = failed.filter(|_| fallible).and_then(|s| self.fn_name(s, &[])) else {
-            return format!("    {entry}();\n    dz_end_first(0);\n    return 0;\n");
-        };
-        let result = self.c_ty(&Ty::Fallible(std::sync::Arc::new(Ty::Void)));
-        // The caller keeps the error, and nothing frees a region here: its message is on the heap.
-        let place =
-            if self.named_takes_result(entry) { self.heap_placement_text() } else { String::new() };
-        format!(
-            "    {result} ran = {entry}({place});\n    const int code = ran.ok ? 0 : {failed}(ran.error);\n    \
-             dz_end_first(code);\n    return code;\n"
-        )
     }
 
     /// The heap's placement, `Allocators::Global` as a `^mut Allocator`, as C text: what a

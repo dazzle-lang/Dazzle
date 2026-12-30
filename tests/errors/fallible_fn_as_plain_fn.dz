@@ -13,7 +13,7 @@ fn half(r: i64) !-> i64 {
     return r / 2
 }
 
-fn main() {
+on start() {
     let f: fn(r: i64) -> i64 = half
     println!("{}", f(4))
 }

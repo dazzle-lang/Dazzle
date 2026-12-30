@@ -20,6 +20,6 @@ fn scratch() -> u32 {
     return t.id
 }
 
-fn main() {
+on start() {
     println!("{}", scratch())
 }

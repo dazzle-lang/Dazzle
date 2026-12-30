@@ -63,7 +63,7 @@ fn by_reference(h: &Held) -> i32 {
     return xs[0] + h.r[1]
 }
 
-fn main() {
+on start() {
     let a = [1, 2, 3]
     let b = [10, 20]
     let mut s: &[]i32 = a[..]

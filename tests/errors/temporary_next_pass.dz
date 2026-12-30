@@ -3,7 +3,7 @@
 // Each pass of a loop is its own block: what one pass holds is gone in the next (spec
 // §14.2, T-0767).
 
-fn main() {
+on start() {
     let a = [0]
     let mut s: &[]i32 = &a
     for i in 0..3 {

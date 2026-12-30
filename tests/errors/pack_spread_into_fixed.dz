@@ -11,6 +11,6 @@ fn sum<..A>(args: ..A) -> i32 {
     return add(..args)
 }
 
-fn main() {
+on start() {
     println!("{}", sum(1, 2))
 }

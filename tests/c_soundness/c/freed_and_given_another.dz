@@ -191,7 +191,7 @@ fn what_a_list_gives_up() {
     println!("{}", xs.len())
 }
 
-fn main() {
+on start() {
     fields()
     locals()
     what_a_drop_keeps()

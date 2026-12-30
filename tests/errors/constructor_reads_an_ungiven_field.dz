@@ -84,6 +84,6 @@ struct Given {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", 1)
 }

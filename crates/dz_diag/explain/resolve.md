@@ -7,14 +7,14 @@ an export of a dependency the module lists. The help says where one of that name
 which declared name is closest; an editor offers the closest as a fix.
 
 ```dz
-fn main() {
+on start() {
     let count = 3
     println!("{}", cuont)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let count = 3
     println!("{}", count)
 }
@@ -37,7 +37,7 @@ fn area(side: f32) -> f32 {
     return side * side
 }
 
-fn main() {
+on start() {
     println!("{}", area(2.0))
 }
 ```
@@ -51,7 +51,7 @@ fn square_area(side: f32) -> f32 {
     return side * side
 }
 
-fn main() {
+on start() {
     println!("{}", square_area(2.0))
 }
 ```
@@ -64,11 +64,11 @@ A module can name only the modules its `dazzle.toml` lists under `[dependencies]
 ```dz
 import std::physics as physics
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
-fn main() {
+on start() {
     let v = std::Vec2{ x: 1.0, y: 2.0 }
     println!("{}", v.x)
 }
@@ -80,13 +80,13 @@ A declaration without `pub` belongs to its module (spec §4). From outside, only
 module exports can be named — here, a helper the standard library keeps to itself.
 
 ```dz
-fn main() {
+on start() {
     let h = std::key_hash(&3)
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let h = 3.hash()
     println!("{}", h)
 }
@@ -103,7 +103,7 @@ enum Dir {
     Down
 }
 
-fn main() {
+on start() {
     let d = Dir::Left
 }
 ```
@@ -114,7 +114,7 @@ enum Dir {
     Down
 }
 
-fn main() {
+on start() {
     let d = Dir::Up
     println!("{}", d as i32)
 }
@@ -127,7 +127,7 @@ block would make the code above and below it read the name differently. Assign t
 mut` instead, or give the new value its own name.
 
 ```dz
-fn main() {
+on start() {
     let hp = 10
     let hp = hp - 3
     println!("{}", hp)
@@ -135,7 +135,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let hp = 10
     let damaged = hp - 3
     println!("{}", damaged)
@@ -150,7 +150,7 @@ not.
 ```dz
 import std::{ Vec3 }
 
-fn main() {
+on start() {
     println!("{}", 1)
 }
 ```
@@ -158,7 +158,7 @@ fn main() {
 ```dz
 import std::{ Vec3 }
 
-fn main() {
+on start() {
     let up = Vec3{ x: 0.0, y: 1.0, z: 0.0 }
     println!("{}", up.y)
 }
@@ -173,7 +173,7 @@ or rename one with `as`.
 import std::{ Vec2 }
 import std::{ Vec2 }
 
-fn main() {
+on start() {
     let v = Vec2{ x: 1.0, y: 2.0 }
     println!("{}", v.x)
 }
@@ -182,7 +182,7 @@ fn main() {
 ```dz
 import std::{ Vec2 }
 
-fn main() {
+on start() {
     let v = Vec2{ x: 1.0, y: 2.0 }
     println!("{}", v.x)
 }
@@ -196,7 +196,7 @@ fn main() {
 is what turns a misspelling into a silently dead branch.
 
 ```dz
-fn main() {
+on start() {
     #if DEBUGG {
         println!("checks on")
     }
@@ -204,7 +204,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     #if DEBUG {
         println!("checks on")
     }
@@ -236,11 +236,11 @@ A, B }` or `import m as x` for an exception of its own.
 ```dz
 import std
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
-fn main() {
+on start() {
     let v = std::Vec2{ x: 1.0, y: 2.0 }
     println!("{}", v.x)
 }
@@ -265,7 +265,7 @@ fn adds() {
     assert(1 + 1 == 2)
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -274,7 +274,7 @@ fn adds() {
     assert(1 + 1 == 2)
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0315
@@ -292,14 +292,14 @@ fn count() -> i32 {
     return 1
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
 #[thread_local]
 static COUNT: i32 = 1
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0316
@@ -314,7 +314,7 @@ struct Header {
     pub size: u32 = 0
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -323,7 +323,7 @@ struct Header {
     pub size: u32 = 0
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0317
@@ -335,13 +335,13 @@ dependency instead (spec §15.1).
 ```dz
 extern fn monotonic_nanos() -> u64
 
-fn main() {
+on start() {
     println!("{}", monotonic_nanos())
 }
 ```
 
 ```dz
-fn main() {
+on start() {
     let t = Instant::now()
     println!("{}", t.elapsed().as_secs_f64() >= 0.0)
 }
@@ -383,7 +383,7 @@ impl String {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", String("hi"))
 }
 ```
@@ -399,7 +399,7 @@ impl Shout for String {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", String("hi").shout())
 }
 ```
@@ -424,7 +424,7 @@ impl Shape {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ```dz
@@ -440,7 +440,7 @@ union Shape {
     }
 }
 
-fn main() {}
+on start() {}
 ```
 
 ## DZ0322
@@ -463,7 +463,7 @@ impl Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Counter{}
     c.bump()
 }
@@ -481,7 +481,7 @@ impl Counter {
     }
 }
 
-fn main() {
+on start() {
     let mut c = Counter{}
     c.bump()
 }
@@ -506,7 +506,7 @@ impl<U> Pair<U> {
     }
 }
 
-fn main() {
+on start() {
     let p = Pair<i32>{ a: 1, b: 2 }
     println!("{}", p.a)
 }
@@ -524,7 +524,7 @@ impl<T> Pair<T> {
     }
 }
 
-fn main() {
+on start() {
     let p = Pair<i32>{ a: 1, b: 2 }
     println!("{}", p.first())
 }
@@ -545,7 +545,7 @@ fn twice(n: i32) -> i32 {
     return n * 2
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     parallel {
         let n = count(&xs)
@@ -564,7 +564,7 @@ fn twice(n: i32) -> i32 {
     return n * 2
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     parallel {
         let n = count(&xs)
@@ -582,7 +582,7 @@ an `extern` function are about the module, so they are declared at module level;
 declaration takes no `pub`, since nothing outside its block can name it.
 
 ```dz
-fn main() {
+on start() {
     trait Named {
         fn name(&self) -> String
     }
@@ -595,7 +595,7 @@ trait Named {
     fn name(&self) -> String
 }
 
-fn main() {
+on start() {
     println!("none")
 }
 ```
@@ -609,7 +609,7 @@ needs as parameters. `Self` of a method around a local declaration, and a local 
 not built yet either (T-0677): name the type, or declare the function at module level.
 
 ```dz
-fn main() {
+on start() {
     let base = 10
     fn add(x: i64) -> i64 {
         return base + x
@@ -619,7 +619,7 @@ fn main() {
 ```
 
 ```dz
-fn main() {
+on start() {
     let base = 10
     fn add(base: i64, x: i64) -> i64 {
         return base + x
@@ -653,7 +653,7 @@ pub fn twice(x: i32) -> i32 {
     return x * 2
 }
 
-fn main() {
+on start() {
     println!("{}", twice(2))
 }
 ```
@@ -663,7 +663,7 @@ pub fn twice(x: i32) -> i32 {
     return x * 2
 }
 
-fn main() {
+on start() {
     println!("{}", twice(2))
 }
 ```

@@ -40,7 +40,7 @@ fn project(name: &str) -> PathBuf {
 }
 
 fn write_main(dir: &Path, n: i32) {
-    let text = format!("fn main() {{\n    println!(\"{{}}\", twice({n}))\n}}\n");
+    let text = format!("on start() {{\n    println!(\"{{}}\", twice({n}))\n}}\n");
     std::fs::write(dir.join("src/main.dz"), text).unwrap();
 }
 

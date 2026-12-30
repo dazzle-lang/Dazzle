@@ -18,7 +18,7 @@ impl Format for Point {
     }
 }
 
-fn main() {
+on start() {
     let p = Point{ x: 1, y: 2 }
     let s = format!("at {} after {:.1}s", p, 2.5)
     println!("{}", s.as_str())

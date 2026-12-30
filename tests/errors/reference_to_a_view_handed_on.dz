@@ -274,4 +274,4 @@ fn of_another(p: &mut &[]i32, q: &mut &[]i32) -> &mut &[]i32 in p {
     return q
 }
 
-fn main() {}
+on start() {}

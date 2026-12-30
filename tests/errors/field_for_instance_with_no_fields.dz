@@ -15,7 +15,7 @@ fn walk<T>(_x: &T) -> i32 {
     return n
 }
 
-fn main() {
+on start() {
     println!("{}", walk(&Shape::Point{}))
     println!("{}", walk(&(1, 2)))
     println!("{}", walk(&5))

@@ -19,6 +19,6 @@ fn each<..T>(s: String) -> usize {
     return total(..take<T>(s))
 }
 
-fn main() {
+on start() {
     println!("{}", each<i32, i32>(String("hello")))
 }

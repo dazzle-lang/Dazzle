@@ -22,7 +22,7 @@ fn grow_beside(a: &mut List<i64>, b: &mut List<i64>) kills a@items, b@items {
     println!("middle {} {}", middle.len(), sum(&middle))
 }
 
-fn main() {
+on start() {
     let mut a = List<i64>()
     let mut b = List<i64>()
     let mut c = List<i64>()

@@ -27,7 +27,7 @@ fn grow(list: &mut List<i32>) kills list {
     }
 }
 
-fn main() {
+on start() {
     let mut a = nums(3)
     let mut b = nums(4)
     for x in [&mut a, &mut b] {

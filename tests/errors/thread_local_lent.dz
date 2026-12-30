@@ -46,7 +46,7 @@ fn spread(xs: &mut List<i32>) kills xs@items lends xs {
     }
 }
 
-fn main() {
+on start() {
     parallel {
         flip()
         watch(&WORD)

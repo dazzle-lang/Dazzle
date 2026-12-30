@@ -277,7 +277,7 @@ fn weighed() -> i32 {
     return weigh(xs)
 }
 
-fn main() {
+on start() {
     let mut kept = List<String>()
     tag_twice(&mut kept, "kept")
     for i in 0..3 {

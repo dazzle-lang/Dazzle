@@ -15,6 +15,6 @@ fn first(_p: &Point) -> &i32 in _p {
     return x_of(&Point{ x: 4 })
 }
 
-fn main() {
+on start() {
     println!("{}", first(&Point{ x: 1 }))
 }

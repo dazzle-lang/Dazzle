@@ -58,7 +58,7 @@ fn each<..T>(xs: ..T) -> i32 {
     return n + total(..pair_of(b: say_of(&xs, 4), a: say_of(&xs, 3)))
 }
 
-fn main() {
+on start() {
     let p = Pair{ b: say(2), a: say(1) }
     let q = Full{ c: say(3), a: say(1) }
     println!("| {} {} {} {} {}", p.a, p.b, q.a, q.b, q.c)

@@ -10,7 +10,7 @@ fn wrapped<T: Rem>(x: T, m: T) -> T::Output {
     return x % m
 }
 
-fn main() {
+on start() {
     let t: f32 = 9.5
     println!("{}", t % 4.0)
     println!("{}", t % PERIOD)

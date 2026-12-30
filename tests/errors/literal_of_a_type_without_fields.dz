@@ -38,7 +38,7 @@ fn make<T>() {
     let _made = T{}
 }
 
-fn main() {
+on start() {
     make<i32>()
     let _side = Side{}
     let _named = Side{ Left: 1 }

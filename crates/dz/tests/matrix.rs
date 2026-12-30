@@ -36,7 +36,7 @@ fn program() -> (String, Vec<String>) {
             expected.push(format!("{name} {value}"));
         }
     }
-    code.push_str(&format!("fn main() {{\n{calls}}}\n"));
+    code.push_str(&format!("on start() {{\n{calls}}}\n"));
     (code, expected)
 }
 

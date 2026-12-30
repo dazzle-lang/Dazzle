@@ -19,7 +19,7 @@ fn grows(n: i32) kills SEEN@items {
     println!("{}", SEEN.len())
 }
 
-fn main() {
+on start() {
     NOTES = String("the notes of main, on the heap")
     let mine = NOTES.as_str()
     let mut t = spawn(work, 100)

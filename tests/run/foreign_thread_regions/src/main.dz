@@ -35,7 +35,7 @@ fn touch(id: i32) {
     }
 }
 
-fn main() {
+on start() {
     // What the process reserves before any region is opened, on any thread.
     let start = native::reserved_mib()
     // A few first, so what the C library and the system keep for threads is there before

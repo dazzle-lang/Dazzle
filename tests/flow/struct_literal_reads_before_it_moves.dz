@@ -11,7 +11,7 @@ union Shape {
     Both { a: String; b: String }
 }
 
-fn main() {
+on start() {
     let s = String("hello")
     let p = Pair{ b: s.clone(), a: s }
     println!("{} {}", p.a, p.b)

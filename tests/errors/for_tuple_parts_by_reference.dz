@@ -2,7 +2,7 @@
 //
 // Each part may be copied, referred to, or written, independently.
 
-fn main() {
+on start() {
     let mut pairs = [(1, 2.5), (3, 4.5)]
     for a, &mut b in pairs {
         b += a as f64

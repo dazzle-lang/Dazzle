@@ -11,7 +11,7 @@ fn first(p: ^i32) -> i32 {
     return *p
 }
 
-fn main() {
+on start() {
     let mut n = 1
     let a = &mut n
     f(*a)

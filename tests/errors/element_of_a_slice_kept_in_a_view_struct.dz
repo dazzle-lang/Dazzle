@@ -92,7 +92,7 @@ fn what_owns_text() {
     println!("{}", e.name)
 }
 
-fn main() {
+on start() {
     a_field()
     written_over()
     a_part()

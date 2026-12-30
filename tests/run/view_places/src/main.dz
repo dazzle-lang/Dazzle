@@ -350,7 +350,7 @@ fn elsewhere() {
     println!("{}", grid[0][0])
 }
 
-fn main() {
+on start() {
     elsewhere()
     borrowed()
     lists()

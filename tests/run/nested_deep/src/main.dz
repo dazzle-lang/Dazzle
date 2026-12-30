@@ -55,7 +55,7 @@ fn count(once: &List<i32>) -> i32 {
     return n
 }
 
-fn main() {
+on start() {
     let mut once = List<i32>()
     once.push(1)
     println!("{}", count(&once))

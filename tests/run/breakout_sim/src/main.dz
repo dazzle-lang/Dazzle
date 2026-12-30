@@ -41,7 +41,7 @@ fn play(seed: u64, aim_offset: f32, frames: i32) -> Game {
     return g
 }
 
-fn main() {
+on start() {
     let fresh = Game(800, 600)
     println!("wall {} bricks, {} lives, ready {}", fresh.bricks.len(), fresh.lives, fresh.phase == Phase::Ready)
 

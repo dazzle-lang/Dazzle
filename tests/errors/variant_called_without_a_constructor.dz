@@ -31,7 +31,7 @@ union Either<T> {
     Two
 }
 
-fn main() {
+on start() {
     let _pair = Slot::Two(1, 2)
     let _one = Slot::Two(Empty{})
     let _none = Slot::Empty()

@@ -19,6 +19,7 @@
 //! | Mark | Meaning |
 //! |---|---|
 //! | `_0u` | an underscore that would read as a joint |
+//! | `_0e` | the space of an event's name, `on start` |
 //! | `_0x4e59z` | the character U+4E59 |
 //! | `_0_` | the `::` of a module's name |
 //! | `_0t` | a type follows whose name does not start with a capital |
@@ -31,7 +32,7 @@
 use std::fmt::Write as _;
 
 /// The letters after `_0` that are marks.
-const MARKS: &[char] = &['u', 'x', '_', 't', 'n', 'f', 'c'];
+const MARKS: &[char] = &['u', 'x', 'e', '_', 't', 'n', 'f', 'c'];
 
 /// What of a name's own underscores must be marked, besides those every part marks.
 #[derive(Clone, Copy, PartialEq)]
@@ -83,6 +84,8 @@ fn ordinary(name: &str) -> bool {
 fn letter(out: &mut String, c: char) {
     if c.is_ascii_alphanumeric() || c == '_' {
         out.push(c);
+    } else if c == ' ' {
+        out.push_str("_0e");
     } else {
         let _ = write!(out, "_0x{:x}z", c as u32);
     }

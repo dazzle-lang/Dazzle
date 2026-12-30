@@ -10,7 +10,7 @@ fn count(names: &List<String>) {
     println!("{}", names.len())
 }
 
-fn main() {
+on start() {
     let mut names = List<String>()
     names.push(String("a"))
     parallel {

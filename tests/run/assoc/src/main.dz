@@ -40,7 +40,7 @@ struct Registry {
     }
 }
 
-fn main() {
+on start() {
     let z = Vec2::zero()
     let v = Vec2::of(1.5, 2).doubled()
     println!("{} {} {} {}", z.x, z.y, v.x, v.y)

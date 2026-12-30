@@ -11,7 +11,7 @@ fn half(x: f32) -> f32 {
     return x * 0.5
 }
 
-fn main() {
+on start() {
     let a: u64 = 340282366920938463463374607431768211456
     let b = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_F
     let c: f32 = 1e40

@@ -62,7 +62,7 @@ fn texture(name: &str) -> Rc<Texture> {
     return Rc<Texture>(t)
 }
 
-fn main() {
+on start() {
     let mut stone = texture("a stone with a name too long to be inside the string")
     let mut s = Sound{}
     s.samples.push(1)

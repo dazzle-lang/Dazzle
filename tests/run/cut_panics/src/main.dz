@@ -1,7 +1,7 @@
 // Cutting text by bytes with an end inside a character panics, naming the line that cut
 // (spec §5.3): `é` is two bytes, and `cut_bytes(0, 2)` ends between them, where
 // `slice_bytes(0, 2)` is `null`.
-fn main() {
+on start() {
     let word = "héllo"
     println!("ok: {}", word.cut_bytes(0, 3))
     println!("{}", word.slice_bytes(0, 2) == none)

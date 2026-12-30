@@ -338,7 +338,7 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
     let dir = scratch(
         "dz_overflow",
         "[module]\nname = \"overflow\"\nsources = [\"src/**/*.dz\"]\n",
-        "fn grows(x: i32) -> bool {\n    return x + 1 > x\n}\n\nfn find(n: i32) -> i32? {\n    if n > 0 {\n        return n\n    }\n    return none\n}\n\nunsafe fn first(n: i32) -> i32 {\n    return unsafe { find(n) or unreachable }\n}\n\nunsafe fn checked(n: i32) -> i32 {\n    return find(n) or unreachable\n}\n\nfn main() {\n    let max: i32 = 2147483647\n    let small = 250u8\n    let v = find(3) or unreachable\n    let w = unsafe { find(4) or unreachable }\n    let f = unsafe { first(5) }\n    let g = unsafe { checked(6) }\n    println!(\"{} {} {} {} {} {} {}\", max + 1, grows(max), small + 10, v, w, f, g)\n}\n",
+        "fn grows(x: i32) -> bool {\n    return x + 1 > x\n}\n\nfn find(n: i32) -> i32? {\n    if n > 0 {\n        return n\n    }\n    return none\n}\n\nunsafe fn first(n: i32) -> i32 {\n    return unsafe { find(n) or unreachable }\n}\n\nunsafe fn checked(n: i32) -> i32 {\n    return find(n) or unreachable\n}\n\non start() {\n    let max: i32 = 2147483647\n    let small = 250u8\n    let v = find(3) or unreachable\n    let w = unsafe { find(4) or unreachable }\n    let f = unsafe { first(5) }\n    let g = unsafe { checked(6) }\n    println!(\"{} {} {} {} {} {} {}\", max + 1, grows(max), small + 10, v, w, f, g)\n}\n",
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
@@ -382,7 +382,7 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
     let dir = scratch(
         "dz_wrap_portable",
         "[module]\nname = \"wrap\"\nsources = [\"src/**/*.dz\"]\n",
-        "struct Counter {\n    pub n: i32\n}\n\nfn half_of_double(x: i32) -> i32 {\n    return x * 2 / 2\n}\n\nfn negate(x: i32) -> i32 {\n    return -x\n}\n\nfn top() -> u16 {\n    return 65535\n}\n\nfn spin(x: i32) -> i32 {\n    while x < 10 {}\n    return x\n}\n\nfn main() {\n    let max: i32 = 2147483647\n    let min: i32 = -2147483648\n    let w = top()\n    let mut c = Counter { n: max }\n    c.n += 1\n    let mut m = max\n    m *= 2\n    println!(\"{} {} {} {} {}\", half_of_double(max), negate(min), w * w, c.n, m)\n    println!(\"{}\", spin(10))\n    loop {\n        println!(\"once\")\n        break\n    }\n}\n",
+        "struct Counter {\n    pub n: i32\n}\n\nfn half_of_double(x: i32) -> i32 {\n    return x * 2 / 2\n}\n\nfn negate(x: i32) -> i32 {\n    return -x\n}\n\nfn top() -> u16 {\n    return 65535\n}\n\nfn spin(x: i32) -> i32 {\n    while x < 10 {}\n    return x\n}\n\non start() {\n    let max: i32 = 2147483647\n    let min: i32 = -2147483648\n    let w = top()\n    let mut c = Counter { n: max }\n    c.n += 1\n    let mut m = max\n    m *= 2\n    println!(\"{} {} {} {} {}\", half_of_double(max), negate(min), w * w, c.n, m)\n    println!(\"{}\", spin(10))\n    loop {\n        println!(\"once\")\n        break\n    }\n}\n",
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
@@ -407,7 +407,7 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
             &c[at..at + c[at..].find("\n}\n").unwrap()]
         };
         assert_eq!(body("int32_t wrap__spin(int32_t x)").matches("DZ_LOOP_ALIVE()").count(), 1);
-        assert!(!body("void wrap__main_(void)").contains("DZ_LOOP_ALIVE()"), "{mode}\n{c}");
+        assert!(!body("void wrap__on_0estart(void)").contains("DZ_LOOP_ALIVE()"), "{mode}\n{c}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -425,7 +425,7 @@ fn drops_do_not_depend_on_copy_elision() {
         eprintln!("skipping: no C compiler available");
         return;
     }
-    let source = "struct Loud {\n    pub id: i32 = 0\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nimpl Clone for Loud {\n    fn clone(&mut self, other: &Self) {\n        id = other.id\n    }\n}\n\nstruct Pair {\n    pub n:    i32 = 5\n    pub loud: Loud\n}\n\nunion Shape {\n    Empty {}\n    Holds { loud: Loud }\n}\n\nstatic KEPT: Loud = Loud{ id: 9 }\n\nfn made() -> Loud {\n    let l = Loud{ id: 5 }\n    return l\n}\n\nfn either(c: bool) -> Loud {\n    let x = Loud{ id: 6 }\n    let y = Loud{ id: 7 }\n    if c {\n        return x\n    }\n    return y\n}\n\nfn main() {\n    let a = Loud{ id: 1 }\n    let b = a\n    let p = Pair{ loud: Loud{ id: 2 } }\n    let s = Shape::Holds{ loud: Loud{ id: 3 } }\n    let c = Loud{ id: 4 }\n    let m = made()\n    let e = either(true)\n    switch s {\n        case Empty { println!(\"empty\") }\n        case Holds(&h) { println!(\"{} {} {} {} {} {} {} {}\", b.id, p.n, p.loud.id, h.loud.id, c.id, KEPT.id, m.id, e.id) }\n    }\n}\n";
+    let source = "struct Loud {\n    pub id: i32 = 0\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nimpl Clone for Loud {\n    fn clone(&mut self, other: &Self) {\n        id = other.id\n    }\n}\n\nstruct Pair {\n    pub n:    i32 = 5\n    pub loud: Loud\n}\n\nunion Shape {\n    Empty {}\n    Holds { loud: Loud }\n}\n\nstatic KEPT: Loud = Loud{ id: 9 }\n\nfn made() -> Loud {\n    let l = Loud{ id: 5 }\n    return l\n}\n\nfn either(c: bool) -> Loud {\n    let x = Loud{ id: 6 }\n    let y = Loud{ id: 7 }\n    if c {\n        return x\n    }\n    return y\n}\n\non start() {\n    let a = Loud{ id: 1 }\n    let b = a\n    let p = Pair{ loud: Loud{ id: 2 } }\n    let s = Shape::Holds{ loud: Loud{ id: 3 } }\n    let c = Loud{ id: 4 }\n    let m = made()\n    let e = either(true)\n    switch s {\n        case Empty { println!(\"empty\") }\n        case Holds(&h) { println!(\"{} {} {} {} {} {} {} {}\", b.id, p.n, p.loud.id, h.loud.id, c.id, KEPT.id, m.id, e.id) }\n    }\n}\n";
     {
         let dir = scratch(
             "dz_elided",
@@ -459,7 +459,7 @@ fn arithmetic_c_leaves_undefined_is_defined() {
     let dir = scratch(
         "dz_defined_arith",
         "[module]\nname = \"arith\"\nsources = [\"src/**/*.dz\"]\n",
-        "fn minus_one() -> i32 {\n    return -1\n}\n\nfn forty() -> i32 {\n    return 40\n}\n\nfn huge() -> f64 {\n    return 1e20\n}\n\nfn nan() -> f64 {\n    return 0.0 / 0.0\n}\n\nfn zero() -> i32 {\n    return 0\n}\n\nfn main() {\n    let min: i32 = -2147483648\n    let m8: i8 = -128\n    let neg: i8 = -1\n    println!(\"{} {} {} {}\", min / minus_one(), min % minus_one(), m8 / neg, m8 % neg)\n    println!(\"{} {} {} {}\", 1 << forty(), 1u8 << 9u8, -1 << 3, min << 1)\n    println!(\"{} {} {}\", huge() as i32, (-huge()) as i32, nan() as i32)\n    println!(\"{} {} {}\", 300.7 as u8, (-5.5) as u8, 7 / 2)\n    let mut x = 100\n    x /= minus_one()\n    x %= 7\n    println!(\"{}\", x)\n    println!(\"{}\", 10 / zero())\n}\n",
+        "fn minus_one() -> i32 {\n    return -1\n}\n\nfn forty() -> i32 {\n    return 40\n}\n\nfn huge() -> f64 {\n    return 1e20\n}\n\nfn nan() -> f64 {\n    return 0.0 / 0.0\n}\n\nfn zero() -> i32 {\n    return 0\n}\n\non start() {\n    let min: i32 = -2147483648\n    let m8: i8 = -128\n    let neg: i8 = -1\n    println!(\"{} {} {} {}\", min / minus_one(), min % minus_one(), m8 / neg, m8 % neg)\n    println!(\"{} {} {} {}\", 1 << forty(), 1u8 << 9u8, -1 << 3, min << 1)\n    println!(\"{} {} {}\", huge() as i32, (-huge()) as i32, nan() as i32)\n    println!(\"{} {} {}\", 300.7 as u8, (-5.5) as u8, 7 / 2)\n    let mut x = 100\n    x /= minus_one()\n    x %= 7\n    println!(\"{}\", x)\n    println!(\"{}\", 10 / zero())\n}\n",
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
@@ -496,7 +496,7 @@ fn unreachable_reached_panics_in_release() {
     let dir = scratch(
         "dz_unreachable_release",
         "[module]\nname = \"unreached\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn find(xs: &List<i32>, v: i32) -> usize? {\n    for i in 0..xs.len() {\n        if xs[i] == v {\n            return i\n        }\n    }\n    return none\n}\n\nfn main() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    let i = find(&xs, 99) or unreachable\n    println!(\"found {}\", i)\n}\n",
+        "fn find(xs: &List<i32>, v: i32) -> usize? {\n    for i in 0..xs.len() {\n        if xs[i] == v {\n            return i\n        }\n    }\n    return none\n}\n\non start() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    let i = find(&xs, 99) or unreachable\n    println!(\"found {}\", i)\n}\n",
     );
     for mode in ["--release", "--shipping"] {
         let out = Command::new(dz())
@@ -526,15 +526,15 @@ fn a_stack_overflow_is_a_panic() {
     // clang and GCC warn of, and the generated C is held warning-clean.
     let deep = "fn depth(n: u64) -> u64 {\n    if n == 18446744073709551615 {\n        return 0\n    }\n    let mut seen: [64]u64\n    seen[(n % 64) as usize] = n\n    let below = depth(n + 1)\n    return below + seen[((n * 7) % 64) as usize]\n}\n\n";
     let programs = [
-        ("recursion", format!("{deep}fn main() {{\n    println!(\"{{}}\", depth(0))\n}}\n")),
+        ("recursion", format!("{deep}on start() {{\n    println!(\"{{}}\", depth(0))\n}}\n")),
         (
             "large_frame",
-            "fn main() {\n    let mut big: [16777216]u64\n    big[16777215] = 5\n    println!(\"{}\", big[16777215])\n}\n".to_owned(),
+            "on start() {\n    let mut big: [16777216]u64\n    big[16777215] = 5\n    println!(\"{}\", big[16777215])\n}\n".to_owned(),
         ),
         (
             "spawned",
             format!(
-                "{deep}fn run() {{\n    println!(\"{{}}\", depth(0))\n}}\n\nfn main() {{\n    let mut t = spawn(run)\n    t.join()\n}}\n"
+                "{deep}fn run() {{\n    println!(\"{{}}\", depth(0))\n}}\n\non start() {{\n    let mut t = spawn(run)\n    t.join()\n}}\n"
             ),
         ),
         // After the thread's function has returned, in the drop of a thread-local static:
@@ -543,7 +543,7 @@ fn a_stack_overflow_is_a_panic() {
         (
             "thread_static_drop",
             format!(
-                "{deep}struct Deep {{\n    pub n: u64 = 0\n}}\n\nimpl Drop for Deep {{\n    fn drop(&mut self) {{\n        println!(\"{{}}\", depth(n))\n    }}\n}}\n\n#[thread_local]\nstatic DEEP: Deep = Deep{{}}\n\nfn run() {{\n    DEEP.n = 1\n    Time::sleep(Duration::from_millis(50))\n}}\n\nfn main() {{\n    let mut t = spawn(run)\n    t.join()\n}}\n"
+                "{deep}struct Deep {{\n    pub n: u64 = 0\n}}\n\nimpl Drop for Deep {{\n    fn drop(&mut self) {{\n        println!(\"{{}}\", depth(n))\n    }}\n}}\n\n#[thread_local]\nstatic DEEP: Deep = Deep{{}}\n\nfn run() {{\n    DEEP.n = 1\n    Time::sleep(Duration::from_millis(50))\n}}\n\non start() {{\n    let mut t = spawn(run)\n    t.join()\n}}\n"
             ),
         ),
     ];
@@ -584,7 +584,7 @@ fn a_main_that_fails_says_so_and_exits_with_1() {
         "struct Held {\n    pub n: i32\n}\n\nimpl Drop for Held {\n    fn drop(&mut self) {\n        \
          println!(\"dropped {}\", n)\n    }\n}\n\nfn number(s: &str) !-> i64 {\n    \
          return s.parse_i64() or return error(\"not a number: {}\", s)\n}\n\n\
-         fn main() !-> void {\n    let held = Held{ n: 1 }\n    \
+         on start() !-> void {\n    let held = Held{ n: 1 }\n    \
          println!(\"{}\", number(\"4\") or return)\n    println!(\"{}\", number(\"x\") or return)\n    \
          println!(\"not here {}\", held.n)\n}\n",
     );
@@ -614,7 +614,7 @@ fn a_failing_test_shows_what_it_printed() {
         "[module]\nname = \"printed\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "#[test]\nfn quiet() {\n    println!(\"nobody reads this\")\n}\n\n\
          #[test]\nfn fails() {\n    println!(\"the number was {}\", 41)\n    \
-         print!(\"no line break\")\n    panic!(\"on purpose\")\n}\n\nfn main() {}\n",
+         print!(\"no line break\")\n    panic!(\"on purpose\")\n}\n\non start() {}\n",
     );
     let out = Command::new(dz()).arg("test").arg(&dir).output().expect("failed to run dz");
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
@@ -667,7 +667,7 @@ fn a_box_of_an_abstract_base_holds_a_derived_value() {
     let dir = scratch(
         "dz_abstract_box",
         "[module]\nname = \"shapes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "struct Shape {\n    pub virtual fn area(&self) -> i32\n}\n\nstruct Square : Shape {\n    pub side: i32 = 0\n    pub name: String = String(\"a name long enough to be on the heap\")\n\n    pub override fn area(&self) -> i32 {\n        return side * side\n    }\n}\n\nimpl Drop for Square {\n    fn drop(&mut self) {\n        println!(\"drop {}\", side)\n    }\n}\n\nfn main() {\n    let mut shapes = List<Box<Shape>>()\n    shapes.push(Box<Square>(Square{ side: 3 }))\n    shapes.push(Box<Square>(Square{ side: 4 }))\n    for &s in shapes {\n        if let &x = s {\n            println!(\"{}\", x.area())\n        }\n    }\n}\n",
+        "struct Shape {\n    pub virtual fn area(&self) -> i32\n}\n\nstruct Square : Shape {\n    pub side: i32 = 0\n    pub name: String = String(\"a name long enough to be on the heap\")\n\n    pub override fn area(&self) -> i32 {\n        return side * side\n    }\n}\n\nimpl Drop for Square {\n    fn drop(&mut self) {\n        println!(\"drop {}\", side)\n    }\n}\n\non start() {\n    let mut shapes = List<Box<Shape>>()\n    shapes.push(Box<Square>(Square{ side: 3 }))\n    shapes.push(Box<Square>(Square{ side: 4 }))\n    for &s in shapes {\n        if let &x = s {\n            println!(\"{}\", x.area())\n        }\n    }\n}\n",
     );
     let out =
         Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
@@ -741,7 +741,7 @@ fn total(shapes: &List<Rc<Shape>>) -> i32 {
     return t
 }
 
-fn main() {
+on start() {
     let mut shapes = List<Rc<Shape>>()
     let sq: Rc<Shape> = Rc<Square>(Square{ side: 3 })
     let watch = Weak<Shape>(&sq)
@@ -1145,7 +1145,7 @@ fn unsupported_constructs_are_reported_not_miscompiled() {
         // that is, and without a DZ0801 it would reach C++ as a type nobody declared.
         "trait Shape {\n    fn area(&self) -> f32\n    fn cloned(&self) -> Self\n}\n\n\
          fn total(s: ^Shape) -> f32 {\n    return 0\n}\n\n\
-         fn main() {\n    println!(\"{}\", 1)\n}\n",
+         on start() {\n    println!(\"{}\", 1)\n}\n",
     )
     .unwrap();
 
@@ -1168,7 +1168,7 @@ fn runaway_instantiation_is_bounded_by_the_compiler() {
         "struct Box<T> {\n    pub v: T\n}\n\n\
          fn deeper<T>(x: T) -> i32 {\n    let b = Box<T>{ v: x }\n    \
          return deeper(b)\n}\n\n\
-         fn main() {\n    println!(\"{}\", deeper(1))\n}\n",
+         on start() {\n    println!(\"{}\", deeper(1))\n}\n",
     );
     let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1191,7 +1191,7 @@ fn a_function_is_a_value() {
         "[module]\nname = \"f\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn twice(a: i32) -> i32 {\n    return a * 2\n}\n\n\
          fn apply(f: fn(i32) -> i32, v: i32) -> i32 {\n    return f(v)\n}\n\n\
-         fn main() {\n    let g = twice\n    println!(\"{} {}\", apply(twice, 21), g(3))\n}\n",
+         on start() {\n    let g = twice\n    println!(\"{} {}\", apply(twice, 21), g(3))\n}\n",
     );
     let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -1279,7 +1279,7 @@ pub struct Tuned {
     pub c: f32 = 3
 }
 
-fn main() {
+on start() {
     let a = Vec3{ y: 2, x: 1 }
     let t = Tuned{ a: 4, c: 5 }
     println!(\"{} {} {} {} {}\", a.x, a.y, t.a, t.b, t.c)

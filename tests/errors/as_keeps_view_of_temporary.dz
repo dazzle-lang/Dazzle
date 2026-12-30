@@ -27,7 +27,7 @@ fn text_len(c: &cstr) -> usize {
     return (c as &str).byte_len
 }
 
-fn main() {
+on start() {
     let c = format!("{}-{}", 1, 2) as &cstr
     let s = Label{ text: String("label") } as &str
     let mut t: &str = "x"

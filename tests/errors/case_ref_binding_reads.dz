@@ -14,7 +14,7 @@ fn show(s: &Shape) {
     }
 }
 
-fn main() {
+on start() {
     let s = Shape::Circle{ radius: 1 }
     show(&s)
 }

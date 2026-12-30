@@ -9,6 +9,6 @@ fn one(n: i32) -> i32 {
     return more
 }
 
-fn main() {
+on start() {
     println!("{}", one(1))
 }

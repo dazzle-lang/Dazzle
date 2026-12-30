@@ -108,6 +108,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Ty::Named { sym: s, .. } if self.g.is_enum(*s) => sym_or_answer(a, b),
                     // Two plain functions, as the C pointers they are: the same function or
                     // not (spec §5.4, T-0612). The checker refuses a `view fn` and an order.
+                    // Each version of code that can be swapped has its own address for one.
+                    Ty::Fn { view: false, .. } if self.g.ws.hot => {
+                        let one = |f| Expr::call("dz_hot_fn_of", vec![Expr::cast("dz_hot_any", f)]);
+                        sym_or_answer(one(a), one(b))
+                    }
                     Ty::Fn { view: false, .. } => sym_or_answer(a, b),
                     Ty::Optional(inner)
                         if matches!(self.body.expr(rhs).kind, ExprKind::NoneOpt)

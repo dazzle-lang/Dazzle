@@ -135,7 +135,7 @@ fn label(i: i32) -> String {
     return format!("label {}", i * 10)
 }
 
-fn main() {
+on start() {
     each_pass()
     let mut xs = List<i32>()
     for i in 0..1000 {

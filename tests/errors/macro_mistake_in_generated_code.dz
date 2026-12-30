@@ -8,6 +8,6 @@ macro quarter -> expr {
     expand { halve(halve($e)) }
 }
 
-fn main() {
+on start() {
     println!("{}", quarter!(8))
 }

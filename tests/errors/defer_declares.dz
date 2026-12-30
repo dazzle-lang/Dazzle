@@ -3,7 +3,7 @@
 // `defer` runs a statement as the scope ends; a declaration there names what nothing can use, and
 // reached the C, which has no form for it (spec §10.5, T-0865). A block may declare what it needs.
 
-fn main() {
+on start() {
     defer let f = 3
     defer defer println!("late")
     defer {

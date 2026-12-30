@@ -295,7 +295,7 @@ fn fsrc(fail: bool) !-> i32 {
 /// (spec §6.5: reverse order of declaration), and the success path says it went on.
 fn exits() -> Program {
     let mut source = EXIT_DECLS.to_owned();
-    let mut main = String::from("fn main() {\n");
+    let mut main = String::from("on start() {\n");
     let mut expected = Vec::new();
     let mut n = 0;
     for (exit_name, exit) in EXITS {
@@ -486,7 +486,7 @@ fn drop_events(n: usize, own: Own, bases: Bases, fresh: bool) -> Vec<String> {
 /// Every drop shape on every inheritance shape, each value dying every way it can.
 fn drops() -> Program {
     let mut source = DROP_DECLS.to_owned();
-    let mut main = String::from("fn main() {\n");
+    let mut main = String::from("on start() {\n");
     let mut expected = Vec::new();
     let mut n = 0;
     for (own_name, own) in OWNS {
@@ -727,7 +727,7 @@ impl Way {
 /// where its new owner dies.
 fn places() -> Program {
     let mut source = PLACE_DECLS.to_owned();
-    let mut main = String::from("fn main() {\n");
+    let mut main = String::from("on start() {\n");
     let mut expected = Vec::new();
     let mut n = 0;
     for (place_name, place) in PLACES {

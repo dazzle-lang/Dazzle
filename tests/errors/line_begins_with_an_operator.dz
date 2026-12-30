@@ -3,7 +3,7 @@
 // says: write `||` at the end of the line before
 // says: write `==` at the end of the line before
 // A line that goes on with the one before it ends that one with the operator (spec §2.2).
-fn main() {
+on start() {
     let a = 1
     let b = a > 0
         && a < 9

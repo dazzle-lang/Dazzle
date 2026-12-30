@@ -15,4 +15,4 @@ impl Drop for Value {
     fn drop(&mut self) {}
 }
 
-fn main() {}
+on start() {}

@@ -39,7 +39,7 @@ fn t1408() {
     s.list.reserve(1000)
     println!("{}", w[0])
 }
-fn main() {
+on start() {
     t1403()
     t1408()
 }

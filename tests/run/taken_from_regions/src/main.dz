@@ -39,7 +39,7 @@ fn doc(i: i32) -> Doc {
     return Doc{ title: text(i), lines: make(i) }
 }
 
-fn main() {
+on start() {
     println!("pop")
     from_pop()
     println!("remove_at")

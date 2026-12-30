@@ -22,7 +22,7 @@ fn grow_and_read(xs: &mut List<i32>) kills xs@items {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     SCORES.list.push(5)
     grow_and_read(&mut SCORES.list)
 }

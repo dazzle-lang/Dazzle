@@ -197,7 +197,7 @@ fn in_parallel() {
     println!("{} {}", sum.load(), MADE.load() == DROPPED.load())
 }
 
-fn main() {
+on start() {
     moved()
     temporary()
     println!("{}", broken())

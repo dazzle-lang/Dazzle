@@ -10,7 +10,7 @@ fn any<E: Enum, T>(n: T) -> E? {
     return E::from_value(n)
 }
 
-fn main() {
+on start() {
     let a = Foot::from_value(1.0)
     let b = Foot::from_value(true)
     let c = Foot::from_value('a')

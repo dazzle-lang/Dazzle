@@ -5,7 +5,7 @@ struct Foo {
     pub n: i32 = 0
 }
 
-fn main() {
+on start() {
     let f = Foo::new()
     println!("{}", f.n)
 }

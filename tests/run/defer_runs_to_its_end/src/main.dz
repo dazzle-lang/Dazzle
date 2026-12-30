@@ -92,7 +92,7 @@ fn passes() {
     println!("passes")
 }
 
-fn main() {
+on start() {
     println!("{}", loops())
     println!("{}", failures())
     closures()

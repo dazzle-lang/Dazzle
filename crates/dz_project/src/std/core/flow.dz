@@ -1,0 +1,5 @@
+/// What `on tick` gives back: whether the program goes on (spec §3.1).
+pub enum Flow {
+    Continue
+    Stop
+}

@@ -6,7 +6,7 @@ struct P {
 
 fn show(s: &str, n: i32) {}
 
-fn main() {
+on start() {
     show("abc, 1)
     let xs = ["abc, 1]
     let p = P{ name: String("abc) }

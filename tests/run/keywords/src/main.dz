@@ -37,7 +37,7 @@ fn do(default: i32, char8_t: i32, xor_eq: i32) -> i32 {
     return default + char8_t + xor_eq
 }
 
-fn main() {
+on start() {
     let e: class = .template
     let s = explicit{ double: 4 }
     let u: operator = .delete{ friend: 7 }

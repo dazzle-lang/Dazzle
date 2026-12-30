@@ -35,6 +35,6 @@ fn on_main(f: #[main_thread] unsafe fn()) {
     }
 }
 
-fn main() {
+on start() {
     go(at_least, &Table{})
 }

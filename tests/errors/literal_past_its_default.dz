@@ -9,7 +9,7 @@ fn take(n: u64) -> u64 {
     return n
 }
 
-fn main() {
+on start() {
     let d = 3000000000
     let h = 0xDEAD_BEEF
     let low = -2147483649

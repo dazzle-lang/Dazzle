@@ -42,7 +42,7 @@ fn or_most(n: u16 = u16::MAX) -> u16 {
     return n
 }
 
-fn main() {
+on start() {
     println!("{} {}", i8::MIN, i8::MAX)
     println!("{} {}", i16::MIN, i16::MAX)
     println!("{} {}", i32::MIN, i32::MAX)

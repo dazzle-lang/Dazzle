@@ -24,7 +24,7 @@ fn make() -> [2]i32 {
     return [1, 2]
 }
 
-fn main() {
+on start() {
     let t = T{}
     println!("{} {}", pick(&t, true)[0], pick(&t, false)[0])
 

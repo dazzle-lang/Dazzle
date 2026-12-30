@@ -53,7 +53,7 @@ fn the_parent_of_a_listed_path_keeps_a_backslash() {
     let dir = scratch(
         "dz_path_backslash",
         "[module]\nname = \"slashes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        r#"fn main() {
+        r#"on start() {
     let folders = Directory::list(&Path("in")) or { return }
     for &d in folders {
         let files = Directory::list(&d) or { return }
@@ -90,7 +90,7 @@ fn eprintln_writes_to_stderr() {
     let dir = scratch(
         "dz_stderr",
         "[module]\nname = \"streams\"\nsources = [\"src/**/*.dz\"]\n",
-        "fn main() {\n    println!(\"out {}\", 1)\n    eprintln!(\"err {:x}\", 255)\n    print!(\"a\")\n    eprint!(\"b{{}}\")\n    println!(\"\")\n}\n",
+        "on start() {\n    println!(\"out {}\", 1)\n    eprintln!(\"err {:x}\", 255)\n    print!(\"a\")\n    eprint!(\"b{{}}\")\n    println!(\"\")\n}\n",
     );
     let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -116,7 +116,7 @@ fn a_build_mode_can_be_chosen_on_the_command_line() {
     let dir = scratch(
         "dz_build_modes",
         "[module]\nname = \"hello\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn main() {\n    println!(\"Hello, world!\")\n}\n",
+        "on start() {\n    println!(\"Hello, world!\")\n}\n",
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
@@ -150,7 +150,7 @@ fn dz_run_gives_the_program_what_follows_two_dashes() {
         return;
     }
     let dir = copy_fixture("hello", "dz_run_args");
-    let main = "fn main() {\n    let args = Process::args()\n    for i in 1..args.len() {\n        println!(\"[{}]\", args[i])\n    }\n}\n";
+    let main = "on start() {\n    let args = Process::args()\n    for i in 1..args.len() {\n        println!(\"[{}]\", args[i])\n    }\n}\n";
     std::fs::write(dir.join("src/main.dz"), main).unwrap();
     let out = Command::new(dz())
         .args(["run", dir.to_str().unwrap(), "--", "--release", "two words", "--", ""])
@@ -219,7 +219,7 @@ fn a_failing_test_is_reported_and_does_not_stop_the_rest() {
     }
     let source = "#[test]\nfn passes() {}\n\n\
                   #[test]\nfn fails() {\n    panic!(\"deliberately broken\")\n}\n\n\
-                  #[test]\nfn also_passes() {}\n\nfn main() {}\n";
+                  #[test]\nfn also_passes() {}\n\non start() {}\n";
     let dir = scratch(
         "dz_test_failing",
         "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
@@ -254,7 +254,7 @@ fn dz_bench_times_the_projects_benchmarks() {
     let source = "fn work(n: i32) -> i32 {\n    let mut t = 0\n    let mut i = 0\n    \
                   while i < n {\n        t += i\n        i += 1\n    }\n    return t\n}\n\n\
                   #[bench]\nfn adding() {\n    blackbox(work(blackbox(64)))\n}\n\n\
-                  fn main() {\n    println!(\"{}\", work(4))\n}\n";
+                  on start() {\n    println!(\"{}\", work(4))\n}\n";
     let dir =
         scratch("dz_bench_smoke", "[module]\nname = \"b\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n", source);
     let out = Command::new(dz())
@@ -366,7 +366,7 @@ fn a_crash_is_said() {
         "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
          std = { open = true }\n",
         "fn poke() -> i32 {\n    unsafe {\n        let p: ^i32 = 16 as usize as ^i32\n        \
-         return p^\n    }\n}\n\nfn main() {\n    println!(\"before\")\n    \
+         return p^\n    }\n}\n\non start() {\n    println!(\"before\")\n    \
          println!(\"{}\", poke())\n}\n\n#[test]\nfn t() {\n    assert(poke() == 3)\n}\n",
     );
     let what = if cfg!(windows) { "access violation" } else { "(signal 1" };
@@ -400,7 +400,7 @@ fn process_flush_sends_out_what_was_printed() {
         "dz_flush",
         "[module]\nname = \"flushes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         concat!(
-            "fn main() {\n    println!(\"first\")\n    print!(\"sec\")\n    println!(\"ond\")\n",
+            "on start() {\n    println!(\"first\")\n    print!(\"sec\")\n    println!(\"ond\")\n",
             "    Process::flush()\n    let args = Process::args()\n    let go = Path(args[1])\n",
             "    for _ in 0..6000 {\n        if go.exists() { break }\n",
             "        Time::sleep(Duration::from_millis(10))\n    }\n    println!(\"last\")\n}\n"

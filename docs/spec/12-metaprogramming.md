@@ -36,7 +36,7 @@ macro max -> expr {
     }
 }
 
-fn main() {
+on start() {
     let v = max!(3, 7)
     println!("{}", v)
 }
@@ -227,7 +227,7 @@ macro twice -> stmt {
     }
 }
 
-fn main() {
+on start() {
     let n = 10
     twice! {
         println!("n is {}", n)   // the caller's `n`, not the expansion's
@@ -326,7 +326,7 @@ macro point -> decl {
 #point Vec3(x, y, z)
 #point Origin          // error[DZ0604]: "a point needs its fields", reported at `Origin`
 
-fn main() {}
+on start() {}
 ```
 
 **A diagnostic points where its code was written.** (D-0079)
@@ -556,7 +556,7 @@ is.
 
 **Attributes this specification describes but the compiler does not build yet** are errors
 that say so (DZ0316), rather than being accepted and doing nothing: `#[align(n)]`,
-`#[packed]`, `#[deprecated(…)]`, `#[derive(…)]` (§12), `#[persist]` (§17.6) and `#[raw]` (§7.5). Conditional compilation is `#if` (§12.10), not an attribute.
+`#[packed]`, `#[deprecated(…)]`, `#[derive(…)]` (§12) and `#[raw]` (§7.5). Conditional compilation is `#if` (§12.10), not an attribute.
 
 ## 12.9 Format strings
 
@@ -674,7 +674,7 @@ impl Format for Point {
     }
 }
 
-fn main() {
+on start() {
     let position = Point{ x: 1.5, y: -2 }
     println!("at {}", position)        // "at (1.5, -2)"
     println!("[{:12}]", position)      // "[(1.5, -2)   ]"
@@ -757,7 +757,7 @@ log_warn!("no save to load")     // on standard error: warn: no save to load (sr
       Log::stderr(level, text, at)
   }
 
-  fn main() {
+  on start() {
       Log::set_sink(to_console)
       log_info!("ready")
   }

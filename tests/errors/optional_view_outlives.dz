@@ -30,7 +30,7 @@ fn from_made(a: &i32) -> &i32 in a {
     return sure(made(a + 0))
 }
 
-fn main() {
+on start() {
     let zero = 0
     let mut f: (&i32)? = none
     {

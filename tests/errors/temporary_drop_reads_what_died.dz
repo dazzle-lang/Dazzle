@@ -62,4 +62,4 @@ fn in_a_switch(t: &mut String) kills t {
     }
 }
 
-fn main() {}
+on start() {}

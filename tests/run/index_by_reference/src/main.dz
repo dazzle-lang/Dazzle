@@ -11,7 +11,7 @@ struct Grid {
     }
 }
 
-fn main() {
+on start() {
     let xs = [10, 20, 30, 40]
     let order = [3, 0, 2]
     for i in &order {

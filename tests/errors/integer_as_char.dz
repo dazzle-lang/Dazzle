@@ -6,7 +6,7 @@ fn id(x: u32) -> u32 {
     return x
 }
 
-fn main() {
+on start() {
     let mut s = String::from("")
     s.push(id(0xD800) as char)
     s.push(id(0x110000) as char)

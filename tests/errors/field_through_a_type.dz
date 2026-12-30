@@ -8,7 +8,7 @@ struct Hero {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", Hero::hp)
     println!("{}", Hero::hp())
 }

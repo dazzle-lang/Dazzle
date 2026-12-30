@@ -93,7 +93,7 @@ fn twice(x: i32) -> i32 {
     }
 }
 
-fn main() {
+on start() {
     println!("{} {} {}", number(3, 3), text("Quit"), truth(true))
     println!("{} {}", twice(4), Holds{ n: 4 }.kind())
 }

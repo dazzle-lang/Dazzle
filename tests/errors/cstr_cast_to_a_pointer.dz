@@ -15,6 +15,6 @@ fn go(text: ^cstr, borrowed: &cstr) {
     println!("{}", unsafe { bytes^ })
 }
 
-fn main() {
+on start() {
     go("a", "b")
 }

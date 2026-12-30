@@ -32,7 +32,7 @@ fn by_a_macro_before(mut list: List<i32>) -> Pair {
     return read_first!(list, r)
 }
 
-fn main() {
+on start() {
     let mut list = List<i32>()
     list.push(1)
     list.push(2)

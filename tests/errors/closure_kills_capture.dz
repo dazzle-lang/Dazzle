@@ -9,7 +9,7 @@ fn each(xs: &List<i32>, f: view fn(i32)) {
     }
 }
 
-fn main() {
+on start() {
     let xs = List<i32>()
     let mut ys = List<i32>()
     each(&xs, fn(x) { ys.push(x) })

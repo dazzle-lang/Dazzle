@@ -14,7 +14,7 @@ const MANIFEST: &str = "[module]\nname = \"stamped\"\nsources = [\"src/**/*.dz\"
                         [dependencies]\nstd = { open = true }\n\n[build]\noutput = \"executable\"\n";
 
 /// A program with one warning, `unused`, so a skipped build can be seen to print it again.
-const MAIN: &str = "fn main() {\n    let unused = 1\n    println!(\"one\")\n}\n";
+const MAIN: &str = "on start() {\n    let unused = 1\n    println!(\"one\")\n}\n";
 
 fn project(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("dz_stamp_{name}_{}", std::process::id()));
@@ -278,7 +278,7 @@ fn with_library(name: &str) -> PathBuf {
     std::fs::write(dir.join("value.h"), "#define VALUE 1\n").unwrap();
     let source = "#include \"tally.h\"\n#include \"value.h\"\nint tally(void) { return VALUE; }\n";
     std::fs::write(dir.join("tally.c"), source).unwrap();
-    let main = "fn main() {\n    println!(\"{}\", tally::tally())\n}\n";
+    let main = "on start() {\n    println!(\"{}\", tally::tally())\n}\n";
     std::fs::write(dir.join("src/main.dz"), main).unwrap();
     dir
 }
@@ -357,7 +357,7 @@ fn a_header_edited_after_it_is_read_is_read_again() {
     std::fs::write(dir.join("tally.c"), "int tally(void) { return 1; }\n").unwrap();
     std::fs::write(
         dir.join("src/main.dz"),
-        "fn main() {\n    println!(\"{}\", tally::tally())\n}\n",
+        "on start() {\n    println!(\"{}\", tally::tally())\n}\n",
     )
     .unwrap();
     let (sh, cmd) = edits("value.h");
@@ -396,7 +396,7 @@ fn a_build_stopped_half_way_is_finished_by_the_next() {
     let write = |n: u128| {
         std::fs::write(dir.join("tally.c"), format!("int tally(void) {{ return {n}; }}\n"))
             .unwrap();
-        let main = format!("fn main() {{\n    println!(\"{{}} {n}\", tally::tally())\n}}\n");
+        let main = format!("on start() {{\n    println!(\"{{}} {n}\", tally::tally())\n}}\n");
         std::fs::write(dir.join("src/main.dz"), main).unwrap();
     };
     std::fs::write(dir.join("tally.h"), "int tally(void);\n").unwrap();
@@ -461,7 +461,7 @@ fn a_changed_lockfile_builds_again() {
         format!("std = {{ open = true }}\ngreet = {{ git = \"{url}\", version = \"1.0.0\" }}");
     let manifest = MANIFEST.replace("std = { open = true }", &dep);
     std::fs::write(dir.join("dazzle.toml"), manifest).unwrap();
-    let main = "fn main() {\n    println!(\"{}\", greet::hello())\n}\n";
+    let main = "on start() {\n    println!(\"{}\", greet::hello())\n}\n";
     std::fs::write(dir.join("src/main.dz"), main).unwrap();
     assert_eq!(String::from_utf8_lossy(&dz(&dir, &["run"], &[]).stdout).trim(), "1");
     assert!(skipped(&dz(&dir, &["build"], &[])));
@@ -552,10 +552,10 @@ fn a_folder_with_brackets_in_its_name_builds() {
         std::fs::write(dir.join("dazzle.toml"), &manifest).unwrap();
         std::fs::write(
             dir.join("src/main.dz"),
-            "fn main() {\n    println!(\"{}\", one::one())\n}\n",
+            "on start() {\n    println!(\"{}\", one::one())\n}\n",
         )
         .unwrap();
-        std::fs::write(dir.join("src/not_this.dz"), "fn main( {").unwrap();
+        std::fs::write(dir.join("src/not_this.dz"), "on start( {").unwrap();
         std::fs::write(dir.join("vendor/one.h"), "int one(void);\n").unwrap();
         std::fs::write(dir.join("vendor/one.c"), format!("int one(void) {{ return {n}; }}\n"))
             .unwrap();

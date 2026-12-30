@@ -39,7 +39,7 @@ impl Grown for V {
         return V{ s: s }
     }
 }
-fn main() {
+on start() {
     let mut k = 3
     let a = W{ s: &mut k, mine: 4 }
     let b = a.twice()

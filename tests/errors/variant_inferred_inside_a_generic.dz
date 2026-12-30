@@ -11,7 +11,7 @@ fn wrap<T>(x: T) -> Choice<T> in x@home {
     return Choice::One{ value: x }
 }
 
-fn main() {
+on start() {
     let cs = [wrap(1), wrap(2), Choice<i32>::Neither]
     let mut total = 0
     for c in cs {

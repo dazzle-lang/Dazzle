@@ -51,7 +51,7 @@ fn a_bad_position_panics_at_the_callers_line() {
         let dir = scratch(
             &format!("dz_bad_position_{name}"),
             "[module]\nname = \"position\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-            &format!("fn main() {{\n    {setup}\n    {call}\n}}\n"),
+            &format!("on start() {{\n    {setup}\n    {call}\n}}\n"),
         );
         let out = Command::new(dz())
             .args(["run", dir.to_str().unwrap(), "--debug"])
@@ -74,7 +74,7 @@ fn line_directives_name_files_a_debugger_can_open() {
     let dir = scratch(
         "dz_debug_lines",
         "[module]\nname = \"lines\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn main() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    println!(\"{}\", xs.len())\n}\n",
+        "on start() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    println!(\"{}\", xs.len())\n}\n",
     );
     // The copies are in the cache every project shares (T-0182), which this test puts in
     // its own folder.
@@ -115,7 +115,7 @@ fn line_directives_name_sources_by_their_full_path() {
     let dir = scratch(
         "dz_named_paths",
         "[module]\nname = \"named\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
-        "fn main() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    println!(\"{}\", xs.len())\n}\n",
+        "on start() {\n    let mut xs = List<i32>()\n    xs.push(1)\n    println!(\"{}\", xs.len())\n}\n",
     );
     // As the current directory reports it: macOS reaches its temporary directory through a
     // link. (Not on Windows, where this adds a `\\?\` prefix no current directory has.)
@@ -161,7 +161,7 @@ fn middle(xs: &List<i32>) -> i32 {
     return a + b
 }
 
-fn main() {
+on start() {
     let mut xs = List<i32>()
     xs.push(1)
     for i in 0..2 {
@@ -192,7 +192,7 @@ fn main() {
         [
             "  traced::deepest at src/main.dz:3",
             "  traced::middle at src/main.dz:8",
-            "  traced::main at src/main.dz:17",
+            "  traced::on start at src/main.dz:17",
         ],
         "{debug}"
     );
@@ -219,7 +219,8 @@ fn generated_c_carries_line_directives_back_to_dazzle() {
     // it took the previous function's last, `std`'s as often as not, and a C compiler's
     // word on the function as a whole pointed there (T-0458).
     let lines: Vec<&str> = c.lines().collect();
-    let main = lines.iter().position(|l| l.contains("hello__main_(void) {")).expect("main in C");
+    let main =
+        lines.iter().position(|l| l.contains("hello__on_0estart(void) {")).expect("main in C");
     assert!(
         lines[main - 1].starts_with("#line ") && lines[main - 1].contains("main.dz"),
         "main's signature has no #line of its own:\n{}",

@@ -282,7 +282,7 @@ fn relocation() {
 }
 
 #[main_thread]
-fn main() {
+on start() {
     relocation()
     lifetimes()
     references()

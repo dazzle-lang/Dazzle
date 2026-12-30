@@ -7,7 +7,7 @@
 // again with the runtime's fallback for a C++ library without `std::to_chars` for floats,
 // and holds it to the same output.
 
-fn main() {
+on start() {
     let zero = 0.0
 
     println!("{}", 1.0)

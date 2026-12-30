@@ -89,7 +89,7 @@ fn owned_value() {
     println!("still held by the mutex")
 }
 
-fn main() {
+on start() {
     single_thread()
     owned_value()
     native::run_workers(work, WORKERS)

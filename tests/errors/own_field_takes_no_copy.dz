@@ -11,7 +11,7 @@ impl Drop for Buffer {
     fn drop(&mut self) {}
 }
 
-fn main() {
+on start() {
     let mut a = Buffer{}
     let b = Buffer{ data: a.data }           // a's pointer, in a second owner
     let mut c = Buffer{ data: null }

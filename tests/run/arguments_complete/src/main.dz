@@ -202,7 +202,7 @@ fn indexes() {
     println!("= {}", [texts[0].clone(), texts[1].clone()][say(1) as usize])
 }
 
-fn main() {
+on start() {
     later_reads()
     earlier_reads()
     defaults()

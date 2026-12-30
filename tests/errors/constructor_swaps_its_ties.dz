@@ -26,7 +26,7 @@ fn text(n: i32) -> String {
     return format!("text number {}, long enough to be on the heap", n)
 }
 
-fn main() {
+on start() {
     let x = text(1)
     let mut r: &str = ""
     {

@@ -26,7 +26,7 @@ fn set_second(rows: &mut []&str) {
     }
 }
 
-fn main() {
+on start() {
     let names = ["ana", "rui", "eva"]
     println!("{} {} {}", count(&names), first(&names), first(names[3..]))
     sizes(names[..])

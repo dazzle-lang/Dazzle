@@ -86,7 +86,7 @@ fn copied() -> String {
     return s.clone()
 }
 
-fn main() {
+on start() {
     println!("{} {}", wide().x, (wide_or_not() or {
         Wide{}
     }).x)

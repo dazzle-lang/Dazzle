@@ -5,4 +5,4 @@ fn find(xs: &List<i32>, want: i32) -> usize? {
     return None
 }
 
-fn main() {}
+on start() {}

@@ -22,7 +22,7 @@ fn long(n: i32) -> Named {
     return Named{ name: format!("a name too long to be kept inline, number {}", n) }
 }
 
-fn main() {
+on start() {
     let mut o: Named? = long(1)
     if let &mut p = o {
         p = long(2)

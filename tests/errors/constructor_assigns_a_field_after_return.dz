@@ -20,7 +20,7 @@ struct Holder {
     }
 }
 
-fn main() {
+on start() {
     let h = Holder(true)
     println!("{}", h.inner.n)
 }

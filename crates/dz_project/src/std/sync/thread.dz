@@ -93,7 +93,7 @@ pub fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread {
 }
 
 #if OS_WEB {
-    // A page's threads are Web Workers made before `main`, one more than its cores and four
+    // A page's threads are Web Workers made before `on start`, one more than its cores and four
     // more (T-0503): a thread past them is refused rather than left waiting for one.
     const NO_THREAD: &str = "every Web Worker the page made for threads is in use"
 } #else {

@@ -12,7 +12,7 @@ impl Eq for Cell {
     }
 }
 
-fn main() {
+on start() {
     let mut cells = List<Cell>()
     cells.push(Cell{ x: 1 })
     cells.push(Cell{ x: 2 })

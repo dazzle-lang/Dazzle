@@ -27,7 +27,7 @@ fn start() {
     t.join()
     u.join()
 }
-fn main() {
+on start() {
     start()
 }
 "#,
@@ -74,7 +74,7 @@ fn start() {
     }
     fill(&mut alone)
 }
-fn main() {
+on start() {
     start()
 }
 "#,
@@ -124,7 +124,7 @@ fn start() {
     let mut alone = List<i32>()
     fill(&mut alone)
 }
-fn main() {
+on start() {
     start()
 }
 "#,
@@ -178,7 +178,7 @@ fn start() {
         age(&mut v.units)
     }
 }
-fn main() {
+on start() {
     start()
 }
 "#,
@@ -222,7 +222,7 @@ fn start() {
     let mut alone = List<i32>()
     alone.push(1)
 }
-fn main() {
+on start() {
     start()
 }
 "#,
@@ -265,7 +265,7 @@ fn start() {
     second.push(2)
     both(&mut first, &mut second)
 }
-fn main() {
+on start() {
     start()
 }
 "#,

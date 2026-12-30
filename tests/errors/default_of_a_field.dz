@@ -13,7 +13,7 @@ struct Outer {
     pub inner: Sealed
 }
 
-fn main() {
+on start() {
     let o: Outer
     println!("{}", o.inner.n)
 }

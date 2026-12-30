@@ -45,7 +45,7 @@ fn pair(t: (i32, i32), b: i32) -> i32 {
     return t.0 * 100 + t.1 * 10 + b
 }
 
-fn main() {
+on start() {
     let mut a = nums(3)
     println!("{}", plain(a[2], add(&mut a)))
 

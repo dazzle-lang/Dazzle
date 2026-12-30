@@ -25,6 +25,6 @@ fn start() {
     t.join()
 }
 
-fn main() {
+on start() {
     start()
 }

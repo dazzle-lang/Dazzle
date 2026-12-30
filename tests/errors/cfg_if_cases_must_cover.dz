@@ -8,7 +8,7 @@ enum Step {
     Stop
 }
 
-fn main() {
+on start() {
     let s = Step::Go
     switch s {
         case Go {}

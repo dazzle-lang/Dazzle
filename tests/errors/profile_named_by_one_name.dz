@@ -2,7 +2,7 @@
 //
 // `#profile` takes one name, in brackets, before its block (spec §16.7).
 
-fn main() {
+on start() {
     #profile {
         println!("none")
     }

@@ -132,7 +132,7 @@ fn collected(t: &Triangle, q: &Square, n: i32) -> List<String> {
     return names
 }
 
-fn main() {
+on start() {
     let t = Triangle{ size: 2 }
     let small = Square{ size: 1 }
     let big = Square{ size: 5 }

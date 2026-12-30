@@ -23,4 +23,4 @@ impl Shown for i32 {
     }
 }
 
-fn main() {}
+on start() {}

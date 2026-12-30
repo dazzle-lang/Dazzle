@@ -11,6 +11,6 @@ fn nest<T: Clone>(x: T, n: i32) -> i32 {
     return nest([x], n - 1)
 }
 
-fn main() {
+on start() {
     println!("{}", nest(1, 3))
 }

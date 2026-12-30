@@ -61,7 +61,7 @@ impl Doubled for Pair<i32> {
     }
 }
 
-fn main() {
+on start() {
     println!("{}", Node::a().c() + Node::b())
     println!("{}", Pair<i32>::of(1).doubled().a)
     println!("{}", Side::Left.flip() == Side::Left)

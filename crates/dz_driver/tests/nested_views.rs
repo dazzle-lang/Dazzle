@@ -137,7 +137,7 @@ struct B<T> { pub p: Box<T> }
 fn big() -> String { return format!("a text longer than any kept in place {}", MORE) }
 fn eat(s: String) { println!("{}", s) }
 fn grow(s: &mut String) kills s { s.push_str(MORE) }
-fn main() {}
+on start() {}
 "#;
 
 /// A function per nest and end, held by a local, a `&mut` parameter or `self` in turn.

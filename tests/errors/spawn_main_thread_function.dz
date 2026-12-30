@@ -9,7 +9,7 @@ fn work(n: u64) {
     FRAME_COUNT += n
 }
 
-fn main() {
+on start() {
     let mut t = spawn(work, 1)
     t.join()
 }

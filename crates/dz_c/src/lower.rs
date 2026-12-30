@@ -655,7 +655,7 @@ impl Lower<'_, '_> {
     fn root_of_a_run(&self, owner: &BodyOwner) -> bool {
         let BodyOwner::Fn(s) = owner else { return false };
         let sym = self.g.res.symbol(*s);
-        (sym.module == self.g.ws.root && sym.name == "main")
+        (sym.module == self.g.ws.root && sym.name.starts_with(dz_ast::EVENT))
             || self.g.table.tests.contains(s)
             || self.g.table.benches.contains(s)
     }
@@ -1362,18 +1362,27 @@ impl<'g, 'a> Lower<'g, 'a> {
                 .map
                 .try_get(body.file)
                 .map_or(0, |f| f.location(body.span.start as usize).line);
-            let enter = vec![
-                Stmt::Decl {
-                    ty: "dz_trace_frame".to_owned(),
-                    name: "dz_tf".to_owned(),
-                    init: Some(Expr::raw(format!("{{&{site}, dz_trace_top, {line}}}"))),
-                },
-                Stmt::Expr(Expr::raw("dz_trace_top = &dz_tf")),
-            ];
+            // Where the runtime is a library of its own (`hot.rs`) the thread's top is asked for
+            // once: each ask is a call into that library.
+            let top = if self.g.ws.hot { "(*dz_tt)" } else { "dz_trace_top" };
+            let mut enter = Vec::new();
+            if self.g.ws.hot {
+                enter.push(Stmt::Decl {
+                    ty: "dz_trace_frame** const".to_owned(),
+                    name: "dz_tt".to_owned(),
+                    init: Some(Expr::call("dz_trace_here", vec![])),
+                });
+            }
+            enter.push(Stmt::Decl {
+                ty: "dz_trace_frame".to_owned(),
+                name: "dz_tf".to_owned(),
+                init: Some(Expr::raw(format!("{{&{site}, {top}, {line}}}"))),
+            });
+            enter.push(Stmt::Expr(Expr::raw(format!("{top} = &dz_tf"))));
             wrap_exits(
                 &mut stmts,
                 enter,
-                &Expr::raw("dz_trace_top = dz_tf.prev"),
+                &Expr::raw(format!("{top} = dz_tf.prev")),
                 "dz_tr_r",
                 ret.as_deref(),
             );

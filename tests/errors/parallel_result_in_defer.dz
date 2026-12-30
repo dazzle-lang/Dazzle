@@ -10,7 +10,7 @@ fn note(n: i32) {
     println!("{}", n)
 }
 
-fn main() {
+on start() {
     defer parallel {
         let n = six()
         note(1)

@@ -305,7 +305,7 @@ fn renamed() -> usize {
     return length(&third) + length(&fourth.mark) + length(&fifth.mark)
 }
 
-fn main() {
+on start() {
     println!("lent {}", lent())
     println!("traited {}", traited())
     println!("numbers {}", gathered<i32>(1, 30))

@@ -90,7 +90,7 @@ fn apart(lines: &Rc<List<String>>) {
     }
 }
 
-fn main() {
+on start() {
     let mut lines = Rc<List<String>>(List<String>())
     if let &mut xs = lines {
         xs.push(String("one"))

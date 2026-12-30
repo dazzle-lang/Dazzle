@@ -12,7 +12,7 @@ fn unit() -> Box<Unit> {
     return Box<Unit>(Unit{ hp: 1, name: String("a name too long to be kept in place") })
 }
 
-fn main() {
+on start() {
     let mut units = List<Box<Unit>>()
     units.push(unit())
     units.push(unit())

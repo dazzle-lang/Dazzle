@@ -7,6 +7,6 @@ macro twice -> expr {
     expand { $a * 2 }
 }
 
-fn main() {
+on start() {
     println!("{}", 1 + twice!)
 }

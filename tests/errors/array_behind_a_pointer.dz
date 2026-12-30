@@ -37,7 +37,7 @@ fn of_a_list(q: ^List<i32>) {
     }
 }
 
-fn main() {
+on start() {
     let mut xs = [1, 2]
     write(&mut xs)
     clear(&mut xs)

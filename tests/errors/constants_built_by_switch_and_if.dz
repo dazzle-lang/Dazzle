@@ -26,7 +26,7 @@ const NAME: const &str = switch MODE {
 const MODE: Step = Step::Stop
 const LIMIT = 4
 
-fn main() {
+on start() {
     let c = Config{}
     println!("{} {} {}", c.level, c.name, scaled(1))
 }

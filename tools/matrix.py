@@ -492,7 +492,7 @@ def program(t, ops):
                 want.append(pre + text(x))
             else:
                 want.append(pre + x)
-    src.append("fn main() {\n%s}\n" % "".join(mains))
+    src.append("on start() {\n%s}\n" % "".join(mains))
     text_ = "".join(src)
     if t in ("box", "rc"):
         text_ = text_.replace("(%s)?" % ty, ty).replace("return none", "return null").replace("= none", "= null")

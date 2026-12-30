@@ -19,7 +19,7 @@ fn total(n: &Node) -> i32 {
     return v
 }
 
-fn main() {
+on start() {
     let mut head = node(1, node(2, node(3, null)))
     if let &n = head {
         println!("{}", total(&n))

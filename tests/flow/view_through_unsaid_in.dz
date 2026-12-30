@@ -73,7 +73,7 @@ fn said(world: &mut World) kills world.actors[*].pack@items, world.boss.pack@ite
     hero.hp -= 1
 }
 
-fn main() {
+on start() {
     let mut w = World{ actors: List<Actor>(), boss: Boss{ pack: List<i32>(), minion: Minion{ pack: List<i32>() } } }
     w.actors.push(Actor{ hp: 3, pack: List<i32>() })
     w.actors[0].pack.push(7)

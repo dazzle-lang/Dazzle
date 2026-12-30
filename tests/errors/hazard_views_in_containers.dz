@@ -12,7 +12,7 @@ union Shape {
     Square { side: f32 }
 }
 
-fn main() {
+on start() {
     let mut m = HashMap<i32, String>()
     m.insert(1, String::from("one, a value past fifteen bytes"))
     let v = m.get(&1) or return

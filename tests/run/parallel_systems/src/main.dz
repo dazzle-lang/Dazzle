@@ -98,7 +98,7 @@ fn speeds(f: fn(w: &World) -> f64, w1: &World, w2: &World, scale: f64) -> f64 {
     return a + b
 }
 
-fn main() {
+on start() {
     let mut other = World()
     for i in 0..10 {
         other.bodies.push(Body{ x: 0.0, speed: i as f64, trail: List<f64>() })

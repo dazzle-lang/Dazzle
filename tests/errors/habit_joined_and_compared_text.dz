@@ -2,7 +2,7 @@
 // says: two texts are joined into a new one by `format!("{}{}", a, b)`
 // says: compare the text in it: `name.as_str()` is a `&str`
 // Texts joined with `+` and compared with a literal, as other languages do (spec §5.3, §12.9).
-fn main() {
+on start() {
     let name = String("key")
     let line = name.repeat(3) + "b"
     let more = "a" + name

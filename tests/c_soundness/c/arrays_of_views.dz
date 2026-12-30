@@ -20,6 +20,6 @@ fn it_is_returned(p: ^mut c::Obj) -> Refs in p {
     return Refs{ raw: [p, p], ns: [&n, &n] }
 }
 
-fn main() {
+on start() {
     println!("{}", a_part_of_it_dies())
 }

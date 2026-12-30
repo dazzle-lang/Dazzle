@@ -67,7 +67,7 @@ fn release_block(ptr: ^mut void, _index: i32) kills ptr {
     }
 }
 
-fn main() {
+on start() {
     use_statics(10)
     native::run_worker(use_statics, 20)
     native::run_worker(use_statics, 30)

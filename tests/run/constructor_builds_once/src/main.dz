@@ -59,7 +59,7 @@ struct Box1<T> {
     }
 }
 
-fn main() {
+on start() {
     println!("pair")
     {
         let _p = Pair()

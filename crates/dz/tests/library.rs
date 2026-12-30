@@ -299,10 +299,10 @@ fn a_struct_that_crosses_keeps_no_arena() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A library's `main` runs in its init, which gives C nothing, so it cannot fail (spec §3.1): what
-/// it failed with was thrown away.
+/// A library's `on start` runs in its init, which gives C nothing, so it cannot fail or make a
+/// state, and nothing would call an `on tick` (spec §3.1).
 #[test]
-fn a_library_s_main_cannot_fail() {
+fn a_library_s_on_start_cannot_fail() {
     let dir = std::env::temp_dir().join(format!("dz_library_main_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
@@ -313,9 +313,15 @@ fn a_library_s_main_cannot_fail() {
         std::fs::write(dir.join("src/main.dz"), main).unwrap();
         Command::new(dz()).arg("check").arg(&dir).output().unwrap()
     };
-    let o = check("fn main() !-> void {\n    return error(\"no\")\n}\n");
-    assert!(!o.status.success() && said(&o).contains("DZ0546"), "{}", said(&o));
-    let o = check("fn main() {}\n");
+    for wrong in [
+        "on start() !-> void {\n    return error(\"no\")\n}\n",
+        "on start() -> i32 {\n    return 1\n}\n",
+        "on start() {}\n\non tick() -> Flow {\n    return .Stop\n}\n",
+    ] {
+        let o = check(wrong);
+        assert!(!o.status.success() && said(&o).contains("DZ0938"), "{}", said(&o));
+    }
+    let o = check("on start() {}\n");
     assert!(o.status.success(), "{}", said(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -368,7 +374,7 @@ fn a_library_built_already_is_linked_by_name() {
     std::fs::create_dir_all(game.join("src")).unwrap();
     std::fs::write(
         game.join("src/main.dz"),
-        "fn main() {\n    engine::engine_init()\n    println!(\"{}\", engine::engine_twice(21))\n}\n",
+        "on start() {\n    engine::engine_init()\n    println!(\"{}\", engine::engine_twice(21))\n}\n",
     )
     .unwrap();
     let manifest = |lib: &str| {
@@ -420,7 +426,7 @@ fn the_cxx_flag_names_the_cpp_compiler() {
     )
     .unwrap();
     std::fs::write(dir.join("vendor/one.cpp"), "extern \"C\" int one() { return 1; }\n").unwrap();
-    std::fs::write(dir.join("src/main.dz"), "fn main() {\n    println!(\"built\")\n}\n").unwrap();
+    std::fs::write(dir.join("src/main.dz"), "on start() {\n    println!(\"built\")\n}\n").unwrap();
     let run = |more: &[&str]| {
         let mut c = Command::new(dz());
         c.arg("run").arg(&dir).args(["--cc", &cc]).args(more).env_remove("DZ_CXX");

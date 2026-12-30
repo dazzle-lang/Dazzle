@@ -47,14 +47,14 @@ fn fmt_with_no_file_takes_the_project() {
     std::fs::create_dir_all(&dir).unwrap();
     assert!(dz(&["new", "."], &dir).status.success());
     let main = dir.join("src/main.dz");
-    std::fs::write(&main, "fn main(){\nprintln!(\"hi\")\n}\n").unwrap();
+    std::fs::write(&main, "on start(){\nprintln!(\"hi\")\n}\n").unwrap();
 
     let out = dz(&["fmt", "--check"], &dir);
     assert!(!out.status.success(), "an unformatted project passed `dz fmt --check`");
     assert!(String::from_utf8_lossy(&out.stdout).contains("main.dz"));
     let out = dz(&["fmt"], &dir);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert_eq!(std::fs::read_to_string(&main).unwrap(), "fn main() {\n    println!(\"hi\")\n}\n");
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "on start() {\n    println!(\"hi\")\n}\n");
     assert!(dz(&["fmt", "--check"], &dir).status.success());
 
     let out = dz(&["fmt"], &dir.join("src"));

@@ -152,7 +152,7 @@ fn copies_go_to_the_heap() {
     println!("grown {} {} {}", kept.list[100], kept.text, last)
 }
 
-fn main() {
+on start() {
     grown_containers()
     interleaved()
     copies_go_to_the_heap()

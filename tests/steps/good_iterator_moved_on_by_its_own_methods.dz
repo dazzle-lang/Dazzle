@@ -34,4 +34,4 @@ struct Bag<T> {
     }
 }
 
-fn main() {}
+on start() {}

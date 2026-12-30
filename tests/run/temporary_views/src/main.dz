@@ -154,7 +154,7 @@ fn past_it() {
     println!("small {}", small)
 }
 
-fn main() {
+on start() {
     boxes()
     within_a_statement()
     past_it()

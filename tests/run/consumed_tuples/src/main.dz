@@ -116,7 +116,7 @@ fn by_reference() {
     }
 }
 
-fn main() {
+on start() {
     eaten()
     kept()
     stopped()

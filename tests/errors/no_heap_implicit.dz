@@ -147,4 +147,4 @@ fn an_argument_given() -> i32 {
     return defaulted(2) + defaulted_first(1)
 }
 
-fn main() {}
+on start() {}

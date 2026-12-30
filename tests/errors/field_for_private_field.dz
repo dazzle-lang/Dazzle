@@ -26,7 +26,7 @@ fn names<T>(_x: &T) {
     }
 }
 
-fn main() {
+on start() {
     let h = Hidden()
     println!("{}", h.count())
     names(&h)

@@ -70,7 +70,7 @@ fn touch() -> i32 {
     return COUNT.bump()
 }
 
-fn main() {
+on start() {
     println!("{} {} {} {}", COUNT.hits, COUNT.name, TABLE[2], SCRATCH)
     COUNT.bump()
     COUNT.hits += 10

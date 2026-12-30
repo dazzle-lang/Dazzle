@@ -32,7 +32,7 @@ struct Allowed {
     }
 }
 
-fn main() {
+on start() {
     NAMES.push(String("a name too long to be kept in place"))
     let first = NAMES[0].as_str()
     let mut l = List<Unit>()

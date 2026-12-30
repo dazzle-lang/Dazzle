@@ -14,7 +14,7 @@ struct Counter {
     }
 }
 
-fn main() {
+on start() {
     let c = Counter{ n: 1 }
     let _ = c.bumped()
 }

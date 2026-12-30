@@ -266,7 +266,7 @@ fn pop_kept() {
     }
 }
 
-fn main() {
+on start() {
     temporary_kept()
     len()
     push()

@@ -5262,3 +5262,10 @@ file only whether it is a link. A folder that is not there yet is not kept: a la
 A build whose link fails with link-time optimisation is made without it, and that was remembered for good, for a compiler that cannot. On the machine that found it every
 one of the 32 failures remembered was something else: a linker killed, one out of memory, a folder not there. The program built after it is slower and says so in a note nobody
 reads, and one of them was a side of a benchmark, which made a change look a quarter faster than it was. The link is tried twice, the failure kept a day, and the benchmarks stop at that note.
+
+## `dz dev`, and a program that is its events (T-1580; 2026-12-30)
+
+Hot reload was "a first-class goal" with no design since 0.1. What made it possible is that a program no longer owns its loop: with `on start` and `on tick`, there is a moment when none of
+its code is running. The alternative kept coming back as a loop in each library, and a console program had none. Swapping was tried by hand first, with a C host and two shared libraries, before the compiler was touched: it
+showed that statics and functions kept as values were the two that went wrong, and both are a pointer more in that build alone. The holes that came later were all of one kind, memory taken for another type, and were found by asking who
+else may still hold what the last build made: an earlier build, a thread, a map's buckets. Each is in `crates/dz/tests/dev.rs`.
