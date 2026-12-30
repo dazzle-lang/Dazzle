@@ -1,0 +1,213 @@
+// Collections made with their first values: by a constructor, and by an array literal where the type
+// is asked for (spec §14.2, D-0278).
+
+struct Item {
+    pub name:  String
+    pub price: i32
+}
+
+// Moves only, and says when it goes.
+struct Token {
+    pub id: i32
+}
+
+impl Drop for Token {
+    fn drop(&mut self) {
+        println!("drop {}", id)
+    }
+}
+
+struct Shop {
+    pub names:  List<String> = [String("sword"), String("bow")]
+    pub prices: HashMap<String, i32> = [String("sword"): 10, String("bow"): 7]
+    pub open:   Deque<bool>
+}
+
+union Reading {
+    Many { values: List<f32> }
+    None {}
+}
+
+// The elements between brackets.
+fn show<T: Format>(xs: &List<T>) -> String {
+    let mut out = String("[")
+    for &x in xs {
+        if out.byte_len() > 1 {
+            out.push_str(", ")
+        }
+        out.push_str(format!("{}", x).as_str())
+    }
+    out.push_str("]")
+    return out
+}
+
+fn sum(xs: &List<i32>) -> i32 {
+    let mut total = 0
+    for &x in xs {
+        total += x
+    }
+    return total
+}
+
+fn count(xs: List<String>) -> usize {
+    return xs.len()
+}
+
+fn primes() -> List<u8> {
+    return [2, 3, 5, 7]
+}
+
+fn maybe(yes: bool) -> List<i32>? {
+    if !yes {
+        return none
+    }
+    return [1, 2]
+}
+
+fn number(ok: bool) !-> i32 {
+    if !ok {
+        return error("no number")
+    }
+    return 4
+}
+
+fn three(ok: bool) !-> List<Token> {
+    let xs: List<Token> = [Token{ id: 20 }, Token{ id: 21 }, Token{ id: number(ok) or return }]
+    return xs
+}
+
+// One's type read from a literal's elements, a bare number waiting for the rest (spec §8.1).
+fn largest<T: Ord>(xs: &List<T>) -> &T in xs@items {
+    let mut at: usize = 0
+    for i in 0..xs.len() {
+        if xs[i] > xs[at] {
+            at = i
+        }
+    }
+    return &xs[at]
+}
+
+fn how_many<T>(xs: List<T>, one_more: T) -> usize {
+    let mut all = xs
+    all.push(one_more)
+    return all.len()
+}
+
+fn pairs<K: Hash + Eq, V>(m: HashMap<K, V>) -> usize {
+    return m.len()
+}
+
+trait Shape {
+    fn area(&self) -> i32
+}
+
+struct Square {
+    pub side: i32
+}
+
+impl Shape for Square {
+    fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+// Built when the program starts (spec §7.7).
+static SIZES: List<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+static WORDS: List<const &str> = List(["one", "two"])
+
+static CODES: HashMap<const &str, i32> = ["a": 1, "b": 2]
+
+fn main() {
+    // By a constructor.
+    let a = List([1, 2, 3])
+    println!("{} {}", show(&a), sum(&a))
+    let b = List([1.5, 2.5])
+    println!("{}", show(&b))
+    let bytes = List<u8>([1, 255])
+    println!("{}", show(&bytes))
+    let wide: List<u64> = List([1, 2])
+    println!("{}", show(&wide))
+    let words = HashSet(["red", "blue", "red"])
+    println!("{} {} {}", words.len(), words.contains(&"red"), words.contains(&"green"))
+    let map = HashMap([("sword", 10), ("bow", 7)])
+    println!("{} {}", map.len(), map.get(&"bow") or &0)
+    let other = HashMap(["sword": 10, "bow": 8])
+    println!("{}", other.get(&"bow") or &0)
+    let mut heap = BinaryHeap([3, 9, 4])
+    println!("{} {}", heap.pop() or 0, heap.pop() or 0)
+    let mut queue = Deque([1, 2])
+    queue.push_front(0)
+    println!("{} {}", queue.front() or &9, queue.back() or &9)
+
+    // By the type asked for.
+    let c: List<i64> = [1, 2, 3]
+    println!("{}", show(&c))
+    let empty: List<i32> = []
+    println!("{} {}", empty.len(), show(&empty))
+    let none_yet: HashMap<i32, i32> = []
+    println!("{}", none_yet.len())
+    let names: List<String> = [String("a"), format!("{}", 2)]
+    println!("{} {}", show(&names), count([String("x"), String("y")]))
+    println!("{} {}", sum(&[4, 5]), show(&primes()))
+    let ages: HashMap<String, List<i32>> = [String("ann"): [1, 2], String("bo"): []]
+    println!("{} {}", show(ages.get_str("ann") or &List()), ages.len())
+    let grid: List<List<i32>> = [[1, 2], [3], []]
+    println!("{} {}", grid.len(), show(&grid[0]))
+    let big: BinaryHeap<i32> = [1, 5, 2]
+    println!("{}", big.peek() or &0)
+    if let xs = maybe(true) {
+        println!("{}", show(&xs))
+    }
+    println!("{}", maybe(false) == none)
+    let items: List<Item> = [Item{ name: String("sword"), price: 10 }, .{ name: String("bow"), price: 7 }]
+    for &i in items {
+        println!("{} {}", i.name, i.price)
+    }
+    let mut xs: List<i32> = [1]
+    xs = [xs[0], xs[0] + 1]
+    xs.push(3)
+    println!("{}", show(&xs))
+    // The last of a key given twice is the one there.
+    let twice: HashMap<i32, i32> = [1: 10, 1: 11]
+    println!("{} {}", twice.len(), twice.get(&1) or &0)
+
+    // In a struct, a union and an array.
+    let shop = Shop{ open: [true, false] }
+    println!("{} {} {}", show(&shop.names), shop.prices.get_str("bow") or &0, shop.open.len())
+    let r = Reading::Many{ values: [1, 2.5] }
+    switch r {
+        case Many(&m) {
+            println!("{}", show(&m.values))
+        }
+        case None {}
+    }
+    let pair: [2]List<i32> = [[1], [2, 3]]
+    println!("{} {}", show(&pair[0]), show(&pair[1]))
+
+    println!("{} {} {}", SIZES[8], WORDS[1], CODES.get(&"b") or &0)
+    let n: u8 = 200
+    println!("{} {} {}", largest(&[3, 9, 4]), how_many([1, 2], n), pairs([1: 1.5, 2: 2.5]))
+    // Many numbers are copied in at once.
+    let start: i64 = -5
+    let many: List<i64> = [start, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    println!("{} {} {}", many.len(), many[0], many[10])
+    // Views, of what outlives them.
+    let square = Square{ side: 2 }
+    let shapes: List<&Shape> = [&square, &square]
+    println!("{}", shapes[0].area() + shapes[1].area())
+    let fs: List<view fn(i32) -> i32> = [fn(x) { return x + square.side }]
+    println!("{}", fs[0](40))
+
+    // What only moves goes in, and is dropped once: by the list, or on the way out of a literal that
+    // was not finished.
+    {
+        let first = Token{ id: 1 }
+        let ts: List<Token> = [first, Token{ id: 2 }]
+        println!("{} tokens", ts.len())
+    }
+    let ok = three(true) or List()
+    println!("{} tokens", ok.len())
+    let failed = three(false) or List()
+    println!("{} tokens", failed.len())
+}

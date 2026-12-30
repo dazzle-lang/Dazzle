@@ -432,8 +432,13 @@ class Gen:
         return E("(opt_%s(%d, %d, %s) or %s)" % (t, i, n, ct, wt), run)
 
     def built(self, t, d):
-        """A list a block builds and gives, one element of it perhaps in a loop (T-1574)."""
+        """A list a block builds and gives, one element of it perhaps in a loop (T-1574), or one
+        written with its elements (T-1563)."""
         elem = {"L": "S", "LL": "L", "LD": "D"}[t]
+        if self.r.random() < 0.4:
+            es = [self.expr(elem, d + 1) for _ in range(self.r.randrange(1, 4))]
+            made = "List([%s])" if self.r.random() < 0.7 else "List<" + TY[elem] + ">([%s])"
+            return E(made % ", ".join(e.text for e in es), lambda env, m: [e.run(env, m) for e in es])
         name = self.fresh("b")
         lines, parts = ["let mut %s = List<%s>()" % (name, TY[elem])], []
         for _ in range(self.r.randrange(4)):

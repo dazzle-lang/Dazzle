@@ -26,6 +26,7 @@ mod array_eq;
 mod calls;
 mod closures;
 mod coerce;
+mod collections;
 mod conformance;
 mod decls;
 mod exprs;

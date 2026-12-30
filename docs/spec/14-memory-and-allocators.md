@@ -192,6 +192,30 @@ panic (§5.3);
 `as_slice()` and `as_mut_slice()` view the elements; `first()`, `last()`, `first_mut()` and
 `last_mut()` are a `(&T)?`, `none` when the list is empty, as a map's lookup is (§9.1).
 
+**A collection is made with its first values** in two ways, for a `List`, a `Deque`, a `HashSet`, a
+`HashMap` and a `BinaryHeap` (D-0278):
+
+```dz
+let xs = List([1, 2, 3])                                        // a List<i32>
+let seen = HashSet(["red", "blue"])
+let mut prices = HashMap(["sword": 10, "bow": 7])
+
+let ys: List<f32> = [1, 2.5]                                    // by the type asked for
+let ages: HashMap<String, i32> = [String("ann"): 30]
+struct Shop { pub sizes: List<i32> = [38, 40, 42] }
+```
+
+- **An array literal is the collection its place asks for**: a `let` with a type, a field, a
+  parameter, what a function returns, an element of another literal. Asked for nothing it is an array,
+  as ever (§5.3), and `List([…])` is how a list is asked for there. `[]` is an empty one.
+- **A map's entry is `key: value`**, or the pair `(key, value)`. An entry where no map is wanted, and a
+  value alone where one is, are `DZ0501`.
+- **Each element is given to it in the order written**, as `push`, `insert` or `push_back` takes one:
+  it moves in, so it need not be `Clone`, and it is held to the element's type as an argument is. So
+  a key given twice has the last value. It allocates once, for all of them.
+- `List([1, 2])` takes its type from the one wanted, then from the elements, or it is written,
+  `List<u8>([1, 2])`. `List(16)` is still an empty one with room for 16.
+
 A container asked for more bytes than half the address space, by its constructor, `reserve`,
 `resize` or a `String`'s `repeat`, panics with "capacity overflow" at the line that asked. A
 negative count cast to `usize` always is such a number, since the cast wraps (§5.1): `List<i32>(n

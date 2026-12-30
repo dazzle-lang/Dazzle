@@ -67,6 +67,17 @@ fn expr_shape(source: &str) -> String {
         .join(" ")
 }
 
+/// A map's entry, `key: value`, is an element of an array literal and nothing else (spec §14.2).
+#[test]
+fn an_array_literal_holds_a_map_s_entries() {
+    let right = parse_str("fn f() { let m = HashMap([1 + 1: \"a\", k: g(2), (1, 2): [3: 4],]) }");
+    assert!(right.codes.is_empty(), "{:?}", right.codes);
+    assert_eq!(right.dump.matches("pair").count(), 4, "{}", right.dump);
+    for wrong in ["fn f() { let m = [1:] }", "fn f() { let m = [1: 2: 3] }", "fn f() { g(1: 2) }"] {
+        assert!(!parse_str(wrong).codes.is_empty(), "{wrong}");
+    }
+}
+
 /// A field may end with a `,`, as an enum's variant may (spec §7.3, T-1571): the tree is the one
 /// without them, and one after a function type's clause is the field's, not the clause's.
 #[test]

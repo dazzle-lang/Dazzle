@@ -1,8 +1,9 @@
 // `[]` is a slice of nothing where a slice is wanted (spec §5.3, D-0228), and only there: an array
 // with elements is still a temporary, and with no type wanted nothing says what `[]` holds. Where another
 // type is wanted that is the one mistake, and what it holds is not asked as well (T-1137).
+// Where a list or a map is, it is an empty one (T-1563).
 // So is `&[]`, but for a `&mut []T`, which is written `&mut []` (T-1324).
-// expect: DZ0507, DZ0521, DZ0501, DZ0501, DZ0501, DZ0501
+// expect: DZ0507, DZ0521, DZ0501, DZ0501, DZ0501
 
 fn one(xs: &[]i32) -> &[]i32 in xs {
     let _s: &[]i32 = [1]
@@ -13,6 +14,7 @@ fn main() {
     let _unknown = []
     let _list: List<i32> = []
     let _perhaps: HashMap<i32, i32>? = []
+    let _slots: SlotMap<i32> = []
     let _number: i32 = []
     let _written: &mut []i32 = &[]
 }

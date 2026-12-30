@@ -1265,6 +1265,10 @@ impl<'a, 'w> Walker<'a, 'w> {
                     self.expr(s);
                 }
             }
+            ExprKind::Pair { key, value } => {
+                self.expr(key);
+                self.expr(value);
+            }
             ExprKind::Ref { expr, .. }
             | ExprKind::Deref(expr)
             | ExprKind::Move(expr)

@@ -213,9 +213,10 @@ primary       = literal | "none" | "null"
               | "." struct_body                               (* a literal of the type wanted, §7.3 *)
               | "(" expr ")"
               | "(" [ expr "," { expr "," } [ expr ] ] ")"    (* tuple, §5.4 *)
-              | "[" [ expr { "," expr } [ "," ] ] "]"         (* array, §5.3 *)
+              | "[" [ element { "," element } [ "," ] ] "]"   (* array, §5.3; a collection, §14.2 *)
               | block | if_expr | switch_expr | "unsafe" block
               | closure | intrinsic | format_call | expr_macro_call ;
+element       = expr [ ":" expr ] ;                          (* a map's entry, §14.2 *)
 literal       = int_literal | float_literal | string | raw_string | char
               | "true" | "false" ;                            (* §2.5 *)
 path_expr     = ( "self" | "Self" | ident ) [ generic_args ]

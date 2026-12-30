@@ -874,6 +874,12 @@ impl Body<'_, '_> {
         e: &Expr,
     ) -> Option<Checked> {
         let span = e.span;
+        // `List([1, 2, 3])`: the literal, made one (spec §14.2, D-0278).
+        if let [Expr { kind: ExprKind::ArrayLit(elems), .. }] = args {
+            if let Some(kind) = self.collection_kind(sym) {
+                return Some(self.collection_of_literal(sym, last, kind, elems, expected, e));
+            }
+        }
         let ctors = self.cx.table.struct_sig(sym).map(|s| s.ctors.clone()).unwrap_or_default();
         let name = self.cx.res.symbol(sym).name.clone();
         let index = self.pick_ctor(&ctors, args, span, &name);

@@ -492,7 +492,7 @@ let grid = [[1, 2], [3, 4]]        // [2][2]i32
 let empty: [0]i32 = []
 ```
 
-Three rules, each of which keeps the literal readable rather than clever:
+Its rules, each of which keeps the literal readable rather than clever:
 
 - **The length is exactly what is written.** `let a: [8]i32 = [1, 2]` is an error naming both
   lengths (`DZ0501`). "The rest is zero" is already spelled `let mut a: [8]i32`, since §6.2
@@ -506,6 +506,7 @@ Three rules, each of which keeps the literal readable rather than clever:
   (`DZ0507`): the array is a temporary, so the slice would point at storage that is already
   gone. Passing one is fine, `f([1, 2, 3])` on an `fn f(xs: &[]i32)`, because the temporary
   outlives the call. This is not lifetime analysis; it is one rule about one certain mistake.
+- **Where a collection is wanted, it is that collection**: `let xs: List<i32> = [1, 2, 3]` (§14.2).
 - **`[]` where a slice is wanted is an empty slice**, `return []` from a function that gives a
   `&[]T` included. There is no array behind it, so nothing it could outlive: it may be stored,
   returned and kept anywhere. `&[]` is the same there, and `&mut []` where a `&mut []T` is wanted;

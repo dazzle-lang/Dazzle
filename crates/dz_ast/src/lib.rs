@@ -1095,8 +1095,14 @@ pub enum ExprKind {
     /// or a `#[flags]` enum's combination, read from the expected type as `.Variant` is
     /// (spec §7.3, §7.4; D-0175).
     DotLit(Vec<FieldInit>),
-    /// `[1, 2, 3]` — an array of exactly this many elements (spec §5.3).
+    /// `[1, 2, 3]` — an array of exactly this many elements (spec §5.3), or the collection wanted
+    /// there, whose entries are each a [`ExprKind::Pair`] when it is a map (spec §14.2).
     ArrayLit(Vec<Expr>),
+    /// `"sword": 10` — a map's entry. Parsed only as an element of `[…]` (spec §14.2).
+    Pair {
+        key: Box<Expr>,
+        value: Box<Expr>,
+    },
     StructLit {
         path: Path,
         fields: Vec<FieldInit>,

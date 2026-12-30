@@ -719,6 +719,11 @@ impl Body<'_, '_> {
             hir::ExprKind::Call { callee: hir::Callee::Ctor { .. }, args } => {
                 args.iter().all(|a| self.is_static_initialiser(*a))
             }
+            // `[1, 2, 3]` for a list, or `List([1, 2, 3])`: built then too (spec §14.2).
+            hir::ExprKind::Block(b) => self
+                .hir
+                .literal_elements(*b, collections::MADE)
+                .is_some_and(|xs| xs.iter().all(|x| self.is_static_initialiser(*x))),
             _ => false,
         }
     }

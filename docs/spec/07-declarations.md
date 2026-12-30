@@ -1034,7 +1034,7 @@ static SEED: u64 = 1
   relies on, so it is never inferred from its initialiser.
 - **The initialiser is built from constants** (`DZ0553`). That is literals, `const`s,
   `null`, `none`, a function's name, and struct, array, tuple and variant literals of
-  those; or a constructor called with those: `List<String>()`, `HashMap<String, i32>()`,
+  those; a collection's literal of those (§14.2); or a constructor called with those: `List<String>()`, `HashMap<String, i32>()`,
   `Atomic<T>(v)`, `Mutex<T>(v)`, `Once<T>(f)` (§22.9, §22.10, §22.13). A function's address
   is fixed before the program starts, as in C. Anything more, a call of a function, is
   filled in from `main`, or built on first use by a `Once`.

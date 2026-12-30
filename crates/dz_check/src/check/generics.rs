@@ -82,6 +82,9 @@ impl Body<'_, '_> {
                 if !p.ty.has_params() || is_closure(a) || elem.is_some_and(|(at, _)| at == k) {
                     continue;
                 }
+                if self.tell_literal(a, &p.ty, &mut told, &mut literals) {
+                    continue;
+                }
                 let actual = self.own_quiet(a);
                 if matches!(a.kind, ExprKind::Str(_) | ExprKind::RawStr(_)) {
                     literals.push(told.len());

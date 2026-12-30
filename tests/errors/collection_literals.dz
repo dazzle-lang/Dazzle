@@ -1,0 +1,20 @@
+// expect: DZ0501, DZ0501, DZ0501, DZ0501, DZ0501, DZ0501
+//
+// What a collection\x27s first values may not be (spec §14.2, D-0278).
+
+struct Token {
+    pub id: i32
+}
+
+fn main() {
+    // An element of another type.
+    let a: List<i32> = [1, "two"]
+    // An entry of a map where a list is wanted, and a value alone where a map is.
+    let b: List<i32> = [1: 2]
+    let c: HashMap<i32, i32> = [1, 2: 3]
+    // Entries, and nothing that says of what.
+    let d = ["sword": 10]
+    // One that disagrees with the first, and entries where a number is wanted.
+    let e = List([1, "two"])
+    let f: i32 = [1: 2]
+}

@@ -522,9 +522,9 @@ impl Stripper<'_> {
                     self.expr(a);
                 }
             }
-            ExprKind::Index { base, index } => {
-                self.expr(base);
-                self.expr(index);
+            ExprKind::Index { base: a, index: b } | ExprKind::Pair { key: a, value: b } => {
+                self.expr(a);
+                self.expr(b);
             }
             ExprKind::Field { base, .. } => self.expr(base),
             ExprKind::Unary { operand, .. } => self.expr(operand),

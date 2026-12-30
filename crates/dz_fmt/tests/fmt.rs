@@ -496,6 +496,14 @@ fn an_array_literal_keeps_its_comments_beside_its_elements() {
         fmt("const T: [3]i32 = [\n    1,\n    2,\n    3,\n]\n"),
         "const T: [3]i32 = [1, 2, 3]\n"
     );
+    // And a map's entries (spec §14.2).
+    unchanged(
+        "const M: HashMap<i32, i32> = [\n    1: 10, // one\n    // the second\n    2: 20,\n]\n",
+    );
+    assert_eq!(
+        fmt("fn f() { let m = HashMap([ \"a\" :1,\n \"b\" : 1+2 ,]) }\n"),
+        "fn f() {\n    let m = HashMap([\"a\": 1, \"b\": 1 + 2])\n}\n"
+    );
 }
 
 /// Formatting in a project's own `[fmt]` (D-0133).

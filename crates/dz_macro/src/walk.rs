@@ -439,6 +439,10 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
         ExprKind::Unary { operand, .. } => expr(h, operand),
         // `scale = 2`: the name is the parameter's, not a binding or a path.
         ExprKind::Named { value, .. } => expr(h, value),
+        ExprKind::Pair { key, value } => {
+            expr(h, key);
+            expr(h, value);
+        }
         ExprKind::Binary { lhs, rhs, .. } => {
             expr(h, lhs);
             expr(h, rhs);

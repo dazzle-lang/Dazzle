@@ -530,6 +530,14 @@ impl Body<'_, '_> {
         expected: Option<&Ty>,
     ) -> Checked {
         let want = self.wanted_inside(expected);
+        if let Some(Ty::Named { sym, args }) = &want {
+            if let Some(kind) = self.collection_kind(*sym) {
+                return self.collection_literal(*sym, args, kind, elems, e);
+            }
+        }
+        if let Some(entry) = elems.iter().find(|x| matches!(x.kind, ExprKind::Pair { .. })) {
+            return self.entries_of_no_map(entry, want.as_ref(), elems, e);
+        }
         // `[]` where a slice is wanted is a slice of nothing, not of an array that is about to
         // go: it views no memory, so it may be kept and returned (spec §5.3, D-0228).
         if let (true, Some(ty)) = (elems.is_empty(), want.as_ref().and_then(slice_wanted)) {
@@ -636,7 +644,7 @@ impl Body<'_, '_> {
         self.mk(e, ty, hir::ExprKind::ArrayLit(ids))
     }
 
-    /// `[]` where a type that is no array is wanted, `let xs: List<i32> = []`: the one mistake is
+    /// `[]` where a type that is no array is wanted, `let xs: SlotMap<i32> = []`: the one mistake is
     /// the type, and not also that nothing says what an element is. Whether it is one.
     fn no_empty_array(&mut self, want: &Ty, e: &Expr) -> bool {
         let inner = match want {

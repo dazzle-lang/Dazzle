@@ -342,6 +342,12 @@ impl Body<'_, '_> {
                 self.mk(e, ty, hir::ExprKind::NoneOpt)
             }
             ExprKind::Path(p) => self.path_expr(p, e, expected),
+            // Every literal that takes one consumes it before getting here.
+            ExprKind::Pair { key, value } => {
+                self.expr(key, None);
+                self.expr(value, None);
+                self.mk(e, Ty::Error, hir::ExprKind::Error)
+            }
             // Every call that takes an argument by name consumes it before getting here.
             ExprKind::Named { name, value } => {
                 self.cx.error_help(

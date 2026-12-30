@@ -507,6 +507,13 @@ impl<'a> Dumper<'a> {
                     }
                 });
             }
+            ExprKind::Pair { key, value } => {
+                self.line(format_args!("pair"));
+                self.nest(|d| {
+                    d.expr(key);
+                    d.expr(value);
+                });
+            }
             ExprKind::StructLit { path, fields } => {
                 self.line(format_args!("struct-lit {}", path_str(path)));
                 self.nest(|d| d.field_inits(fields));

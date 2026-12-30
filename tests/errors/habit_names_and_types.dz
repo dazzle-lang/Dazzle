@@ -1,4 +1,4 @@
-// expect: DZ0520, DZ0505, DZ0505, DZ0501, DZ0501, DZ0501, DZ0515, DZ0520, DZ0301, DZ0301, DZ0508
+// expect: DZ0520, DZ0505, DZ0505, DZ0501, DZ0501, DZ0515, DZ0520, DZ0301, DZ0301, DZ0508
 // expect: DZ0505, DZ0520, DZ0514, DZ0501, DZ0501
 //
 // Names other libraries use, and how a text, a list and a map's value are had, one error each,
@@ -18,7 +18,6 @@ fn main() {
     println!("{} {}", "abc".size(), "abc".to_string())
     let s: String = "a"
     let c: char = "a"
-    let ys: List<i32> = [1, 2]
     let mut m = HashMap<String, i32>()
     println!("{}", m["a"])
     println!("{}", m.contains_key("a"))

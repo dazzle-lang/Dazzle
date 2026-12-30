@@ -280,6 +280,25 @@ impl BodyBuilder {
         }
     }
 
+    /// What the calls in a block that starts with a binding of `made` are given, in order: the
+    /// elements of a collection's literal. `None` for any other block.
+    pub(crate) fn literal_elements(&self, id: BlockId, made: &str) -> Option<Vec<ExprId>> {
+        let (first, rest) = self.blocks[id.index()].stmts.split_first()?;
+        match &self.stmts[first.index()].kind {
+            hir::StmtKind::Let { local: Some(l), .. } if self.local_name(*l) == made => {}
+            _ => return None,
+        }
+        let calls = rest.iter().filter_map(|s| match self.stmts[s.index()].kind {
+            hir::StmtKind::Expr(e) => Some(self.kind(e)),
+            _ => None,
+        });
+        let given = calls.filter_map(|k| match k {
+            hir::ExprKind::Call { args, .. } => Some(args),
+            _ => None,
+        });
+        Some(given.flatten().copied().collect())
+    }
+
     /// The value of a block whose last statement is an expression: an arm's value.
     pub(crate) fn block_tail(&self, id: BlockId) -> Option<ExprId> {
         let last = self.blocks[id.index()].stmts.last()?;

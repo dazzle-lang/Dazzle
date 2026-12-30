@@ -604,7 +604,18 @@ impl<'a> Parser<'a> {
             if self.stalled() {
                 continue;
             }
-            elems.push(self.parse_expr());
+            let key = self.parse_expr();
+            // `["sword": 10]`, a map's entry (spec §14.2).
+            elems.push(match self.eat(TokenKind::Colon) {
+                false => key,
+                true => {
+                    self.skip_terminators();
+                    let value = self.parse_expr();
+                    let span = Span { start: key.span.start, end: value.span.end };
+                    let (key, value) = (Box::new(key), Box::new(value));
+                    Expr { span, kind: ExprKind::Pair { key, value } }
+                }
+            });
             self.skip_terminators();
             if !self.eat(TokenKind::Comma) {
                 break;

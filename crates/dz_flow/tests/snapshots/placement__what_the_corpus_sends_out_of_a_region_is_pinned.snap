@@ -95,6 +95,18 @@ tests/run/clone_without_defaults
   src/main.dz:64:18 Window  heap: passed to `Both<Window>`
 tests/run/closures_given_to_threads
   src/main.dz:112:18 Rc<Counter>  heap: a `Weak` can outlive the scope
+tests/run/collection_literals
+  src/main.dz:21:32 List<String>  heap: a field's default
+  src/main.dz:21:33 String  heap: a field's default
+  src/main.dz:21:50 String  heap: a field's default
+  src/main.dz:22:40 HashMap<String, i32>  heap: a field's default
+  src/main.dz:22:41 String  heap: a field's default
+  src/main.dz:22:62 String  heap: a field's default
+  src/main.dz:115:26 List<u8>  heap: a static's value
+  src/main.dz:117:34 List<const &str>  heap: a static's value
+  src/main.dz:119:42 HashMap<const &str, i32>  heap: a static's value
+  src/main.dz:159:17 maybe  heap: taken out by `if let`
+  src/main.dz:162:20 maybe  heap: used by an operator
 tests/run/collections
   src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
   src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
@@ -1271,4 +1283,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-439 programs, 51 importing C++ or fetching with git left out
+440 programs, 51 importing C++ or fetching with git left out
