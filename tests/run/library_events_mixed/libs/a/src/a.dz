@@ -17,6 +17,8 @@ macro shout -> stmt {
 /// Events within an `#if`, one with a macro in what it does by itself, and some that give back more
 /// than a `Flow`.
 pub events<T> {
+    made(names: &List<String>) -> T
+    ready(state: &mut T, n: i32) {}
     /// Comes at each step.
     frame(state: &mut T, k: Kind, info: &Info<i32>) -> Flow
     #if !QUIET {
@@ -38,7 +40,22 @@ pub events<T> {
 
 static STEP: i32 = 0
 
+static READY: i32 = 0
+
+on bee::first<T>() -> T {
+    let names: List<String> = [String("x")]
+    return made<T>(&names)
+}
+
+on bee::frame<T>(state: &mut T, done: view fn(i32) -> i32) -> i32 {
+    READY += 1
+    ready(state, READY)
+    return done(READY)
+}
+
 on tick<T>(state: &mut T) -> Flow {
+    let r = bee::Runner{}
+    println!("sum {}", r.run(state))
     STEP += 1
     checked(state, STEP)
     for &n in names(state) {

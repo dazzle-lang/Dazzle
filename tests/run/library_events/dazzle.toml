@@ -5,4 +5,3 @@ sources = ["src/**/*.dz"]
 [dependencies]
 std = { open = true }
 engine = { path = "libs/engine" }
-win = { path = "libs/win" }

@@ -1,0 +1,19 @@
+[module]
+name    = "ring"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+native = { cpp = "ring" }
+
+[build]
+output = "static-lib"
+
+# A stand-in for a C library that calls the program, and not the other way round.
+[cpp.libs.ring]
+root         = "vendor"
+sources      = ["ring.c"]
+include_dirs = ["."]
+import       = ["ring.h"]
+keeps        = []
+same_thread  = ["ring_enter"]

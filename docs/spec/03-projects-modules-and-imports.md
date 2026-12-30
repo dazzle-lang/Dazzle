@@ -138,8 +138,9 @@ by another name or of another form is an error (`DZ0938`). A library
 that C uses may have an `on start` that gives nothing and cannot fail, which its init runs (§15.5), and no
 `on tick`. `fn main`, where a program started until r538, is an error (`DZ0939`), and `dz fix` rewrites it.
 
-**A library declares events of its own**, which a program that uses it handles by the library's name. The
-library says when each happens, and never knows what the state is: it calls it `T`. (D-0282)
+**A library declares events of its own**, and a program may be on those instead: it handles them by the library's
+name, the one that makes its state among them, and has no `on start` and no `on tick`. The library says when each
+happens, and never knows what the state is: it calls it `T`. (D-0282)
 
 ```dz
 // The library `win`.
@@ -148,10 +149,16 @@ pub struct Event {
 }
 
 pub events<T> {
+    /// The window is open: make what the program keeps.
+    init() !-> T
     /// A key was pressed.
     input(state: &mut T, ev: &Event) {}
     /// It is time to draw.
     frame(state: &mut T) -> Flow
+}
+
+on start<T>() !-> T {
+    return init<T>()
 }
 
 on tick<T>(state: &mut T) -> Flow {
@@ -167,7 +174,7 @@ struct Game {
     pub jumps: i32 = 0
 }
 
-on start() -> Game {
+on win::init() !-> Game {
     return Game{}
 }
 
@@ -187,23 +194,31 @@ on win::frame(game: &mut Game) -> Flow {
 1 jumps
 ```
 
-- **`pub events<T> { … }`**, one block to a library, lists them. Each is lent the state first, as `&mut T`, and
+- **A program is written in one of the two ways, never in both.** `on start` or `on tick` beside a handler of a
+  library's is an error, and so is a handler of a second library's (`DZ0938`). A program that uses two libraries with
+  events handles one's, and calls the functions of the other; or it handles neither's, and calls both from its own
+  `on start` and `on tick`, in the order it wants.
+- **`pub events<T> { … }`**, one block to a library, lists them. One of them makes the state and gives it back,
+  `init() !-> T` or `init() -> T`, and may take what the library has for it. Each of the others is lent the state first, as `&mut T`, and
   may take and give back anything a function may, a failure too (`!->`). One with a body, `{}` or what it does
   by itself, may be left out by the program; one without must be handled. An `#if` may stand around some.
-- **The library calls an event by its own name**, `frame(state)`. Only its `on tick<T>` can, and a function that
-  says its `T` is such a state, `fn poll<T: events>(state: &mut T)`.
-- **`on tick<T>(state: &mut T) -> Flow`** in a library is the `on tick` of a program that handles its events and
-  writes none. Where the handled events are of two libraries that each bring one, the program writes its own, and
-  calls each in the order it wants, `win::tick(game)`; leaving it out is an error that shows it.
+- **The library calls an event by its own name**, `frame(state)`, and `init<T>()`. Only what it runs a program with can,
+  and a function that says its `T` is such a state, `fn poll<T: events>(state: &mut T)`.
+- **`on start<T>() !-> T` and `on tick<T>(state: &mut T) -> Flow`** in the library are those of every program on its events.
+- **`on run<T>() -> i32`** takes the place of `on tick<T>` in a library whose events something else calls: one in C, with a
+  loop and callbacks of its own, as a phone or a browser has. It is called once, hands over functions that lend the state to the events, and
+  gives back the program's exit code. In them `Program`, of `std`, is the program: `Program::start()` makes the state, by `on start`,
+  `Program::state()` is where it is, `Program::goes_on()` is asked before each step, and is where new code goes in under `dz dev`
+  (§17.6), and `Program::end()` drops it. They are the library's to call in the right order, in `unsafe`.
 - **A library built on another** handles that one's events for any state, `on win::frame<T>(state: &mut T) -> Flow`,
-  and may have its own beside them. A program uses it with nothing said of the first. `events<T: Named>` asks more
+  and has its own, one that makes the state among them. A program on its events is run by what the first brings, with nothing said
+  of the first, unless the second has an `on tick<T>` of its own, which calls `win::tick(state)` where it wants. `events<T: Named>` asks more
   of the state, a trait the program implements for it (§8.1).
 - **An event may do anything to the state**, so no reference into it lives across one (§6.7), and all of them run on the
   main thread (§22.5).
-- **A handler that ends what a static holds says so**, `-> Flow kills NAMES`, as a function does (§6.7). A program that
-  calls `win::tick(game)` itself then keeps no reference into `NAMES` over the call. A library cannot know what its
+- **A handler that ends what a static holds says so**, `-> Flow kills NAMES`, as a function does (§6.7). A library cannot know what its
   handlers end, so it keeps no reference into any static over an event. What calls events is called, and never kept as
-  a value (`DZ0938`).
+  a value (`DZ0938`), but in `unsafe`, where the code that hands it over answers for that.
 
 A handler of an event the library does not have, a second one, or one of another form is `DZ0938` too.
 

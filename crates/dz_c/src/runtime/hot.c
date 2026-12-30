@@ -351,85 +351,119 @@ static const char* dz_hot_folder(void) {
 // What the program ends with to be started again, by `dz dev`, with the code it could not take.
 #define DZ_HOT_AGAIN 86
 
+// The program that runs: its newest code, its state, and what it ends with once it is told to.
+static const dz_hot_code* dz_hot_now;
+static void* dz_hot_state;
+static uint64_t dz_hot_seen;
+static int dz_hot_ended;
+static char dz_hot_first[4200];
+
+static void dz_hot_started(void) {
+    fflush(stdout);
+    dz_hot_say(dz_hot_folder(), "started", dz_hot_first, "");
+}
+
+static void dz_hot_parts(void) {
+    const dz_program_parts parts = {dz_hot_now->start, dz_hot_now->drop, dz_hot_state};
+    dz_program_is(parts);
+}
+
+// What happens between two ticks: new code goes in where there is some, and the program is told to end
+// where `dz dev` says so, or has gone. Whether it goes on.
+static bool dz_hot_between(void) {
+    static uint64_t looked;
+    // A pipe, which is what an agent reads, would keep it for thousands of lines.
+    fflush(stdout);
+    // Not at each tick: a program with nothing to wait for has millions a second.
+    const uint64_t now = dz_native_monotonic_nanos();
+    if (now - looked < 5000000) { return true; }
+    looked = now;
+    char next[4200], on[4200], why[4200];
+    const char* folder = dz_hot_folder();
+    snprintf(next, sizeof next, "%s/next", folder);
+    snprintf(on, sizeof on, "%s/on", folder);
+    if (dz_hot_alone(on, now)) {
+        fputs("`dz dev` has gone, so the program ends\n", stderr);
+        return false;
+    }
+    const uint64_t written = dz_hot_written(next);
+    char* path = written == dz_hot_seen ? NULL : dz_hot_read(next);
+    if (path == NULL) { return true; }
+    dz_hot_seen = written;
+    // Asked to end, or to end and be started again.
+    if (dz_hot_same(path, "stop")) { return false; }
+    if (dz_hot_same(path, "again")) {
+        dz_hot_ended = DZ_HOT_AGAIN;
+        return false;
+    }
+    const dz_hot_code* new = dz_hot_open(path, why, sizeof why);
+    if (new == NULL) {
+        dz_hot_say(folder, "refused", path, why);
+        return true;
+    }
+    bool fits = dz_hot_fits(new, why, sizeof why);
+    if (fits && dz_hot_count == DZ_HOT_MOST) {
+        snprintf(why, sizeof why, "its code has been swapped %d times", DZ_HOT_MOST - 1);
+        fits = false;
+    }
+    // What calls the events was handed to something that will not ask again.
+    if (fits && (new->run == NULL) != (dz_hot_now->run == NULL)) {
+        snprintf(why, sizeof why, "its events are called in another way");
+        fits = false;
+    }
+    if (!fits) {
+        dz_hot_say(folder, "again", path, why);
+        dz_hot_ended = DZ_HOT_AGAIN;
+        return false;
+    }
+    dz_hot_join(new);
+    dz_hot_now = new;
+    dz_hot_parts();
+    dz_hot_met_count = 0;
+    new->reload(dz_hot_state);
+    dz_hot_say(folder, "swapped", path, "");
+    return true;
+}
+
 int dz_hot_main(int argc, char** argv) {
     const char* folder = dz_hot_folder();
-    char next[4200], on[4200], why[4200];
+    char next[4200], why[4200];
     if (folder == NULL) {
         fputs("this program is run by `dz dev`\n", stderr);
         return 2;
     }
     snprintf(next, sizeof next, "%s/next", folder);
-    snprintf(on, sizeof on, "%s/on", folder);
-    uint64_t seen = dz_hot_written(next);
+    dz_hot_seen = dz_hot_written(next);
     char* path = dz_hot_read(next);
-    const dz_hot_code* code = path == NULL ? NULL : dz_hot_open(path, why, sizeof why);
-    if (code == NULL) {
+    dz_hot_now = path == NULL ? NULL : dz_hot_open(path, why, sizeof why);
+    if (dz_hot_now == NULL) {
         fprintf(stderr, "%s\n", path == NULL ? "`dz dev` named no code to run" : why);
         return 2;
     }
+    snprintf(dz_hot_first, sizeof dz_hot_first, "%s", path);
     dz_process_start(argc, argv);
-    dz_hot_join(code);
+    dz_hot_join(dz_hot_now);
     atexit(dz_hot_statics_drop);
     // Room for the state, at its alignment, for as long as the program runs.
-    char* room = (char*)calloc(1, code->state_size + code->state_align);
+    const size_t align = dz_hot_now->state_align;
+    char* room = (char*)calloc(1, dz_hot_now->state_size + align);
     if (room == NULL) { return 2; }
-    void* state = room + (code->state_align - (uintptr_t)room % code->state_align) % code->state_align;
-    int ended = code->start(state);
-    if (ended != 0) {
-        dz_end_first(ended);
-        return ended;
-    }
-    fflush(stdout);
-    dz_hot_say(folder, "started", path, "");
-    uint64_t looked = 0;
-    while (code->tick != NULL) {
-        // Not at each tick: a program with nothing to wait for has millions a second.
-        const uint64_t now = dz_native_monotonic_nanos();
-        if (now - looked >= 5000000) {
-            looked = now;
-            if (dz_hot_alone(on, now)) {
-                fputs("`dz dev` has gone, so the program ends\n", stderr);
-                break;
+    dz_hot_state = room + (align - (uintptr_t)room % align) % align;
+    int ended;
+    if (dz_hot_now->run != NULL) {
+        dz_hot_parts();
+        ended = dz_hot_now->run();
+    } else {
+        ended = dz_hot_now->start(dz_hot_state);
+        if (ended == 0) {
+            dz_hot_started();
+            while (dz_hot_now->tick != NULL && dz_hot_between()) {
+                if (!dz_hot_now->tick(dz_hot_state)) { break; }
             }
-            const uint64_t written = dz_hot_written(next);
-            if (written != seen && (path = dz_hot_read(next)) != NULL) {
-                seen = written;
-                // Asked to end, or to end and be started again.
-                if (dz_hot_same(path, "stop")) { break; }
-                if (dz_hot_same(path, "again")) {
-                    ended = DZ_HOT_AGAIN;
-                    break;
-                }
-                const dz_hot_code* new = dz_hot_open(path, why, sizeof why);
-                if (new == NULL) {
-                    dz_hot_say(folder, "refused", path, why);
-                    continue;
-                }
-                bool fits = dz_hot_fits(new, why, sizeof why);
-                if (fits && dz_hot_count == DZ_HOT_MOST) {
-                    snprintf(why, sizeof why, "its code has been swapped %d times", DZ_HOT_MOST - 1);
-                    fits = false;
-                }
-                if (!fits) {
-                    dz_hot_say(folder, "again", path, why);
-                    ended = DZ_HOT_AGAIN;
-                    break;
-                } else {
-                    dz_hot_join(new);
-                    code = new;
-                    dz_hot_met_count = 0;
-                    code->reload(state);
-                    dz_hot_say(folder, "swapped", path, "");
-                    continue;
-                }
-            }
+            if (dz_hot_now->drop != NULL) { dz_hot_now->drop(dz_hot_state); }
         }
-        const bool goes = code->tick(state);
-        // A pipe, which is what an agent reads, would keep it for thousands of lines.
-        fflush(stdout);
-        if (!goes) { break; }
     }
-    if (code->drop != NULL) { code->drop(state); }
+    if (dz_hot_ended != 0) { ended = dz_hot_ended; }
     dz_end_first(ended);
     return ended;
 }

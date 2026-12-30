@@ -5,4 +5,3 @@ sources = ["src/**/*.dz"]
 [dependencies]
 std = { open = true }
 a = { path = "libs/a" }
-bee = { path = "libs/b" }

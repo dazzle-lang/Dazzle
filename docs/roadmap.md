@@ -33,7 +33,7 @@ The [backlog](tasks.md) has every open task.
 | What | Tasks |
 |---|---|
 | A program is `on start` and `on tick`, and `dz dev` swaps its code between two ticks | T-1580 |
-| A library's events, such as a window's `frame` and `input` | T-1581 |
+| A library's events, such as a window's `frame` and `input` | T-1581, T-1587 |
 | What a type does after its code changed, `impl Reload` | T-1582 |
 | A state whose fields changed is kept, matched by name | T-1583 |
 

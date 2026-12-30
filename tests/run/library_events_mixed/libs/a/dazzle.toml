@@ -4,6 +4,7 @@ sources = ["src/**/*.dz"]
 
 [dependencies]
 std = { open = true }
+bee = { path = "../b" }
 
 [flags]
 QUIET = false

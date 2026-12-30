@@ -148,7 +148,7 @@ impl<'a> Gen<'a> {
     /// What the library is asked for by name, `dz_hot_code_here`: everything the runtime needs to
     /// run it and to put it in another's place.
     pub(crate) fn hot_tail(&mut self, events: &Events) -> String {
-        let Events { text, state, c, tick, drop } = events;
+        let Events { text, state, c, tick, run, drop } = events;
         let mut out = text.clone();
         // The statics first, which the state's may use.
         let reload = match self.reload_glue(state) {
@@ -216,7 +216,7 @@ impl<'a> Gen<'a> {
              static const dz_hot_code code = {{\n        \"{}\", sizeof({c}), _Alignof({c}),\n        \
              {types},\n        {statics},\n        {fns},\n        {tables},\n        \
              dz_statics_init, dz_statics_drop, dz_thread_statics_drop,\n        \
-             dz_on_start, {tick}, {drop}, dz_on_reload, dz_tt_row\n    }};\n    return &code;\n}}\n",
+             dz_on_start, {tick}, {run}, {drop}, dz_on_reload, dz_tt_row\n    }};\n    return &code;\n}}\n",
             q(c),
         );
         out

@@ -4,8 +4,13 @@
 static TICKS: i32 = 0
 
 pub events<T> {
+    begin() -> T
     beat(state: &mut T, tick: i32) -> Flow
     left_out(state: &mut T, by: i32) {}
+}
+
+on start<T>() -> T {
+    return begin<T>()
 }
 
 on tick<T>(state: &mut T) -> Flow {

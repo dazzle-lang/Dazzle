@@ -213,6 +213,12 @@ pub const EVENT: &str = "on ";
 pub const EVENT_START: &str = "on start";
 /// Is lent the state again and again.
 pub const EVENT_TICK: &str = "on tick";
+/// Hands the program to what calls it, a C library with a loop of its own: a library's alone.
+pub const EVENT_RUN: &str = "on run";
+/// Those of a library, once written out: it may declare events of its own by the same names.
+pub const LIBRARY_START: &str = "on start<T>";
+pub const LIBRARY_TICK: &str = "on tick<T>";
+pub const LIBRARY_RUN: &str = "on run<T>";
 
 #[derive(Clone, Debug)]
 pub struct FnDecl {

@@ -1,0 +1,32 @@
+// A program with no loop anywhere in it: a C library has it, and calls these through the engine built on
+// it (spec §3.1, D-0282).
+
+static LEVELS: List<String> = List<String>()
+
+struct Game {
+    pub names: List<String>
+
+    pub fn say(&self) {
+        println!("{} names, the last {}", self.names.len(), self.names[self.names.len() - 1])
+    }
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        println!("the game ends with {} names", self.names.len())
+    }
+}
+
+on engine::load(level: i32) !-> Game kills LEVELS@items {
+    LEVELS.push(format!("level {}", level))
+    return Game{ names: [String("none")] }
+}
+
+on engine::update(game: &mut Game, keys: &[]char) -> Flow {
+    game.names.push(format!("{}{}", LEVELS[0], keys[keys.len() - 1]))
+    game.say()
+    if keys.len() == 3 {
+        return .Stop
+    }
+    return .Continue
+}

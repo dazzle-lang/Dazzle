@@ -473,6 +473,13 @@ static inline size_t dz_passes_inclusive(uint64_t apart) {
 #endif
 void dz_process_start(int argc, char** argv);
 void dz_process_start_at_home(void);
+/* A program whose events something else calls (`program.c`, spec §3.1). */
+typedef struct dz_program_parts {
+    int (*start)(void* state);
+    void (*drop)(void* state);
+    void* state;
+} dz_program_parts;
+void dz_program_is(dz_program_parts parts);
 
 /// The bounds checks every `xs[i]` and `xs[lo..hi]` goes through, inlined in every build,
 /// a debug one too: at `-O0` an index was otherwise a call, which a game's frame rate in a
@@ -646,6 +653,7 @@ typedef struct dz_hot_code {
     void (*thread_statics_drop)(void);
     int (*start)(void* state);
     bool (*tick)(void* state);
+    int (*run)(void);
     void (*drop)(void* state);
     void (*reload)(void* state);
     const void* (*type_row)(uint32_t id);

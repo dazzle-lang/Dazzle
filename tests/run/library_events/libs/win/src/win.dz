@@ -9,6 +9,8 @@ static FRAMES: i32 = 0
 
 /// What a window tells the program.
 pub events<T> {
+    /// The window is open: makes the state the others are lent.
+    init(title: &str) !-> T
     /// A key was pressed.
     input(state: &mut T, ev: &Event) {}
     /// It is time to draw.
@@ -24,6 +26,11 @@ pub events<T> {
 fn poll<T: events>(state: &mut T) kills state {
     let ev = Event{ key: FRAMES }
     input(state, &ev)
+}
+
+on start<T>() !-> T {
+    println!("open")
+    return init<T>("a window")
 }
 
 on tick<T>(state: &mut T) -> Flow {

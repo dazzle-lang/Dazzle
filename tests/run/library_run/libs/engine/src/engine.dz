@@ -1,0 +1,22 @@
+// Built on the ring, which calls the programs on these events as well.
+
+pub events<T> {
+    load(level: i32) !-> T
+    update(state: &mut T, keys: &[]char) -> Flow
+}
+
+static KEYS: List<char> = List<char>()
+
+on ring::begin<T>() !-> T {
+    return load<T>(1)
+}
+
+on ring::key<T>(_state: &mut T, key: char) -> Flow kills KEYS@items {
+    KEYS.push(key)
+    return .Continue
+}
+
+on ring::step<T>(state: &mut T) -> Flow {
+    let keys = KEYS.clone()
+    return update(state, &keys[..])
+}

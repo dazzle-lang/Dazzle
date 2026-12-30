@@ -1,5 +1,5 @@
-// Built on the window: it handles that one's `frame`, and has events of its own. It brings no
-// `on tick`, so a program that handles its events runs on the window's.
+// Built on the window: it handles that one's events, and has events of its own. It brings no
+// `on start` and no `on tick`, so a program that handles its events runs on the window's.
 
 /// What the engine asks of the state it is lent.
 pub trait Named {
@@ -7,12 +7,23 @@ pub trait Named {
 }
 
 pub events<T: Named> {
+    start(level: i32) !-> T
+    key(state: &mut T, code: i32) {}
     /// What takes time to load, and may fail.
     load(state: &mut T, what: &str) !-> i32
     update(state: &mut T, dt: f32, loaded: &mut List<i32>) -> Flow
 }
 
 static AT: i32 = 0
+
+on win::init<T: Named>(title: &str) !-> T {
+    println!("the engine is on {}", title)
+    return start<T>(AT + 1)
+}
+
+on win::input<T: Named>(state: &mut T, ev: &win::Event) {
+    key(state, ev.key)
+}
 
 on win::frame<T: Named>(state: &mut T) -> Flow {
     AT += 1

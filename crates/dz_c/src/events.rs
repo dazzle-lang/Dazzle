@@ -1,9 +1,11 @@
 //! The program's events in C (spec §3.1, D-0282): `on start` makes the state, `on tick` is lent it
 //! again and again, and its drop ends the program. The same three functions are what `main` calls
-//! here and what the runtime of a `dz dev` build calls, of the newest code (`hot.rs`).
+//! here and what the runtime of a `dz dev` build calls, of the newest code (`hot.rs`). A program on the
+//! events of a library with an `on run` has that in the place of `on tick`: `main` calls it once, and
+//! it calls the other two, by `std`'s `Program` (`runtime/program.c`).
 
 use crate::Gen;
-use dz_ast::{EVENT_START, EVENT_TICK};
+use dz_ast::{EVENT_RUN, EVENT_START, EVENT_TICK};
 use dz_check::ItemSig;
 use dz_hir::ty::Ty;
 use dz_resolve::SymbolId;
@@ -17,6 +19,7 @@ pub(crate) struct Events {
     /// The state's C type: a `char` nobody reads where there is none.
     pub c: String,
     pub tick: &'static str,
+    pub run: &'static str,
     pub drop: &'static str,
 }
 
@@ -32,6 +35,7 @@ impl Gen<'_> {
         };
         let (start, sig) = find(self, EVENT_START)?;
         let tick = find(self, EVENT_TICK);
+        let run = find(self, EVENT_RUN);
         let state = sig.ret.clone();
         let none = state == Ty::Void;
         let c = if none { "char".to_owned() } else { self.c_ty(&state) };
@@ -82,6 +86,13 @@ impl Gen<'_> {
             }
             None => "NULL",
         };
+        let run = match run {
+            Some((f, _)) => {
+                let _ = write!(text, "\nstatic int dz_on_run(void) {{\n    return {f}();\n}}\n");
+                "dz_on_run"
+            }
+            None => "NULL",
+        };
         let drop = match self.drop_glue(&state) {
             Some(d) => {
                 let _ = write!(
@@ -92,13 +103,26 @@ impl Gen<'_> {
             }
             None => "NULL",
         };
-        Some(Events { text, state, c, tick, drop })
+        Some(Events { text, state, c, tick, run, drop })
     }
 
     /// The end of C's `main`, which runs the events, with what goes above it. An error of `on
     /// start` is given to `std`'s `main_failed`, which writes it and gives the exit code (T-1000).
     pub(crate) fn run_events(events: &Events) -> (String, String) {
         let Events { text, c, tick, drop, .. } = events;
+        // Not in `main`'s frame: a state may be larger than a stack has room for.
+        let above = format!("{text}\nstatic {c} dz_state;\n");
+        if events.run != "NULL" {
+            // It may come back at once, with the program going on: a browser calls it after `main`. So
+            // what ends the program is told by who runs it, and not here.
+            let run = format!(
+                "    const dz_program_parts parts = {{dz_on_start, {drop}, &dz_state}};\n    \
+                 dz_program_is(parts);\n    const int code = {}();\n    dz_end_first(code);\n    \
+                 return code;\n",
+                events.run
+            );
+            return (above, run);
+        }
         let mut run = String::from("    const int code = dz_on_start(&dz_state);\n");
         let calls = [
             (*tick != "NULL").then(|| format!("        while ({tick}(&dz_state)) {{ }}\n")),
@@ -109,7 +133,6 @@ impl Gen<'_> {
             let _ = write!(run, "    if (code == 0) {{\n{calls}    }}\n");
         }
         run.push_str("    dz_end_first(code);\n    return code;\n");
-        // Not in `main`'s frame: a state may be larger than a stack has room for.
-        (format!("{text}\nstatic {c} dz_state;\n"), run)
+        (above, run)
     }
 }

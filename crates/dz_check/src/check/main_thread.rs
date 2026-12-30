@@ -255,6 +255,10 @@ impl Body<'_, '_> {
             return;
         }
         let Some(written) = sig.main_thread_span else { return };
+        // The mark a library's `on tick` is given, wherever it is written without one.
+        if written == f.name.span {
+            return;
+        }
         // A `virtual` method and a trait's default body speak for what replaces them, which
         // may need the main thread where they do not.
         let speaks_for_others = f.dispatch == Dispatch::Virtual

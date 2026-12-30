@@ -6,8 +6,8 @@
 //! This is the repository's check, not a feature of `dz test`: a program's comments are its
 //! own business. A block is held to what it can be held to:
 //!
-//! - a whole program, one with `on start`, must pass `dz check` — unless it names a library
-//!   (raylib's `rl::`), whose binding the example projects check instead. A block that begins
+//! - a whole program, one with `on start` or on a library's events, must pass `dz check` — unless
+//!   it names a library (raylib's `rl::`), whose binding the example projects check instead. A block that begins
 //!   ``// The library `win`.`` is the library of the program right after it, which names `win::`;
 //! - anything else must parse, as declarations or as the statements of a function body;
 //! - a block fenced ```` ```dz error=DZ0401 ```` shows a mistake, and must be refused with
@@ -424,7 +424,11 @@ fn judge(dir: &Path, ex: &Example) -> (Held, Option<String>) {
     if let Some((name, text)) = &ex.library {
         write_module(&dir.join("libs").join(name), name, "", text);
     }
-    let program = ex.text.lines().any(|l| l.starts_with("on start("));
+    // One on the events of a library that is with it has no `on start` (spec §3.1).
+    let program = ex.text.lines().any(|l| {
+        l.starts_with("on start(")
+            || (ex.library.is_some() && l.starts_with("on ") && l.contains("::"))
+    });
     let library = LIBRARIES.iter().any(|l| ex.text.contains(l));
     let said = match claims(&ex.text) {
         Ok(said) => said,

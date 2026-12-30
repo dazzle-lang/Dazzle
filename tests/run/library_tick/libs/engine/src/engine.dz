@@ -1,0 +1,32 @@
+// Built on the window, whose `on start` and `on tick` it calls from its own.
+
+static TICKS: i32 = 0
+
+pub events<T> {
+    start() -> T
+    draw(state: &mut T) -> Flow
+    /// Between two frames.
+    think(state: &mut T, tick: i32) -> Flow
+}
+
+on win::init<T>(title: &str) !-> T {
+    println!("{} for the engine", title)
+    return start<T>()
+}
+
+on win::frame<T>(state: &mut T) -> Flow {
+    return draw(state)
+}
+
+on start<T>() !-> T {
+    println!("the engine starts")
+    return win::start<T>()
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    TICKS += 1
+    if win::tick(state) == .Stop {
+        return .Stop
+    }
+    return think(state, TICKS)
+}

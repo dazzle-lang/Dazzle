@@ -417,6 +417,32 @@ fn a_library_s_events_are_new_code_too() {
     assert_eq!(number(&three, "tick"), number(&three, "n") * 1000, "{three:?}");
 }
 
+/// The functions a C library was handed call the newest handlers, and it never stops calling
+/// (T-1585); `dz dev stop` ends it, and the state is dropped.
+#[test]
+fn what_a_c_library_calls_is_new_code_too() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("callbacks", "callbacks", &[]);
+    let one = dev.first("v1");
+    assert_eq!(&*one["keys"], "0", "{one:?}");
+    dev.edit(&[
+        ("v1 n=", "v2 n="),
+        (
+            "on ring::step(",
+            "on ring::key(s: &mut State, _key: char) -> Flow {\n    s.keys += 1\n    return .Continue\n}\n\non ring::step(",
+        ),
+    ]);
+    dev.swap();
+    let two = dev.first("v2");
+    assert!(number(&two, "n") > 1 && number(&two, "keys") >= 1, "{two:?}");
+    assert_eq!(&*two["greet"], "made-by-v1", "{two:?}");
+    let (good, said) = dev.ask("stop");
+    assert!(good, "{said}");
+    dev.wait("its end", |l| l.starts_with("ended n="));
+}
+
 /// What is typed is the program's, all of it: `dz dev` kept `r`, `s` and `q` for itself, and a
 /// program that asked its user a question never got those answers (spec §17.6, D-0282).
 #[test]

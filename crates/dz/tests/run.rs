@@ -601,6 +601,49 @@ fn a_main_that_fails_says_so_and_exits_with_1() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The same for a program whose loop is a C library's, which asks for the state by a callback (spec
+/// §3.1): the error is told once,
+/// and the code is the one that library ends with, 3 here.
+#[test]
+fn a_start_that_fails_in_a_callback_ends_with_the_librarys_code() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let ring = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/run/library_run/libs/ring");
+    let ring = ring
+        .canonicalize()
+        .unwrap()
+        .display()
+        .to_string()
+        .replace("\\\\?\\", "")
+        .replace('\\', "/");
+    let dir = scratch(
+        "dz_callback_fails",
+        &format!(
+            "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n\
+             ring = {{ path = \"{ring}\" }}\n"
+        ),
+        "struct Game {\n    pub n: i32\n}\n\nimpl Drop for Game {\n    fn drop(&mut self) {\n        \
+         println!(\"not made, so not dropped\")\n    }\n}\n\non ring::begin() !-> Game {\n    \
+         println!(\"begins\")\n    return error(\"no level {}\", 7)\n}\n\n\
+         on ring::key(game: &mut Game, key: char) -> Flow {\n    println!(\"{} {}\", game.n, key)\n    \
+         return .Continue\n}\n\non ring::step(game: &mut Game) -> Flow {\n    \
+         println!(\"{}\", game.n)\n    return .Stop\n}\n",
+    );
+    for release in [false, true] {
+        let mut c = Command::new(dz());
+        c.arg("run").args(release.then_some("--release")).arg(&dir);
+        let out = c.output().expect("failed to run dz");
+        let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
+        assert_eq!(out.status.code(), Some(3), "{stderr}");
+        assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "begins", "{stderr}");
+        assert_eq!(stderr.matches("error: no level 7\n  at ").count(), 1, "{stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// What a failing test printed is shown under it, before why it failed, and a passing one's is
 /// not (T-1008).
 #[test]

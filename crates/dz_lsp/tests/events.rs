@@ -63,7 +63,7 @@ fn an_event_is_not_renamed_and_what_a_handler_holds_is() {
         (p.main, "on engine::load"),
         (p.engine, "load(state, what"),
         (p.engine, "load(state: "),
-        (p.main, "on win::input"),
+        (p.main, "on engine::key"),
     ] {
         let name = needle.rsplit([':', ' ', ',']).find(|w| w.chars().all(char::is_alphabetic));
         let name = if file == p.engine { "load" } else { name.unwrap_or("load") };
@@ -74,11 +74,11 @@ fn an_event_is_not_renamed_and_what_a_handler_holds_is() {
     assert_eq!(rename(p.main, "loaded.push", "loaded"), Ok(3));
 }
 
-/// `on win::`: its events, each written as the handler this program would have.
+/// `on engine::`: its events, each written as the handler this program would have.
 #[test]
 fn a_handler_is_completed_with_what_it_is_given() {
     let text = std::fs::read_to_string(root().join("src/main.dz")).unwrap().replace("\r\n", "\n");
-    let typed = format!("{text}\non win::");
+    let typed = format!("{text}\non engine::");
     let p = open(Some(typed.clone()));
     let offered = ide::completion(Some((&p.a, p.main)), None, &typed, typed.len()).items;
     let mut written: Vec<_> = offered.iter().filter_map(|c| c.insert.as_deref()).collect();
@@ -86,15 +86,16 @@ fn a_handler_is_completed_with_what_it_is_given() {
     assert_eq!(
         written,
         [
-            "frame(state: &mut Game) -> Flow {\n}",
-            "input(state: &mut Game, ev: &win::Event) {\n}",
-            "resized(state: &mut Game, w: i32, h: i32) {\n}",
+            "key(state: &mut Game, code: i32) {\n}",
+            "load(state: &mut Game, what: &str) !-> i32 {\n}",
+            "start(level: i32) !-> Game {\n}",
+            "update(state: &mut Game, dt: f32, loaded: &mut List<i32>) -> Flow {\n}",
         ]
     );
-    // Within a function `win::` is what may be called.
-    let typed = format!("{text}\nfn f() {{\n    win::");
+    // Within a function `engine::` is what may be called.
+    let typed = format!("{text}\nfn f() {{\n    engine::");
     let p = open(Some(typed.clone()));
     let offered = ide::completion(Some((&p.a, p.main)), None, &typed, typed.len()).items;
     let labels: Vec<_> = offered.iter().map(|c| c.label.as_str()).collect();
-    assert!(labels.contains(&"tick") && !labels.contains(&"frame"), "{labels:?}");
+    assert!(labels.contains(&"tick") && !labels.contains(&"update"), "{labels:?}");
 }

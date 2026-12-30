@@ -1,6 +1,16 @@
-/// The same name as the other library's.
+/// `frame` is an event of the library built on this one as well.
 pub events<T> {
+    first() -> T
     frame(state: &mut T, done: view fn(i32) -> i32) -> i32
+}
+
+on start<T>() -> T {
+    return first<T>()
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    println!("sum {}", Runner{}.run(state))
+    return .Continue
 }
 
 pub struct Runner {

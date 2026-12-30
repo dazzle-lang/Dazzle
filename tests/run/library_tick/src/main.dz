@@ -1,0 +1,24 @@
+// An engine with an `on start` and an `on tick` of its own, which call the window's it is built on
+// (spec §3.1, D-0282).
+
+struct State {
+    pub frames: i32 = 0
+}
+
+on engine::start() -> State {
+    return State{}
+}
+
+on engine::draw(s: &mut State) -> Flow {
+    s.frames += 1
+    println!("frame {}", s.frames)
+    return .Continue
+}
+
+on engine::think(s: &mut State, tick: i32) -> Flow {
+    println!("tick {} after {} frames", tick, s.frames)
+    if s.frames == 2 {
+        return .Stop
+    }
+    return .Continue
+}

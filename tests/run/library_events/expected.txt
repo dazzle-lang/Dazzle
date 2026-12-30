@@ -1,3 +1,6 @@
+open
+the engine is on a window
+from level 1
 0 hears key 1
 2 parts, the last 107
 resized to 80x60, and nobody minds

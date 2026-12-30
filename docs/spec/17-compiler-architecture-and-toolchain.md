@@ -229,7 +229,7 @@ save, with `--watch`. `dz dev restart`, `stop` and `status` do as they say. What
 program's, all of it. `dz run`, `dz build` and
 a release build have none of it.
 
-**New code is taken between two ticks** (§3.1), where no code of the program's is running but its threads'. The state
+**New code is taken between two ticks** (§3.1), or in `Program::goes_on()` where a library's `on run` runs the program, where no code of the program's is running but its threads'. The state
 stays where it is, and so do the statics, the C and C++ libraries with all they hold, and the threads, each of
 which goes on with the code it started with. A function kept as a value, and a `virtual` or trait method, is the
 new one from then on. A closure kept in the state is not.

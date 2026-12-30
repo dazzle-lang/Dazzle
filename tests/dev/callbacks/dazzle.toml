@@ -1,0 +1,7 @@
+[module]
+name    = "callbacks"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+ring = { path = "libs/ring" }

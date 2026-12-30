@@ -1,0 +1,52 @@
+// A library whose events a C library calls, by functions of this one's that it is handed: it has the
+// loop, and the program none (spec §3.1, D-0282).
+
+pub events<T> {
+    /// The ring is made: makes the program's state.
+    begin() !-> T
+    key(state: &mut T, key: char) -> Flow {
+        return .Continue
+    }
+    step(state: &mut T) -> Flow
+}
+
+on start<T>() !-> T {
+    return begin<T>()
+}
+
+on run<T>() -> i32 {
+    unsafe {
+        return native::ring_enter(0, c_begin, c_key<T>, c_step<T>, c_end)
+    }
+}
+
+fn c_begin(state: ^mut ^mut void) -> bool {
+    unsafe {
+        if Program::start() != 0 {
+            return false
+        }
+        state^ = Program::state()
+        return true
+    }
+}
+
+#[main_thread]
+fn c_key<T: events>(state: ^mut void, code: i32) -> bool {
+    unsafe {
+        return key(&mut (state as ^mut T)^, code as u8 as char) == .Continue
+    }
+}
+
+#[main_thread]
+fn c_step<T: events>(state: ^mut void) -> bool {
+    unsafe {
+        Time::sleep(Duration::from_millis(5))
+        return Program::goes_on() && step(&mut (state as ^mut T)^) == .Continue
+    }
+}
+
+fn c_end(_state: ^mut void, _well: bool) {
+    unsafe {
+        Program::end()
+    }
+}

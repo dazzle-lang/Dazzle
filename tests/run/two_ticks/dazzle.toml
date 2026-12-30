@@ -1,8 +1,0 @@
-[module]
-name    = "two_ticks"
-sources = ["src/**/*.dz"]
-
-[dependencies]
-std = { open = true }
-term = { path = "libs/term" }
-win = { path = "libs/win" }

@@ -336,14 +336,22 @@ on tick(game: &mut Game) -> Flow {
 }
 ```
 
-A library may have events of its own. `on sdl::frame(game: &mut Game) -> Flow { … }` handles the event `frame` of the
-library `sdl`, whose `on tick` then runs the program, so it writes none. `dz api sdl` lists them, each with what it is
-given; one shown with `{}` may be left out. A library declares them so:
+Or a program is on the events of a library, never on both: the program then has no `on start` and no `on tick`. With
+the library `sdl`, `on sdl::app_init() !-> Game { … }` opens the window and gives back the state,
+`on sdl::app_event(game: &mut Game, ev: &sdl::Event) -> Flow { … }` is told what happened, and
+`on sdl::app_iterate(game: &mut Game) -> Flow { … }` draws a frame. `dz api sdl` lists them, each with what it is
+given; one shown with `{}` may be left out. To use two libraries that have events, write `on start` and `on tick`, and call
+the functions of both. A library declares events so:
 
 ```dz
 pub events<T> {
+    init() !-> T
     frame(state: &mut T) -> Flow
     resized(state: &mut T, w: i32, h: i32) {}
+}
+
+on start<T>() !-> T {
+    return init<T>()
 }
 
 on tick<T>(state: &mut T) -> Flow {

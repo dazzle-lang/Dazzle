@@ -1,0 +1,4 @@
+2 names, the last level 1b
+3 names, the last level 1c
+4 names, the last level 1d
+the game ends with 4 names

@@ -17,6 +17,7 @@ pub const RT_C: &str = concat!(
     include_str!("runtime/clock_and_pages.c"),
     include_str!("runtime/profile.c"),
     include_str!("runtime/hot.c"),
+    include_str!("runtime/program.c"),
 );
 
 /// The prototype of native `name`, for the program's file; `None` for one not written yet.
@@ -68,6 +69,10 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "process_env" => "struct opt_str dz_native_process_env(dz_str name);",
         "process_env_done" => "void dz_native_process_env_done(dz_str value);",
         "process_exit" => "DZ_NORETURN void dz_native_process_exit(int32_t code);",
+        "program_start" => "int32_t dz_native_program_start(void);",
+        "program_state" => "void* dz_native_program_state(void);",
+        "program_goes_on" => "bool dz_native_program_goes_on(void);",
+        "program_end" => "void dz_native_program_end(void);",
         "process_flush" => "void dz_native_process_flush(void);",
         "write_main_error" => "void dz_native_write_main_error(dz_str message, dz_loc where);",
         "memory_tracker_lock" => "void dz_native_memory_tracker_lock(void);",

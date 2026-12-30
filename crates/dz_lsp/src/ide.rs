@@ -279,16 +279,19 @@ fn event_decl(text: &str, item: &Item) -> Option<Option<Decl>> {
             Some(i.items.first().and_then(|m| of(m, written(event.name.span), "")))
         }
         ItemKind::Fn(f) => match (f.name.name.as_str(), written(f.name.span).as_str()) {
-            // What a program's own `on tick` calls a library's by.
-            ("tick", dz_ast::EVENT_TICK) => {
+            // The one a module is given for the library whose events it handles.
+            (_, w) if w.starts_with(dz_ast::EVENT) && w.contains("::") => Some(None),
+            // What a library built on this one calls it by, from an `on tick` of its own.
+            (name @ "tick", dz_ast::EVENT_TICK) | (name @ "start", dz_ast::EVENT_START) => {
                 let mut d = fn_decl(text, f, DeclKind::Function, doc_text(text, &item.docs));
                 let end = f.ret.as_ref().map_or(f.name.span.end, |r| r.span.end);
-                d.header = format!("pub fn tick{}", header(text, f.name.span.end, end));
+                d.header = format!("pub fn {name}{}", header(text, f.name.span.end, end));
                 Some(Some(d))
             }
-            // The one a program is given for the library whose event it handles.
-            (dz_ast::EVENT_TICK, w) if w.starts_with(dz_ast::EVENT) && w.contains("::") => {
-                Some(None)
+            (dz_ast::LIBRARY_TICK | dz_ast::LIBRARY_START | dz_ast::LIBRARY_RUN, w) => {
+                let mut d = fn_decl(text, f, DeclKind::Function, doc_text(text, &item.docs));
+                d.name = w.to_owned();
+                Some(Some(d))
             }
             _ => None,
         },

@@ -5284,3 +5284,12 @@ What a type does after a swap is a trait rather than an event, so a library's de
 instead of last. The parts only a container's own code can find are reached by a second trait that `std` keeps to itself. None of it is in a build that is not `dz dev`'s, whose C is the same as before.
 The hole was in the design and not the code: `reload` runs from the list its value is in, so one that cleared that list through a static or an `Rc` would have gone on in freed memory. A static is refused as it is for `drop`;
 for an `Rc` the compiler already knew, for each function, which shared values it ends.
+
+## One way to run a program, and a C library with the loop (T-1587; 2026-12-30)
+
+The first bindings written on T-1581 showed what was wrong with it: the program made its state by itself, and the library then called it to draw in a window it might not have opened. An `on start` that opens none ended
+at once, and said nothing. The library makes the state now, by an event, so there is nothing of the program's outside its library's events, and nothing to join.
+
+`on tick<T>` is a loop of `dz`'s, and SDL 3 has one of its own on every system, with callbacks. Handing those over took less than expected, as the pieces were there: a generic function of the state's type is a C function, `same_thread` lets
+a C function call what needs the main thread, and a function kept as a value was already the newest one after a swap. What was missing was who owns the state. It is still the runtime, in both builds, and the library asks it through `Program`:
+so `dz dev` puts code in between two of SDL's frames as between two ticks. SDL may also call from within an event, where the program asks for its events itself, which would lend the state twice. The binding keeps those for when the first is done.

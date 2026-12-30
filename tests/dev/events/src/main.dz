@@ -7,7 +7,7 @@ struct State {
     pub greet: String
 }
 
-on start() -> State {
+on pace::begin() -> State {
     return State{ greet: String("made-by-v1") }
 }
 

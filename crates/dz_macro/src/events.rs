@@ -5,8 +5,8 @@
 //! state, and what the library calls a function that asks the state for it. They are written here
 //! as exactly that, before names are resolved, so every rule after this is the one traits have, and
 //! nothing after it knows of events but by their names, `on frame`, which no code can write.
-//! Which library's `on tick` runs the program is settled here too, since it follows from
-//! whose events are handled: the program is given an `on tick` that calls it.
+//! A program on a library's events has none of its own beside them, and is on one library's: it is
+//! given the `on start` and the `on tick` that call that one's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -24,6 +24,8 @@ struct Declared {
     f: FnDecl,
     /// The library's name for the program's state, `T`.
     state: String,
+    /// Whether it makes the state, `init() !-> T`: every other one is lent it.
+    makes: bool,
 }
 
 /// A library's events, in the order they are declared, and what else says how it is used.
@@ -32,9 +34,14 @@ struct Library {
     events: Vec<Declared>,
     /// Whether there is an `events` block, with something in it or not.
     block: Option<(FileId, Span)>,
-    /// The module whose `on tick` it brings: its own or, for one built on another library, that
-    /// one's.
-    ticks: Option<ModuleId>,
+    /// Whether it brings an `on tick`: its own or, for one built on another library, that one's.
+    ticks: bool,
+    /// The same of its `on start`, and whether that one may fail.
+    starts: Option<bool>,
+    /// The same of an `on run`, which one has in the place of an `on tick`.
+    runs: bool,
+    /// Whether an event it declares was refused.
+    broken: bool,
     /// The names it declares, which a program writes with the library's before them.
     names: HashSet<String>,
 }
@@ -48,14 +55,29 @@ struct Handler {
     alias: String,
     of: ModuleId,
     event: String,
+    /// `Declared::makes`, of the event.
+    makes: bool,
     f: FnDecl,
 }
+
+impl Handler {
+    fn state(&self) -> Option<&Type> {
+        state_in(&self.f, self.makes)
+    }
+}
+
+/// Where a function is written, by its name.
+type At = (FileId, Span);
 
 /// An event as a type parameter's bound: its library's name where it is written, and its own.
 type Asked = (Option<String>, String);
 
 /// The modules a program's own events reach: each with the handlers it has.
 type Handlers = BTreeMap<ModuleId, Vec<Handler>>;
+
+/// The events that some module handles in a form that was refused, by it and by their library: said
+/// already, so not also that nothing handles them.
+type Broken = HashSet<(ModuleId, ModuleId, String)>;
 
 /// Writes every event out as what it is, in place.
 pub fn write_events(
@@ -65,29 +87,42 @@ pub fn write_events(
 ) {
     let is = |i: &Item| match &i.kind {
         ItemKind::Events(_) => true,
-        ItemKind::Fn(f) => f.name.name == EVENT_TICK || named(f).is_some(),
+        ItemKind::Fn(f) => {
+            named(f).is_some()
+                || f.name.name == EVENT_RUN
+                || !f.generics.is_empty() && [EVENT_START, EVENT_TICK].contains(&&*f.name.name)
+        }
         _ => false,
     };
     if !files.values().flatten().any(|pf| pf.ast.items.iter().any(is)) {
         return;
     }
     let mut libraries = libraries(ws, files, diags);
-    let handlers = handlers(ws, files, &libraries, diags);
+    let program = is_program(ws, files);
+    let (mut handlers, broken) = handlers(ws, files, &libraries, program, diags);
+    let refused = one_way(ws, files, &libraries, &mut handlers, diags);
+    runs_nobody(files, &libraries, &handlers, diags);
+    let makers: HashSet<At> = (handlers.values().flatten().filter(|h| h.makes))
+        .map(|h| (h.file, h.f.name.span))
+        .collect();
     let played = played(ws.root, &handlers);
     let mut added: HashMap<(ModuleId, FileId), Vec<Item>> = HashMap::new();
     said_twice(running(ws.root, &handlers, &played), diags);
-    left_out(&libraries, running(ws.root, &handlers, &played), &mut added, diags);
-    // The libraries first, since one built on another is given its `on tick`, and the program last.
+    left_out(&libraries, running(ws.root, &handlers, &played), &broken, &mut added, diags);
+    // The libraries first, since one built on another is given its events, and the program last.
     let plays = |m: ModuleId| m == ws.root || played.contains(&m);
     for m in in_order(ws, &handlers).into_iter().filter(|m| plays(*m)) {
-        forward(files, &mut libraries, &handlers, m, &mut added, diags);
+        forward(files, &mut libraries, &handlers, m, &mut added);
     }
     for (module, parsed) in files.iter_mut() {
         let own: Vec<Asked> = names_of(&libraries, *module, None).collect();
         let all = all_asked(&libraries, &handlers, *module, &own);
+        let mut taken = libraries.get(module).map(|l| l.names.clone()).unwrap_or_default();
+        taken.extend(own.iter().map(|(_, event)| event.clone()));
         // A library that handles another's events, used for its functions alone, handles none:
         // its handlers would be second ones, and its `on tick` has nobody's to call.
         let idle = !plays(*module) && handlers.contains_key(module);
+        let runs = program && *module == ws.root;
         for pf in parsed {
             let more = added.remove(&(*module, pf.file)).unwrap_or_default();
             let asks = !all.is_empty() && pf.ast.items.iter().any(asks_for_events);
@@ -97,7 +132,13 @@ pub fn write_events(
             let ast = Arc::make_mut(&mut pf.ast);
             let mut out = Vec::new();
             for item in std::mem::take(&mut ast.items).into_iter().chain(more) {
-                lower(item, idle, &own, &all, &mut out);
+                let at = match &item.kind {
+                    ItemKind::Fn(f) => (pf.file, f.name.span),
+                    _ => (pf.file, item.span),
+                };
+                if !refused.contains(&at) {
+                    lower(item, (runs, idle), makers.contains(&at), &taken, &own, &all, &mut out);
+                }
             }
             ast.items = out;
         }
@@ -148,6 +189,22 @@ fn state_of(f: &FnDecl) -> Option<&Type> {
     }
 }
 
+/// The program's state, as an event that makes it, or that is lent it, says it.
+fn state_in(f: &FnDecl, makes: bool) -> Option<&Type> {
+    match makes {
+        true => f.ret.as_ref(),
+        false => state_of(f),
+    }
+}
+
+/// Whether the module at the root is a program: a library is there where it is checked by itself.
+fn is_program(ws: &Workspace, files: &HashMap<ModuleId, Vec<ParsedFile>>) -> bool {
+    files.get(&ws.root).into_iter().flatten().flat_map(|pf| &pf.ast.items).any(|i| {
+        matches!(&i.kind, ItemKind::Fn(f)
+            if f.generics.is_empty() && (f.name.name == EVENT_START || named(f).is_some()))
+    })
+}
+
 fn declares_fn(files: &HashMap<ModuleId, Vec<ParsedFile>>, m: ModuleId, name: &str) -> bool {
     files.get(&m).into_iter().flatten().any(|pf| {
         pf.ast.items.iter().any(|i| matches!(&i.kind, ItemKind::Fn(f) if f.name.name == name))
@@ -167,7 +224,11 @@ fn libraries(
             for item in &pf.ast.items {
                 match &item.kind {
                     ItemKind::Events(e) => events_of(&mut l, pf.file, item, e, diags),
-                    ItemKind::Fn(f) if f.name.name == EVENT_TICK => l.ticks = Some(m.id),
+                    ItemKind::Fn(f) if f.name.name == EVENT_TICK => l.ticks = true,
+                    ItemKind::Fn(f) if f.name.name == EVENT_START && !f.generics.is_empty() => {
+                        l.starts = Some(f.fallible);
+                    }
+                    ItemKind::Fn(f) if f.name.name == EVENT_RUN => l.runs = true,
                     _ => {}
                 }
                 if let Some(n) = crate::top_name(item) {
@@ -175,7 +236,7 @@ fn libraries(
                 }
             }
         }
-        if l.block.is_some() || l.ticks.is_some() {
+        if l.block.is_some() || l.ticks || l.runs {
             out.insert(m.id, l);
         }
     }
@@ -208,23 +269,60 @@ fn events_of(l: &mut Library, file: FileId, item: &Item, e: &EventsDecl, diags: 
         return;
     };
     let state = p.name.name.clone();
+    let mut whole = true;
     for m in &e.items {
         let MemberKind::Fn(f) = &m.kind else { continue };
         if f.name.name.is_empty() {
+            whole = false;
             continue;
         }
-        let lent = state_of(f).is_some_and(|t| type_str(t) == state);
-        if !lent || !f.generics.is_empty() || f.self_param.is_some() {
+        let is_state = |t: &Type| type_str(t) == state;
+        let lent = state_of(f).is_some_and(is_state);
+        let makes = !lent && f.ret.as_ref().is_some_and(is_state);
+        if !lent && !makes || !f.generics.is_empty() || f.self_param.is_some() {
+            whole = false;
             let help = format!(
-                "write `{}(state: &mut {state}, …)`: what it is lent first is what the program's \
-                 `on start` made (spec §3.1)",
+                "write `{}(state: &mut {state}, …)`: it is lent the program's state first, and only \
+                 the one that makes it, `init() !-> {state}`, is not (spec §3.1)",
                 f.name.name
             );
             let message = format!("`{}` does not take the program's state first", f.name.name);
             diags.push(bad(file, f.name.span, message, "whose event is it?", help));
+        } else if makes && f.body.is_some() {
+            let help =
+                "write it with no body: only the program knows what its state is (spec §3.1)";
+            let message =
+                format!("`{}` makes the program's state, which no library can", f.name.name);
+            diags.push(bad(file, f.name.span, message, "has a body", help.to_owned()));
+        }
+        let first = l.events.iter().find(|d| d.makes && makes);
+        if let Some(first) = first {
+            let help = "a program has one state, made once: give one of them the state to change, \
+                        `state: &mut T` (spec §3.1)";
+            let message = "two events make the program's state".to_owned();
+            diags.push(
+                bad(file, f.name.span, message, "makes a second", help.to_owned()).with_secondary(
+                    first.file,
+                    first.f.name.span,
+                    "the first",
+                ),
+            );
         }
         // Declared all the same, so what handles it is not told that it is none.
-        l.events.push(Declared { file, f: f.clone(), state: state.clone() });
+        l.events.push(Declared { file, f: f.clone(), state: state.clone(), makes });
+    }
+    l.broken |= !whole;
+    if whole
+        && item.vis != Vis::Private
+        && !l.events.is_empty()
+        && !l.events.iter().any(|d| d.makes)
+    {
+        let help = format!(
+            "write one that does, `init() !-> {state}`, and call it from the library's `on \
+             start<{state}>() !-> {state} {{ return init<{state}>() }}` (spec §3.1)"
+        );
+        let message = "none of these events makes the program's state".to_owned();
+        diags.push(bad(file, e.name.span, message, "what is each lent?", help));
     }
 }
 
@@ -257,10 +355,10 @@ fn handlers(
     ws: &Workspace,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     libraries: &HashMap<ModuleId, Library>,
+    program: bool,
     diags: &mut Diagnostics,
-) -> Handlers {
-    let mut out = Handlers::new();
-    let starts = declares_fn(files, ws.root, EVENT_START);
+) -> (Handlers, Broken) {
+    let (mut out, mut broken) = (Handlers::new(), Broken::new());
     for m in ws.modules() {
         for pf in files.get(&m.id).into_iter().flatten() {
             for item in &pf.ast.items {
@@ -280,7 +378,10 @@ fn handlers(
                 };
                 let events = libraries.get(&of).map_or(&[][..], |l| l.events.as_slice());
                 let names = || events.iter().map(|e| e.f.name.name.as_str());
+                let meant = dz_diag::closest(event, names()).unwrap_or(event.to_owned());
+                let mut broken = || broken.insert((m.id, of, meant.clone()));
                 if !names().any(|n| n == event) {
+                    broken();
                     let help = match dz_diag::closest(event, names()) {
                         Some(n) => format!("did you mean `on {alias}::{n}`?"),
                         None if events.is_empty() => format!(
@@ -296,33 +397,45 @@ fn handlers(
                     refuse(format!("`{alias}` has no event `{event}`"), "not one of its", help);
                     continue;
                 }
-                // The module at the root is a library where it is checked by itself.
-                let in_program = m.id == ws.root && (starts || f.generics.is_empty());
-                let Some(state) = state_of(f) else {
+                let makes = events.iter().any(|e| e.makes && e.f.name.name == event);
+                let in_program = m.id == ws.root && program;
+                let Some(state) = state_in(f, makes) else {
+                    broken();
                     let t = if in_program { "Game" } else { "T" };
+                    if makes {
+                        refuse(
+                            format!("`on {alias}::{event}` gives back the program's state"),
+                            "gives nothing",
+                            format!("write `on {alias}::{event}(…) -> {t}` (spec §3.1)"),
+                        );
+                        continue;
+                    }
+                    let maker = events.iter().find(|e| e.makes).map_or("", |e| &e.f.name.name);
                     refuse(
                         format!("`on {alias}::{event}` does not take the program's state first"),
-                        "it is lent what `on start` made",
+                        &format!("it is lent what `on {alias}::{maker}` made"),
                         format!("write `on {alias}::{event}(state: &mut {t}, …)` (spec §3.1)"),
                     );
                     continue;
                 };
                 if !in_program && f.generics.is_empty() {
+                    broken();
                     refuse(
                         format!("a library does not know the program is a `{}`", type_str(state)),
                         "for one type only",
                         format!(
-                            "write `on {alias}::{event}<T>(state: &mut T, …)`: `T` is the state of \
-                             the program that uses the library (spec §3.1)"
+                            "write `on {alias}::{event}<T>(…)`, and `T` for its state: that is the \
+                             state of the program that uses the library (spec §3.1)"
                         ),
                     );
                     continue;
                 }
                 if in_program && !f.generics.is_empty() {
+                    broken();
                     refuse(
                         format!("`on {alias}::{event}` has no type parameters"),
                         "a program has one state",
-                        "name the type `on start` gives back (spec §3.1)".to_owned(),
+                        "name the type of the program's state (spec §3.1)".to_owned(),
                     );
                     continue;
                 }
@@ -332,12 +445,113 @@ fn handlers(
                     alias: alias.to_owned(),
                     of,
                     event: event.to_owned(),
+                    makes,
                     f: f.clone(),
                 });
             }
         }
     }
-    out
+    (out, broken)
+}
+
+/// A program is on its own events or on a library's, never on both, and on one library's; and a
+/// library is built on one. What is written of another is taken out, by where it is.
+fn one_way(
+    ws: &Workspace,
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    libraries: &HashMap<ModuleId, Library>,
+    handlers: &mut Handlers,
+    diags: &mut Diagnostics,
+) -> HashSet<At> {
+    let mut refused = HashSet::new();
+    for hs in handlers.values_mut() {
+        let first = hs[0].clone();
+        if let Some(other) = hs.iter().find(|h| h.of != first.of) {
+            let (a, b) = (&first.alias, &other.alias);
+            let message = format!("events of two libraries, `{a}` and `{b}`");
+            let help =
+                "handle one's, and call the other's functions from them; or handle neither's, and \
+                 call both from `on start` and `on tick`, in the order you want (spec §3.1)"
+                    .to_string();
+            let label = format!("an event of `{b}`'s");
+            diags.push(bad(other.file, other.f.name.span, message, &label, help).with_secondary(
+                first.file,
+                first.f.name.span,
+                format!("and one of `{a}`'s"),
+            ));
+            refused.extend(hs.iter().filter(|h| h.of != first.of).map(|h| (h.file, h.f.name.span)));
+            hs.retain(|h| h.of == first.of);
+        }
+    }
+    let Some(first) = handlers.get(&ws.root).map(|hs| hs[0].clone()) else { return refused };
+    if !first.f.generics.is_empty() {
+        return refused;
+    }
+    let mut own: Vec<(FileId, &FnDecl)> = Vec::new();
+    for pf in files.get(&ws.root).into_iter().flatten() {
+        for item in &pf.ast.items {
+            if let ItemKind::Fn(f) = &item.kind {
+                if [EVENT_START, EVENT_TICK].contains(&&*f.name.name) {
+                    own.push((pf.file, f));
+                }
+            }
+        }
+    }
+    own.sort_by_key(|(_, f)| f.name.name != EVENT_START);
+    let Some((file, f)) = own.first() else { return refused };
+    let alias = &first.alias;
+    let events = libraries.get(&first.of).map_or(&[][..], |l| l.events.as_slice());
+    let theirs = match f.name.name == EVENT_START {
+        true => events.iter().find(|e| e.makes),
+        false => events.iter().find(|e| !e.makes && e.f.body.is_none()),
+    };
+    let theirs = theirs.map_or(&first.event, |e| &e.f.name.name);
+    let message = format!("`{}` in a program that is on the events of `{alias}`", f.name.name);
+    let help = format!(
+        "write what it does in `on {alias}::{theirs}`, or handle none of `{alias}`'s events, and call \
+         its functions from `on start` and `on tick` (spec §3.1)"
+    );
+    diags.push(bad(*file, f.name.span, message, "the program's own", help).with_secondary(
+        first.file,
+        first.f.name.span,
+        "the library's",
+    ));
+    // It goes on as one on its own events, where it has what makes its state.
+    if f.name.name == EVENT_START {
+        let hs = handlers.remove(&ws.root).unwrap_or_default();
+        refused.extend(hs.iter().map(|h| (h.file, h.f.name.span)));
+    } else {
+        refused.extend(own.iter().map(|(file, f)| (*file, f.name.span)));
+    }
+    refused
+}
+
+/// A library with events, and without what a program that handles them needs from it.
+fn runs_nobody(
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    libraries: &HashMap<ModuleId, Library>,
+    handlers: &Handlers,
+    diags: &mut Diagnostics,
+) {
+    let mut all: Vec<_> = libraries.iter().filter(|(m, _)| !handlers.contains_key(m)).collect();
+    all.sort_by_key(|(m, _)| **m);
+    for (m, l) in all {
+        let Some((file, at)) = l.block.filter(|_| !l.broken) else { continue };
+        let Some(maker) = l.events.iter().find(|e| e.makes) else { continue };
+        let t = &maker.state;
+        let arrow = if maker.f.fallible { "!->" } else { "->" };
+        let (what, written) = if !declares_fn(files, *m, EVENT_START) {
+            let call = format!("{{ return {}<{t}>() }}", maker.f.name.name);
+            ("on start", format!("on start<{t}>() {arrow} {t} {call}"))
+        } else if !l.ticks && !l.runs {
+            ("on tick", format!("on tick<{t}>(state: &mut {t}) -> Flow {{ … }}"))
+        } else {
+            continue;
+        };
+        let message = format!("a library with events and no `{what}`");
+        let help = format!("write `{written}`: a program on these events runs on it (spec §3.1)");
+        diags.push(bad(file, at, message, "nothing calls them", help));
+    }
 }
 
 /// The libraries whose events `root` handles, and those these are built on in turn. A library
@@ -384,6 +598,7 @@ fn said_twice<'h>(running: impl Iterator<Item = &'h Handler>, diags: &mut Diagno
 fn left_out<'h>(
     libraries: &HashMap<ModuleId, Library>,
     running: impl Iterator<Item = &'h Handler>,
+    broken: &Broken,
     added: &mut HashMap<(ModuleId, FileId), Vec<Item>>,
     diags: &mut Diagnostics,
 ) {
@@ -391,7 +606,11 @@ fn left_out<'h>(
     let mut first: BTreeMap<ModuleId, &Handler> = BTreeMap::new();
     let mut handled = HashSet::new();
     for h in running {
-        first.entry(h.of).or_insert(h);
+        let shown = first.entry(h.of).or_insert(h);
+        // What makes the state says what it is.
+        if h.makes && !shown.makes {
+            *shown = h;
+        }
         handled.insert((h.of, h.event.as_str()));
     }
     for (of, h) in first {
@@ -401,8 +620,11 @@ fn left_out<'h>(
             if handled.contains(&(of, name)) {
                 continue;
             }
-            let Some(state) = state_of(&h.f) else { continue };
+            let Some(state) = h.state() else { continue };
             if e.f.body.is_none() {
+                if broken.contains(&(h.module, of, name.to_owned())) {
+                    continue;
+                }
                 let written = as_a_program_writes(l, e, h, state);
                 let message = format!("nothing handles `on {}::{name}`", h.alias);
                 let help = format!("write `{written} {{ … }}` (spec §3.1)");
@@ -476,72 +698,33 @@ fn in_order(ws: &Workspace, handlers: &Handlers) -> Vec<ModuleId> {
     out
 }
 
-/// Gives `m`, which has no `on tick`, one that calls the library's whose events it handles.
+/// Gives `m`, which handles a library's events, the `on start` and `on tick` that call that
+/// library's, where it has none of its own.
 fn forward(
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     libraries: &mut HashMap<ModuleId, Library>,
     handlers: &Handlers,
     m: ModuleId,
     added: &mut HashMap<(ModuleId, FileId), Vec<Item>>,
-    diags: &mut Diagnostics,
 ) {
-    let has_tick = declares_fn(files, m, EVENT_TICK);
-    let Some(hs) = handlers.get(&m).filter(|_| !has_tick) else { return };
-    let mut first: Vec<&Handler> = Vec::new();
-    for h in hs {
-        if !first.iter().any(|f| f.of == h.of) {
-            first.push(h);
+    let Some(hs) = handlers.get(&m) else { return };
+    let h = hs.iter().find(|h| h.makes).unwrap_or(&hs[0]);
+    let Some(base) = libraries.get(&h.of) else { return };
+    let (ticks, starts, runs) = (base.ticks, base.starts, base.runs);
+    let mut give = |f: Item| added.entry((m, h.file)).or_default().push(f);
+    let own = libraries.entry(m).or_default();
+    if !own.ticks && !own.runs {
+        (own.ticks, own.runs) = (ticks, runs);
+        if ticks {
+            give(calls_the(h, EVENT_TICK, false));
+        }
+        if runs {
+            give(calls_the(h, EVENT_RUN, false));
         }
     }
-    let in_program = hs[0].f.generics.is_empty();
-    let state = |h: &Handler| state_of(&h.f).map(type_str).unwrap_or_default();
-    // Each `on tick` once, by any library that brings it, and without one that another of them
-    // is built on and calls.
-    let mut bring: Vec<(&Handler, ModuleId)> = Vec::new();
-    for h in first.iter().copied() {
-        let Some(whose) = libraries.get(&h.of).and_then(|l| l.ticks) else { continue };
-        if !bring.iter().any(|(_, w)| *w == whose) {
-            bring.push((h, whose));
-        }
-    }
-    let all: Vec<ModuleId> = bring.iter().map(|(_, w)| *w).collect();
-    bring.retain(|(_, w)| !all.iter().any(|o| o != w && played(*o, handlers).contains(w)));
-    match bring.as_slice() {
-        [(h, whose)] => {
-            if !in_program {
-                libraries.entry(m).or_default().ticks = Some(*whose);
-            }
-            added.entry((m, h.file)).or_default().push(calls_the_tick_of(h));
-        }
-        [] if in_program => {
-            let h = first[0];
-            let help = format!(
-                "`{0}` has no `on tick` of its own, so write the program's, `on tick(state: &mut \
-                 {1}) -> Flow {{ … }}`, and call what makes `{0}` go on from it (spec §3.1)",
-                h.alias,
-                state(h)
-            );
-            let message = format!("nothing calls `on {}::{}`", h.alias, h.event);
-            diags.push(bad(h.file, h.f.name.span, message, "it waits for a tick", help));
-        }
-        [] => {}
-        [(h, _), (other, _), ..] => {
-            let generics = if in_program { "" } else { "<T>" };
-            let help = format!(
-                "write the one there is, which calls each in the order you want:\n\n    \
-                 on tick{generics}(state: &mut {}) -> Flow {{\n        if {}::tick(state) == .Stop \
-                 {{\n            return .Stop\n        }}\n        return {}::tick(state)\n    }}\n\n\
-                 Where both wait, for the screen or for a line, each waits for the other (spec §3.1)",
-                state(h),
-                h.alias,
-                other.alias
-            );
-            let message = format!("`{}` and `{}` both bring an `on tick`", h.alias, other.alias);
-            diags.push(
-                bad(other.file, other.f.name.span, message, "and the other's", help)
-                    .with_secondary(h.file, h.f.name.span, "one library's event"),
-            );
-        }
+    if let Some(fallible) = starts.filter(|_| !declares_fn(files, m, EVENT_START)) {
+        own.starts = Some(fallible);
+        give(calls_the(h, EVENT_START, fallible));
     }
 }
 
@@ -620,7 +803,7 @@ fn ask_for(generics: &mut Generics, asked: &[Asked]) {
 /// The implementation that `h` is, with `body`, its function, or with what the event does by itself.
 fn handles(h: &Handler, body: Option<Item>, own: &[Asked]) -> Item {
     let span = h.f.name.span;
-    let state = state_of(&h.f).cloned().unwrap_or(Type { span, kind: TypeKind::Error });
+    let state = h.state().cloned().unwrap_or(Type { span, kind: TypeKind::Error });
     let mut generics = h.f.generics.clone();
     ask_for(&mut generics, own);
     let (mut docs, mut attrs, mut items, mut whole) = (Vec::new(), Vec::new(), Vec::new(), span);
@@ -653,19 +836,52 @@ fn handles(h: &Handler, body: Option<Item>, own: &[Asked]) -> Item {
     Item { span: whole, docs, attrs, vis: Vis::Private, kind }
 }
 
-/// `on tick(state: &mut Game) -> Flow { return sdl::tick(state) }`, beside `h`.
-fn calls_the_tick_of(h: &Handler) -> Item {
+/// `on tick(state: &mut Game) -> Flow { return sdl::tick(state) }`, or that of another of the three
+/// events that run a program, beside `h`.
+fn calls_the(h: &Handler, event: &str, fallible: bool) -> Item {
     let span = h.f.name.span;
+    let state = h.state().cloned().unwrap_or(Type { span, kind: TypeKind::Error });
     let mut f = h.f.clone();
-    f.name = Ident::new(span, EVENT_TICK.to_owned());
-    f.params.truncate(1);
-    f.ret = Some(named_type(span, "Flow"));
-    (f.fallible, f.ret_ties, f.ret_in_span) = (false, Vec::new(), None);
+    f.name = Ident::new(span, event.to_owned());
+    (f.params, f.ret, f.fallible) = (Vec::new(), None, fallible);
+    (f.ret_ties, f.ret_in_span) = (Vec::new(), None);
     (f.kills, f.kills_span) = (Vec::new(), None);
     (f.sends, f.sends_span, f.lends, f.lends_span) = (Vec::new(), None, Vec::new(), None);
-    let mut to: Vec<&str> = h.alias.split("::").collect();
-    to.push("tick");
-    only_calls(&mut f, path(span, &to));
+    let mut to = path(span, &h.alias.split("::").collect::<Vec<_>>());
+    let mut last = one(
+        span,
+        match event {
+            EVENT_START => LIBRARY_START,
+            EVENT_TICK => LIBRARY_TICK,
+            _ => LIBRARY_RUN,
+        },
+    );
+    match event {
+        EVENT_TICK => {
+            let inner = Box::new(state);
+            f.params.push(Param {
+                span,
+                name: Ident::new(span, "state".to_owned()),
+                is_mut: false,
+                ty: Type { span, kind: TypeKind::Ref { mutable: true, inner } },
+                default: None,
+                variadic: false,
+                tie: None,
+                into: None,
+            });
+            f.ret = Some(named_type(span, "Flow"));
+        }
+        EVENT_START => {
+            last.generics.push(state.clone());
+            f.ret = Some(state);
+        }
+        _ => {
+            last.generics.push(state);
+            f.ret = Some(named_type(span, "i32"));
+        }
+    }
+    to.segments.push(last);
+    only_calls(&mut f, to);
     Item { span, docs: Vec::new(), attrs: Vec::new(), vis: Vis::Private, kind: ItemKind::Fn(f) }
 }
 
@@ -702,12 +918,20 @@ fn spell_out(g: &mut Generics, asked: &[Asked]) {
 }
 
 /// What `item` is after this, in `out`.
-fn lower(mut item: Item, idle: bool, own: &[Asked], all: &[Asked], out: &mut Vec<Item>) {
+fn lower(
+    mut item: Item,
+    (program, idle): (bool, bool),
+    makes: bool,
+    taken: &HashSet<String>,
+    own: &[Asked],
+    all: &[Asked],
+    out: &mut Vec<Item>,
+) {
     match &mut item.kind {
         ItemKind::Events(_) => return declares(item, out),
         ItemKind::Fn(f) if named(f).is_some() => {
             let Some((alias, event)) = named(f) else { return };
-            if idle || state_of(f).is_none() {
+            if idle || state_in(f, makes).is_none() {
                 return;
             }
             let h = Handler {
@@ -716,31 +940,66 @@ fn lower(mut item: Item, idle: bool, own: &[Asked], all: &[Asked], out: &mut Vec
                 alias: alias.to_owned(),
                 of: ModuleId(0),
                 event: event.to_owned(),
+                makes,
                 f: f.clone(),
             };
             out.push(handles(&h, Some(item), own));
             return;
         }
-        ItemKind::Fn(f) if f.name.name == EVENT_TICK && !f.generics.is_empty() => {
+        ItemKind::Fn(f)
+            if !f.generics.is_empty() && [EVENT_START, EVENT_TICK].contains(&&*f.name.name) =>
+        {
             if idle {
                 return;
             }
+            // One in a program is a mistake, and is told so as what it is written as.
+            if program {
+                return out.push(item);
+            }
+            item.vis = Vis::Public;
+            let by_name = f.name.name.trim_start_matches(EVENT).to_owned();
+            f.name.name = match f.name.name == EVENT_START {
+                true => LIBRARY_START.to_owned(),
+                false => LIBRARY_TICK.to_owned(),
+            };
             ask_for(&mut f.generics, all);
             may_change_all(f);
             if item.attrs.iter().all(|a| a.name.name != "main_thread") {
                 item.attrs.extend(on_the_main_thread(f.name.span));
             }
-            // What the program's own `on tick` calls it by, `sdl::tick(game)`.
-            let mut by_name = f.clone();
-            by_name.name.name = "tick".to_owned();
-            only_calls(&mut by_name, path(f.name.span, &[EVENT_TICK]));
-            out.push(Item {
-                span: f.name.span,
-                docs: item.docs.clone(),
-                attrs: on_the_main_thread(f.name.span),
-                vis: Vis::Public,
-                kind: ItemKind::Fn(by_name),
-            });
+            // What a library built on this one, with an `on tick` of its own, calls it by:
+            // `sdl::tick(state)`. A function or an event by that name is what the name is of.
+            if !taken.contains(&by_name) {
+                let mut to = path(f.name.span, &[&f.name.name]);
+                if f.name.name == LIBRARY_START {
+                    let state = f.generics.params.first().map(|p| p.name.name.clone());
+                    to.segments[0].generics.extend(state.map(|t| named_type(f.name.span, &t)));
+                }
+                let mut f = f.clone();
+                f.name.name = by_name;
+                only_calls(&mut f, to);
+                out.push(Item {
+                    span: f.name.span,
+                    docs: item.docs.clone(),
+                    attrs: on_the_main_thread(f.name.span),
+                    vis: Vis::Public,
+                    kind: ItemKind::Fn(f),
+                });
+            }
+        }
+        ItemKind::Fn(f) if f.name.name == EVENT_RUN => {
+            if idle {
+                return;
+            }
+            if program {
+                return out.push(item);
+            }
+            f.name.name = LIBRARY_RUN.to_owned();
+            ask_for(&mut f.generics, all);
+            item.vis = Vis::Public;
+            if item.attrs.iter().all(|a| a.name.name != "main_thread") {
+                item.attrs.extend(on_the_main_thread(f.name.span));
+            }
         }
         ItemKind::Fn(f) => spell_out(&mut f.generics, all),
         ItemKind::Struct(s) => {

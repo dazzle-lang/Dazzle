@@ -12557,6 +12557,33 @@ body fn passed_message -> String
       call-assoc String::from: String
         call-method String::as_str: &str
           local _0 message: &String
+body method Program::start -> i32
+  block
+    return: !
+      call program_start: i32
+body method Program::state -> ^mut void
+  block
+    return: !
+      call program_state: ^mut void
+body method Program::goes_on -> bool
+  block
+    return: !
+      call program_goes_on: bool
+body method Program::end -> void
+  block
+    call program_end: void
+body fn program_start -> i32
+  block
+    (empty)
+body fn program_state -> ^mut void
+  block
+    (empty)
+body fn program_goes_on -> bool
+  block
+    (empty)
+body fn program_end -> void
+  block
+    (empty)
 body fn reload_first -> bool
   param _0 at: ^mut u8
   block

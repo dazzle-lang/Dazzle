@@ -520,16 +520,19 @@ impl<'a> Query<'a> {
         let start = root.and_then(|r| self.res.lookup(r, dz_ast::EVENT_START));
         let state = match start.and_then(|s| table.get(s)) {
             Some(ItemSig::Fn(f)) => type_name_in_file(self.res, file, &f.ret),
-            _ => "T".to_owned(),
+            _ => "State".to_owned(),
         };
         for (name, s) in self.res.module_items(module) {
             let Some(event) = name.strip_prefix(dz_ast::EVENT) else { continue };
             let Some(sig) = table.struct_sig(s).and_then(|t| t.methods.get(name)) else { continue };
-            let mut params = vec![format!("state: &mut {state}")];
+            // The one that makes the state is not lent it.
+            let makes = matches!(sig.ret, Ty::Param(_));
+            let lent = (!makes).then(|| format!("state: &mut {state}"));
+            let mut params = Vec::from_iter(lent);
             params.extend(
                 sig.params
                     .iter()
-                    .skip(1)
+                    .skip(usize::from(!makes))
                     .map(|p| format!("{}: {}", p.name, type_name_in_file(self.res, file, &p.ty))),
             );
             let ret = match (&sig.ret, sig.fallible) {
@@ -537,7 +540,9 @@ impl<'a> Query<'a> {
                 (Ty::Void, true) => " !->".to_owned(),
                 (t, fails) => {
                     let arrow = if fails { "!->" } else { "->" };
-                    format!(" {arrow} {}", type_name_in_file(self.res, file, t))
+                    let t =
+                        if makes { state.clone() } else { type_name_in_file(self.res, file, t) };
+                    format!(" {arrow} {t}")
                 }
             };
             let written = format!("{event}({}){ret}", params.join(", "));

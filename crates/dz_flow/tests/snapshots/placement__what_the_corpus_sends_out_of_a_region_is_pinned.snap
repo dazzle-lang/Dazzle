@@ -653,6 +653,12 @@ tests/run/lent_homes_by_reference
 tests/run/lent_part
   src/main.dz:44:52 List<String>  shared region: `on start`, lent to another thread
   src/main.dz:53:52 List<String>  shared region: `on start`, lent to another thread
+tests/run/library_events_mixed
+  src/main.dz:14:41 a copy of `names`  heap: returned
+tests/run/library_run
+  libs/engine/src/engine.dz:8:27 List<char>  heap: a static's value
+  src/main.dz:4:31 List<String>  heap: a static's value
+  src/main.dz:21:17 String  heap: passed to `LEVELS.push`
 tests/run/list_changed_in_place
   src/main.dz:38:45 String  heap: passed to `words[…].eq`
   src/main.dz:54:20 String  heap: stored in `words` on every pass of a loop
@@ -1286,4 +1292,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-444 programs, 52 importing C++ or fetching with git left out
+445 programs, 52 importing C++ or fetching with git left out

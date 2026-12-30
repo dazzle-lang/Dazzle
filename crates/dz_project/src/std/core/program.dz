@@ -1,0 +1,55 @@
+/// The program itself, for a library whose events something else calls: a C library with callbacks
+/// and a loop of its own. The library's `on run` hands functions to that, and they reach the program
+/// by these, on the thread the program began on (spec §3.1). A program has no use for them.
+///
+/// Each may run code of the program's, a handler or a `drop`, which may end what any static holds:
+/// `unsafe` says that nothing held over the call is in one.
+///
+/// ```dz
+/// on run<T>() -> i32 {
+///     unsafe {
+///         return native::enter(begin, step<T>, finish)
+///     }
+/// }
+///
+/// fn step<T: events>(state: ^mut void) -> bool {
+///     unsafe {
+///         if !Program::goes_on() {
+///             return false
+///         }
+///         return iterate(&mut (state as ^mut T)^) == .Continue
+///     }
+/// }
+/// ```
+pub struct Program {
+    /// Make the program's state, as its `on start` does. Once, before any of its events.
+    /// @return 0; or the exit code of a program whose start failed, which has been said
+    pub unsafe fn start() -> i32 {
+        return program_start()
+    }
+
+    /// Where the state is, which is of the type `on run` is for: it stays there until `end`.
+    /// @return `null` before `start`, where that failed, and after `end`
+    pub fn state() -> ^mut void {
+        return program_state()
+    }
+
+    /// Whether the program goes on, asked before each step of its loop and not from within one of
+    /// its events: this is where new code goes in under `dz dev`, which may also end it.
+    pub unsafe fn goes_on() -> bool {
+        return program_goes_on()
+    }
+
+    /// Drop the state, once, after the last event. Nothing where there is none.
+    pub unsafe fn end() {
+        program_end()
+    }
+}
+
+extern fn program_start() -> i32
+
+extern fn program_state() -> ^mut void
+
+extern fn program_goes_on() -> bool
+
+extern fn program_end()

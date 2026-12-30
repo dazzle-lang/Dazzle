@@ -1,0 +1,24 @@
+// Called by a C library, which was handed the first version's functions and calls the newest ones
+// (spec §3.1, §17.6): `crates/dz/tests/dev.rs` changes a handler, and adds one done without.
+
+struct State {
+    pub n:     i32 = 0
+    pub keys:  i32 = 0
+    pub greet: String
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        println!("ended n={}", self.n)
+    }
+}
+
+on ring::begin() !-> State {
+    return State{ greet: String("made-by-v1") }
+}
+
+on ring::step(s: &mut State) -> Flow {
+    s.n += 1
+    println!("v1 n={} keys={} greet={}", s.n, s.keys, s.greet)
+    return .Continue
+}

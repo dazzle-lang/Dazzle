@@ -18,3 +18,5 @@ page does not draw while the loop runs. `on tick` is what the browser asks for, 
 | `web_link_flags` in `crates/dz/src/cbuild.rs` | the link without Asyncify |
 
 What comes after the loop has to run when the last tick says `.Stop`, as `emscripten_set_main_loop_arg` does not return.
+
+A program on the events of a library with an `on run` (T-1587) needs none of this: SDL 3's does, and draws in a page with `asyncify = false`.

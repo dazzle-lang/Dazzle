@@ -1,0 +1,7 @@
+[module]
+name    = "library_run"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+engine = { path = "libs/engine" }
