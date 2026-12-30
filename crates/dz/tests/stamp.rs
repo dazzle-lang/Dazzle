@@ -432,7 +432,8 @@ fn a_changed_lockfile_builds_again() {
     let git = |args: &[&str]| {
         let mut cmd = Command::new("git");
         cmd.arg("-C").arg(&repo).args(["-c", "user.name=t", "-c", "user.email=t@t"]);
-        let out = cmd.args(["-c", "commit.gpgsign=false"]).args(args).output().ok()?;
+        cmd.args(["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]);
+        let out = cmd.args(args).output().ok()?;
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
         Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
     };
