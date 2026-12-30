@@ -60,6 +60,10 @@
 //! **Reflection** numbers types in the order modules first name them, across the program, so
 //! a program that reads the type table is lowered whole.
 //!
+//! **A build that would lower every module** takes `std`'s pieces from the per-user cache when
+//! a program before it left them there (T-1578, `std_pieces.rs`): the first build of a program,
+//! and an edit that reaches every module. Then only `std` is kept.
+//!
 //! `DZ_INCREMENTAL=0` turns this off. `DZ_INCREMENTAL=verify` also places every body, and
 //! fails the build if a module not placed would have been placed differently, and lowers the
 //! whole program and fails the build if any file differs from what was put together, which
@@ -116,6 +120,8 @@ pub struct Records {
     following: std::cell::RefCell<Option<HashSet<ModuleId>>>,
     /// The store, where [`Records::following`] read it, for [`Records::store`].
     stored: std::cell::RefCell<Option<dz_c::Pieces>>,
+    /// `std`'s pieces, for a build that would lower every module (T-1578).
+    std: crate::std_pieces::StdPieces,
 }
 
 /// Whether this build may reuse, and whether it also checks itself.
@@ -129,7 +135,7 @@ pub fn mode() -> Option<bool> {
 
 impl Records {
     /// The records of the last build with `key` under `build/c`; none if there are none.
-    pub fn load(c_dir: &Path, key: &str) -> Records {
+    pub fn load(c_dir: &Path, key: &str, std: crate::std_pieces::StdPieces) -> Records {
         let dir =
             c_dir.join("obj").join("dz").join(format!("modules-{:016x}", fnv1a(key.as_bytes())));
         let mut by_name = HashMap::new();
@@ -139,14 +145,21 @@ impl Records {
                 by_name.insert(name, record);
             }
         }
+        Records { dir, by_name, ..Records::of_std(std) }
+    }
+
+    /// No records, only `std`'s pieces: for the harness of `dz test` and `dz bench`, whose
+    /// builds leave none.
+    pub fn of_std(std: crate::std_pieces::StdPieces) -> Records {
         Records {
-            dir,
-            by_name,
+            dir: PathBuf::new(),
+            by_name: HashMap::new(),
             verify: mode() == Some(true),
             failure: Default::default(),
             interfaces: Default::default(),
             following: Default::default(),
             stored: Default::default(),
+            std,
         }
     }
 
@@ -274,8 +287,26 @@ impl Records {
     }
 
     /// The modules whose ownership, instances and C this build must work out again, or
-    /// `None` for every module.
+    /// `None` for every module: those an edit can affect, or, where that is every module, all
+    /// but `std` when the cache has its pieces (T-1578).
     pub fn select(&self, c: &dz_driver::Checked<'_>) -> Option<HashSet<ModuleId>> {
+        self.std.forget();
+        let affected = self.affected(c);
+        // With only some modules placed, `None` places them all, and this is asked again.
+        if affected.is_some() || c.placed.is_some() || !self.std.find(c) {
+            return affected;
+        }
+        let own = c.ws.modules().filter(|m| m.foreign.is_none() && m.id != c.ws.prelude);
+        Some(own.map(|m| m.id).collect())
+    }
+
+    /// Whether this build lowers every module but `std`, whose pieces are the cache's.
+    pub fn keeps_only_std(&self) -> bool {
+        self.std.found()
+    }
+
+    /// The modules an edit can affect, or `None` for every module.
+    fn affected(&self, c: &dz_driver::Checked<'_>) -> Option<HashSet<ModuleId>> {
         let (ws, map, files) = (c.ws, c.map, c.files);
         if self.by_name.is_empty() || self.by_name.values().any(|r| r.reflects) {
             return None;
@@ -419,9 +450,11 @@ impl Records {
             let text = self.head(analysis, &facts, &answers, m.id, false);
             self.finish(analysis, m.id, text)?;
         }
+        self.keep_std(ws, store, lowered);
         for (m, c_facts) in written {
-            // A module not lowered keeps the facts its last lowering gave.
-            let c_facts = match c_facts {
+            // A module not lowered keeps the facts its last lowering gave, or `std`'s in the
+            // cache.
+            let c_facts = match c_facts.or(self.std.facts().filter(|_| m == ws.prelude)) {
                 Some(f) => f,
                 None => match self.by_name.get(&ws.module(m).name) {
                     Some(r) => r.facts,
@@ -433,6 +466,14 @@ impl Records {
             self.finish(analysis, m, text)?;
         }
         Some(())
+    }
+
+    /// Leaves `std`'s pieces for the next program, once a build that lowered them has
+    /// succeeded (T-1578).
+    pub fn keep_std(&self, ws: &Workspace, store: &dz_c::Store, lowered: &[(ModuleId, u64)]) {
+        if let Some((_, facts)) = lowered.iter().find(|(m, _)| *m == ws.prelude) {
+            self.std.keep(ws, store, *facts);
+        }
     }
 
     /// What every record begins with: what the module is made from.
@@ -504,6 +545,9 @@ impl Records {
     /// read, and the whole program must be lowered. Read once: [`Records::following`] may
     /// have read it already.
     pub fn store(&self) -> Option<dz_c::Pieces> {
+        if self.keeps_only_std() {
+            return self.std.take();
+        }
         if let Some(read) = self.stored.borrow_mut().take() {
             return Some(read);
         }
@@ -516,8 +560,12 @@ impl Records {
         dz_c::Pieces::from_text(&std::fs::read_to_string(self.lowered_path()).ok()?)
     }
 
-    /// Where the last build put the pieces it lowered, if it could say.
+    /// Where the last build put the pieces it lowered, if it could say. Not asked of a build
+    /// that lowers all but `std`, whose files are put together whole.
     pub fn layout(&self) -> Option<dz_c::Layout> {
+        if self.keeps_only_std() {
+            return None;
+        }
         dz_c::Layout::from_text(&std::fs::read_to_string(self.layout_path()).ok()?)
     }
 

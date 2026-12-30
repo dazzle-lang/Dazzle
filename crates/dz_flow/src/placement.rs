@@ -133,6 +133,11 @@ impl Placements {
         self.results.contains(owner)
     }
 
+    /// A line for each function `of` holds that takes a hidden result placement.
+    pub(crate) fn results_of(&self, of: impl Fn(&BodyOwner) -> bool) -> Vec<String> {
+        self.results.iter().filter(|o| of(o)).map(|o| format!("result {o:?}")).collect()
+    }
+
     /// The by-value parameters that stay in the call.
     pub fn staying(&self) -> &Staying {
         &self.staying

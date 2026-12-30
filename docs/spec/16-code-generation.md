@@ -453,6 +453,13 @@ for the text it was compiled from, the compiler and its flags, so a setting that
 (`--track-memory`, another compiler) gets a folder of its own, and a stale one is never used.
 The folders no build has used for a while are removed.
 
+`std` is also lowered to C once. A build that would lower the whole program, as the first
+build of a project does, takes `std`'s C from the same cache when an earlier build, of any
+project, left it there, and neither checks nor lowers `std`'s bodies again. A program that
+changes that C, for one by implementing a trait of `std` in a way its bodies answer to, has a
+copy of its own. `DZ_INCREMENTAL=0` neither uses nor leaves one, and `DZ_INCREMENTAL=verify`
+checks it as it does the rest.
+
 The same cache keeps what each import of a C or C++ header produced (§15.1), so a build does
 not parse `stdlib.h`, or a library's headers, again while none of the files they read has
 changed. It also keeps the compiled wrappers over each C++ header (§15.6), so a header is

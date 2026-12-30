@@ -573,7 +573,7 @@ milestones' open tasks come after.
 - **[T-1388](tasks/T-1388-take-and-replace-of-a-view-struct.md)** `take` and `replace` refuse a view struct · feature, std
 - **[T-1394](tasks/T-1394-reference-checker-over-simple-instructions.md)** The reference checker over simple instructions · feature, flow
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
-- **[T-1578](tasks/T-1578-build-from-clean-slower-holds-twice.md)** A build from clean is slower and holds twice the memory since 0.5 · bug, build
+- **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 
 ## none — not scheduled (25 open)
 

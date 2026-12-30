@@ -5,7 +5,7 @@
 //! first time it is read, once for the process, and `dz_reflect_entry(id)` reads it. Offsets
 //! come from `offsetof`, so the C compiler is the one that knows the layout.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use dz_check::ItemSig;
@@ -29,6 +29,8 @@ pub struct Reflection {
     /// Each field's tag, by its type, its variant (empty for a struct's) and its name, read
     /// from the declarations: the type table does not hold it.
     facts: HashMap<(SymbolId, String, String), String>,
+    /// The C functions whose text holds a type's id ([`crate::Store::type_readers`]).
+    pub readers: HashSet<String>,
 }
 
 impl Reflection {

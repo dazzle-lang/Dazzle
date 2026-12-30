@@ -54,17 +54,10 @@ const ENV: &[&str] = &[
     "DZ_FUZZ_ALLOW",
 ];
 
-/// What a build was asked for, other than its inputs: two builds with different keys are
-/// different builds, and keep different stamps.
-pub fn key(
-    entry: &str,
-    options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
-    line_directives: bool,
-) -> String {
-    let mut key = String::new();
+/// Which `dz` this is: its version, and its executable by path, size and time.
+pub fn identity() -> String {
     // A test can stand in another identity, as if `dz` had been built again.
-    let identity = std::env::var("DZ_STAMP_IDENTITY").ok().unwrap_or_else(|| {
+    std::env::var("DZ_STAMP_IDENTITY").ok().unwrap_or_else(|| {
         let exe = std::env::current_exe().ok();
         let meta = exe.as_ref().and_then(|e| std::fs::metadata(e).ok());
         let time = meta.as_ref().and_then(|m| m.modified().ok()).and_then(nanos).unwrap_or(0);
@@ -74,8 +67,19 @@ pub fn key(
             meta.map_or(0, |m| m.len()),
             exe.map(|e| e.display().to_string()).unwrap_or_default()
         )
-    });
-    key.push_str(&format!("dz {identity}\n"));
+    })
+}
+
+/// What a build was asked for, other than its inputs: two builds with different keys are
+/// different builds, and keep different stamps.
+pub fn key(
+    entry: &str,
+    options: &dz_driver::BuildOptions,
+    cxx: Option<&str>,
+    line_directives: bool,
+) -> String {
+    let mut key = String::new();
+    key.push_str(&format!("dz {}\n", identity()));
     // The entry as it was written, and where from: a program names its sources the way the
     // command line did (T-0188), so `dz build` in a project and `dz build game` beside it
     // make different programs, and neither may stand in for the other.

@@ -185,6 +185,8 @@ pub struct Planning<'a> {
     pub res: &'a dz_resolve::Resolution,
     pub hir: &'a dz_hir::Hir,
     pub table: &'a dz_check::TypeTable,
+    /// The flags `std` is built with, sorted (spec §12.10).
+    pub std_flags: &'a [String],
 }
 
 impl<'a> Planning<'a> {
@@ -201,6 +203,7 @@ impl<'a> Planning<'a> {
             res: self.res,
             hir: self.hir,
             table: self.table,
+            std_flags: self.std_flags,
             placements,
             placed,
         }
@@ -215,6 +218,8 @@ pub struct Checked<'a> {
     pub res: &'a dz_resolve::Resolution,
     pub hir: &'a dz_hir::Hir,
     pub table: &'a dz_check::TypeTable,
+    /// The flags `std` is built with, sorted (spec §12.10).
+    pub std_flags: &'a [String],
     pub placements: &'a dz_flow::placement::Placements,
     /// The modules whose bodies were placed, when not all were ([`Selector::plan`]).
     pub placed: Option<&'a HashSet<ModuleId>>,
@@ -544,7 +549,16 @@ pub fn analyse_selecting(
                 // reached are placed, and every generic body (T-0291); `#[no_heap]` is held
                 // to every body's placement, so a program that marks one places them all.
                 let (hir, table) = (&checked.hir, &checked.table);
-                let planning = Planning { ws: &ws, map: &map, files: &files, res: &r, hir, table };
+                let std_flags = flags.as_ref().map(|f| f.on_for(ws.prelude)).unwrap_or_default();
+                let planning = Planning {
+                    ws: &ws,
+                    map: &map,
+                    files: &files,
+                    res: &r,
+                    hir,
+                    table,
+                    std_flags: &std_flags,
+                };
                 let plan =
                     select.plan(&planning).filter(|_| !dz_flow::no_heap::any_marked(hir, table));
                 let first = match &plan {

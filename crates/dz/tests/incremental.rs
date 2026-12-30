@@ -686,8 +686,8 @@ fn apply(edits: &[Edit], project: &Path, scale11: &Path) -> Result<(), String> {
 }
 
 /// One `dz` command on a project, with every variable that changes its output set here
-/// rather than inherited. `DZ_INCREMENTAL` is what later stages read; today's compiler
-/// ignores it.
+/// rather than inherited: `DZ_INCREMENTAL` says what a build may keep of the last one
+/// (`crates/dz/src/reuse.rs`).
 fn dz_cmd(
     stage: &str,
     project: &Path,

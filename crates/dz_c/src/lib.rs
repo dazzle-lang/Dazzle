@@ -110,6 +110,9 @@ pub struct Emitted {
 pub struct Store {
     pub rest: Option<Pieces>,
     pub lowered: Pieces,
+    /// The functions lowered whose C holds a type's number in the type table, which is this
+    /// program's: every other piece is the same in a program that numbers types otherwise.
+    pub type_readers: HashSet<String>,
 }
 
 /// What is being built (spec §19 M14, M15): the program, or the binary `dz test` or
@@ -702,9 +705,11 @@ pub fn lower(
         externs: g.static_externs.clone(),
         type_table,
         tail,
+        profiled: g.profile.is_some(),
     };
 
     let reflects = !g.reflect.is_empty();
+    let type_readers = std::mem::take(&mut g.reflect.readers);
     let mut diagnostics = dz_diag::Diagnostics::new();
     if let Some(m) = g.no_main {
         diagnostics.push(
@@ -754,6 +759,7 @@ pub fn lower(
         diagnostics,
         facts: records,
         reflects,
+        type_readers,
         whole: lower_only.is_none(),
         stems,
         order,
@@ -776,6 +782,8 @@ pub struct Lowered {
     diagnostics: dz_diag::Diagnostics,
     facts: Vec<(ModuleId, u64)>,
     reflects: bool,
+    /// [`Store::type_readers`].
+    type_readers: HashSet<String>,
     /// Every module was lowered.
     whole: bool,
     /// The modules lowered, as their files' stems, sorted.
@@ -882,7 +890,11 @@ impl Lowered {
             files,
             sources: layout.sources.clone(),
             diagnostics: self.diagnostics.clone(),
-            store: Store { rest: None, lowered: self.fresh.clone() },
+            store: Store {
+                rest: None,
+                lowered: self.fresh.clone(),
+                type_readers: self.type_readers.clone(),
+            },
             facts: self.facts.clone(),
             reflects: self.reflects,
             layout: Some(next),
@@ -902,6 +914,7 @@ pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -
         diagnostics,
         facts,
         reflects,
+        type_readers,
         whole,
         stems,
         order,
@@ -941,7 +954,7 @@ pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -
         files,
         sources,
         diagnostics,
-        store: Store { rest: Some(rest), lowered: fresh },
+        store: Store { rest: Some(rest), lowered: fresh, type_readers },
         facts,
         reflects,
         layout,
@@ -1122,6 +1135,24 @@ fn forced_inline(
         false
     };
     (0..marked.len()).filter(|&i| !reaches_itself(i)).map(|i| key(marked[i])).collect()
+}
+
+/// The `#[inline]` functions of module `m` that every call inlines, each as the file it is in,
+/// counted among the module's, and where: what of its C another module can change, by an
+/// implementation whose method closes a cycle ([`forced_inline`], T-1578).
+pub fn inlined_always(
+    hir: &Hir,
+    files: &HashMap<ModuleId, Vec<dz_resolve::ParsedFile>>,
+    m: ModuleId,
+) -> Vec<(usize, u32)> {
+    let own: HashMap<dz_span::FileId, usize> =
+        files.get(&m).into_iter().flatten().enumerate().map(|(i, f)| (f.file, i)).collect();
+    let mut out: Vec<(usize, u32)> = forced_inline(hir, &inline_fns(files.values().flatten()))
+        .into_iter()
+        .filter_map(|(f, s)| Some((*own.get(&f)?, s.start)))
+        .collect();
+    out.sort_unstable();
+    out
 }
 
 /// The helpers' text cut into its functions: each one's name, its text, and whether a file may

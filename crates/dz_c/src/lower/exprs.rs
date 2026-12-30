@@ -743,6 +743,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::Reflect { ty: reflected, open } => {
                 let (reflected, open) = (reflected.clone(), *open);
+                self.g.reflect.readers.insert(self.fn_c_name.clone());
                 self.g.reflect_expr(&reflected, open)
             }
             ExprKind::Builtin { name, args } => {

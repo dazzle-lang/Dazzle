@@ -2,6 +2,32 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## `std` is lowered once for every program (T-1578; 2026-12-30)
+
+`std`'s objects have come from the per-user cache since T-0350, but each build from clean still
+lowered its 870 functions to the C they were compiled from, the same text every time. The
+pieces an edited build keeps of a module it does not lower (`reuse.rs`) are what was missing, so
+they are now kept for `std` in that cache too, and a build that would lower every module takes
+them: 25 to 35 ms off a build from clean, `load_once` from 130 ms to 105.
+
+What took the care was the key: which of a program's own code `std`'s C depends on. Six unlike
+programs had the same `std.c`, but one can differ where placement decides for `std`'s bodies by
+an implementation of its traits, where a program inherits from a type of `std`, where its `Rc`s
+count with atomics, and where a method of its own closes a cycle of `#[inline]`s. Each is in the
+key, so such a program has pieces of its own. Type numbers were the other worry: they are the
+program's, but no function of `std` reads one, and a build where one did would leave nothing.
+Every program of the corpus was built from the cache under `DZ_INCREMENTAL=verify`, which also
+found that a `--profile` build after an edit left dead drops out of the glue.
+
+## A `#line` names its file once in a body (T-1578; 2026-12-30)
+
+The suite run with 0.6.0 found builds from clean 10 to 25% slower than 0.5's and twice as
+large in memory. Half of `std.c` was `#line`s, and two in three of them repeated the one
+before with its whole path, since T-0739 anchors each C statement to its line. The first in a
+body now names the file and the rest are `#line N`, which keeps it. That is a third less C
+and 4% off a build; the programs are the same. Why the memory is mostly huge pages, and is
+left, is in the task.
+
 ## A project's folder cannot turn link-time optimisation off (T-0498; 2026-12-14)
 
 The task said a space broke clang's ThinLTO link. It was a comma: the benchmarks' copies

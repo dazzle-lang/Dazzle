@@ -486,6 +486,9 @@ pub fn print_block(stmts: &[Stmt], indent: usize, out: &mut String) {
 /// locals first, would have its later ones reported on the lines after it, and on the
 /// `print!` two lines down rather than the array literal MSVC refused (T-0739). So each C
 /// statement after the first under a `#line` is anchored to it again.
+///
+/// The file is named where it changes, so once in a body: a `#line` with none keeps the one
+/// before it (C11 §6.10.4), and most of a debug build's C was the same path again (T-1578).
 #[derive(Default)]
 struct Anchor<'a> {
     line: Option<(u32, &'a str)>,
@@ -548,8 +551,8 @@ fn is_long(mut els: &[Stmt]) -> bool {
 impl<'a> Anchor<'a> {
     /// Before a statement starts a C line: `#line` again if the last one's line is used.
     fn next_line(&mut self, out: &mut String) {
-        if let (true, Some((n, file))) = (self.used, self.line) {
-            let _ = writeln!(out, "#line {n} \"{file}\"");
+        if let (true, Some((n, _))) = (self.used, self.line) {
+            let _ = writeln!(out, "#line {n}");
         }
         self.used = true;
     }
@@ -579,7 +582,10 @@ fn print_stmt<'a>(s: &'a Stmt, indent: usize, out: &mut String, at: &mut Anchor<
     }
     match s {
         Stmt::Line(n, file) => {
-            let _ = writeln!(out, "#line {n} \"{file}\"");
+            let _ = match at.line {
+                Some((_, named)) if named == file => writeln!(out, "#line {n}"),
+                _ => writeln!(out, "#line {n} \"{file}\""),
+            };
             at.line = Some((*n, file));
             at.used = false;
         }
@@ -912,13 +918,16 @@ mod tests {
             Stmt::Expr(Expr::raw(format!("{TRACE_LINE}4"))),
             Stmt::Line(4, "m.dz".into()),
             decl("b"),
+            Stmt::Line(9, "n.dz".into()),
+            decl("c"),
         ];
         let mut out = String::new();
         print_block(&s, 0, &mut out);
         assert_eq!(
             out,
-            "#line 3 \"m.dz\"\nfloat t_1 = 0.0f;\n#line 3 \"m.dz\"\nfloat t_2 = 0.0f;\n{\n\
-             #line 3 \"m.dz\"\n    float a = 0.0f;\n}\ndz_tf.line = 4;\n#line 4 \"m.dz\"\nfloat b = 0.0f;\n"
+            "#line 3 \"m.dz\"\nfloat t_1 = 0.0f;\n#line 3\nfloat t_2 = 0.0f;\n{\n\
+             #line 3\n    float a = 0.0f;\n}\ndz_tf.line = 4;\n#line 4\nfloat b = 0.0f;\n\
+             #line 9 \"n.dz\"\nfloat c = 0.0f;\n"
         );
     }
 }

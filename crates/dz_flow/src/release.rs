@@ -1138,6 +1138,65 @@ pub fn shared_answers(
     out
 }
 
+/// What the C of `std`'s own functions, and of the instances they reach, reads that a program
+/// could make otherwise (T-1578): what placement decided for `std`'s bodies, which of its
+/// functions take a placement, which of its fields keep an arena, and, for each of its types,
+/// whether its methods leave its owning fields alone, which an implementation the program
+/// writes for it counts in, and whether the program inherits it. One line each, sorted. Two
+/// programs that answer the same are given the same C for `std`.
+pub fn std_answers(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    placements: &Placements,
+) -> Vec<String> {
+    let files = crate::prelude_files(res);
+    let of_std = |s: SymbolId| res.symbol(s).module == res.prelude;
+    let bodies: Vec<&Body> =
+        hir.bodies().map(|(_, b)| b).filter(|b| files.contains(&b.file)).collect();
+    let mut out = answers(hir, table, res, placements, &bodies);
+    for b in &bodies {
+        if let Some(p) = placements.body(&b.owner) {
+            out.push(format!("placed {:?} {}", b.owner, p.fingerprint()));
+        }
+    }
+    out.extend(placements.results_of(|owner| match owner {
+        BodyOwner::ImplMethod { imp, .. } => {
+            table.impls().get(*imp as usize).is_some_and(|i| files.contains(&i.file))
+        }
+        BodyOwner::Fn(s)
+        | BodyOwner::Method { owner: s, .. }
+        | BodyOwner::Ctor { owner: s, .. }
+        | BodyOwner::TraitDefaults { owner: s, .. } => of_std(*s),
+        _ => false,
+    }));
+    let d = Drops::new(hir, table, res);
+    for (i, s) in res.symbols.iter().enumerate() {
+        let sym = SymbolId(i as u32);
+        // A struct of `std` the program inherits is laid out for what follows it, and dropped
+        // as what it may be.
+        if let Some(base) = table.struct_sig(sym).and_then(|s| s.base) {
+            if of_std(base) && !of_std(sym) {
+                out.push(format!("inherited {base:?}"));
+            }
+        }
+        if !of_std(sym) {
+            continue;
+        }
+        if matches!(table.get(sym), Some(ItemSig::Struct(_) | ItemSig::Union { .. })) {
+            out.push(format!("sealed {} {}", s.name, d.sealed(sym)));
+        }
+        let arenas = placements.arenas().of(sym);
+        if !arenas.is_empty() {
+            let fields: Vec<usize> = arenas.iter().map(|f| f.index).collect();
+            out.push(format!("arenas {} {fields:?}", s.name));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// Whether `local`, which [`skipped_drops`] found built whole in its region and never
 /// replaced in a generic body, has its drop skipped in the instance `body`, a copy of that
 /// body with every type made concrete (T-0147): its type there is [`Drops::releasable`],

@@ -19,8 +19,9 @@ use crate::native::fnv1a;
 const IN_USE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// How many folders of shared C objects the cache keeps beyond those used in the last hour:
-/// one object each, and every build mode, compiler and `std` makes its own.
-const C_KEEP: usize = 48;
+/// one object each, and every build mode, compiler and `std` makes its own three, beside the
+/// pieces `std`'s C is put together from (`std_pieces.rs`), one for each mode and `std`.
+const C_KEEP: usize = 64;
 
 /// The folder of one C object every project shares (T-0350), `c/std-<key>/`: `std.c`,
 /// `std.inst.c` or the runtime's `dz_rt.c`, whose text is the same whatever the program, and
@@ -29,7 +30,8 @@ const C_KEEP: usize = 48;
 /// holds the sources it was compiled from too, which its debug information names.
 ///
 /// `std`'s sources (`c_std_sources`) are such a folder too, `std-src-<hash>/`, and count among
-/// the `C_KEEP`: every build that links `std`'s objects uses them, so they age with them.
+/// the `C_KEEP`: every build that links `std`'s objects uses them, so they age with them. So
+/// are `std`'s pieces, which its C is put together from (`std_pieces.rs`), `std-pieces-<hash>/`.
 pub fn c_object_dir(build: &Path, key: &str) -> PathBuf {
     let root = root(build).join("c");
     let (dir, new) = open(&root, STD, key, C_KEEP);

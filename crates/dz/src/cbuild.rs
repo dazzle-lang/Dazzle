@@ -184,7 +184,11 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // A library is lowered whole: an edit to what it exports changes which structs C sees, and
     // so how other modules lay them out (`dz_c`'s `crossing`).
     let reuse_mode = crate::reuse::mode().filter(|_| !is_library);
-    let records = reuse_mode.map(|_| crate::reuse::Records::load(&c_dir, &key));
+    let records = reuse_mode.map(|_| {
+        let std =
+            crate::std_pieces::StdPieces::new(&c_dir, args.line_directives, args.options.profile);
+        crate::reuse::Records::load(&c_dir, &key, std)
+    });
     let select: &dyn dz_driver::Selector = match &records {
         Some(r) => r,
         None => &dz_driver::Everything,
@@ -1343,7 +1347,8 @@ pub fn write(
             }
             continue;
         }
-        if lowered.reflects() {
+        // `std`'s own pieces read none, so they are any program's (`std_pieces.rs`).
+        if lowered.reflects() && !r.records.keeps_only_std() {
             lower = None;
             again = Some(dz_mono::monomorphize_only(res, table, hir, None));
             continue;
@@ -1410,6 +1415,9 @@ pub fn write(
                         .map(|(n, _)| n.as_str()),
                 )
                 .collect();
+            if r.records.keeps_only_std() {
+                eprintln!("note: DZ_INCREMENTAL=verify: `std`'s C was another program's");
+            }
             if !differing.is_empty() {
                 eprintln!(
                     "error: DZ_INCREMENTAL=verify: lowering only some modules wrote files a whole build does not: {}",

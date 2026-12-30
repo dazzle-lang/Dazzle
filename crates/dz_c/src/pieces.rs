@@ -110,6 +110,8 @@ pub struct Program {
     pub type_table: String,
     /// The glue's end: the statics built and dropped, and `main`.
     pub tail: String,
+    /// `--profile`: every type's drop is timed, and so is the glue's alone (`Gen::time_drop`).
+    pub profiled: bool,
 }
 
 impl Pieces {
@@ -137,6 +139,18 @@ impl Pieces {
         skip: &dyn Fn(&FnPiece) -> bool,
     ) -> FastSet<&'a str> {
         Reach::of(self).walk(roots, skip)
+    }
+
+    /// The names of the pieces the files of `program` need: those every module's own functions
+    /// reach, and the trait tables and the program's own texts.
+    fn reached_by<'a>(&'a self, program: &Program) -> FastSet<&'a str> {
+        let reach = Reach::of(self);
+        let texts = [&program.globals, &program.type_table, &program.tail];
+        let named = texts.into_iter().flat_map(|t| idents(t)).filter_map(|w| reach.named(w));
+        let own = self.fns.iter().filter(|(_, f)| !f.instance).map(|(n, _)| n.as_str());
+        let tables = self.tables.keys().map(String::as_str);
+        let roots: Vec<&str> = own.chain(tables).chain(named).collect();
+        reach.walk(roots, &|_| false)
     }
 
     /// The pieces `roots` reach, as [`Pieces::reach`] finds them.
@@ -820,10 +834,14 @@ pub fn assemble<'p>(
     // name order (`needed` below), so the map's own order is never seen (T-0424).
     let mut inline_defs: FastMap<&'p str, (String, String)> = FastMap::default();
     let mut glue_helpers: Vec<&'p str> = Vec::new();
+    // One nothing reaches, a drop asked for and then left out, is not written: a build that
+    // kept the module that asked does not have it, and must write what one that lowered it
+    // does (T-1578). Only a profiled program has any, where every drop is in the glue.
+    let reached = program.profiled.then(|| p.reached_by(program));
     for (name, h) in &p.helpers {
         if h.copied {
             inline_defs.insert(name, helper_copy(h));
-        } else if !h.def.is_empty() {
+        } else if !h.def.is_empty() && reached.as_ref().is_none_or(|r| r.contains(name.as_str())) {
             glue.push_str(&helper_in_glue(h));
             glue_helpers.push(name);
         }

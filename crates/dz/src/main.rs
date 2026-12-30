@@ -30,6 +30,7 @@ mod project;
 mod query;
 mod reuse;
 mod shared;
+mod std_pieces;
 mod toolchain;
 mod web;
 mod words;
@@ -1063,7 +1064,26 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     let compilers = cbuild::Compilers { cc: cc.as_deref(), cxx };
 
     build_flags.optimize = mode;
-    let analysis = analyse_for_build(path, &build_flags, compilers);
+    // Each harness builds into its own directory, so building tests never overwrites the
+    // program's objects, benchmarks never overwrite the tests', and `dz run` afterwards
+    // does not relink somebody else's entry point.
+    let dir = if benching { "bench" } else { "test" };
+    // Under `build/c`, beside the program's own.
+    let mut c_dir = project_root(path).join("build").join("c").join(dir);
+    if build_flags.profile {
+        c_dir = c_dir.join("profile");
+    }
+    // `std`'s C, as a program's build before it may have left it (T-1578).
+    let reuse_mode = reuse::mode();
+    let records = reuse_mode.map(|_| {
+        let std = std_pieces::StdPieces::new(&c_dir, line_directives, build_flags.profile);
+        reuse::Records::of_std(std)
+    });
+    let select: &dyn dz_driver::Selector = match &records {
+        Some(r) => r,
+        None => &dz_driver::Everything,
+    };
+    let analysis = analyse_selecting_for_build(path, &build_flags, compilers, select);
     // With `--format=json` standard output is one document and nothing else: the results,
     // or, for a project that does not compile, what `dz check --format=json` prints. Its
     // exit code says which as well: 1 for that, 2 for tests that ran and failed.
@@ -1108,15 +1128,6 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    // Each harness builds into its own directory, so building tests never overwrites the
-    // program's objects, benchmarks never overwrite the tests', and `dz run` afterwards
-    // does not relink somebody else's entry point.
-    let dir = if benching { "bench" } else { "test" };
-    // Under `build/c`, beside the program's own.
-    let mut c_dir = project_root(path).join("build").join("c").join(dir);
-    if build_flags.profile {
-        c_dir = c_dir.join("profile");
-    }
     let mut timings = dz_driver::Timings::default();
     let optimize = cbuild::optimize_of(&analysis);
     let held = native::TreeLock::of_build(&c_dir);
@@ -1127,10 +1138,15 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         optimize,
         compilers,
         line_directives,
-        None,
+        records.as_ref().map(|r| cbuild::Reusing { records: r, verify: reuse_mode == Some(true) }),
         &mut timings,
     ) {
-        Ok(b) => b.exe,
+        Ok(b) => {
+            if let (Some(r), Some(ws)) = (&records, &analysis.ws) {
+                r.keep_std(ws, &b.store, &b.facts);
+            }
+            b.exe
+        }
         Err(code) => return code,
     };
     drop(held);
