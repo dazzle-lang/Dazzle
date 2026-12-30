@@ -208,7 +208,7 @@ impl<'a> Gen<'a> {
              {types},\n        {statics},\n        {fns},\n        {tables},\n        \
              dz_statics_init, dz_statics_drop, dz_thread_statics_drop,\n        \
              dz_on_start, {tick}, {drop}, dz_tt_row\n    }};\n    return &code;\n}}\n",
-            q(&c),
+            q(c),
         );
         out
     }
