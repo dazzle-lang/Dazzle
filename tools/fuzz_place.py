@@ -431,10 +431,32 @@ class Gen:
             return Loud(m.mk(i, n))
         return E("(opt_%s(%d, %d, %s) or %s)" % (t, i, n, ct, wt), run)
 
+    def built(self, t, d):
+        """A list a block builds and gives, one element of it perhaps in a loop (T-1574)."""
+        elem = {"L": "S", "LL": "L", "LD": "D"}[t]
+        name = self.fresh("b")
+        lines, parts = ["let mut %s = List<%s>()" % (name, TY[elem])], []
+        for _ in range(self.r.randrange(4)):
+            if self.r.random() < 0.3:
+                e, n = self.fresh_expr(elem, d + 1), self.r.randrange(3)
+                lines.append("for _ in 0..%d { %s.push(%s) }" % (n, name, e.text))
+                parts.append((e, n))
+            else:
+                e = self.expr(elem, d + 1)
+                lines.append("%s.push(%s)" % (name, e.text))
+                parts.append((e, 1))
+        lines.append(name)
+
+        def run(env, m):
+            return [e.run(env, m) for e, n in parts for _ in range(n)]
+        return E("{ %s }" % "\n".join(lines), run)
+
     def expr(self, t, d=0):
         r = self.r
         if EXITS and d > 0 and t in ("S", "L", "D") and r.random() < 0.10:
             return self.leaving(t)
+        if t in ("L", "LL", "LD") and 0 < d < 3 and r.random() < 0.15:
+            return self.built(t, d)
         if d > 3:
             if t in ("S", "L", "D", "LL", "LD"):
                 return self.fresh_expr(t, d)

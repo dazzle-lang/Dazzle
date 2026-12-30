@@ -2493,6 +2493,9 @@ enum Escape {
     /// It is assigned to the whole of a local the body declares, which stays (T-0146): it
     /// lives where that local does.
     Held(LocalId),
+    /// It is moved out as the value of a block nothing keeps, `f({ …; list })`: it lives in the
+    /// region of the block that value is made in, as any temporary does (T-1574).
+    Temporary(BlockId),
     /// It leaves, and why and where.
     Leaves((String, Option<Span>)),
 }
@@ -2506,6 +2509,7 @@ fn both(a: Escape, b: Escape, at: Option<Span>) -> Escape {
         (Escape::Stays, other) | (other, Escape::Stays) => other,
         (Escape::Returned, Escape::Returned) => Escape::Returned,
         (Escape::Held(x), Escape::Held(y)) if x == y => Escape::Held(x),
+        (Escape::Temporary(x), Escape::Temporary(y)) if x == y => Escape::Temporary(x),
         _ => Escape::Leaves(("its value and its error go to different places".to_owned(), at)),
     }
 }

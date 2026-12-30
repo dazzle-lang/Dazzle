@@ -98,7 +98,20 @@ impl<'a> Cx<'a> {
         let target = match self.escape_of(container, 0) {
             Escape::Stays => Target::Block(block),
             Escape::Returned => Target::Result,
-            Escape::Into { .. } | Escape::IntoHome { .. } | Escape::Held(_) => {
+            // The container is moved out as a block's value, whole: what it holds lives where that
+            // value does, `let xs = { let mut l = List(); l.push(name()); l }` (T-1574).
+            Escape::Held(y) => match self.declared_in(y) {
+                Some(at) if self.loop_between(block, at) == Some(false) => {
+                    if let Some((why, from)) = self.lets_go(y) {
+                        let to = &self.body.local(y).name;
+                        return Err((format!("{why} `{to}`"), from));
+                    }
+                    Target::Block(at)
+                }
+                _ => return Err((format!("stored in `{name}`, which is stored in turn"), None)),
+            },
+            Escape::Temporary(at) => self.block_value_target(at, block)?,
+            Escape::Into { .. } | Escape::IntoHome { .. } => {
                 return Err((format!("stored in `{name}`, which is stored in turn"), None))
             }
             Escape::Leaves((why, at)) => return Err((format!("stored in `{name}`: {why}"), at)),

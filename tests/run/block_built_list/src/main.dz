@@ -1,0 +1,104 @@
+// A list built in a block and moved out as its value, and what was put in it: both are where the block's
+// value goes (T-1574), kept by a `let`, lent to a call or taken apart, on every pass of a loop too.
+
+struct Noisy {
+    pub name: String
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn text(n: i32) -> String {
+    return format!("a text too long to be kept in place, {}", n)
+}
+
+fn show(xs: &List<String>) -> usize {
+    println!("{} {}", xs[0], xs.len())
+    return xs.len()
+}
+
+fn returned(n: i32) -> List<String> {
+    let l = {
+        let mut made = List<String>()
+        made.push(text(n))
+        made
+    }
+    return l
+}
+
+fn chosen(yes: bool) -> usize {
+    let l = if yes {
+        let mut made = List<String>()
+        made.push(text(1))
+        made
+    } else {
+        List<String>()
+    }
+    return l.len()
+}
+
+fn main() {
+    let kept = {
+        let mut made = List<String>()
+        made.push(text(2))
+        made.push(String("b"))
+        made
+    }
+    println!("{} {}", kept[0], kept[1])
+
+    let n = show(&{
+        let mut made = List<String>()
+        made.push(text(3))
+        made
+    })
+    println!("{}", n)
+
+    // One in another.
+    let grid = {
+        let mut outer = List<List<String>>()
+        outer.push({
+            let mut inner = List<String>()
+            inner.push(text(4))
+            inner
+        })
+        outer
+    }
+    println!("{}", grid[0][0])
+
+    // Kept longer than the pass that made it, and not.
+    let mut last = String("none")
+    let mut all = List<String>()
+    for i in 0..3 {
+        let l = {
+            let mut made = List<String>()
+            made.push(text(10 + i))
+            made
+        }
+        all.push(l[0].clone())
+        let mut m = {
+            let mut made = List<String>()
+            for j in 0..2 {
+                made.push(text(20 + i * 2 + j))
+            }
+            made
+        }
+        last = m.pop() or String("none")
+    }
+    println!("{} {} {} {}", all[0], all[1], all[2], last)
+    println!("{} {} {}", returned(30)[0], chosen(true), chosen(false))
+
+    // Dropped once, at the end of the block that has the value.
+    {
+        let noisy = {
+            let mut made = List<Noisy>()
+            made.push(Noisy{ name: text(40) })
+            made.push(Noisy{ name: text(41) })
+            made
+        }
+        println!("{} noisy", noisy.len())
+    }
+    println!("end")
+}

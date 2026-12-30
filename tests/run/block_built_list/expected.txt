@@ -1,0 +1,10 @@
+a text too long to be kept in place, 2 b
+a text too long to be kept in place, 3 1
+1
+a text too long to be kept in place, 4
+a text too long to be kept in place, 10 a text too long to be kept in place, 11 a text too long to be kept in place, 12 a text too long to be kept in place, 25
+a text too long to be kept in place, 30 1 0
+2 noisy
+drop a text too long to be kept in place, 40
+drop a text too long to be kept in place, 41
+end

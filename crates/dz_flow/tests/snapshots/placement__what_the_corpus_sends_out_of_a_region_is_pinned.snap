@@ -62,6 +62,10 @@ tests/run/binary_heap
   src/main.dz:56:20 BinaryHeap<i32>  heap: lent to `drain`, which may build in it, and taken out by `heap.pop` and moved on (line 58)
 tests/run/bit_set
   src/main.dz:73:86 BitSet  heap: passed to `set.eq`
+tests/run/block_built_list
+  src/main.dz:64:24 text  heap: stored in `inner`, which is stored in turn
+  src/main.dz:84:27 text  heap: moved on, once taken out of `m` (line 88)
+  src/main.dz:88:27 String  heap: assigned to `last` on every pass of a loop
 tests/run/box_clone
   src/main.dz:72:22 String  heap: passed to `w.names.push`
   src/main.dz:97:22 String  heap: passed to `w.names.push`
@@ -498,7 +502,6 @@ tests/run/hazards_region_moves
   src/main.dz:33:21 List<String>  heap: stored in `h.parts` (line 35)
   src/main.dz:34:16 String::from  heap: stored in `c`: stored in `h.parts` (line 35)
   src/main.dz:40:17 String::from  heap: stored in `arr[…]` (line 41)
-  src/main.dz:43:16 String::from  heap: stored in `g`, which is stored in turn
   src/main.dz:45:35 String::from  heap: stored in `h.inner` (line 46)
   src/main.dz:45:98 List<String>  heap: stored in `h.inner` (line 46)
 tests/run/hazards_threads
@@ -1112,7 +1115,6 @@ tests/run/temporaries_dropped
   src/main.dz:139:9 give  heap: used by an operator (line 138)
 tests/run/temporary_parts
   src/main.dz:91:15 deep  heap: stored in `t.a`
-  src/main.dz:125:20 loud  heap: the value of a block
   src/main.dz:149:13 two  heap: moved to `_`
   src/main.dz:155:17 Rc<i32>  heap: a `Weak` can outlive the scope
   src/main.dz:163:24 shared  heap: stored in `texts` on every pass of a loop
@@ -1232,4 +1234,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-437 programs, 51 importing C++ or fetching with git left out
+438 programs, 51 importing C++ or fetching with git left out

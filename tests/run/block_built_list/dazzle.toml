@@ -1,0 +1,9 @@
+[module]
+name    = "block_built_list"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

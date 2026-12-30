@@ -62,7 +62,17 @@ impl<'a> Cx<'a> {
                 self.home_target(recv, input, via, direct)
             }
             Escape::Held(y) => self.held_target(y, block, top),
+            Escape::Temporary(at) => self.block_value_target(at, block),
             Escape::Leaves(found) => Err(found),
+        }
+    }
+
+    /// Where a value made in `block` goes when the block it is moved out of is a temporary of `at`
+    /// ([`Escape::Temporary`]): `at`'s region, which each pass of a loop between would grow.
+    pub(super) fn block_value_target(&self, at: BlockId, block: BlockId) -> Proposal {
+        match self.loop_between(block, at) {
+            Some(false) => Ok(Target::Block(at)),
+            _ => Err(("the value of a block".to_owned(), None)),
         }
     }
 
@@ -198,13 +208,21 @@ impl<'a> Cx<'a> {
                     }
                     None => into = Some(Escape::Held(y)),
                 },
+                Escape::Temporary(at) => match into {
+                    Some(Escape::Temporary(b)) if b == at => {}
+                    Some(_) => {
+                        let span = Some(self.body.expr(u).span);
+                        return Escape::Leaves(("stored in two places".to_owned(), span));
+                    }
+                    None => into = Some(Escape::Temporary(at)),
+                },
                 Escape::Leaves(found) => return Escape::Leaves(found),
             }
         }
         match (returned, into) {
             // Kept by a local on one path and returned on another: the result placement
             // outlives the local.
-            (true, Some(Escape::Held(_))) => Escape::Returned,
+            (true, Some(Escape::Held(_) | Escape::Temporary(_))) => Escape::Returned,
             (true, Some(_)) => Escape::Leaves(("returned and stored".to_owned(), None)),
             (true, None) => Escape::Returned,
             (false, Some(into)) => into,
@@ -454,7 +472,10 @@ impl<'a> Cx<'a> {
                             let to = place_name(self.res, self.body, Some(self.table), recv);
                             return Some((format!("given to `{to}`, once taken out of"), span));
                         }
-                        Escape::Returned | Escape::Into { .. } | Escape::Held(_) => {
+                        Escape::Returned
+                        | Escape::Into { .. }
+                        | Escape::Held(_)
+                        | Escape::Temporary(_) => {
                             return Some(("moved on, once taken out of".to_owned(), span))
                         }
                     }
@@ -500,6 +521,20 @@ impl<'a> Cx<'a> {
             Escape::Stays => Escape::Stays,
             Escape::Leaves(why) => Escape::Leaves(why),
             _ => Escape::Leaves(("moved on, once taken out of it".to_owned(), at)),
+        }
+    }
+
+    /// Where the value `e` of a block goes when `top`, what the block's value is part of, is a
+    /// temporary.
+    fn value_left_in(&self, top: ExprId, e: ExprId) -> Escape {
+        let made = self.expr_block.get(&top).map(|b| self.temporary(top, *b, true));
+        match made {
+            Some(Ok(Target::Block(b))) => Escape::Temporary(b),
+            Some(Err(why)) => Escape::Leaves(why),
+            _ => {
+                let at = Some(self.body.expr(e).span);
+                Escape::Leaves(("the value of a block".to_owned(), at))
+            }
         }
     }
 
@@ -620,7 +655,8 @@ impl<'a> Cx<'a> {
                             }
                             // Staying means staying where it was made, which for a value
                             // moved out of its block is too short: it lives where the `let`
-                            // keeping the block's value does, and anywhere else the heap.
+                            // keeping the block's value does, or with the block's value where
+                            // that is a temporary (T-1574).
                             Escape::Stays => match self.up.get(&top) {
                                 Some(Up::Stmt(t)) => match self.body.stmt(*t).kind {
                                     hir::StmtKind::Let { local: Some(y), init: Some(i) }
@@ -628,11 +664,9 @@ impl<'a> Cx<'a> {
                                     {
                                         Escape::Held(y)
                                     }
-                                    _ => {
-                                        Escape::Leaves(("the value of a block".to_owned(), span(e)))
-                                    }
+                                    _ => self.value_left_in(top, e),
                                 },
-                                _ => Escape::Leaves(("the value of a block".to_owned(), span(e))),
+                                _ => self.value_left_in(top, e),
                             },
                             other => other,
                         }

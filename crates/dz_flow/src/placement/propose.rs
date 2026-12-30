@@ -558,6 +558,7 @@ impl<'a> Cx<'a> {
                 self.home_target(recv, input, via, direct && !arm)
             }
             Escape::Held(y) => self.held_target(y, block, e),
+            Escape::Temporary(at) => self.block_value_target(at, block),
             Escape::Leaves(found) => Err(found),
             Escape::Stays => match self.statement_of(e) {
                 Some(s) if matches!(self.body.stmt(s).kind, hir::StmtKind::While { .. }) => {
