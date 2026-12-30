@@ -8,10 +8,10 @@ double_buffer  12564  4794
 double_buffer run  9332  3247
 ecs  4100  1102
 ecs_frames  13404..14736  4021..4204
-ecs_frames fresh alone  12904  3404
+ecs_frames fresh alone  12904  3117..3196
 ecs_frames fresh buffered  12480  3215
-ecs_frames kept alone  11692  3098
-ecs_frames kept buffered  13564  3492
+ecs_frames kept alone  11692  2810..2890
+ecs_frames kept buffered  12488..12844  3217..3300
 ecs_frames kept lent  13324  3573
 expr  87804  22523
 frame  4776  1351

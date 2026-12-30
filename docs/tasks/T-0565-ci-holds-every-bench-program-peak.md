@@ -55,6 +55,15 @@ which a move the size of T-0550's 19% still leaves. Peak varies by machine as we
 less: CI's Windows runner is 0.3 to 0.4 MiB below every pin and the i7-7700 0.7 to 0.9 MiB,
 all inside the 1 MiB tolerance.
 
+**A row with two sizes is pinned as the range CI covers, on 2026-12-30.** `ecs_frames kept buffered`
+peaks at about 12,500 or 12,775 KiB under clang on CI, from one run to the next of one build, and was
+pinned at 13,564, made on another machine. The lower size is 52 KiB past the tolerance, so the run on
+5a61b88d, whose C for the bench programs is the same as before, failed as MEMORY BETTER when two of its
+three runs were the lower. Every other row was then compared with the lowest and highest single run in
+the logs of 36 clang and 19 cl jobs: three more fault counts of `ecs_frames` were within 25 of their
+limit (`fresh alone` with both compilers, `kept alone`). Those rows are pinned as the range of the runs
+since 52351518336, and the i5-13500 passes them with both compilers.
+
 ## Left to do
 
 - Commit `linux-gcc.txt` and `macos-clang.txt` from the first CI run's log, then close this.
