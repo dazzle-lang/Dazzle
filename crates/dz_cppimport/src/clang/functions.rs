@@ -245,8 +245,20 @@ impl Walker {
             }
             let param_ty = clang_getCursorType(p);
             let array = self.array_parameter(param_ty);
+            let whole = clang_getCanonicalType(param_ty);
             let (ty, c_cast) = match array {
                 Some(found) => found,
+                // `char *argv[]` is a pointer to its first, as C has it. What that is spelled as is
+                // in the canonical signature; the element is read as it is written (T-1586).
+                None if whole.kind == CXType_IncompleteArray => {
+                    let written = match param_ty.kind {
+                        CXType_IncompleteArray => param_ty,
+                        _ => whole,
+                    };
+                    let of = clang_getCanonicalType(clang_getCursorType(c));
+                    let cast = self.mismatched_spelling(clang_getArgType(of, i));
+                    (self.pointer(clang_getArrayElementType(written), param_ty), cast)
+                }
                 None => {
                     let cast = self.mismatched_spelling(param_ty);
                     (self.map_type(param_ty), cast.or_else(|| self.mismatched_reference(param_ty)))

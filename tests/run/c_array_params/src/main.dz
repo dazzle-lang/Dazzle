@@ -1,0 +1,17 @@
+fn four() -> i32 {
+    return 4
+}
+
+on start() {
+    let mut sizes: [2]usize = [3, 4]
+    let bytes: [1]i8 = [5]
+    let counts: [2]i32 = [1, 2]
+    let mut rows: [2][4]f32 = [[0, 0, 0, 0], [0, 0, 0, 0]]
+    unsafe {
+        println!("{} {}", c::count_args(1, null), c::first_of(null, &counts[0]))
+        println!("{} {}", c::add_up(&mut sizes[0], &bytes[0]), sizes[1])
+        println!("{}", c::with_callback(null, four))
+        c::fill(&mut rows[0])
+    }
+    println!("{}", rows[1][2])
+}

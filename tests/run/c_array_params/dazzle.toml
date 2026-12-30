@@ -1,0 +1,15 @@
+[module]
+name    = "c_array_params"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+c   = { cpp = "params" }
+
+# `T a[]` as a parameter, which C has as `T *a` (spec §15.2, T-1586).
+[cpp.libs.params]
+root         = "vendor"
+sources      = ["params.c"]
+include_dirs = ["."]
+import       = ["params.h"]
+keeps        = []

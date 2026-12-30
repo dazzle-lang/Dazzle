@@ -211,45 +211,7 @@ impl Walker {
             | CXType_ULongLong => int(false),
             CXType_Float => CType::Float { bits: 32 },
             CXType_Double => CType::Float { bits: 64 },
-            CXType_Pointer => {
-                let pointee = clang_getPointeeType(t);
-                let mutable = !read_only(pointee);
-                let canonical = clang_getCanonicalType(pointee);
-                match canonical.kind {
-                    CXType_Char_S | CXType_Char_U if !mutable => CType::CStr,
-                    // `char *` and `long *`: Dazzle's `^mut i8` and `^mut i32` are the right
-                    // types, but `int8_t` is `signed char` and `int32_t` is `int`, which are
-                    // distinct C++ types that pointers do not convert between. The mapping
-                    // stands and the crossing is cast — see `mismatched_spelling` (§15.2).
-                    CXType_WChar => CType::Unsupported(spelling(t)),
-                    // A callback: the pointer is the type, as it is in C (spec §15.2).
-                    // Its parameters are read as written, through any parentheses or typedef
-                    // the pointee is spelt with, so a `va_list` is seen as one (T-0709).
-                    CXType_FunctionProto | CXType_FunctionNoProto => {
-                        self.function_pointer(pointee, t)
-                    }
-                    _ => match self.map_type(pointee) {
-                        // `std::string*`: a handle, which Dazzle holds and passes back and
-                        // never looks inside (D-0147, §18.40), through the import's key,
-                        // `lib::std::string`. A template's instance has no name Dazzle can
-                        // write, so a pointer to one is left out.
-                        CType::Std(x) if plain_std_name(&x) => CType::Ptr {
-                            mutable,
-                            pointee: Box::new(CType::Named(format!("::{x}"))),
-                        },
-                        // `std::vector<int>*`: a handle too, its type the template's with the
-                        // arguments the header wrote, `^lib::std::vector<i32>` (D-0150).
-                        CType::Std(_) => match self.std_instance(pointee) {
-                            Some(instance) => CType::Ptr { mutable, pointee: Box::new(instance) },
-                            None => CType::Unsupported(spelling(t)),
-                        },
-                        inner if inner.is_blocked() || inner.is_view() => {
-                            CType::Unsupported(spelling(t))
-                        }
-                        inner => CType::Ptr { mutable, pointee: Box::new(inner) },
-                    },
-                }
-            }
+            CXType_Pointer => self.pointer(clang_getPointeeType(t), t),
             // `const Vector3&` is a `&Vector3` and `Vector3&` a `&mut Vector3` (§15.2).
             // An rvalue reference is not a Dazzle type: `T&&` is C++'s way of spelling a
             // move, and §6.4 spells a move its own way, so it is left out.
@@ -291,6 +253,41 @@ impl Walker {
                 }
             }
             _ => CType::Unsupported(spelling(t)),
+        }
+    }
+
+    /// A pointer to `pointee`, which the header writes as `t`.
+    pub(super) unsafe fn pointer(&self, pointee: CXType, t: CXType) -> CType {
+        let mutable = !read_only(pointee);
+        let canonical = clang_getCanonicalType(pointee);
+        match canonical.kind {
+            CXType_Char_S | CXType_Char_U if !mutable => CType::CStr,
+            // `char *` and `long *`: Dazzle's `^mut i8` and `^mut i32` are the right
+            // types, but `int8_t` is `signed char` and `int32_t` is `int`, which are
+            // distinct C++ types that pointers do not convert between. The mapping
+            // stands and the crossing is cast — see `mismatched_spelling` (§15.2).
+            CXType_WChar => CType::Unsupported(spelling(t)),
+            // A callback: the pointer is the type, as it is in C (spec §15.2).
+            // Its parameters are read as written, through any parentheses or typedef
+            // the pointee is spelt with, so a `va_list` is seen as one (T-0709).
+            CXType_FunctionProto | CXType_FunctionNoProto => self.function_pointer(pointee, t),
+            _ => match self.map_type(pointee) {
+                // `std::string*`: a handle, which Dazzle holds and passes back and
+                // never looks inside (D-0147, §18.40), through the import's key,
+                // `lib::std::string`. A template's instance has no name Dazzle can
+                // write, so a pointer to one is left out.
+                CType::Std(x) if plain_std_name(&x) => {
+                    CType::Ptr { mutable, pointee: Box::new(CType::Named(format!("::{x}"))) }
+                }
+                // `std::vector<int>*`: a handle too, its type the template's with the
+                // arguments the header wrote, `^lib::std::vector<i32>` (D-0150).
+                CType::Std(_) => match self.std_instance(pointee) {
+                    Some(instance) => CType::Ptr { mutable, pointee: Box::new(instance) },
+                    None => CType::Unsupported(spelling(t)),
+                },
+                inner if inner.is_blocked() || inner.is_view() => CType::Unsupported(spelling(t)),
+                inner => CType::Ptr { mutable, pointee: Box::new(inner) },
+            },
         }
     }
 }
