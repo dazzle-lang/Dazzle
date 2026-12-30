@@ -499,7 +499,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (24 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (23 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -518,7 +518,6 @@ milestones' open tasks come after.
 - **[T-1559](tasks/T-1559-no-lock-between-two-programs.md)** std has no lock between two programs · feature, stdlib
 - **[T-1560](tasks/T-1560-files-in-manifest-cannot-name-folder.md)** files in a manifest cannot name a folder outside the project · feature, tooling
 - **[T-1561](tasks/T-1561-file-called-build-beside-manifest-reported.md)** A file called build beside a manifest is reported as a failed fetch · bug, tooling
-- **[T-1564](tasks/T-1564-json-in-std.md)** JSON in `std`: read into a struct, written from one, and a value of any shape · feature, stdlib
 - **[T-1565](tasks/T-1565-toml-and-csv-in-std.md)** TOML and CSV in `std`, with JSON's names · feature, stdlib
 - **[T-1566](tasks/T-1566-everyday-tools-in-std.md)** Dates, base64, hashes such as SHA-256, and command-line options in `std` · feature, stdlib
 - **[T-1567](tasks/T-1567-official-packages.md)** Network, compression and regular expressions as packages of their own · feature, stdlib

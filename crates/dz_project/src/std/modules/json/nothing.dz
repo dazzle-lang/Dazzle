@@ -1,0 +1,11 @@
+/// The bytes of a `Value::Null`, all zero, since it is the first variant: what is where nothing is. No code
+/// writes them. They are not a `Value`, which a program that has no JSON would carry the code to end.
+static NOTHING: [6]u64 = [0, 0, 0, 0, 0, 0]
+
+/// Their address, a number, so that no signature names them. A static lives as long as the program, so a
+/// reference to it may be tied to anything.
+fn nothing() -> usize {
+    assert(sizeof(Value) <= 48)
+    let p: ^[6]u64 = unsafe { &NOTHING }
+    return p as usize
+}

@@ -1,0 +1,10 @@
+/// The `T` that the JSON in `text` is.
+/// @param text all of it, one value
+/// @return the value; the error says the line, and the field
+pub fn read<T: Serialize>(text: &str) !-> T {
+    let mut from = DataReader(text, "json")
+    let mut value: T
+    value.deserialize(&mut from) or return
+    from.end() or return
+    return value
+}

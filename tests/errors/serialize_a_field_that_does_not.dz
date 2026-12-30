@@ -1,0 +1,17 @@
+// expect: DZ0935, DZ0935
+// A struct is written to JSON field by field, so the type of each has to say how (spec §14.4).
+
+struct Window {
+    pub handle: ^u8 = null
+}
+
+struct Save {
+    pub level:  i32
+    pub window: Window
+}
+
+impl Serialize for Save {}
+
+on start() {
+    println!("{}", json::write(&Save{}))
+}

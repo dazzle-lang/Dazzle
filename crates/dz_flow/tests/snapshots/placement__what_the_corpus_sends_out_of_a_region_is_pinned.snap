@@ -592,6 +592,9 @@ tests/run/if_let_takes_its_value
   src/main.dz:37:19 striker  heap: taken out by `if let` (line 38)
 tests/run/indexed
   src/main.dz:106:28 String  heap: passed to `Indexed<Letters>` (line 107)
+tests/run/json
+  src/main.dz:31:29 List<Unit>  heap: a field's default
+  src/main.dz:102:12 read  heap: returned
 tests/run/kept_out_of_sight
   src/main.dz:15:53 List<Loud>  heap: a static's value
   src/main.dz:65:23 mk  heap: passed to `replace`
@@ -1300,4 +1303,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-446 programs, 52 importing C++ or fetching with git left out
+447 programs, 52 importing C++ or fetching with git left out

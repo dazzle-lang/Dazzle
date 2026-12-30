@@ -1,0 +1,271 @@
+// JSON written from a program's types and read back into them (spec §14.4, T-1564).
+
+enum Mood {
+    Calm
+    Angry
+}
+
+impl Serialize for Mood {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.text(self.name())
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.variant<Mood>() or return
+    }
+}
+
+struct Unit {
+    pub name:  String `json:"player_name"`
+    pub hp:    i32 = 100
+    pub mood:  Mood
+    pub at:    Vec2
+    pub level: u8?
+    pub cache: i32 = 3 `json:"-" save:"cache"`
+}
+
+impl Serialize for Unit {}
+
+struct Save {
+    pub level: i32 = 1
+    pub units: List<Unit> = []
+    pub named: HashMap<String, f32> = HashMap<String, f32>()
+    /// Private, and written all the same: the `impl` is the type's own.
+    m_seed: f64 = 0.1
+}
+
+impl Serialize for Save {}
+
+/// A look of its own: `"#ff8800"`.
+struct Color {
+    pub r: u8
+    pub g: u8
+    pub b: u8
+}
+
+impl Serialize for Color {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.text(format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b).as_str())
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        let text = from.text() or return
+        let hex = text.as_str().strip_prefix("#") or return error("{}: a color starts with `#`", from.place())
+        if hex.byte_len != 6 {
+            return error("{}: a color has six digits", from.place())
+        }
+        self = Color{ r: pair(hex, 0), g: pair(hex, 2), b: pair(hex, 4) }
+    }
+}
+
+fn digit(c: u8) -> u32 {
+    let value = if c <= 0x39 {
+        c - 0x30
+    } else {
+        c - 0x61 + 10
+    }
+    return value as u32
+}
+
+fn pair(hex: &str, at: usize) -> u8 {
+    let mut value: u32 = 0
+    for i in at..at + 2 {
+        value = value * 16 + digit(hex.byte(i))
+    }
+    return value as u8
+}
+
+struct Numbers {
+    pub a: i8
+    pub b: u8
+    pub c: i16
+    pub d: u16
+    pub e: u32
+    pub f: i64
+    pub g: u64
+    pub h: isize
+    pub i: usize
+    pub j: f32
+    pub k: f64
+    pub l: bool
+    pub m: Vec3
+    pub n: Vec4
+    pub o: Vec2i
+    pub p: Vec3i
+    pub q: Quat
+    pub r: HashSet<i32> = HashSet<i32>()
+}
+
+impl Serialize for Numbers {}
+
+fn whole<T: Serialize>(text: &str) -> T? {
+    return json::read<T>(text) or return none
+}
+
+fn save(text: &str) {
+    let save = json::read<Save>(text) or { e ->
+        println!("{}", e.message)
+        return
+    }
+    println!("{}", json::write(&save))
+}
+
+fn value(text: &str) {
+    let v = json::read<json::Value>(text) or { e ->
+        println!("{}", e.message)
+        return
+    }
+    println!("{}", json::write(&v))
+}
+
+fn color(text: &str) {
+    let c = json::read<List<Color>>(text) or { e ->
+        println!("{}", e.message)
+        return
+    }
+    println!("{}", json::write(&c))
+}
+
+fn structs() {
+    let mut s = Save{ level: 4 }
+    s.units.push(Unit{ name: String("Ana \"A\" \\ \n\t\u{1}é😀"), level: 7, cache: 9 })
+    s.units.push(Unit{ name: String("Bo"), mood: .Angry, at: Vec2{ x: 1.5, y: -2 } })
+    s.named.insert(String("x"), 0.1)
+    print!("{}", json::write_lines(&s))
+    let text = json::write(&s)
+    println!("{}", text)
+    let back = whole<Save>(text.as_str()) or Save{}
+    println!("{} {}", json::write(&back).as_str() == text.as_str(), back.units[0].cache)
+    let lines = whole<Save>(json::write_lines(&s).as_str()) or Save{}
+    println!("{}", json::write(&lines).as_str() == text.as_str())
+    // A field that is missing, one that is no field, and a key and a text with escapes in them.
+    save("{}")
+    save("\u{FEFF} {\"units\": [{\"player\\u005fname\": \"\\u00e9\\ud83d\\ude00\\/\", \"extra\": {\"a\": [1, {}, null]}}]}")
+    // The last of two with one key.
+    save("{\"level\": 2, \"level\": 3}")
+}
+
+fn numbers() {
+    let mut n = Numbers{ a: -128, b: 255, c: -32768, d: 65535, e: 4294967295, f: i64::MIN, g: u64::MAX, h: -1, i: 1 }
+    n.j = 0.1
+    n.k = 123456789.125
+    n.l = true
+    n.p = Vec3i{ x: 1, y: -2, z: 3 }
+    n.r.insert(5)
+    let text = json::write(&n)
+    println!("{}", text)
+    let back = whole<Numbers>(text.as_str()) or Numbers{}
+    println!("{}", json::write(&back).as_str() == text.as_str())
+    let floats: List<f64> = [0.1, 1e21, 1e-7, 5e-324, 1.7976931348623157e308, -0.0]
+    let again = whole<List<f64>>(json::write(&floats).as_str()) or []
+    let mut same = again.len() == floats.len()
+    for i in 0..again.len() {
+        same = same && again[i] == floats[i]
+    }
+    println!("{}", same)
+    // JSON has no number for these.
+    let odd: List<f64> = [1.0 / 0.0, 0.0 / 0.0]
+    println!("{}", json::write(&odd))
+    let nan = whole<List<f64>>("[null]") or []
+    println!("{}", nan[0].is_nan())
+}
+
+fn mistakes() {
+    save("{\"units\": [\n{\"hp\": \"ten\"}]}")
+    save("{\"units\": [{}, {\"level\": 300}]}")
+    save("{\"units\": [{}, {\"level\": -1}]}")
+    save("{\"units\": [{}, {\"mood\": \"Sad\"}]}")
+    save("{\"named\": {\"a\": 1, \"b\": true}}")
+    save("{\"level\": 1.5}")
+    save("{\"level\": 01}")
+    save("{\"level\": 1x}")
+    save("{\"level\": 99999999999999999999}")
+    save("{\"level\": 1,}")
+    save("{\"level\": 1 \"units\": []}")
+    save("{\"level\" 1}")
+    save("{level: 1}")
+    save("{\"level\": 1} x")
+    save("{\"level\": 1")
+    save("{\"extra\": [1, tru]}")
+    save("{\"extra\": \"no end}")
+    save("{\"extra\": \"a\nb\"}")
+    save("{\"extra\": \"\\q\"}")
+    save("{\"extra\": \"\\u12g4\"}")
+    save("{\"extra\": \"\\ud83d\"}")
+    save("[]")
+    save("")
+    let mut deep = String()
+    for _ in 0..100000 {
+        deep.push('[')
+    }
+    let message = json::read<json::Value>(deep.as_str()) or { e ->
+        println!("{}", e.message.as_str().ends_with("nested more than 128 deep"))
+        return
+    }
+    println!("{}", message.len())
+}
+
+fn values() {
+    let text = " {\"units\": [{\"hp\": 5, \"big\": 18446744073709551615, \"f\": 1.5}], \"b\": true, \"n\": null, \"s\": \"é\", \"e\": [{}, []]} "
+    value(text)
+    let v = json::read<json::Value>(text) or .Null{}
+    println!("{} {}", v.get("units").at(0).get("hp").as_i64() or 0, v.get("units").at(0).get("f").as_f64() or 0.0)
+    println!("{} {}", v.get("b").as_bool() or false, v.get("s").as_str() or "nothing")
+    println!("{} {}", v.get("none").at(7).get("such").is_null(), v.get("n").is_null())
+    println!("{} {} {}", v.len(), v.get("e").len(), v.get("s").len())
+    println!("{}", v.get("units").at(0).get("f").as_i64() == none)
+}
+
+/// Text cut short, and damaged: read or refused, never a stop, and what was read is written so that it is
+/// read alike.
+fn damaged() {
+    let text = " [ {\"player_name\": \"a\\u00e9\\ud83d\\ude00\\n/\", \"hp\": -12, \"at\": {\"x\": 1.5e2, \"y\": null}, \"level\": null}, {}, {\"zz\": [true, false, 0, [], {}]} ] "
+    let bytes = text.as_bytes()
+    let put = "\"\\{}[],:0123456789eE+-.tfnu \n\u{1}".as_bytes()
+    Random::seed(7)
+    let mut changed = 0
+    for n in 0..4000 {
+        let mut b = List<u8>()
+        for &x in bytes {
+            b.push(x)
+        }
+        let at = Random::range(0, b.len() as i32) as usize
+        let with = put[Random::range(0, put.len as i32) as usize]
+        switch n % 4 {
+            case 0 {
+                b[at] = with
+            }
+            case 1 {
+                let _ = b.remove_at(at)
+            }
+            case 2 {
+                b.insert_at(at, with)
+            }
+            default {
+                b.truncate(at)
+            }
+        }
+        let bad = str::from_utf8(b.as_slice()) or ""
+        let units = whole<List<Unit>>(bad) or []
+        let once = json::write(&units)
+        let twice = whole<List<Unit>>(once.as_str()) or []
+        let v = whole<json::Value>(bad) or .Null{}
+        let value_once = json::write(&v)
+        let value_twice = whole<json::Value>(value_once.as_str()) or .Null{}
+        if json::write(&twice).as_str() != once.as_str() || json::write(&value_twice).as_str() != value_once.as_str() {
+            changed += 1
+        }
+    }
+    println!("changed: {}", changed)
+}
+
+on start() {
+    structs()
+    numbers()
+    color("[\"#ff8800\", \"#0a0b0c\"]")
+    color("[\"#ff8800\", \"red\"]")
+    color("[\"#ff88\"]")
+    mistakes()
+    values()
+    damaged()
+}

@@ -1,0 +1,142 @@
+/// Any JSON, for a text whose shape is not known when the program is written.
+///
+/// ```dz
+/// let v = json::read<json::Value>(text) or return
+/// let hp = v.get("units").at(0).get("hp").as_i64() or 100
+/// ```
+pub union Value {
+    Null {}
+    Bool { value: bool }
+    Integer { value: i64 }
+    Float { value: f64 }
+    Text { value: String }
+    List { items: List<Value> }
+    /// Its fields, in the order they are written.
+    Object { fields: List<Field> }
+
+    /// The field `key` of an object. A null where there is none, or this is no
+    /// object, so calls go one after another: `v.get("units").at(0).get("hp")`.
+    pub fn get(&self, key: &str) -> &Value in self@* {
+        switch self {
+            case Object(&o) {
+                for &f in o.fields {
+                    if f.key.as_str() == key {
+                        return &f.value
+                    }
+                }
+            }
+            default { }
+        }
+        return unsafe { &(nothing() as ^Value)^ }
+    }
+
+    /// The item `index` of a list. A null past its end, or where this is no list.
+    pub fn at(&self, index: usize) -> &Value in self@* {
+        switch self {
+            case List(&l) {
+                if index < l.items.len() {
+                    return &l.items[index]
+                }
+            }
+            default { }
+        }
+        return unsafe { &(nothing() as ^Value)^ }
+    }
+
+    /// How many items a list has, or fields an object; 0 for anything else.
+    pub fn len(&self) -> usize {
+        switch self {
+            case List(&l) { return l.items.len() }
+            case Object(&o) { return o.fields.len() }
+            default { return 0 }
+        }
+    }
+
+    pub fn is_null(&self) -> bool {
+        switch self {
+            case Null { return true }
+            default { return false }
+        }
+    }
+
+    pub fn as_bool(&self) -> bool? {
+        switch self {
+            case Bool(b) { return b.value }
+            default { return none }
+        }
+    }
+
+    /// A whole number; `none` for `1.5`.
+    pub fn as_i64(&self) -> i64? {
+        switch self {
+            case Integer(n) { return n.value }
+            default { return none }
+        }
+    }
+
+    /// Any number.
+    pub fn as_f64(&self) -> f64? {
+        switch self {
+            case Integer(n) { return n.value as f64 }
+            case Float(n) { return n.value }
+            default { return none }
+        }
+    }
+
+    pub fn as_str(&self) -> (&str)? in self@* {
+        switch self {
+            case Text(&t) { return t.value.as_str() }
+            default { return none }
+        }
+    }
+}
+
+impl Serialize for Value {
+    pub fn serialize(&self, to: &mut DataWriter) {
+        switch self {
+            case Null { to.nothing() }
+            case Bool(b) { to.boolean(b.value) }
+            case Integer(n) { to.integer(n.value) }
+            case Float(n) { to.float(n.value) }
+            case Text(&t) { to.text(t.value.as_str()) }
+            case List(&l) { l.items.serialize(to) }
+            case Object(&o) {
+                to.begin_object()
+                for &f in o.fields {
+                    to.key(f.key.as_str())
+                    f.value.serialize(to)
+                }
+                to.end_object()
+            }
+        }
+    }
+
+    pub fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        switch from.next_kind() or return {
+            case Nothing {
+                from.skip() or return
+                self = .Null{}
+            }
+            case Boolean { self = .Bool{ value: from.boolean() or return } }
+            case Integer { self = .Integer{ value: from.integer() or return } }
+            case Float { self = .Float{ value: from.float() or return } }
+            case Text { self = .Text{ value: from.text() or return } }
+            case List {
+                let mut items = List<Value>()
+                items.deserialize(from) or return
+                self = .List{ items: items }
+            }
+            case Object {
+                let mut fields = List<Field>()
+                from.begin_object() or return
+                while from.next_key() or return {
+                    let mut f: Field
+                    f.key = from.key()
+                    f.value.deserialize(from) or return
+                    fields.push(f)
+                }
+                self = .Object{ fields: fields }
+            }
+        }
+    }
+}

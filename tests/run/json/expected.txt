@@ -1,0 +1,74 @@
+{
+  "level": 4,
+  "units": [
+    {
+      "player_name": "Ana \"A\" \\ \n\t\u0001é😀",
+      "hp": 100,
+      "mood": "Calm",
+      "at": {
+        "x": 0,
+        "y": 0
+      },
+      "level": 7
+    },
+    {
+      "player_name": "Bo",
+      "hp": 100,
+      "mood": "Angry",
+      "at": {
+        "x": 1.5,
+        "y": -2
+      },
+      "level": null
+    }
+  ],
+  "named": {
+    "x": 0.1
+  },
+  "m_seed": 0.1
+}
+{"level":4,"units":[{"player_name":"Ana \"A\" \\ \n\t\u0001é😀","hp":100,"mood":"Calm","at":{"x":0,"y":0},"level":7},{"player_name":"Bo","hp":100,"mood":"Angry","at":{"x":1.5,"y":-2},"level":null}],"named":{"x":0.1},"m_seed":0.1}
+true 3
+true
+{"level":1,"units":[],"named":{},"m_seed":0.1}
+{"level":1,"units":[{"player_name":"é😀/","hp":100,"mood":"Calm","at":{"x":0,"y":0},"level":null}],"named":{},"m_seed":0.1}
+{"level":3,"units":[],"named":{},"m_seed":0.1}
+{"a":-128,"b":255,"c":-32768,"d":65535,"e":4294967295,"f":-9223372036854775808,"g":18446744073709551615,"h":-1,"i":1,"j":0.1,"k":123456789.125,"l":true,"m":{"x":0,"y":0,"z":0},"n":{"x":0,"y":0,"z":0,"w":0},"o":{"x":0,"y":0},"p":{"x":1,"y":-2,"z":3},"q":{"x":0,"y":0,"z":0,"w":1},"r":[5]}
+true
+true
+[null,null]
+true
+["#ff8800","#0a0b0c"]
+line 1, [1]: a color starts with `#`
+line 1, [0]: a color has six digits
+line 2, units[0].hp: expected a whole number, found "ten"
+line 1, units[1].level: 300 does not fit in `u8`
+line 1, units[1].level: -1 does not fit in `u8`
+line 1, units[1].mood: `Mood` has no `Sad`
+line 1, named.b: expected a number, found `true`
+line 1, level: expected a whole number, found `1.5`
+line 1, level: expected a whole number, found `01`
+line 1, level: expected a whole number, found `1x`
+line 1, level: 99999999999999999999 does not fit in `i32`
+line 1, level: a `,` with nothing after it
+line 1, level: expected `,` or `}`, found "units"
+line 1, level: expected `:`, found `1`
+line 1: expected a key in quotes, found `level`
+line 1: more after the end, `x`
+line 1, level: expected `,` or `}`, found the end of the text
+line 1, extra[1]: expected `true` or `false`, found `tru`
+line 1, extra: a text with no `"` at its end
+line 1, extra: a line break or another control character in a text, which is written `\n` or `\u000a`
+line 1, extra: no character is written so after a `\`
+line 1, extra: four hex digits go after `\u`
+line 1, extra: half of a character, which `\u` writes in two
+line 1: expected an object, found `[`
+line 1: expected an object, found the end of the text
+true
+{"units":[{"hp":5,"big":18446744073709552000,"f":1.5}],"b":true,"n":null,"s":"é","e":[{},[]]}
+5 1.5
+true é
+true true
+5 2 0
+true
+changed: 0

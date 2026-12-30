@@ -1,0 +1,67 @@
+/// A type that is written to JSON and read back from it (`json::write`, `json::read`, spec §14.4).
+///
+/// For a struct the `impl` is empty. The code below goes over its fields, each of which is of a type
+/// that has an `impl` too:
+///
+/// ```dz
+/// struct Unit {
+///     pub name: String
+///     pub hp:   i32 = 100
+/// }
+///
+/// impl Serialize for Unit {}
+/// ```
+///
+/// A field missing from the text is left at its default, and one that the struct does not have is
+/// passed over. A field's tag gives it another name, `json:"player_name"`, or leaves it out, `json:"-"`.
+///
+/// Another type, or a struct that is to look otherwise, says how in its `impl`:
+///
+/// ```dz
+/// impl Serialize for Mood {
+///     fn serialize(&self, to: &mut DataWriter) {
+///         to.text(self.name())
+///     }
+///
+///     fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+///         self = from.variant<Mood>() or return
+///     }
+/// }
+/// ```
+pub trait Serialize {
+    /// Writes this value: one call of `to`'s that writes a value, or all of an object or a list.
+    /// @param to where it goes
+    fn serialize(&self, to: &mut DataWriter) {
+        let fields = typeof<Self>().fields()
+        let mut i: usize = 0
+        to.begin_object()
+        #for f: Serialize in Self::fields {
+            if to.field(f.name(), fields[i].tag()) {
+                self[f].serialize(to)
+            }
+            i += 1
+        }
+        to.end_object()
+    }
+
+    /// Reads one value into this one, which is at its default.
+    /// @param from where it is read
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        let fields = typeof<Self>().fields()
+        from.begin_object() or return
+        while from.next_key() or return {
+            let mut found = false
+            let mut i: usize = 0
+            #for f: Serialize in Self::fields {
+                if !found && from.is_field(f.name(), fields[i].tag()) {
+                    found = true
+                    self[f].deserialize(from) or return
+                }
+                i += 1
+            }
+            if !found {
+                from.skip() or return
+            }
+        }
+    }
+}

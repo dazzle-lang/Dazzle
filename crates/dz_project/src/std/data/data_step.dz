@@ -1,0 +1,8 @@
+/// An object or a list around a place in a text.
+struct DataStep {
+    pub list:  bool
+    pub index: usize = 0
+    /// The key, without its quotes; `from` is 0 where there is none yet.
+    pub from:  usize = 0
+    pub to:    usize = 0
+}

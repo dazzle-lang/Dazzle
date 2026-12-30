@@ -1,0 +1,5 @@
+/// A field of a `Value` that is an object.
+pub struct Field {
+    pub key:   String
+    pub value: Value
+}

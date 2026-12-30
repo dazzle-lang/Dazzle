@@ -1,0 +1,235 @@
+// `Serialize` for what is in `std` (spec §14.4).
+
+impl Serialize for bool {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.boolean(self)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.boolean() or return
+    }
+}
+
+impl Serialize for i8 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.integer(self as i64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.integer(i8::MIN as i64, i8::MAX as i64, "i8") or return) as i8
+    }
+}
+
+impl Serialize for i16 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.integer(self as i64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.integer(i16::MIN as i64, i16::MAX as i64, "i16") or return) as i16
+    }
+}
+
+impl Serialize for i32 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.integer(self as i64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.integer(i32::MIN as i64, i32::MAX as i64, "i32") or return) as i32
+    }
+}
+
+impl Serialize for isize {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.integer(self as i64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.integer(isize::MIN as i64, isize::MAX as i64, "isize") or return) as isize
+    }
+}
+
+impl Serialize for i64 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.integer(self)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.integer() or return
+    }
+}
+
+impl Serialize for u8 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.unsigned(self as u64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.unsigned(u8::MAX as u64, "u8") or return) as u8
+    }
+}
+
+impl Serialize for u16 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.unsigned(self as u64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.unsigned(u16::MAX as u64, "u16") or return) as u16
+    }
+}
+
+impl Serialize for u32 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.unsigned(self as u64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.unsigned(u32::MAX as u64, "u32") or return) as u32
+    }
+}
+
+impl Serialize for usize {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.unsigned(self as u64)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.unsigned(usize::MAX as u64, "usize") or return) as usize
+    }
+}
+
+impl Serialize for u64 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.unsigned(self)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.unsigned() or return
+    }
+}
+
+impl Serialize for f32 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.float_32(self)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = (from.float() or return) as f32
+    }
+}
+
+impl Serialize for f64 {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.float(self)
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.float() or return
+    }
+}
+
+impl Serialize for String {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.text(self.as_str())
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.text() or return
+    }
+}
+
+impl<T: Serialize> Serialize for T? {
+    fn serialize(&self, to: &mut DataWriter) {
+        if let &x = self {
+            x.serialize(to)
+        } else {
+            to.nothing()
+        }
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        if from.nothing() {
+            self = none
+            return
+        }
+        let mut x: T
+        x.deserialize(from) or return
+        self = x
+    }
+}
+
+impl<T: Serialize> Serialize for List<T> {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.begin_list()
+        for &x in self {
+            x.serialize(to)
+        }
+        to.end_list()
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self.clear()
+        from.begin_list() or return
+        while from.next_item() or return {
+            let mut x: T
+            x.deserialize(from) or return
+            self.push(x)
+        }
+    }
+}
+
+impl<V: Serialize> Serialize for HashMap<String, V> {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.begin_object()
+        for &k, &v in self {
+            to.key(k.as_str())
+            v.serialize(to)
+        }
+        to.end_object()
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self.clear()
+        from.begin_object() or return
+        while from.next_key() or return {
+            let key = from.key()
+            let mut v: V
+            v.deserialize(from) or return
+            self.insert(key, v)
+        }
+    }
+}
+
+impl<T: Serialize + Hash + Eq> Serialize for HashSet<T> {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.begin_list()
+        for &x in self {
+            x.serialize(to)
+        }
+        to.end_list()
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self.clear()
+        from.begin_list() or return
+        while from.next_item() or return {
+            let mut x: T
+            x.deserialize(from) or return
+            self.insert(x)
+        }
+    }
+}
+
+impl Serialize for Vec2 {}
+
+impl Serialize for Vec3 {}
+
+impl Serialize for Vec4 {}
+
+impl Serialize for Vec2i {}
+
+impl Serialize for Vec3i {}
+
+impl Serialize for Quat {}

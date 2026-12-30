@@ -1,0 +1,192 @@
+/// Where a `Serialize` writes a value (spec §14.4). `json::write` makes one.
+pub view struct DataWriter {
+    m_out:    Formatter
+    /// The key a field's tag has for this format.
+    m_format: const &str
+    /// Whether a value was written before, in the innermost object or list.
+    m_comma:  bool = false
+    /// Whether each field and item has a line of its own.
+    m_lines:  bool = false
+    m_depth:  i32 = 0
+    /// Whether a key was, whose value goes beside it.
+    m_keyed:  bool = false
+
+    /// `unsafe`, as `Formatter::string` is: `out` must outlive the writer.
+    pub unsafe fn to_string(out: &mut String, format: const &str, lines: bool) -> DataWriter {
+        return DataWriter{ m_out: unsafe { Formatter::string(out) }, m_format: format, m_lines: lines }
+    }
+
+    fn line(&mut self) {
+        if !m_lines {
+            return
+        }
+        m_out.write_char('\n')
+        for _ in 0..m_depth {
+            m_out.write_str("  ")
+        }
+    }
+
+    /// What goes before any value.
+    fn begin_value(&mut self) {
+        if m_keyed {
+            m_keyed = false
+        } else if m_depth > 0 {
+            if m_comma {
+                m_out.write_char(',')
+            }
+            self.line()
+        }
+        m_comma = true
+    }
+
+    /// `{`. Each field is a `key` and then a value, and `end_object` ends it.
+    pub fn begin_object(&mut self) {
+        self.begin_value()
+        m_out.write_char('{')
+        m_depth += 1
+        m_comma = false
+    }
+
+    /// `}`.
+    pub fn end_object(&mut self) {
+        self.end('}')
+    }
+
+    /// `[`. Each value after it is an item, up to `end_list`.
+    pub fn begin_list(&mut self) {
+        self.begin_value()
+        m_out.write_char('[')
+        m_depth += 1
+        m_comma = false
+    }
+
+    /// `]`.
+    pub fn end_list(&mut self) {
+        self.end(']')
+    }
+
+    fn end(&mut self, c: char) {
+        m_depth -= 1
+        if m_comma {
+            self.line()
+        }
+        m_out.write_char(c)
+        m_comma = true
+    }
+
+    /// The name of the value written next, in an object.
+    /// @param name any text
+    pub fn key(&mut self, name: &str) {
+        self.text(name)
+        m_out.write_str(if m_lines { ": " } else { ":" })
+        m_keyed = true
+    }
+
+    /// The key of the field `name`, by its `tag` where that gives another. False where the tag leaves the
+    /// field out, and nothing is written.
+    pub fn field(&mut self, name: &str, tag: const &str) -> bool {
+        let shown = field_key(name, tag, m_format) or return false
+        self.key(shown)
+        return true
+    }
+
+    /// A text, in quotes.
+    pub fn text(&mut self, text: &str) {
+        self.begin_value()
+        m_out.write_char('"')
+        let bytes = text as &[]u8
+        let mut from: usize = 0
+        for i in 0..bytes.len {
+            let c = bytes[i]
+            if c >= 32 && c != '"' as u8 && c != '\\' as u8 {
+                continue
+            }
+            m_out.write_str(text.cut_bytes(from, i))
+            from = i + 1
+            switch c as char {
+                case '"' { m_out.write_str("\\\"") }
+                case '\\' { m_out.write_str("\\\\") }
+                case '\n' { m_out.write_str("\\n") }
+                case '\r' { m_out.write_str("\\r") }
+                case '\t' { m_out.write_str("\\t") }
+                default {
+                    let digits = "0123456789abcdef" as &[]u8
+                    m_out.write_str("\\u00")
+                    m_out.write_char(digits[(c >> 4) as usize] as char)
+                    m_out.write_char(digits[(c & 15) as usize] as char)
+                }
+            }
+        }
+        m_out.write_str(text.cut_bytes(from, bytes.len))
+        m_out.write_char('"')
+    }
+
+    /// A whole number.
+    pub fn integer(&mut self, value: i64) {
+        self.begin_value()
+        value.format(&mut m_out)
+    }
+
+    /// A whole number that is never below zero, for those past an `i64`'s end.
+    pub fn unsigned(&mut self, value: u64) {
+        self.begin_value()
+        value.format(&mut m_out)
+    }
+
+    /// A number, in the fewest digits that read back as it. An infinite one, and a NaN, is `null`: JSON has
+    /// no number for them.
+    pub fn float(&mut self, value: f64) {
+        self.begin_value()
+        if value.is_finite() {
+            value.format(&mut m_out)
+        } else {
+            m_out.write_str("null")
+        }
+    }
+
+    /// `float`, in an `f32`'s fewer digits.
+    pub fn float_32(&mut self, value: f32) {
+        self.begin_value()
+        if value.is_finite() {
+            value.format(&mut m_out)
+        } else {
+            m_out.write_str("null")
+        }
+    }
+
+    /// `true` or `false`.
+    pub fn boolean(&mut self, value: bool) {
+        self.begin_value()
+        m_out.write_str(if value { "true" } else { "false" })
+    }
+
+    /// `null`: nothing where a value would be.
+    pub fn nothing(&mut self) {
+        self.begin_value()
+        m_out.write_str("null")
+    }
+}
+
+/// The name in a `format` text of the field `name` with `tag`; `none` where it is in none.
+fn field_key(name: &str, tag: &str, format: &str) -> (&str)? in (name, tag) {
+    if tag.byte_len == 0 {
+        return name
+    }
+    // `json:"hp" save:"-"`
+    let mut rest = tag
+    loop {
+        rest = rest.trim()
+        let colon = rest.find(":\"") or break
+        let value = rest.cut_bytes(colon + 2, rest.byte_len)
+        let end = value.find("\"") or break
+        if rest.cut_bytes(0, colon) == format {
+            let given = value.cut_bytes(0, end)
+            if given == "-" {
+                return none
+            }
+            return given
+        }
+        rest = value.cut_bytes(end + 1, value.byte_len)
+    }
+    return name
+}

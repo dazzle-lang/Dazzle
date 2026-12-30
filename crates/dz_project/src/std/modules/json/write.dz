@@ -1,0 +1,10 @@
+/// `value` as JSON, on one line.
+/// @param value what is written, of a type with an `impl Serialize`
+pub fn write<T: Serialize>(value: &T) -> String {
+    let mut out = String()
+    {
+        let mut to = unsafe { DataWriter::to_string(&mut out, "json", false) }
+        value.serialize(&mut to)
+    }
+    return out
+}

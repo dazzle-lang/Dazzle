@@ -808,6 +808,88 @@ on tick(todo: &mut Todo) -> Flow {
 
 `io::read_line()` keeps the tick waiting, and with it the new code of `dz dev reload` (§17.6): that goes in after the next line.
 
+**JSON** is `json`'s (D-0284, T-1564): a value of a program's own type is written, and read back.
+
+```dz
+struct Unit {
+    pub name: String
+    pub hp:   i32 = 100
+}
+
+struct Save {
+    pub level: i32 = 1
+    pub units: List<Unit> = []
+}
+
+impl Serialize for Unit {}
+impl Serialize for Save {}
+
+fn load(text: &str) !-> Save {
+    return json::read<Save>(text) or return
+}
+
+on start() {
+    let mut save = Save{ level: 4 }
+    save.units.push(Unit{ name: String("Ana") })
+    println!("{}", json::write(&save))
+}
+```
+
+| Function | What it does |
+|---|---|
+| `json::read<T>(text: &str) !-> T` | the `T` that the text is, all of it |
+| `json::write(value: &T) -> String` | on one line, with no spaces |
+| `json::write_lines(value: &T) -> String` | for a person to read: a line for each field and item |
+
+**`impl Serialize for T {}` says that a `T` is written and read**, and is empty for a struct: the trait's own code goes over
+the fields (§13.6), a base's first and private ones too, and writes each. A field whose type has no `impl` is an error that names it
+(DZ0935). `std` has one for `bool`, the integers and floats, `String`, `T?`, `List`, `HashSet`, a `HashMap` whose keys are
+`String`s, the vectors and `Quat`. A fixed array has none.
+
+- **A field missing from the text keeps its default** (§6.2): `= 100` where it has one, otherwise 0, an empty `String`, `none`. A
+  type with no default cannot be read (DZ0590). A `T?` tells a missing field from a 0.
+- **One that the struct does not have is passed over**, so what a newer program wrote opens in an older one. Of two with one name, the
+  last is meant.
+- **A field's tag gives it another name**, `` pub name: String `json:"player_name"` ``, and `` `json:"-"` `` leaves it out both ways.
+- **A failure says where it is**: ``line 3, units[0].hp: expected a whole number, found "ten"``. A number that its type cannot hold is
+  one, and so are more text after the value and a text nested more than 128 deep.
+- **A float is written in the digits that read back as it.** JSON has no infinity and no NaN: both are written `null`, and a
+  `null` read as a float is NaN.
+
+**A type that is to look otherwise writes its own two methods**, and so do an enum and a union, which have no fields to go over:
+
+```dz
+enum Mood {
+    Calm
+    Angry
+}
+
+impl Serialize for Mood {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.text(self.name())
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.variant<Mood>() or return
+    }
+}
+```
+
+A `DataWriter` has `text`, `integer`, `unsigned`, `float`, `boolean` and `nothing`, each one value; `begin_list` and `end_list` around
+items; and `begin_object` and `end_object` around fields, each a `key` and a value. A `DataReader` has the same names, each giving what
+it reads; `next_item` and `next_key`, which say whether there is another; `skip`, past a value; `next_kind`, what is next; and
+`place`, where the value is, for an error of the program's own.
+
+**`json::Value` holds any JSON**, for a text whose shape is not known. It is a union of `Null`, `Bool`, `Integer`, `Float`, `Text`,
+`List` and `Object`. `get(key)` and `at(index)` give a null where there is nothing, so they go one after another:
+
+```dz
+fn first_hp(text: &str) !-> i64 {
+    let v = json::read<json::Value>(text) or return
+    return v.get("units").at(0).get("hp").as_i64() or 100
+}
+```
+
 ## 14.5 Handles: `Rc`, `Weak` and `Box`
 
 A **handle** holds a value in an allocation of its own, as `List` holds its elements. Game

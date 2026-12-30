@@ -1,0 +1,554 @@
+/// Where a `Serialize` reads a value (spec §14.4). `json::read` makes one.
+///
+/// Each function takes what it reads from the text. One that finds something else fails, and its error says
+/// where: `line 3, units[0].hp: expected a whole number, found "ten"`.
+pub view struct DataReader {
+    m_text:   &str
+    m_bytes:  &[]u8
+    tie @text = m_text, m_bytes
+    /// The key a field's tag has for this format.
+    m_format: const &str
+    m_at:     usize = 0
+    /// Whether nothing was read yet in the innermost object or list.
+    m_first:  bool = true
+    m_depth:  i32 = 0
+    /// The last key, in its quotes.
+    m_key:    usize = 0
+
+    pub DataReader(text: &str into @text, format: const &str) {
+        m_text = text
+        m_bytes = text as &[]u8
+        m_format = format
+        // A byte order mark, which some editors on Windows write.
+        if m_bytes.len >= 3 && m_bytes[0] == 0xEF && m_bytes[1] == 0xBB && m_bytes[2] == 0xBF {
+            m_at = 3
+        }
+    }
+
+    fn peek(&self) -> u8 {
+        return if m_at < m_bytes.len { m_bytes[m_at] } else { 0 }
+    }
+
+    /// The byte after any space, which is not taken; 0 at the end.
+    fn next(&mut self) -> u8 {
+        while m_at < m_bytes.len {
+            let c = m_bytes[m_at]
+            if c != ' ' as u8 && c != '\n' as u8 && c != '\r' as u8 && c != '\t' as u8 {
+                return c
+            }
+            m_at += 1
+        }
+        return 0
+    }
+
+    /// The error of one who wanted `what` at the byte `at`.
+    fn expected(&self, what: &str, at: usize) -> String {
+        return self.error_at(format!("expected {}, found {}", what, self.found(at)).as_str(), at)
+    }
+
+    fn error_at(&self, what: &str, at: usize) -> String {
+        return format!("{}: {}", self.place_of(at), what)
+    }
+
+    /// Where the value just read is, or the one that is next: `line 3, units[0].hp`. For an error of the
+    /// program's own: `return error("{}: a unit has at most 100", from.place())`.
+    pub fn place(&self) -> String {
+        return self.place_of(m_at)
+    }
+
+    fn place_of(&self, at: usize) -> String {
+        let mut line = 1
+        for i in 0..at.min(m_bytes.len) {
+            if m_bytes[i] == '\n' as u8 {
+                line += 1
+            }
+        }
+        let path = self.path_to(at)
+        if path.is_empty() {
+            return format!("line {}", line)
+        }
+        return format!("line {}, {}", line, path)
+    }
+
+    /// What is at the byte `at`, for an error.
+    fn found(&self, at: usize) -> String {
+        if at >= m_bytes.len {
+            return String("the end of the text")
+        }
+        let mut end = at + 1
+        let quoted = m_bytes[at] == '"' as u8
+        while end < m_bytes.len && end < at + 40 {
+            let c = m_bytes[end]
+            if quoted && c == '"' as u8 {
+                end += 1
+                break
+            }
+            if c < 32 || !quoted && !is_word(c) {
+                break
+            }
+            end += 1
+        }
+        while end < m_bytes.len && (m_bytes[end] & 0xC0) == 0x80 {
+            end += 1
+        }
+        if quoted {
+            return String(m_text.cut_bytes(at, end))
+        }
+        return format!("`{}`", m_text.cut_bytes(at, end))
+    }
+
+    /// `units[0].hp`, of what is at the byte `to`. Found from the start, so that what has no mistake in it
+    /// pays nothing to know.
+    fn path_to(&self, to: usize) -> String {
+        let mut steps = List<DataStep>()
+        let mut i: usize = 0
+        while i < to.min(m_bytes.len) {
+            let c = m_bytes[i] as char
+            switch c {
+                case '{', '[' {
+                    steps.push(DataStep{ list: c == '[' })
+                }
+                case '}', ']' {
+                    let _ = steps.pop()
+                }
+                case ',' {
+                    if let &mut s = steps.last_mut() {
+                        s.index += 1
+                        s.from = 0
+                    }
+                }
+                case '"' {
+                    let end = self.end_of_text(i)
+                    if let &mut s = steps.last_mut() {
+                        if !s.list && s.from == 0 && end <= to {
+                            s.from = i + 1
+                            s.to = end - 1
+                        }
+                    }
+                    i = end
+                    continue
+                }
+                default { }
+            }
+            i += 1
+        }
+        let mut out = String()
+        for &s in steps {
+            if s.list {
+                out.push_str(format!("[{}]", s.index).as_str())
+            } else if s.from != 0 {
+                if !out.is_empty() {
+                    out.push('.')
+                }
+                out.push_str(m_text.cut_bytes(s.from, s.to))
+            }
+        }
+        return out
+    }
+
+    /// Past the text in quotes at `at`.
+    fn end_of_text(&self, at: usize) -> usize {
+        let mut i = at + 1
+        while i < m_bytes.len {
+            if m_bytes[i] == '"' as u8 {
+                return i + 1
+            }
+            i += if m_bytes[i] == '\\' as u8 { 2 } else { 1 }
+        }
+        return m_bytes.len
+    }
+
+    /// `{`. `next_key` gives each key after it, and `false` at the end.
+    pub fn begin_object(&mut self) !-> void {
+        self.begin('{', "an object") or return
+    }
+
+    /// `[`. `next_item` says whether there is another, and `false` at the end.
+    pub fn begin_list(&mut self) !-> void {
+        self.begin('[', "a list") or return
+    }
+
+    fn begin(&mut self, c: char, what: &str) !-> void {
+        if self.next() != c as u8 {
+            return error("{}", self.expected(what, m_at))
+        }
+        // Each is a call in one that reads it, and a thread's stack has an end: 224 deep filled a debug build's.
+        if m_depth == 128 {
+            return error("{}", self.error_at("nested more than 128 deep", m_at))
+        }
+        m_at += 1
+        m_depth += 1
+        m_first = true
+    }
+
+    /// Whether the object has another key, which is taken: its value is next.
+    pub fn next_key(&mut self) !-> bool {
+        if !(self.another('}', "`,` or `}`") or return) {
+            return false
+        }
+        if self.next() != '"' as u8 {
+            return error("{}", self.expected("a key in quotes", m_at))
+        }
+        m_key = m_at
+        self.pass_text() or return
+        if self.next() != ':' as u8 {
+            return error("{}", self.expected("`:`", m_at))
+        }
+        m_at += 1
+        return true
+    }
+
+    /// Whether the list has another item, which is next.
+    pub fn next_item(&mut self) !-> bool {
+        return self.another(']', "`,` or `]`") or return
+    }
+
+    fn another(&mut self, end: char, or_end: &str) !-> bool {
+        let c = self.next() as char
+        if c == end {
+            m_at += 1
+            m_depth -= 1
+            m_first = false
+            return false
+        }
+        if m_first {
+            m_first = false
+            return true
+        }
+        if c != ',' {
+            return error("{}", self.expected(or_end, m_at))
+        }
+        let comma = m_at
+        m_at += 1
+        if self.next() == end as u8 {
+            return error("{}", self.error_at("a `,` with nothing after it", comma))
+        }
+        return true
+    }
+
+    /// The last key.
+    pub fn key(&self) -> String {
+        return self.text_at(m_key) or String()
+    }
+
+    /// Whether the last key is `name`.
+    pub fn is_key(&self, name: &str) -> bool {
+        let raw = self.raw(m_key)
+        if raw.contains("\\") {
+            return self.key().as_str() == name
+        }
+        return raw == name
+    }
+
+    /// Whether the last key is that of the field `name`, by its `tag` where that gives another.
+    pub fn is_field(&self, name: &str, tag: const &str) -> bool {
+        let shown = field_key(name, tag, m_format) or return false
+        return self.is_key(shown)
+    }
+
+    /// The text in the quotes at `at`, as it is written.
+    fn raw(&self, at: usize) -> &str in self@text {
+        return m_text.cut_bytes(at + 1, self.end_of_text(at) - 1)
+    }
+
+    /// Past the text in quotes that is next, which is right.
+    fn pass_text(&mut self) !-> void {
+        let start = m_at
+        m_at += 1
+        while m_at < m_bytes.len {
+            let c = m_bytes[m_at]
+            if c == '"' as u8 {
+                m_at += 1
+                return
+            }
+            if c < 32 {
+                return error("{}", self.error_at("a line break or another control character in a text, which is written `\\n` or `\\u000a`", m_at))
+            }
+            if c != '\\' as u8 {
+                m_at += 1
+                continue
+            }
+            let at = m_at
+            m_at += 1
+            switch self.peek() as char {
+                case '"', '\\', '/', 'b', 'f', 'n', 'r', 't' { m_at += 1 }
+                case 'u' {
+                    let code = self.code_at(at) or return error("{}", self.error_at("four hex digits go after `\\u`", at))
+                    m_at = at + 6
+                    if code >= 0xD800 && code < 0xE000 {
+                        // Half of a character past `\uffff`.
+                        let low = self.code_at(m_at) or 0
+                        if code >= 0xDC00 || low < 0xDC00 || low >= 0xE000 {
+                            return error("{}", self.error_at("half of a character, which `\\u` writes in two", at))
+                        }
+                        m_at += 6
+                    }
+                }
+                default { return error("{}", self.error_at("no character is written so after a `\\`", at)) }
+            }
+        }
+        return error("{}", self.error_at("a text with no `\"` at its end", start))
+    }
+
+    /// The number of the `\u1234` at `at`.
+    fn code_at(&self, at: usize) -> u32? {
+        if at + 6 > m_bytes.len || m_bytes[at] != '\\' as u8 || m_bytes[at + 1] != 'u' as u8 {
+            return none
+        }
+        let mut code: u32 = 0
+        for i in at + 2..at + 6 {
+            let c = m_bytes[i]
+            let digit = if c >= '0' as u8 && c <= '9' as u8 {
+                c - '0' as u8
+            } else if c >= 'a' as u8 && c <= 'f' as u8 {
+                c - 'a' as u8 + 10
+            } else if c >= 'A' as u8 && c <= 'F' as u8 {
+                c - 'A' as u8 + 10
+            } else {
+                return none
+            }
+            code = code * 16 + digit as u32
+        }
+        return code
+    }
+
+    /// The text in the quotes at `at`, which `pass_text` has seen, with what `\` writes.
+    fn text_at(&self, at: usize) -> String? {
+        if at >= m_bytes.len || m_bytes[at] != '"' as u8 {
+            return none
+        }
+        let raw = self.raw(at)
+        let bytes = raw as &[]u8
+        let mut out = String()
+        let mut from: usize = 0
+        let mut i: usize = 0
+        while i < bytes.len {
+            if bytes[i] != '\\' as u8 {
+                i += 1
+                continue
+            }
+            out.push_str(raw.cut_bytes(from, i))
+            let c = bytes[i + 1] as char
+            i += 2
+            switch c {
+                case 'b' { out.push('\u{8}') }
+                case 'f' { out.push('\u{c}') }
+                case 'n' { out.push('\n') }
+                case 'r' { out.push('\r') }
+                case 't' { out.push('\t') }
+                case 'u' {
+                    let start = at + 1 + i - 2
+                    let mut code = self.code_at(start) or 0
+                    i += 4
+                    if code >= 0xD800 && code < 0xDC00 {
+                        let low = self.code_at(start + 6) or 0xDC00
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                        i += 6
+                    }
+                    out.push(char::from_u32(code) or '?')
+                }
+                default { out.push(c) }
+            }
+            from = i
+        }
+        out.push_str(raw.cut_bytes(from, bytes.len))
+        return out
+    }
+
+    /// A text.
+    pub fn text(&mut self) !-> String {
+        if self.next() != '"' as u8 {
+            return error("{}", self.expected("a text", m_at))
+        }
+        let at = m_at
+        self.pass_text() or return
+        return self.text_at(at) or String()
+    }
+
+    /// A variant of the enum `E`, by its name.
+    pub fn variant<E: Enum>(&mut self) !-> E {
+        let _ = self.next()
+        let at = m_at
+        let name = self.text() or return
+        let found = E::from_name(name.as_str()) or return error("{}", self.error_at(format!("`{}` has no `{}`", typeof<E>().name(), name).as_str(), at))
+        return found
+    }
+
+    /// The number that is next, as it is written, and whether it is a whole one.
+    fn number(&mut self, what: &str) !-> (usize, bool) {
+        let c = self.next()
+        let start = m_at
+        if c != '-' as u8 && !is_digit(c) {
+            return error("{}", self.expected(what, start))
+        }
+        if c == '-' as u8 {
+            m_at += 1
+        }
+        let mut whole = true
+        let mut good = is_digit(self.peek())
+        if self.peek() == '0' as u8 {
+            m_at += 1
+            good = !is_digit(self.peek())
+        }
+        self.pass_digits()
+        if self.peek() == '.' as u8 {
+            whole = false
+            m_at += 1
+            good = good && is_digit(self.peek())
+            self.pass_digits()
+        }
+        if self.peek() == 'e' as u8 || self.peek() == 'E' as u8 {
+            whole = false
+            m_at += 1
+            if self.peek() == '+' as u8 || self.peek() == '-' as u8 {
+                m_at += 1
+            }
+            good = good && is_digit(self.peek())
+            self.pass_digits()
+        }
+        if !good || is_word(self.peek()) {
+            return error("{}", self.expected(what, start))
+        }
+        return (start, whole)
+    }
+
+    fn pass_digits(&mut self) {
+        while is_digit(self.peek()) {
+            m_at += 1
+        }
+    }
+
+    /// A whole number from `low` to `high`, for a value of the type `name`.
+    pub fn integer(&mut self, low: i64 = i64::MIN, high: i64 = i64::MAX, name: &str = "i64") !-> i64 {
+        let (start, whole) = self.number("a whole number") or return
+        if !whole {
+            return error("{}", self.expected("a whole number", start))
+        }
+        let value = m_text.cut_bytes(start, m_at).parse_i64() or return error("{}", self.does_not_fit(name, start))
+        if value < low || value > high {
+            return error("{}", self.does_not_fit(name, start))
+        }
+        return value
+    }
+
+    /// A whole number from 0 to `high`, for a value of the type `name`.
+    pub fn unsigned(&mut self, high: u64 = u64::MAX, name: &str = "u64") !-> u64 {
+        let (start, whole) = self.number("a whole number") or return
+        if !whole {
+            return error("{}", self.expected("a whole number", start))
+        }
+        let value = m_text.cut_bytes(start, m_at).parse_u64() or return error("{}", self.does_not_fit(name, start))
+        if value > high {
+            return error("{}", self.does_not_fit(name, start))
+        }
+        return value
+    }
+
+    fn does_not_fit(&self, name: &str, at: usize) -> String {
+        return self.error_at(format!("{} does not fit in `{}`", m_text.cut_bytes(at, m_at), name).as_str(), at)
+    }
+
+    /// A number. `null` is a NaN, as `DataWriter::float` writes one.
+    pub fn float(&mut self) !-> f64 {
+        if self.nothing() {
+            return 0.0 / 0.0
+        }
+        let (start, _) = self.number("a number") or return
+        return m_text.cut_bytes(start, m_at).parse_f64() or return error("{}", self.does_not_fit("f64", start))
+    }
+
+    /// `true` or `false`.
+    pub fn boolean(&mut self) !-> bool {
+        if self.word("true") {
+            return true
+        }
+        if self.word("false") {
+            return false
+        }
+        return error("{}", self.expected("`true` or `false`", m_at))
+    }
+
+    /// Whether `null` is next, which is taken then.
+    pub fn nothing(&mut self) -> bool {
+        return self.word("null")
+    }
+
+    fn word(&mut self, word: &str) -> bool {
+        let _ = self.next()
+        let end = m_at + word.byte_len
+        if end > m_bytes.len || end < m_bytes.len && is_word(m_bytes[end]) {
+            return false
+        }
+        let bytes = word as &[]u8
+        for i in 0..bytes.len {
+            if m_bytes[m_at + i] != bytes[i] {
+                return false
+            }
+        }
+        m_at = end
+        return true
+    }
+
+    /// What the next value is, which is not taken.
+    pub fn next_kind(&mut self) !-> DataKind {
+        let c = self.next() as char
+        switch c {
+            case '{' { return .Object }
+            case '[' { return .List }
+            case '"' { return .Text }
+            case 't', 'f' { return .Boolean }
+            case 'n' { return .Nothing }
+            default { }
+        }
+        if c == '-' || is_digit(c as u8) {
+            let mut end = m_at + 1
+            while end < m_bytes.len && is_word(m_bytes[end]) {
+                end += 1
+            }
+            return if m_text.cut_bytes(m_at, end).parse_i64() != none { .Integer } else { .Float }
+        }
+        return error("{}", self.expected("a value", m_at))
+    }
+
+    /// Past the next value, whatever it is, which must be right all the same.
+    pub fn skip(&mut self) !-> void {
+        switch self.next_kind() or return {
+            case Object {
+                self.begin_object() or return
+                while self.next_key() or return {
+                    self.skip() or return
+                }
+            }
+            case List {
+                self.begin_list() or return
+                while self.next_item() or return {
+                    self.skip() or return
+                }
+            }
+            case Text { self.pass_text() or return }
+            case Integer, Float { let _ = self.number("a number") or return }
+            case Boolean { let _ = self.boolean() or return }
+            case Nothing {
+                if !self.nothing() {
+                    return error("{}", self.expected("a value", m_at))
+                }
+            }
+        }
+    }
+
+    /// Fails where there is more after the value that was read.
+    pub fn end(&mut self) !-> void {
+        if self.next() != 0 || m_at < m_bytes.len {
+            return error("{}", self.error_at(format!("more after the end, {}", self.found(m_at)).as_str(), m_at))
+        }
+    }
+}
+
+fn is_digit(c: u8) -> bool {
+    return c >= '0' as u8 && c <= '9' as u8
+}
+
+/// Whether `c` goes on a number or a word, so that `12ab` is one wrong thing and not two.
+fn is_word(c: u8) -> bool {
+    return is_digit(c) || c >= 'a' as u8 && c <= 'z' as u8 || c >= 'A' as u8 && c <= 'Z' as u8 || c == '_' as u8 || c == '.' as u8 || c == '+' as u8 || c == '-' as u8
+}

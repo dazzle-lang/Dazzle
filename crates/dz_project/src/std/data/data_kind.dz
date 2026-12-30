@@ -1,0 +1,11 @@
+/// What a value in a text is.
+pub enum DataKind {
+    Nothing
+    Boolean
+    /// A whole number that an `i64` holds.
+    Integer
+    Float
+    Text
+    List
+    Object
+}
