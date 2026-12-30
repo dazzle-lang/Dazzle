@@ -20,7 +20,7 @@ writing an optional's payload whole through `if let &mut` (AUD-44). Use it once 
 
 A program that fails with regions and passes without them is a placement bug.
 """
-import os, random, subprocess, sys, signal
+import os, random, shutil, subprocess, sys, signal
 from concurrent.futures import ThreadPoolExecutor
 
 EXE = ".exe" if os.name == "nt" else ""
@@ -878,10 +878,14 @@ def one(seed, mode, cases, size, work):
             if a != b:
                 return seed, "differs", "line %d\n got  %s\n want %s" % (i, a[:300], b[:300])
         return seed, "differs", "longer output"
+    # A build is 8 MB: only a program that failed is kept.
+    shutil.rmtree(d, ignore_errors=True)
     return seed, "ok", ""
 
 
 def main():
+    # What a program prints from memory it no longer has is no text.
+    sys.stdout.reconfigure(errors="backslashreplace")
     global NOLEAVE, EXITS, EVERY
     a = sys.argv[1:]
     opt = dict(x[2:].split("=") for x in a if x.startswith("--"))

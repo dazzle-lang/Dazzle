@@ -470,8 +470,17 @@ impl Analysis<'_> {
             if let (Some(r), Some(true)) = (recv.filter(|r| builds(self, *r)), sig.takes_self) {
                 containers.extend(self.containers_of(r, recv_value.unwrap_or(&unfollowed)));
             }
+            // One it is given by value, and may hand back, it may have filled where it is: that a
+            // container was made empty here says nothing of it any more (T-1577).
+            let given: Vec<usize> = (args.iter().zip(values))
+                .filter(|(a, _)| !matches!(self.body.ty(**a), Ty::Ref { .. } | Ty::Ptr { .. }))
+                .flat_map(|(_, v)| v.all_owned())
+                .collect();
             if let Some(r) = &mut self.regions {
                 r.built_into.extend(containers);
+                given.iter().for_each(|s| {
+                    r.empty.remove(s);
+                });
             }
         }
         // A clause path's root, as the expression the call gives it.

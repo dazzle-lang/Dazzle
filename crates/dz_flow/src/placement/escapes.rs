@@ -375,7 +375,7 @@ impl<'a> Cx<'a> {
             }
         }
         let Some(built) = built else {
-            return taken_out.map(Left::Elsewhere);
+            return taken_out.or(left.filter(|_| self.came_filled(top))).map(Left::Elsewhere);
         };
         if let Some((why, at)) = left.or(taken_out) {
             return Some(Left::Elsewhere((
@@ -385,6 +385,20 @@ impl<'a> Cx<'a> {
         }
         // The outermost block any element goes into: the others are inside it.
         into_blocks.into_iter().min_by_key(|b| self.depth_of(*b)).map(Left::Into)
+    }
+
+    /// Whether `top` is given by a function of the program's own that was handed what it gives,
+    /// `fill(List<String>())`, and so may have built into it (T-1577).
+    fn came_filled(&self, top: ExprId) -> bool {
+        match &self.body.expr(top).kind {
+            hir::ExprKind::Or { operand, .. } => self.came_filled(*operand),
+            hir::ExprKind::Call { callee, .. } => {
+                callee_owner(self.res, callee)
+                    .is_none_or(|(owner, _)| self.res.symbol(owner).module != self.res.prelude)
+                    && self.callee_sig(callee).is_none_or(|sig| !sig.ret_home.is_empty())
+            }
+            _ => false,
+        }
     }
 
     /// Whether what is stored into `container` can leave it for somewhere a region cannot

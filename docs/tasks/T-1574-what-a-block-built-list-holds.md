@@ -23,7 +23,7 @@ What is stored in a container that is moved out, whole, as the value of a block 
 
 `tools/bench_ab.py` on Windows, clang, against the commit before T-1575, with T-1575, T-1576 and T-1577 in: the same C for all 16 programs, so none was timed. In the corpus two sites left the heap, and none went to it.
 
-`tools/fuzz_place.py` writes lists built in a block since: 490 programs run and 250 under the address checker, clean but for one, T-1577, which was there before.
+`tools/fuzz_place.py` writes lists built in a block since: 490 programs run and 250 under the address checker, clean with T-1577 fixed, a hole older than this that one of them found.
 
 ## Where the code is
 

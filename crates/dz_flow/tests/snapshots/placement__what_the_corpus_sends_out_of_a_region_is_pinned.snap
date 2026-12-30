@@ -369,6 +369,43 @@ tests/run/files
   src/main.dz:144:9 String  heap: not kept by `let`
   src/main.dz:171:13 Directory::list  heap: not kept by `let`
   src/main.dz:173:9 List<Path>  heap: not kept by `let`
+tests/run/filled_and_given_back
+  src/main.dz:27:21 List<List<String>>  heap: moved on, once taken out of it (line 26)
+  src/main.dz:82:17 fill  heap: taken out by `v.pop` and moved on (line 83)
+  src/main.dz:82:22 List<List<String>>  heap: returned (line 83)
+  src/main.dz:87:17 fill2  heap: taken out by `v.pop` and moved on (line 88)
+  src/main.dz:87:23 List<List<String>>  heap: returned (line 88)
+  src/main.dz:92:17 fill3  heap: taken out by `v.pop` and moved on (line 93)
+  src/main.dz:92:23 List<List<String>>  heap: returned (line 93)
+  src/main.dz:97:12 fill  heap: moved on, once taken out of it
+  src/main.dz:97:17 List<List<String>>  heap: moved on, once taken out of it
+  src/main.dz:101:13 List<List<String>>  heap: returned (line 103)
+  src/main.dz:102:17 fill  heap: taken out by `v.pop` and moved on (line 103)
+  src/main.dz:107:17 fill  heap: taken out by `v.pop` and moved on (line 108)
+  src/main.dz:107:22 List<List<String>>  heap: returned (line 109)
+  src/main.dz:118:17 fbag  heap: taken out by `v.items.pop` and moved on (line 119)
+  src/main.dz:118:34 List<String>  heap: returned (line 119)
+  src/main.dz:128:17 List<List<String>>  heap: lent to `into`, which may build in it, and taken out by `o.pop` and moved on (line 130)
+  src/main.dz:129:10 List<List<String>>  heap: moved on, once taken out of `o` (line 130)
+  src/main.dz:134:17 List<List<String>>  heap: lent to `into`, which may build in it, and taken out by `o.pop` and moved on (line 137)
+  src/main.dz:135:13 List<List<String>>  heap: moved on, once taken out of `o` (line 137)
+  src/main.dz:141:17 opt  heap: taken out by `v.pop` and moved on (line 142)
+  src/main.dz:141:21 List<List<String>>  heap: returned (line 142)
+  src/main.dz:141:46 List<List<String>>  heap: taken out by `v.pop` and moved on (line 142)
+  src/main.dz:146:22 two  heap: returned (line 147)
+  src/main.dz:146:26 List<List<String>>  heap: returned (line 147)
+  src/main.dz:151:17 two  heap: taken out by `v.0.pop` and moved on (line 152)
+  src/main.dz:151:21 List<List<String>>  heap: returned (line 152)
+  src/main.dz:156:17 bx  heap: returned (line 158)
+  src/main.dz:156:20 Box<Bag>  heap: returned (line 158)
+  src/main.dz:156:41 List<String>  heap: returned (line 158)
+  src/main.dz:164:17 fill  heap: taken out by `v.pop` and moved on (line 165)
+  src/main.dz:164:22 fill  heap: returned (line 165)
+  src/main.dz:164:27 List<List<String>>  heap: returned (line 165)
+  src/main.dz:169:17 List<List<String>>  heap: stored in `v` (line 171)
+  src/main.dz:171:13 fill  heap: assigned to `v` on every pass of a loop
+  src/main.dz:177:17 List<List<String>>  heap: taken out by `take` and moved on (line 178)
+  src/main.dz:178:9 fill  heap: returned (line 179)
 tests/run/filled_in_blocks
   src/main.dz:53:16 String  heap: passed to `words.fill`
 tests/run/formatting
@@ -1063,7 +1100,7 @@ tests/run/taken_from_regions
   src/ways.dz:110:25 make  heap: stored in `names` on every pass of a loop
   src/ways.dz:124:21 text  heap: stored in `names` (line 127)
   src/ways.dz:141:23 make  heap: stored in `names` (line 143)
-  src/ways.dz:142:25 move_half  heap: stored in `names` (line 143)
+  src/ways.dz:142:25 move_half  heap: its elements sent on by `names.append` (line 143)
   src/ways.dz:148:23 String  heap: a static's value
   src/ways.dz:152:23 make  heap: stored in `KEPT` (line 154)
   src/ways.dz:154:33 String  heap: assigned to `KEPT` on every pass of a loop
@@ -1234,4 +1271,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-438 programs, 51 importing C++ or fetching with git left out
+439 programs, 51 importing C++ or fetching with git left out

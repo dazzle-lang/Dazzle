@@ -1,0 +1,341 @@
+// A container made empty here and given to a function that fills it and hands it back, `fill(List())`:
+// what is taken out of it lives in its memory, and goes where it is taken (T-1577).
+
+fn yes(n: i32) -> bool {
+    return n % 2 == 0
+}
+
+fn mk(i: i32) -> String {
+    return format!("a text that is long enough to be kept aside {}", i)
+}
+
+fn mkl(i: i32, n: i32) -> List<String> {
+    let mut l = List<String>()
+    for k in 0..n {
+        l.push(mk(i + k))
+    }
+    return l
+}
+
+fn fill(mut a: List<List<String>>, c: i32) -> List<List<String>> in a@home {
+    a.push(mkl(c, 2))
+    return a
+}
+
+fn fill2(mut a: List<List<String>>, c: i32) -> List<List<String>> in a@home {
+    let t = {
+        let mut b = List<List<String>>()
+        b
+    }.pop() or mkl(c, 2)
+    a.push(t)
+    return a
+}
+
+fn fill3(mut a: List<List<String>>, c: i32) -> List<List<String>> in a@home {
+    let t = mkl(c, 2)
+    a.push(t)
+    return a
+}
+
+struct Bag {
+    pub items: List<String>
+}
+
+fn fbag(mut b: Bag, c: i32) -> Bag in b@home {
+    b.items.push(mk(c))
+    return b
+}
+
+fn into(mut a: List<List<String>>, out: &mut List<List<String>>) kills out@items sends a to out {
+    a.push(mkl(5, 2))
+    out.append(&mut a)
+}
+
+fn opt(mut a: List<List<String>>) -> List<List<String>>? in a@home {
+    a.push(mkl(5, 2))
+    return a
+}
+
+fn two(mut a: List<List<String>>) -> (List<List<String>>, i32) in a@home {
+    a.push(mkl(5, 2))
+    return (a, 1)
+}
+
+fn bx(mut a: Box<Bag>) -> Box<Bag> in a@home {
+    if let &mut p = a {
+        p.items.push(mk(4))
+    }
+    return a
+}
+
+fn junk() {
+    let mut j = List<String>()
+    for i in 0..200 {
+        j.push(format!("junk junk junk junk junk junk junk junk junk {}", i))
+    }
+    if j.len() != 200 {
+        println!("lost some")
+    }
+}
+
+fn filled() -> List<String> {
+    let mut v = fill(List<List<String>>(), 1)
+    return v.pop() or mkl(3, 1)
+}
+
+fn filled_from_a_block() -> List<String> {
+    let mut v = fill2(List<List<String>>(), 1)
+    return v.pop() or mkl(3, 1)
+}
+
+fn filled_from_a_local() -> List<String> {
+    let mut v = fill3(List<List<String>>(), 1)
+    return v.pop() or mkl(3, 1)
+}
+
+fn popped_at_once() -> List<String> {
+    return fill(List<List<String>>(), 1).pop() or mkl(3, 1)
+}
+
+fn from_a_local() -> List<String> {
+    let e = List<List<String>>()
+    let mut v = fill(e, 1)
+    return v.pop() or mkl(3, 1)
+}
+
+fn through_a_local() -> List<String> {
+    let mut v = fill(List<List<String>>(), 1)
+    let r = v.pop() or mkl(3, 1)
+    return r
+}
+
+fn whole() -> List<List<String>> {
+    let mut v = fill(List<List<String>>(), 1)
+    return v
+}
+
+fn of_a_field() -> String {
+    let mut v = fbag(Bag{ items: List<String>() }, 1)
+    return v.items.pop() or mk(9)
+}
+
+fn the_field() -> List<String> {
+    let mut v = fbag(Bag{ items: List<String>() }, 1)
+    return v.items
+}
+
+fn sent_on() -> List<String> {
+    let mut o = List<List<String>>()
+    into(List<List<String>>(), &mut o)
+    return o.pop() or mkl(3, 1)
+}
+
+fn sent_on_from_a_local() -> List<String> {
+    let mut o = List<List<String>>()
+    let e = List<List<String>>()
+    into(e, &mut o)
+    return o.pop() or mkl(3, 1)
+}
+
+fn as_an_optional() -> List<String> {
+    let mut v = opt(List<List<String>>()) or List<List<String>>()
+    return v.pop() or mkl(3, 1)
+}
+
+fn in_a_tuple() -> List<String> {
+    let (mut v, n) = two(List<List<String>>())
+    return v.pop() or mkl(n, 1)
+}
+
+fn a_tuple_s_part() -> List<String> {
+    let mut v = two(List<List<String>>())
+    return v.0.pop() or mkl(3, 1)
+}
+
+fn in_a_box() -> String {
+    let mut v = bx(Box<Bag>(Bag{ items: List<String>() }))
+    if let &mut p = v {
+        return p.items.pop() or mk(9)
+    }
+    return mk(8)
+}
+
+fn filled_twice() -> List<String> {
+    let mut v = fill(fill(List<List<String>>(), 1), 2)
+    return v.pop() or mkl(3, 1)
+}
+
+fn in_a_loop() -> List<String> {
+    let mut v = List<List<String>>()
+    for i in 0..3 {
+        v = fill(v, i)
+    }
+    return v.pop() or mkl(3, 1)
+}
+
+fn over_itself() -> List<String> {
+    let mut v = List<List<String>>()
+    v = fill(take(&mut v), 3)
+    return v.pop() or mkl(3, 1)
+}
+
+fn show_filled() {
+    let x = filled()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_filled_from_a_block() {
+    let x = filled_from_a_block()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_filled_from_a_local() {
+    let x = filled_from_a_local()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_popped_at_once() {
+    let x = popped_at_once()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_from_a_local() {
+    let x = from_a_local()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_through_a_local() {
+    let x = through_a_local()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_whole() {
+    let x = whole()
+    junk()
+    for &s in x {
+        println!("{}", s[0])
+    }
+}
+
+fn show_of_a_field() {
+    let x = of_a_field()
+    junk()
+    println!("{}", x)
+}
+
+fn show_the_field() {
+    let x = the_field()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_sent_on() {
+    let x = sent_on()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_sent_on_from_a_local() {
+    let x = sent_on_from_a_local()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_as_an_optional() {
+    let x = as_an_optional()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_in_a_tuple() {
+    let x = in_a_tuple()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_a_tuple_s_part() {
+    let x = a_tuple_s_part()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_in_a_box() {
+    let x = in_a_box()
+    junk()
+    println!("{}", x)
+}
+
+fn show_filled_twice() {
+    let x = filled_twice()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_in_a_loop() {
+    let x = in_a_loop()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn show_over_itself() {
+    let x = over_itself()
+    junk()
+    for &s in x {
+        println!("{}", s)
+    }
+}
+
+fn main() {
+    show_filled()
+    show_filled_from_a_block()
+    show_filled_from_a_local()
+    show_popped_at_once()
+    show_from_a_local()
+    show_through_a_local()
+    show_whole()
+    show_of_a_field()
+    show_the_field()
+    show_sent_on()
+    show_sent_on_from_a_local()
+    show_as_an_optional()
+    show_in_a_tuple()
+    show_a_tuple_s_part()
+    show_in_a_box()
+    show_filled_twice()
+    show_in_a_loop()
+    show_over_itself()
+}

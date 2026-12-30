@@ -1,0 +1,9 @@
+[module]
+name    = "filled_and_given_back"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -561,6 +561,7 @@ const CHECK_REFUSES: &[&str] = &[
     "gathered_references",
     "views_wrapped_by_a_generic",
     "taken_from_temporary",
+    "filled_and_given_back",
 ];
 
 /// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose
