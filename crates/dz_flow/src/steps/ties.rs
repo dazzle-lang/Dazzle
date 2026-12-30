@@ -805,7 +805,8 @@ impl<'a> Walk<'a> {
                     let field = self.places.parent(self.places.slot(v.at));
                     let is_followed = match field {
                         Some((_, Hop::Field(_) | Hop::Overlaid(_))) => {
-                            self.is_tied_pointer(self.places.slot(v.at))
+                            let at = self.places.slot(v.at);
+                            self.is_tied_pointer(at) || self.is_owning_pointer(at)
                         }
                         Some(_) => false,
                         None => matches!(self.places.root_of(v.at),
@@ -832,7 +833,22 @@ impl<'a> Walk<'a> {
         to: Option<NameId>,
         what: &'static str,
     ) {
-        let last = path.steps.iter().rposition(|s| matches!(s, Step::Deref | Step::Raw));
+        // Memory the value has itself, by an `own` pointer or by one that a tie names.
+        let is_its_own: Vec<bool> = (0..path.steps.len())
+            .map(|i| match path.steps[i] {
+                Step::Owned => true,
+                Step::Raw => {
+                    let to = super::Path { root: path.root, steps: path.steps[..i].to_vec() };
+                    let found = self.resolve(st, &to, &mut Vec::new());
+                    !found.is_empty()
+                        && found.iter().all(|v| !v.lender && self.is_owning_pointer(v.at))
+                }
+                _ => false,
+            })
+            .collect();
+        let last = (0..path.steps.len())
+            .rev()
+            .find(|&i| matches!(path.steps[i], Step::Deref | Step::Raw) && !is_its_own[i]);
         let Some(last) = last else { return self.happens(st, at, Kind::Gone, q, what) };
         let is_local = matches!(self.places.root_of(q), Root::Name(_))
             && !self.places.path(q).1.iter().any(|h| matches!(h, Hop::Owned));
@@ -840,7 +856,7 @@ impl<'a> Walk<'a> {
         let found = self.resolve(st, &through, &mut Vec::new());
         let slots = found.iter().filter(|v| !v.lender).map(|v| self.places.slot(v.at));
         let kept: Vec<_> = slots.filter_map(|s| Some((s, st.slots.get(&s)?.clone()))).collect();
-        let owned = path.steps.iter().rposition(|s| matches!(s, Step::Owned));
+        let owned = is_its_own.iter().rposition(|&o| o);
         let stays = owned.zip(to).is_some_and(|(i, to)| {
             self.goes_back(
                 to,
@@ -864,7 +880,9 @@ impl<'a> Walk<'a> {
     /// pointer to that is kept, as a container that grows does, and no value is taken out of it.
     fn becomes(&self, p: NameId, memory: &super::Path) -> bool {
         let p = self.origin(p);
-        let Some((Step::Owned, kept)) = memory.steps.split_last() else { return false };
+        let Some((Step::Owned | Step::Raw, kept)) = memory.steps.split_last() else {
+            return false;
+        };
         let instrs = || self.steps.blocks.iter().flat_map(|b| &b.instrs);
         let is_kept = instrs().any(|i| match &i.op {
             Op::Write { place, value, .. } => {

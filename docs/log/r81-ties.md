@@ -3286,3 +3286,11 @@ The roguelike's check had grown to 1.6 times what 0.5.0 takes, and nearly half o
   entries twice and others never. Only a test written for the first check, of a rule and not of a hole, said so: what a check is for is wider than what a sanitizer sees.
 - **Reading bodies makes a check more exact and a signature worth less.** The second knows whether a function called opens the `Rc` it is given, and accepts more by it. A change to that body would then refuse a caller elsewhere, so
   the rule of the signature stands where the two differ.
+
+## Memory behind a pointer that a tie names (T-1589; 2026-12-30)
+
+- **The corpora had `own` in every container.** The check that decides since T-1452 took a plain pointer for memory `unsafe` vouches for, tied or not, and every fixture was written with `own ^mut T`. Each of the 24 that has one was run
+  again with a plain pointer there: the same mistakes must be told. Four were not, by three rules in three places. A corpus tries what its author thought of, and changing one word in all of it is cheap.
+- **A binding of C is the program that has them.** SDL gives a surface by a plain pointer and frees it with the renderer. Its programs that must be refused found this on the day they were run with this compiler; they had
+  not been since 0.6.0.
+- **A tool that says nothing says that all is well.** `fuzz_kills` counted a program that would not start, for a DLL it did not find, with those that ran. It is a finding now.

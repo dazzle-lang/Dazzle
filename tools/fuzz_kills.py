@@ -147,9 +147,21 @@ output = "executable"
 '''
 
 
+def sanitizer_folder(cc):
+    """Where the sanitizer's DLL is on Windows, which a program built with it needs on its PATH."""
+    if os.name != "nt":
+        return ""
+    try:
+        said = subprocess.run([cc, "-print-resource-dir"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""
+    return str(Path(said) / "lib" / "windows") if said else ""
+
+
 def run(dz, file, cc):
     env = dict(os.environ, DZ_CC=cc, DZ_REGIONS="0", ASAN_OPTIONS="detect_leaks=0",
                DZ_CFLAGS="-fsanitize=address,undefined -g -O1")
+    env["PATH"] = sanitizer_folder(cc) + os.pathsep + env["PATH"]
     env.pop("DZ_FIRST_CHECK", None)
     if not re.search(r"^on start\(", file.read_text(encoding="utf-8"), re.M):
         return "no main", "nothing to run"
@@ -173,7 +185,8 @@ def run(dz, file, cc):
             return "report", next(x for x in said.splitlines() if marker in x)
     if r.returncode == 0:
         return "clean", ""
-    return ("panic" if "panic" in said else "failed"), said[-300:]
+    # Not a word and a bad ending is no answer: on Windows, a sanitizer whose DLL was not found.
+    return ("panic" if "panic" in said else "failed"), f"ended with {r.returncode}: " + " ".join(said.split())[-300:]
 
 
 def main():
@@ -239,12 +252,12 @@ def main():
     with ThreadPoolExecutor(o.jobs) as pool:
         for f, (how, line) in zip(todo, pool.map(lambda f: run(dz, f, o.cc), todo)):
             tally[how] += 1
-            if how in ("report", "unbuilt", "no main"):
+            if how in ("report", "unbuilt", "no main", "failed"):
                 to = work / "findings" / f"{how}-{o.seed}-{f.name}"
                 to.write_text(f"// {line.splitlines()[-1] if line else how}\n" + f.read_text(encoding="utf-8"), encoding="utf-8")
                 print(f"{how}: {to}\n    {line.splitlines()[-1][:200] if line else ''}")
     print("run:", ", ".join(f"{k} {v}" for k, v in sorted(tally.items())) or "none")
-    return 1 if tally["report"] or tally["unbuilt"] or lost else 0
+    return 1 if tally["report"] or tally["unbuilt"] or tally["failed"] or lost else 0
 
 
 if __name__ == "__main__":

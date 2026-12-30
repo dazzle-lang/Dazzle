@@ -588,7 +588,7 @@ impl Walk<'_> {
     }
 
     /// Whether `p` is a field that a tie of its struct starts at.
-    fn is_tied_field(&self, p: Place) -> bool {
+    pub(super) fn is_tied_field(&self, p: Place) -> bool {
         let Some((up, Hop::Field(name))) = self.places.parent(p) else { return true };
         let Ty::Named { sym, .. } = self.places.ty(up) else { return true };
         let ties = dz_check::ties::tie_decls(self.table(), sym);

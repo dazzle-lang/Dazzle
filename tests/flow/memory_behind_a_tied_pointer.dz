@@ -1,0 +1,88 @@
+// Spec §6.7: a tie whose path ends at a pointer field names the memory the pointer owns, whether it is
+// written `own` or not, so what it lends ends with the value (T-1589). `Screen` has its picture in a
+// `Box`, and a pointer to it at hand; its `drop` is its `Box`s. Each of the first five is wrong, `out_of_scope` twice.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Picture {
+    pub name: String
+}
+
+struct Screen {
+    pub(module) m_box: Box<Picture>
+    pub(module) m_at:  ^Picture
+
+    tie @picture = m_at
+
+    pub Screen(name: &str) {
+        m_box = Box<Picture>(Picture{ name: String(name) })
+        m_at = null
+        if let &p = m_box {
+            let at: ^Picture = &p
+            m_at = unsafe { at as ^Picture }
+        }
+    }
+
+    pub fn picture(&self) -> &Picture in self@picture {
+        return unsafe { &m_at[0] }
+    }
+}
+
+fn end(_s: Screen) {}
+
+fn put(s: &mut Screen) kills s {
+    s = Screen("another")
+}
+
+fn given_away() {
+    let s = Screen("a")
+    let p = s.picture()
+    end(s)
+    println!("{}", p.name)
+}
+
+fn written_over() {
+    let mut s = Screen("a")
+    let p = s.picture()
+    s = Screen("b")
+    println!("{}", p.name)
+}
+
+fn written_over_by_a_call() {
+    let mut s = Screen("a")
+    let p = s.picture()
+    put(&mut s)
+    println!("{}", p.name)
+}
+
+fn out_of_scope() {
+    let mut kept: (&Picture)? = none
+    {
+        let s = Screen("a")
+        kept = s.picture()
+    }
+    if let &p = kept {
+        println!("{}", p.name)
+    }
+}
+
+fn in_a_list() {
+    let mut all = List<Screen>()
+    all.push(Screen("a"))
+    let p = all[0].picture()
+    all.clear()
+    println!("{}", p.name)
+}
+
+// Right: each is used while its screen is there.
+fn picture_of(s: &Screen) -> &Picture in s@picture {
+    return s.picture()
+}
+
+fn used_in_time() {
+    let mut s = Screen("a")
+    println!("{} {}", s.picture().name, picture_of(&s).name)
+    s = Screen("b")
+    let p = s.picture()
+    println!("{}", p.name)
+    end(s)
+}

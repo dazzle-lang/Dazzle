@@ -127,6 +127,9 @@ names. There are no hidden paths into a caller's memory:
 - **No raw pointer is followed** outside `unsafe` (§5.2). A pointer stored in a struct, the
   one way two names for one `World` could hide from the check, needs `unsafe` to use (§6.7,
   "What stays unchecked").
+- **A pointer field that a tie names is memory of its struct** (T-1589), as an `own` one is: what `unsafe` vouches for is
+  that the pointer is good while the struct has its value, and the tie says to whom the memory belongs. So it ends when the
+  struct is moved into a call, written over, killed or dropped. In a view struct it is what the struct views (T-1137).
 - **`&T` is read-only all the way down** (§5.2), so an argument given as `&` is the site of
   no event at all.
 - **A view lives only where a reference does** (D-0093). It is never in a plain struct's

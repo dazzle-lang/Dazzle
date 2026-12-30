@@ -616,7 +616,7 @@ impl Walk<'_> {
             ..self.down(n, ANY, hint)
         };
         match self.places.ty(n.at) {
-            Ty::OwnPtr { .. } => {
+            t if matches!(t, Ty::OwnPtr { .. }) || self.is_owning_pointer(n.at) => {
                 return vec![one(&self.down(n, Hop::Owned, None), None)];
             }
             Ty::Ptr { inner, .. } => {
@@ -757,7 +757,7 @@ impl Walk<'_> {
             return vec![Named { what: What::Memory, field: false, ..n }];
         }
         match self.places.ty(n.at) {
-            Ty::OwnPtr { .. } => {
+            t if matches!(t, Ty::OwnPtr { .. }) || self.is_owning_pointer(n.at) => {
                 vec![Named { what: What::Memory, ..self.down(&n, Hop::Owned, None) }]
             }
             Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr

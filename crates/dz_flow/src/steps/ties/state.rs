@@ -370,6 +370,16 @@ impl Walk<'_> {
         })
     }
 
+    /// Whether `p` is a field with a plain pointer that a tie of its struct names: the memory there is
+    /// the struct's, as an `own` pointer's is (spec §6.7, T-1589). In a view struct it is what the
+    /// struct views (T-1137).
+    pub(super) fn is_owning_pointer(&self, p: Place) -> bool {
+        matches!(self.places.ty(p), Ty::Ptr { .. })
+            && matches!(self.places.parent(p), Some((_, Hop::Field(_))))
+            && self.is_tied_field(p)
+            && self.is_raw(p)
+    }
+
     /// The root for what the caller put in the slot `s`. One of a type that leads to another of
     /// its own is one root for them all.
     pub(super) fn caller(&self, s: Place) -> Place {
@@ -530,6 +540,17 @@ impl Walk<'_> {
         })]);
         for step in &path.steps {
             at = match step {
+                Step::Raw if at.iter().any(|v| !v.lender && self.is_owning_pointer(v.at)) => {
+                    let mut out = Vec::new();
+                    for v in at.iter() {
+                        if !v.lender && self.is_owning_pointer(v.at) {
+                            out.push(View { at: self.places.child(v.at, Hop::Owned, None), ..*v });
+                        } else {
+                            out.extend(self.followed(st, &set(vec![*v]), used).iter().copied());
+                        }
+                    }
+                    set(out)
+                }
                 Step::Deref | Step::Raw => self.followed(st, &at, used),
                 Step::Unknown => set(vec![View::of(self.places.lost())]),
                 Step::Field(_)
