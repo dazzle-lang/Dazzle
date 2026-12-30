@@ -1,5 +1,5 @@
 ---
-description: Dazzle 0.6 is out. What 0.7 holds so far: a bigger standard library, help for libraries made for an older Dazzle, fewer values on the heap and the threads work not built yet, then what comes after.
+description: Dazzle 0.6 is out. What 0.7 holds so far: a bigger standard library, faster builds with Cranelift, help for libraries made for an older Dazzle, fewer values on the heap and the threads work not built yet, then what comes after.
 ---
 
 # 0.7, and what comes after
@@ -22,7 +22,7 @@ description: Dazzle 0.6 is out. What 0.7 holds so far: a bigger standard library
 
 **0.6 was released on 27 December 2026**: references checked twice, by two checkers written apart, and what the audits of safe code found fixed; a profiler that reads memory, a log, `#for` over a type's fields, conversions written with `as`, and libraries C can link. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.6.0) say what it brought.
 
-**The plan for 0.7 is not whole yet.** It starts with a bigger standard library, what 0.6 moved to it, and the threads work not built yet. A part is done when every row in it is.
+**The plan for 0.7 is not whole yet.** It starts with a bigger standard library, the Cranelift backend, what 0.6 moved to it, and the threads work not built yet. A part is done when every row in it is.
 
 The [backlog](tasks.md) has every open task.
 
@@ -37,6 +37,21 @@ The [backlog](tasks.md) has every open task.
 | What a type does after its code changed, `impl Reload` | T-1582 |
 | A state whose fields changed is kept, matched by name | T-1583 |
 | The same for a type that a static holds or an `Rc` shares | T-1588 |
+
+## Builds with no C compiler: Cranelift
+
+`dz build --backend cranelift` makes the machine code inside `dz`, with no C written and no C compiler run on your program. It is for the builds you make while you work: they are to be faster, and to run faster than unoptimised C. C stays for release builds and for the systems Cranelift does not know.
+
+| What | Tasks |
+|---|---|
+| A whole program that calls no C library, on Windows | T-1060 |
+| C and C++ libraries, such as raylib and SDL3 | T-1061 |
+| Lines and variables in a debugger | T-1063 |
+| After an edit, only what it changed is made again | T-1062 |
+| Linux and macOS, on x86-64 and ARM | T-1064 |
+| `dz dev` puts new code in a running program through it | T-1065 |
+| Small functions inlined, and faster statics of a thread | T-1067 |
+| It is in the `dz` you download | T-1595 |
 
 ## Libraries made for an older Dazzle
 
@@ -81,7 +96,6 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 
 ## After 0.7
 
-- **The Cranelift backend**, beside C: code generated inside `dz`, with no C compiler, for faster builds and debug builds that run faster than unoptimised C, and a JIT that compiles straight into memory.
 - **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32, on the targets the web brings.
 - **Packages:** a command that lists newer releases of a dependency pinned by `version`.
 - **The editor:** the rest of the quick fixes.
