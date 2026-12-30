@@ -5309,3 +5309,13 @@ The state is written back to where it was, in room made for it to grow, since SD
 
 A plain `fn` kept in the state, a button's `click: fn(&mut Game)`, is an address in the old code. It would have gone on running that, on a state of the new layout. It becomes the function of the same name in the new code, and
 where there is none, the program starts again.
+
+## What is shared, and a static's, is kept too (T-1588; 2026-12-30)
+
+An `Rc`'s value has as many addresses kept of it as there are handles, and a handle may be where no walk goes: on another thread, or in memory a library has. The first thought was a list of those places, asked of the types. The count
+says it better. The walk counts the handles it finds, and the block says how many there are: the same number means all were found, and any other starts the program again, whatever has the rest.
+
+A gone field was dropped as its struct was written anew. With values shared, its drop may reach one that is written already, in the layout its code does not know. So the state is walked three times: once to see that all can be done, once to drop, with
+everything as the old code left it, and once to write.
+
+A static has no handles. What has its address is code, and the code from before still has the old one. It is only moved where none of that code can run any more, which is asked of what may be kept of it: a function's address, a table of methods, a drop.

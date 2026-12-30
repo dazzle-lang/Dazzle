@@ -1,0 +1,99 @@
+// What changes where `dz dev` cannot find all that uses it, so that the program is started again (spec
+// §17.6, T-1588): `crates/dz/tests/dev.rs` changes one of these at a time.
+
+/// Shared by an `Rc` that only plain memory has.
+struct Hidden {
+    pub a: i32 = 1
+}
+
+/// Shared as one, and made as a `Hall`.
+struct Room {
+    pub a: i32 = 2
+}
+
+struct Hall : Room {}
+
+/// In a `Mutex`.
+struct Locked {
+    pub a: i32 = 3
+}
+
+/// One for each thread.
+struct Own {
+    pub a: i32 = 4
+}
+
+/// Of a static that can be moved, unless code from before may use it.
+struct Score {
+    pub a: i32 = 5
+}
+
+static LOCKED: Mutex<Locked> = Mutex<Locked>(Locked{})
+
+#[thread_local]
+static OWN: Own = Own{}
+
+static SCORE: Score = Score{}
+
+struct State {
+    pub n:      i32 = 0
+    pub greet:  String
+    pub hidden: Rc<Hidden>
+    /// Room for an `Rc<Hidden>`.
+    pub memory: [2]usize
+    pub room:   Rc<Room>
+    pub best:   Score = Score{}
+    pub act:    #[main_thread] fn() -> i32
+}
+
+#[main_thread]
+fn first() -> i32 {
+    return SCORE.a
+}
+
+#[main_thread]
+fn second() -> i32 {
+    return SCORE.a + 1
+}
+
+on start() -> State {
+    let hidden = Rc<Hidden>(Hidden{})
+    let mut s = State{
+        greet: String("made-by-v1"),
+        hidden: hidden.clone(),
+        memory: [0, 0],
+        room: Rc<Hall>(Hall{}),
+        act: first,
+    }
+    unsafe {
+        let at: ^mut usize = &mut s.memory[0]
+        construct((at as ^mut Rc<Hidden>)[0], hidden)
+    }
+    return s
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        unsafe {
+            let at: ^mut usize = &mut self.memory[0]
+            destroy((at as ^mut Rc<Hidden>)[0])
+        }
+    }
+}
+
+on tick(s: &mut State) -> Flow {
+    s.n += 1
+    let act = s.act
+    let mut sum = act() + OWN.a
+    let locked = LOCKED.lock()
+    sum += locked.get().a
+    if let &h = s.hidden {
+        sum += h.a
+    }
+    if let &r = s.room {
+        sum += r.a
+    }
+    println!("v1 n={} sum={} greet={}", s.n, sum, s.greet)
+    Time::sleep(Duration::from_millis(2))
+    return .Continue
+}

@@ -162,6 +162,7 @@ impl<'a> Gen<'a> {
             "\nstatic void dz_on_reload(void* state) {{\n    dz_statics_reload();\n    {reload}\n}}\n"
         );
         let types = self.hot_types(state);
+        let held = shapes.statics.clone();
         let fns: Vec<(String, String, u64)> = (self.hot_fns.clone().into_iter())
             .map(|(f, ty)| (f, self.c_ty(&ty), self.hot_digest(&ty)))
             .collect();
@@ -202,7 +203,11 @@ impl<'a> Gen<'a> {
             })
             .collect();
         let statics = (self.hot_statics.iter())
-            .map(|s| format!("{{\"{}\", \"{}\", (void**)&{}}}", q(&s.shown), q(&s.ty), s.at))
+            .map(|s| {
+                let (held, ends) = held.get(&s.shown).copied().unwrap_or_default();
+                let (shown, ty) = (q(&s.shown), q(&s.ty));
+                format!("{{\"{shown}\", \"{ty}\", (void**)&{}, {}, {ends}}}", s.at, held as u8)
+            })
             .collect();
         let types = list("const dz_hot_type", "dz_hot_types", types);
         let statics = list("const dz_hot_static", "dz_hot_statics", statics);

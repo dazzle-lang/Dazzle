@@ -633,7 +633,9 @@ void dz_thread_statics_register(void);
 typedef void* (*dz_hot_here)(void);
 typedef void (*dz_hot_any)(void);
 typedef struct dz_hot_type { const char* name; const char* shown; const char* is; } dz_hot_type;
-typedef struct dz_hot_static { const char* name; const char* type; void** at; } dz_hot_static;
+// `held` is why a value of it cannot be written anew in other memory, and `ends_there` whether its drop
+// needs the main thread, as one that uses other statics does.
+typedef struct dz_hot_static { const char* name; const char* type; void** at; int held; bool ends_there; } dz_hot_static;
 typedef struct dz_hot_fn { const char* name; const char* type; dz_hot_any* slot; dz_hot_any here; } dz_hot_fn;
 typedef struct dz_hot_table { const char* name; const char* type; void* at; size_t size; } dz_hot_table;
 typedef struct dz_hot_part { const char* name; const char* shown; const char* type; size_t at; void (*make)(void* at); } dz_hot_part;
@@ -650,6 +652,7 @@ typedef struct dz_hot_shape {
     size_t part_count;
     void (*drop)(void* at);
     void (*items)(void* at, size_t old_size, size_t old_align, void* how);
+    void (*look)(void* at, size_t old_size, void* how);
 } dz_hot_shape;
 typedef struct dz_hot_code {
     const char* state;

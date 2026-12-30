@@ -364,23 +364,176 @@ fn a_state_whose_types_changed_is_kept_field_by_field() {
     dev.again("`Unit` now has `team: i32`, which has no default to start at");
     assert_eq!(right("v5").0, 1);
 
-    // One that is shared, and one that a static holds: neither is moved.
+    dev.ask("stop");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!dev.said.lock().unwrap().iter().any(|l| l.contains("leak")), "{}", dev.all());
+}
+
+/// A type that changes where an `Rc` shares its values, a ring of them, and where a static holds one
+/// (T-1588): each value is moved once, and all who share it still do.
+#[test]
+fn what_is_shared_or_a_static_s_is_kept_where_its_type_changed() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("shared", "shared", &[]);
+    let right = |version: &str| {
+        let t = dev.first(version);
+        let rest = (number(&t, "good"), number(&t, "shares"), &*t["greet"]);
+        assert_eq!(rest, (26, 42, "made-by-v1"), "{t:?}");
+        (number(&t, "n"), t["more"].clone())
+    };
+    let gone = || -> Vec<String> {
+        let said = dev.said.lock().unwrap();
+        let mut gone: Vec<String> =
+            said.iter().filter(|l| l.starts_with("loud ")).cloned().collect();
+        gone.sort();
+        gone
+    };
+    right("v1");
+    assert_eq!(gone(), ["loud 9 goes"]);
+
+    // A static that is all constants has something to drop from now on, and is not made again.
     dev.edit(&[
-        ("v5 n=", "v6 n="),
+        ("v1 n=", "v2 n="),
+        ("    pub gone: Loud\n", "    pub wide: f64 = 2.5\n    pub gone: Loud\n"),
+        ("pub score: i32 = 5", "pub by: String = String(\"me\")\n    pub score: i32 = 5"),
+        ("March { steps: i32 }", "March { steps: i32, fast: bool }"),
         (
-            "    pub shared:  Rc<String>\n",
-            "    pub shared:  Rc<String>\n    pub alone:   Rc<Level> = Rc<Level>(Level{})\n",
+            "s.n, good, shares, LOBBY.seen",
+            "s.n, good, shares, format!(\"{}{}\", LOBBY.wide, BEST.by)",
         ),
     ]);
-    dev.swap();
-    right("v6");
-    dev.edit(&[
-        ("v6 n=", "v7 n="),
-        ("struct Level {\n", "struct Level {\n    pub wide: i32 = 4\n"),
-    ]);
-    dev.again("`Level` now has `wide: i32`, and a `Rc<Level>` points at one");
-    right("v7");
+    let said = dev.swap();
+    assert!(said.contains("`Room.wide` is new and starts at its default"), "{said}");
+    let (n, more) = right("v2");
+    assert!(n > 1);
+    assert_eq!(more, "2.5me");
+    assert_eq!(gone(), ["loud 9 goes"]);
 
+    // What is gone goes once for each, however many share it; the static is all constants again.
+    dev.edit(&[
+        ("v2 n=", "v3 n="),
+        ("    pub gone: Loud\n", ""),
+        (", gone: Loud{ id: 100 }", ""),
+        (", gone: Loud{ id: id }", ""),
+        (", gone: Loud{ id: 50 }", ""),
+        ("pub by: String = String(\"me\")\n", "\n"),
+        ("LOBBY.wide, BEST.by", "LOBBY.wide, BEST.score > 5"),
+    ]);
+    dev.swap();
+    let (three, more) = right("v3");
+    assert!(three > n);
+    assert_eq!(more, "2.5true");
+    let all = ["loud 0 goes", "loud 1 goes", "loud 100 goes", "loud 2 goes", "loud 3 goes"];
+    assert_eq!(gone(), [&all[..], &["loud 4 goes", "loud 50 goes", "loud 9 goes"]].concat());
+
+    // And something to drop once more.
+    dev.edit(&[
+        ("v3 n=", "v4 n="),
+        ("pub score: i32 = 5", "pub by: String = String(\"us\")\n    pub score: i32 = 5"),
+        ("LOBBY.wide, BEST.score > 5", "LOBBY.wide, BEST.by"),
+    ]);
+    dev.swap();
+    let (four, more) = right("v4");
+    assert!(four > three);
+    assert_eq!(more, "2.5us");
+
+    // A variant that something is.
+    dev.edit(&[
+        ("v4 n=", "v5 n="),
+        ("Go { to: Rc<Room> }", "Go { to: Rc<Room>, fast: bool }"),
+        (".Go{ to:", ".Go{ fast: true, to:"),
+    ]);
+    dev.again("`Order.Go` now has `fast: bool`, which has no default to start at");
+    assert_eq!(right("v5").0, 1);
+
+    dev.ask("stop");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!dev.said.lock().unwrap().iter().any(|l| l.contains("leak")), "{}", dev.all());
+}
+
+/// What is shared with something `dz dev` does not find, and a static that something from before may use.
+#[test]
+fn what_cannot_be_moved_starts_the_program_again() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("held", "held", &[]);
+    let mut version = 1;
+    let mut sum = 5 + 4 + 3 + 1 + 2;
+    let mut change = |changes: &[(&str, &str)], why: Option<&str>, more: i64| {
+        let (was, now) = (format!("v{version} n="), format!("v{} n=", version + 1));
+        dev.edit(&[&[(&*was, &*now)], changes].concat());
+        match why {
+            Some(why) => dev.again(why),
+            None => drop(dev.swap()),
+        }
+        version += 1;
+        sum += more;
+        let t = dev.first(&format!("v{version}"));
+        assert_eq!(number(&t, "sum"), sum, "{t:?}");
+        assert_eq!(number(&t, "n") == 1, why.is_some(), "{t:?}");
+    };
+    dev.first("v1");
+    let name = "    pub name: String = String(\"a\")\n";
+    let add = |field: &str| format!("{name}    pub a: i32 = {field}\n");
+
+    change(
+        &[("    pub a: i32 = 1\n", &add("1"))],
+        Some("an `Rc` shares one with what `dz dev` cannot find"),
+        0,
+    );
+    change(
+        &[("    pub a: i32 = 2\n", &add("2"))],
+        Some("an `Rc` shares one as the `Room` that another type is based on"),
+        0,
+    );
+    change(
+        &[("    pub a: i32 = 3\n", &add("3"))],
+        Some("the static `LOCKED` holds one, which other threads may be using"),
+        0,
+    );
+    change(
+        &[("    pub a: i32 = 4\n", &add("4"))],
+        Some("the static `OWN` holds one for each thread"),
+        0,
+    );
+    // The static alone is moved, and the function kept in the state reads it where it is now.
+    change(
+        &[("    pub a: i32 = 5\n", &add("5")), ("return SCORE.a\n", "return SCORE.a + 10\n")],
+        None,
+        10,
+    );
+    // The state keeps `first`, which is a value no more.
+    change(
+        &[("act: first,", "act: second,"), (&add("5"), "    pub a: i32 = 5\n    pub b: i32 = 0\n")],
+        Some("the static `SCORE` holds one, which a function that was a value and is one no more may use"),
+        -9,
+    );
+    // Away for a version, in which the state has its type changed, and back.
+    change(
+        &[
+            ("static SCORE: Score = Score{}\n", ""),
+            ("    pub b: i32 = 0\n", "    pub b: i32 = 0\n    pub c: i64 = 0\n"),
+            ("#[main_thread]\nfn", "fn"),
+            ("return SCORE.a + 10\n", "return 5\n"),
+            ("return SCORE.a + 1\n", "return 6\n"),
+        ],
+        None,
+        0,
+    );
+    change(
+        &[
+            ("static LOCKED", "static SCORE: Score = Score{}\nstatic LOCKED"),
+            (
+                "fn second() -> i32 {\n    return 6\n",
+                "#[main_thread]\nfn second() -> i32 {\n    return SCORE.a + 1\n",
+            ),
+        ],
+        Some("the static `SCORE` is back, and what it holds has changed"),
+        0,
+    );
     dev.ask("stop");
     std::thread::sleep(Duration::from_millis(300));
     assert!(!dev.said.lock().unwrap().iter().any(|l| l.contains("leak")), "{}", dev.all());

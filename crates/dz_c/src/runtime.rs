@@ -111,6 +111,14 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "reshape_value" => {
             "void dz_native_reshape_value(void* how, uint8_t* from, uint8_t* to);"
         }
+        "reshape_look" => "void dz_native_reshape_look(void* how, uint8_t* at);",
+        "reshape_meet" => {
+            "bool dz_native_reshape_meet(void* how, uint8_t* block, void (*made)(uint8_t*), void (*as)(uint8_t*), bool weak);"
+        }
+        "reshape_moved" => "size_t dz_native_reshape_moved(void* how, uint8_t* block);",
+        "reshape_moves" => {
+            "void dz_native_reshape_moves(void* how, uint8_t* block, uint8_t* to);"
+        }
         "monotonic_nanos" => "uint64_t dz_native_monotonic_nanos(void);",
         "unix_nanos" => "uint64_t dz_native_unix_nanos(void);",
         "sleep_nanos" => "void dz_native_sleep_nanos(uint64_t nanos);",

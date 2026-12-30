@@ -1,0 +1,9 @@
+[module]
+name = "shared"
+sources = ["src/**/*.dz"]
+
+[build]
+track_memory = true
+
+[dependencies]
+std = { open = true }

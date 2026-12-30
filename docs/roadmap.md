@@ -36,7 +36,7 @@ The [backlog](tasks.md) has every open task.
 | A library's events, such as a window's `frame` and `input` | T-1581, T-1587 |
 | What a type does after its code changed, `impl Reload` | T-1582 |
 | A state whose fields changed is kept, matched by name | T-1583 |
-| The same for a type that a static or an `Rc` holds, and for a new field in a variant of a union | T-1588 |
+| The same for a type that a static holds or an `Rc` shares | T-1588 |
 
 ## Libraries made for an older Dazzle
 

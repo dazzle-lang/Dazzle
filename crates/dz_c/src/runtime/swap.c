@@ -3,7 +3,7 @@
 #if defined(DZ_SWAP)
 // Whether `new` can go on from what there is, with `m` made ready to move the state where a type of it
 // has changed. `why` says what is in the way if not, and what the state gains or loses if so.
-static bool dz_hot_fits(const dz_hot_code* new, dz_hot_move* m, char* why, size_t room) {
+static bool dz_hot_fits(const dz_hot_code* new, dz_hot_move* m, char* state, char* why, size_t room) {
     if (dz_hot_count == 0) { return true; }
     const dz_hot_code* now = dz_hot_codes[dz_hot_count - 1];
     if (!dz_hot_same(now->state, new->state)) {
@@ -30,39 +30,57 @@ static bool dz_hot_fits(const dz_hot_code* new, dz_hot_move* m, char* why, size_
         }
     }
     for (size_t i = 0; i < new->static_count; i++) {
-        for (size_t c = dz_hot_count; c-- > 0;) {
-            const dz_hot_code* old = dz_hot_codes[c];
-            for (size_t j = 0; j < old->static_count; j++) {
-                if (!dz_hot_same(new->statics[i].name, old->statics[j].name)) { continue; }
-                if (!dz_hot_same(new->statics[i].type, old->statics[j].type)) {
-                    snprintf(why, room, "the static `%s` has another type", new->statics[i].name);
-                    return false;
-                }
-                break;
-            }
+        const dz_hot_static* s = &new->statics[i];
+        const dz_hot_static* was = NULL;
+        for (size_t c = dz_hot_count; c-- > 0 && was == NULL;) { was = dz_hot_static_of(dz_hot_codes[c], s->name); }
+        if (was != NULL && !dz_hot_same(was->type, s->type)) {
+            snprintf(why, room, "the static `%s` has another type", dz_hot_last(s->name));
+            return false;
         }
     }
-    return dz_hot_plan(m, now, new, why, room);
+    if (!dz_hot_plan(m, now, new, why, room)) { return false; }
+    // One that the last code did not have is as the code before it left it.
+    const dz_hot_shape* statics = dz_hot_shape_of(new, "~statics");
+    for (size_t i = 0; statics != NULL && i < statics->part_count; i++) {
+        const dz_hot_part* p = &statics->parts[i];
+        if (dz_hot_static_of(now, p->name) != NULL) { continue; }
+        for (size_t c = dz_hot_count - 1; c-- > 0;) {
+            if (dz_hot_static_of(dz_hot_codes[c], p->name) == NULL) { continue; }
+            for (size_t j = 0; j < new->shape_count; j++) { m->pairs[j].seen = false; }
+            if (dz_hot_alike(m, dz_hot_codes[c], p->type)) { break; }
+            snprintf(why, room, "the static `%s` is back, and what it holds has changed", dz_hot_last(p->name));
+            return false;
+        }
+    }
+    return dz_hot_looks_good(m, state, why, room);
 }
 
 // `new` in the place of the code there is, all of which stays loaded. A static is the one the first
-// code with it made; one only `new` has is its own, built by its `statics_init`. A function or a table is
+// code with it made; one only `new` has is its own, built by its `statics_init`, and so is one whose type
+// changed, which is moved there (`m`). A function or a table is
 // the new code's where the types it is of are the same. The state's are, or `dz_hot_fits` says no; a
 // thread may have others of its own, and goes on with what it started with.
-static void dz_hot_join(const dz_hot_code* new) {
+static void dz_hot_join(const dz_hot_code* new, dz_hot_move* m) {
     for (size_t i = 0; i < new->static_count; i++) {
-        for (size_t c = dz_hot_count; c-- > 0;) {
-            const dz_hot_code* old = dz_hot_codes[c];
-            size_t j = 0;
-            while (j < old->static_count
-                   && !(dz_hot_same(old->statics[j].name, new->statics[i].name)
-                        && dz_hot_same(old->statics[j].type, new->statics[i].type))) {
-                j++;
-            }
-            if (j < old->static_count) {
-                *new->statics[i].at = *old->statics[j].at;
-                break;
-            }
+        const dz_hot_static* s = &new->statics[i];
+        // The byte that says whether one is built goes with it, below.
+        if (strchr(s->name, '#') != NULL) { continue; }
+        const dz_hot_static* was = NULL;
+        size_t c = dz_hot_count;
+        while (c > 0 && was == NULL) { was = dz_hot_static_of(dz_hot_codes[--c], s->name); }
+        if (was == NULL) { continue; }
+        const bool moves = dz_hot_static_moves(m, s->name);
+        if (!moves) { *s->at = *was->at; }
+        const dz_hot_static* built = dz_hot_built_of(new, s->name);
+        const dz_hot_static* was_built = dz_hot_built_of(dz_hot_codes[c], s->name);
+        if (built != NULL && was_built != NULL) {
+            *built->at = *was_built->at;
+        } else if (built != NULL && s->held != 1) {
+            // Written as a constant until now: it has its value, and is not to be built again.
+            *(uint8_t*)*built->at = 2;
+        } else if (was_built != NULL && moves) {
+            // Nothing in it to drop any more, and what there was is not in the old one.
+            *(uint8_t*)*was_built->at = 3;
         }
     }
     for (size_t c = 0; c < dz_hot_count; c++) {
@@ -90,6 +108,7 @@ static void dz_hot_join(const dz_hot_code* new) {
         }
     }
     dz_hot_codes[dz_hot_count++] = new;
+    dz_hot_reshape_statics(m);
     new->statics_init();
 }
 
@@ -258,7 +277,7 @@ static bool dz_hot_between(void) {
     why[0] = 0;
     dz_hot_move move;
     memset(&move, 0, sizeof move);
-    bool fits = dz_hot_fits(new, &move, why, sizeof why);
+    bool fits = dz_hot_fits(new, &move, (char*)dz_hot_state, why, sizeof why);
     if (fits && dz_hot_count == DZ_HOT_MOST) {
         snprintf(why, sizeof why, "its code has been swapped %d times", DZ_HOT_MOST - 1);
         fits = false;
@@ -269,14 +288,16 @@ static bool dz_hot_between(void) {
         fits = false;
     }
     if (!fits) {
-        free(move.pairs);
+        dz_hot_move_end(&move);
         dz_hot_say(folder, "again", path, why);
         dz_hot_ended = DZ_HOT_AGAIN;
         return false;
     }
-    dz_hot_join(new);
+    // By the code that made it, while all is still that code's.
+    dz_hot_look_at_all(&move, DZ_DROPS, (char*)dz_hot_state);
+    dz_hot_join(new, &move);
     dz_hot_reshape(&move, (char*)dz_hot_state);
-    free(move.pairs);
+    dz_hot_move_end(&move);
     dz_hot_now = new;
     dz_hot_parts();
     dz_hot_met_count = 0;
@@ -302,7 +323,9 @@ int dz_hot_main(int argc, char** argv) {
     }
     snprintf(dz_hot_first, sizeof dz_hot_first, "%s", path);
     dz_process_start(argc, argv);
-    dz_hot_join(dz_hot_now);
+    dz_hot_move none;
+    memset(&none, 0, sizeof none);
+    dz_hot_join(dz_hot_now, &none);
     atexit(dz_hot_statics_drop);
     dz_hot_room = dz_hot_now->state_size * 2 + 65536;
     if (dz_hot_now->state_align > DZ_HOT_ALIGN) {

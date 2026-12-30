@@ -1097,7 +1097,9 @@ impl Worklist<'_> {
             }
         }
         if let Some(of) = self.table.reshapes(sym) {
-            self.want_impl(of, &self_ty, "reshape_items", None, None, at);
+            for method in ["look_items", "reshape_items"] {
+                self.want_impl(of, &self_ty, method, None, None, at);
+            }
         }
         self.out.types.push(Instance { sym, args, bodies, at });
     }

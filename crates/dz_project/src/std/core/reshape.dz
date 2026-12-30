@@ -4,6 +4,8 @@
 /// of a value there, and all else about the type is the same. The last of its type arguments is the one
 /// whose values change.
 trait ReshapeItems {
+    /// `reshape_look` for each, where it is: what it is now is read, or ended in part, before any is moved.
+    fn look_items(&mut self, old_size: usize, how: ^mut void)
     fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self
 }
 
@@ -11,7 +13,28 @@ trait ReshapeItems {
 /// after. `how` says what the two are.
 extern fn reshape_value(how: ^mut void, from: ^mut u8, to: ^mut u8)
 
+/// The value at `at`, as the code before had it.
+extern fn reshape_look(how: ^mut void, at: ^mut u8)
+
+/// One more that shares `block`, an `Rc`'s, and whether it is the first met of them. `made` is what drops
+/// the value there, and `as_this` what drops one of the type it is shared as.
+extern fn reshape_meet(how: ^mut void, block: ^mut u8, made: fn(^mut u8), as_this: fn(^mut u8), weak: bool) -> bool
+
+/// The address of what was `block`; 0 if it has not been moved.
+extern fn reshape_moved(how: ^mut void, block: ^mut u8) -> usize
+
+/// `block` is now `to`, for all that share it.
+extern fn reshape_moves(how: ^mut void, block: ^mut u8, to: ^mut u8)
+
 impl<view T> ReshapeItems for List<T> {
+    fn look_items(&mut self, old_size: usize, how: ^mut void) {
+        for i in 0..m_len {
+            unsafe {
+                reshape_look(how, &mut (m_data as ^mut u8)[i * old_size])
+            }
+        }
+    }
+
     fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
         if m_data == null {
             return
@@ -35,6 +58,14 @@ impl<view T> ReshapeItems for List<T> {
 }
 
 impl<view T> ReshapeItems for Deque<T> {
+    fn look_items(&mut self, old_size: usize, how: ^mut void) {
+        for i in 0..m_len {
+            unsafe {
+                reshape_look(how, &mut (m_data as ^mut u8)[self.slot(i) * old_size])
+            }
+        }
+    }
+
     fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
         if m_data == null {
             return
@@ -62,6 +93,17 @@ impl<view T> ReshapeItems for Deque<T> {
 
 // The values alone: a key is where its hash said, so a map whose keys changed is not kept.
 impl<view K: Hash + Eq, view V> ReshapeItems for HashMap<K, V> {
+    fn look_items(&mut self, old_size: usize, how: ^mut void) {
+        let mut walk = HashMapWalk{}
+        walk.step(&self)
+        while walk.slot < m_slots {
+            unsafe {
+                reshape_look(how, &mut (m_values as ^mut u8)[walk.slot * old_size])
+            }
+            walk.step(&self)
+        }
+    }
+
     fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
         if m_values == null {
             return
@@ -94,6 +136,14 @@ impl<view K: Hash + Eq, view V> ReshapeItems for HashMap<K, V> {
 }
 
 impl<T> ReshapeItems for Box<T> {
+    fn look_items(&mut self, old_size: usize, how: ^mut void) {
+        if m_ptr != null {
+            unsafe {
+                reshape_look(how, m_ptr as ^mut u8)
+            }
+        }
+    }
+
     fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
         if m_ptr == null {
             return
@@ -113,5 +163,89 @@ impl<T> ReshapeItems for Box<T> {
             a.free((old - was_header) as ^mut u8, was_header + old_size, was_align)
             m_ptr = (start + header) as ^mut T
         }
+    }
+}
+
+impl<T> ReshapeItems for Rc<T> {
+    fn look_items(&mut self, old_size: usize, how: ^mut void) {
+        unsafe {
+            look_at_shared<T>(m_header, m_value, how, false)
+        }
+    }
+
+    fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
+        if m_header == null {
+            return
+        }
+        unsafe {
+            let block = reshape_shared<T>(m_header, m_value, how) as ^mut RcBlock<T>
+            m_header = &mut block[0].header
+            m_value = &mut block[0].value
+        }
+    }
+}
+
+impl<T> ReshapeItems for Weak<T> {
+    fn look_items(&mut self, old_size: usize, how: ^mut void) {
+        unsafe {
+            look_at_shared<T>(m_header, m_value, how, true)
+        }
+    }
+
+    fn reshape_items(&mut self, old_size: usize, old_align: usize, how: ^mut void) kills self {
+        if m_header == null {
+            return
+        }
+        unsafe {
+            let block = reshape_shared<T>(m_header, m_value, how) as ^mut RcBlock<T>
+            m_header = &mut block[0].header
+            m_value = &mut block[0].value
+        }
+    }
+}
+
+/// Counts one that shares the value at `value`, and looks at that once.
+unsafe fn look_at_shared<T>(header: ^mut RcHeader, value: ^mut T, how: ^mut void, weak: bool) {
+    let h = unsafe { header or return }
+    unsafe {
+        let first = reshape_meet(how, header as ^mut u8, h.drop_value, drop_value_as<T>, weak)
+        if first && rc_load<T>(&h.strong) != 0 {
+            reshape_look(how, value as ^mut u8)
+        }
+    }
+}
+
+/// The address of the block that all who share the one at `header` have from now on, which the first of them makes.
+unsafe fn reshape_shared<T>(header: ^mut RcHeader, value: ^mut T, how: ^mut void) -> usize {
+    unsafe {
+        let old = header as ^mut u8
+        let moved = reshape_moved(how, old)
+        if moved != 0 {
+            return moved
+        }
+        let a = header[0].allocator or panic!("an Rc with no allocator")
+        let old_size = header[0].size
+        let old_align = header[0].align
+        let block = a.alloc(RcBlock<T>::size, RcBlock<T>::align) as ^mut RcBlock<T>
+        #if TRACK_MEMORY {
+            track_rc_block(block as ^mut u8)
+        }
+        let fresh = RcHeader{
+            strong: header[0].strong,
+            weak: header[0].weak,
+            allocator: header[0].allocator,
+            size: RcBlock<T>::size,
+            align: RcBlock<T>::align,
+            drop_value: drop_value_as<T>,
+        }
+        construct(block[0].header, fresh)
+        // Before its value, which may lead back here.
+        reshape_moves(how, old, block as ^mut u8)
+        if fresh.strong != 0 {
+            let to: ^mut T = &mut block[0].value
+            reshape_value(how, value as ^mut u8, to as ^mut u8)
+        }
+        a.free(old, old_size, old_align)
+        return block as usize
     }
 }

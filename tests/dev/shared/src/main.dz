@@ -1,0 +1,177 @@
+// Types that change where an `Rc` shares them and where a static holds them (spec §17.6, T-1588):
+// `crates/dz/tests/dev.rs` gives `Room` and `Best` other fields, and reads that all who share a room still
+// share one, that each is kept once, and that each is dropped once.
+
+struct Loud {
+    pub id: i32
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("loud {} goes", self.id)
+    }
+}
+
+/// Leads back to itself, by `next` and by `last`.
+struct Room {
+    pub name: String
+    pub gone: Loud
+    pub next: Rc<Room> = null
+    pub last: Weak<Room> = null
+    pub seen: i32 = 0
+}
+
+struct Best {
+    pub score: i32 = 5
+}
+
+union Order {
+    Wait {}
+    Go { to: Rc<Room> }
+}
+
+/// Nothing is ever a March.
+union Plan {
+    Rest {}
+    March { steps: i32 }
+}
+
+/// All of it a constant, so C sets it.
+static BEST: Best = Best{}
+
+static ROOMS: List<Rc<Room>> = List<Rc<Room>>()
+
+static LOBBY: Room = Room{ name: String("lobby"), gone: Loud{ id: 100 } }
+
+static TICKS: i32 = 0
+
+struct State {
+    pub n:      i32 = 0
+    pub greet:  String
+    pub rooms:  List<Rc<Room>> = List<Rc<Room>>()
+    pub named:  HashMap<String, Weak<Room>> = HashMap<String, Weak<Room>>()
+    pub closed: Weak<Room> = null
+    pub order:  Order = .Wait{}
+    pub plan:   Plan = .Rest{}
+    pub group:  Rc<List<Room>> = Rc<List<Room>>(List<Room>())
+    pub again:  Rc<List<Room>> = null
+}
+
+fn room(id: i32) -> Rc<Room> {
+    return Rc<Room>(Room{ name: format!("room {}", id), gone: Loud{ id: id } })
+}
+
+on start() -> State {
+    let mut s = State{ greet: String("made-by-v1") }
+    for i in 0..5 {
+        s.rooms.push(room(i))
+    }
+    // A ring, which `Drop for State` opens.
+    for i in 0..5 {
+        let next = s.rooms[(i + 1) % 5].clone()
+        let last = Weak<Room>(&s.rooms[(i + 4) % 5])
+        if let &mut r = s.rooms[i] {
+            r.next = next
+            r.last = last
+        }
+        s.named.insert(format!("room {}", i), Weak<Room>(&s.rooms[i]))
+    }
+    let short = room(9)
+    s.closed = Weak<Room>(&short)
+    s.order = .Go{ to: s.rooms[2].clone() }
+    ROOMS.push(s.rooms[3].clone())
+    ROOMS.push(s.rooms[3].clone())
+    if let &mut g = s.group {
+        g.push(Room{ name: String("group"), gone: Loud{ id: 50 } })
+    }
+    s.again = s.group.clone()
+    return s
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        for &mut one in self.rooms {
+            if let &mut r = one {
+                r.next = null
+            }
+        }
+        println!("ended")
+    }
+}
+
+on tick(s: &mut State) -> Flow {
+    s.n += 1
+    TICKS += 1
+    BEST.score += 1
+    LOBBY.seen += 1
+    let mut good = 0
+    // Once each through the ring, which every other way to a room then has to show.
+    let mut at = s.rooms[0].clone()
+    for i in 0..5 {
+        if let &mut r = at {
+            r.seen += 1
+            if r.name == format!("room {}", i) {
+                good += 1
+            }
+        }
+        let mut next: Rc<Room> = null
+        if let &r = at {
+            next = r.next.clone()
+        }
+        at = next
+    }
+    for i in 0..5 {
+        if let &r = s.rooms[i] {
+            if r.seen == s.n {
+                good += 1
+            }
+            if let &l = r.last {
+                if l.name == format!("room {}", (i + 4) % 5) {
+                    good += 1
+                }
+            }
+        }
+        if let &w = s.named.get_str(format!("room {}", i).as_str()) {
+            if let &r = w {
+                if r.seen == s.n {
+                    good += 1
+                }
+            }
+        }
+    }
+    for &one in ROOMS {
+        if let &r = one {
+            if r.seen == s.n && r.name.as_str() == "room 3" {
+                good += 1
+            }
+        }
+    }
+    switch s.order {
+        case Go(&o) {
+            if let &r = o.to {
+                if r.seen == s.n && r.name.as_str() == "room 2" {
+                    good += 1
+                }
+            }
+        }
+        case Wait {}
+    }
+    if let &mut g = s.group {
+        g[0].seen += 1
+    }
+    if let &g = s.again {
+        if g[0].seen == s.n && g[0].name.as_str() == "group" {
+            good += 1
+        }
+    }
+    if s.closed.is_null() {
+        good += 1
+    }
+    if TICKS == s.n && BEST.score == s.n + 5 && LOBBY.seen == s.n && LOBBY.name.as_str() == "lobby" {
+        good += 1
+    }
+    let shares = s.rooms[3].count() * 10 + s.rooms[3].weak_count()
+    println!("v1 n={} good={} shares={} more={} greet={}", s.n, good, shares, LOBBY.seen, s.greet)
+    Time::sleep(Duration::from_millis(2))
+    return .Continue
+}

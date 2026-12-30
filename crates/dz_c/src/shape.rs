@@ -5,7 +5,8 @@
 //!
 //! A type is met **by value**, and then its row says all of that, or **behind** a pointer, where nothing
 //! can be moved: such a row says only what the type is and holds, so that the runtime can tell that a
-//! type which changed is behind one, and start the program again.
+//! type which changed is behind one, and start the program again. What an `Rc` shares is met by value: all
+//! that share it are counted before any of it is moved.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
@@ -65,6 +66,20 @@ pub(crate) struct Shape {
     parts: Vec<Part>,
     drop: String,
     items: String,
+    look: String,
+}
+
+/// Why a static's value stays where it is, as `runtime/dz_rt.h` numbers them.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum StaticHeld {
+    #[default]
+    No = 0,
+    /// Each thread has its own.
+    EachThread = 1,
+    /// A `Mutex`, an atomic: a thread may be in it.
+    Shared = 2,
+    /// Another module's: a library's `on run` is in the middle of code that uses it.
+    Library = 3,
 }
 
 #[derive(Default)]
@@ -74,9 +89,12 @@ pub(crate) struct Shapes {
     defs: String,
     /// Each trait, and each struct with `virtual` methods, that something points at.
     objects: BTreeSet<SymbolId>,
+    /// Each static, as the program names it: what keeps it in its place, and whether its drop needs
+    /// the main thread.
+    pub(crate) statics: BTreeMap<String, (StaticHeld, bool)>,
 }
 
-/// The row of all the program's statics: none of them is moved.
+/// The row of all the program's statics.
 const STATICS: &str = "~statics";
 
 fn objects_of(sym: SymbolId) -> String {
@@ -90,21 +108,36 @@ impl Gen<'_> {
         let mut out = Shapes::default();
         let mut behind = VecDeque::new();
         self.shape_values(&mut out, state.clone(), &mut behind);
-        let statics: Vec<(String, Ty)> = (self.hir.bodies())
+        let statics: Vec<(SymbolId, Ty)> = (self.hir.bodies())
             .filter_map(|(_, b)| match b.owner {
                 BodyOwner::Static(sym) => match self.table.get(sym) {
-                    Some(ItemSig::Static(t)) => {
-                        Some((self.res.symbol(sym).name.to_string(), t.clone()))
-                    }
+                    Some(ItemSig::Static(t)) => Some((sym, t.clone())),
                     _ => None,
                 },
                 _ => None,
             })
             .collect();
         let mut row = bare(Kind::Held, "the statics");
-        for (name, t) in statics {
+        for (sym, t) in statics {
+            let name = self.path_of(sym);
             row.parts.push(self.edge(&name, &t));
-            behind.push_back(t);
+            let module = self.res.symbol(sym).module;
+            let held = if self.table.is_thread_local(sym) {
+                StaticHeld::EachThread
+            } else if self.table.synchronises(&t) {
+                StaticHeld::Shared
+            } else if module != self.ws.root {
+                StaticHeld::Library
+            } else {
+                StaticHeld::No
+            };
+            out.statics.insert(name, (held, self.table.dies_on_main_thread(&t)));
+            // `std`'s own are the same in every version.
+            match held {
+                StaticHeld::EachThread | StaticHeld::Shared => behind.push_back(t),
+                _ if module == self.res.prelude => behind.push_back(t),
+                _ => self.shape_values(&mut out, t, &mut behind),
+            }
         }
         out.rows.insert(STATICS.to_owned(), row);
         self.shapes_behind(&mut out, behind);
@@ -155,7 +188,7 @@ impl Gen<'_> {
                 format!("dz_hot_parts_{i}, {}", list.len())
             };
             rows.push(format!(
-                "{{\"{}\", \"{}\", \"{}\", UINT64_C({}), {}, {}, {}, {}, {parts}, {}, {}}}",
+                "{{\"{}\", \"{}\", \"{}\", UINT64_C({}), {}, {}, {}, {}, {parts}, {}, {}, {}}}",
                 q(name),
                 q(&s.shown),
                 q(&s.fixed),
@@ -166,6 +199,7 @@ impl Gen<'_> {
                 s.count,
                 s.drop,
                 s.items,
+                s.look,
             ));
         }
         let n = rows.len();
@@ -274,6 +308,14 @@ impl Gen<'_> {
                     "static void {}(void* v, size_t size, size_t align, void* how) {{ {f}(({c}*)v, size, align, how); }}",
                     row.items
                 );
+                if let Some(f) = self.impl_fn_name(at, &map, "look_items", &[]) {
+                    row.look = format!("dz_hot_look__{name}");
+                    let _ = writeln!(
+                        out.defs,
+                        "static void {}(void* v, size_t size, void* how) {{ {f}(({c}*)v, size, how); }}",
+                        row.look
+                    );
+                }
                 for (i, a) in args.iter().enumerate() {
                     row.parts.push(self.edge(&i.to_string(), a));
                     if i + 1 == args.len() {
@@ -469,6 +511,7 @@ fn bare(kind: Kind, shown: &str) -> Shape {
         parts: Vec::new(),
         drop: "NULL".to_owned(),
         items: "NULL".to_owned(),
+        look: "NULL".to_owned(),
     }
 }
 

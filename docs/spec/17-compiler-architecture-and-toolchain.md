@@ -243,20 +243,24 @@ name and type, wherever it is written:
 - an **enum**'s variants and a **union**'s are the same by name too, and there may be more of them than there were.
 
 So it is for each value of the type that the state holds: in a field, an optional, a tuple, an array, a `List`, a `Deque`, a
-`SlotMap`, a `BinaryHeap`, a `Box`, or as a value of a `HashMap`. `dz dev` says what a type gained and lost.
+`SlotMap`, a `BinaryHeap`, a `Box`, or as a value of a `HashMap`. What an `Rc` shares is written anew once, and every `Rc` and
+`Weak` that shared it still does. A static's value is kept in the same way (T-1588). `dz dev` says what a type gained and lost.
 
 **A state the new code cannot use starts the program again**, and why is said: "`Unit` now has `team: i32`, which has no
 default to start at". It is one where
 
-- a new field has no default, or a variant is gone;
-- a type that changed is where its values cannot be written anew: held by a static, shared by an `Rc`, in the keys of a map, or
-  behind any other pointer or a trait's object;
-- a function kept as a value is lent one, and a function of that type is no longer used as a value;
+- a value has a new field with no default, a field of a union's variant included, or is of a variant that is gone;
+- a type that changed is in the keys of a map, or behind a `^` pointer or a trait's object;
+- an `Rc` shares a value of one with what `dz dev` does not find, a thread or a library, or as the base of what it is;
+- a static has one and is each thread's own, or synchronises (§22.5), or is a library's that runs the program (`on run`), or may be
+  used by code from before: by a function that was used as a value and no longer is, a method of a type with `virtual` methods that is
+  gone, or the drop of another static that is gone;
+- a function kept as a value is lent one, and the code no longer uses it as a value;
 - a type with `virtual` methods changed, or a `#[packed]` one, or the `Hash`, `Eq` or `Ord` of a type;
 - a C library changed, or `on start` gives a state by another name.
 
 A mistake in the program is told, and what is running runs on. **A pointer that C keeps to a value of a type that changes is
-not known of**: a `Box` or a `List` has its values in other memory after.
+not known of**: a `Box`, a `List`, an `Rc` or a static has its values in other memory after.
 
 Limits: a tick that takes long keeps the new code waiting; a static's changed first value waits for a start; and
 code that was replaced stays loaded, some hundred KiB for each reload.
@@ -285,6 +289,4 @@ static leads to is not looked for, nor what an `Rc` shares with another thread.
 Nothing calls `reload` by name (`DZ0520`): it may change all of its value and use plain
 statics, and says neither. It ends nothing that a static holds (`DZ0415`), nor what an `Rc` shares where its value may be
 (`DZ0940`), since that is where it is run from. `dz run` and a release build never run one.
-
-Not built yet: a type that changed where a static or an `Rc` has it (T-1588).
 
