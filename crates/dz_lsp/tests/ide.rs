@@ -600,6 +600,14 @@ fn offers(src: &str, wanted: &[&str], unwanted: &[&str]) {
     }
 }
 
+/// `io` of `std` is a module, and holds what is public in it (D-0283).
+#[test]
+fn completion_goes_into_a_module_of_std() {
+    offers("on start() {\n    i¦\n}\n", &["io"], &[]);
+    offers("on start() {\n    io::¦\n}\n", &["read_line", "flush"], &["input_read", "File"]);
+    offers("on start() {\n    std::io::¦\n}\n", &["read_line", "flush"], &["input_read"]);
+}
+
 /// Text, numbers and lists have methods with no struct to hold them (T-0859).
 #[test]
 fn completion_after_a_dot_on_a_built_in_type() {

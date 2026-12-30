@@ -34,6 +34,8 @@ mod lines;
 mod memory;
 #[path = "run/packaging.rs"]
 mod packaging;
+#[path = "run/io.rs"]
+mod std_io;
 #[path = "run/web.rs"]
 mod web;
 

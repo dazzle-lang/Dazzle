@@ -93,6 +93,8 @@ dz_str dz_native_io_last_reason(void) {
             case ERROR_DIR_NOT_EMPTY: why = "the folder is not empty"; break;
             case ERROR_HANDLE_DISK_FULL:
             case ERROR_DISK_FULL: why = "the disk is full"; break;
+            case ERROR_BROKEN_PIPE:
+            case ERROR_NO_DATA: why = "what was reading it has ended"; break;
             case ERROR_TOO_MANY_OPEN_FILES: why = "too many files are open"; break;
             case ERROR_FILENAME_EXCED_RANGE: why = "the name is too long"; break;
             default: break;
@@ -117,6 +119,7 @@ dz_str dz_native_io_last_reason(void) {
             case EMFILE:
             case ENFILE: why = "too many files are open"; break;
             case ENOSPC: why = "the disk is full"; break;
+            case EPIPE: why = "what was reading it has ended"; break;
             case EFBIG: why = "the file is too big"; break;
             case ENAMETOOLONG: why = "the name is too long"; break;
             case EBADF: why = "the file was not opened for that"; break;
@@ -964,7 +967,136 @@ struct opt_str dz_native_process_env(dz_str name) {
 void dz_native_process_env_done(dz_str value) { (void)value; }
 #endif
 
-void dz_native_process_flush(void) { fflush(stdout); }
+// --- what is printed ------------------------------------------------------------------
+
+void dz_native_output_flush(void) { fflush(stdout); }
+
+// Bytes as they are, to the system itself: a text stream on Windows writes `\n` as two bytes. What
+// `print!` holds goes before them.
+bool dz_native_output_write(struct sl_u8 bytes) {
+    dz_io_ok();
+    if (fflush(stdout) != 0) {
+        dz_io_failed();
+        clearerr(stdout);
+        return false;
+    }
+    const uint8_t* at = bytes.ptr;
+    size_t left = bytes.len;
+#if defined(_WIN32)
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    // A program with no console and nowhere sent, as a window's: what it prints goes nowhere.
+    if (h == NULL || h == INVALID_HANDLE_VALUE) { return true; }
+    while (left > 0) {
+        // A console takes no more than this at once on older systems.
+        const DWORD some = left > 32768 ? 32768 : (DWORD)left;
+        DWORD put = 0;
+        if (!WriteFile(h, at, some, &put, NULL)) { return dz_io_failed_windows(); }
+        at += put;
+        left -= put;
+    }
+#else
+    while (left > 0) {
+        const ssize_t put = write(STDOUT_FILENO, at, left);
+        if (put < 0) {
+            if (errno == EINTR) { continue; }
+            return dz_io_failed();
+        }
+        at += put;
+        left -= (size_t)put;
+    }
+#endif
+    return true;
+}
+
+// --- what is typed, or piped in (spec §14.4, T-0891) ----------------------------------
+//
+// Read from the system itself, a piece at a time: `fread` would wait until a whole buffer is
+// there, where a line that was typed is to be had at once. A Windows console is read in
+// UTF-16, as it is written: its bytes are in whatever old code page it has.
+
+static uint8_t dz_in_bytes[4096];
+static size_t dz_in_at = 0;
+static size_t dz_in_len = 0;
+static bool dz_in_ended = false;
+
+#if defined(_WIN32)
+static SRWLOCK dz_in_lock = SRWLOCK_INIT;
+void dz_native_input_hold(void) { AcquireSRWLockExclusive(&dz_in_lock); }
+void dz_native_input_let_go(void) { ReleaseSRWLockExclusive(&dz_in_lock); }
+
+static bool dz_in_fill(void) {
+    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD got = 0;
+    // A program with no console and nothing piped in, as a window's, has nothing to read.
+    if (h == NULL || h == INVALID_HANDLE_VALUE) { return true; }
+    DWORD mode = 0;
+    if (GetConsoleMode(h, &mode)) {
+        // Half of a character that takes two, where a long line was cut between them.
+        static wchar_t half = 0;
+        wchar_t wide[1024];
+        DWORD n = 0;
+        if (half != 0) { wide[n++] = half; half = 0; }
+        DWORD more = 0;
+        if (!ReadConsoleW(h, wide + n, 1000, &more, NULL)) {
+            return dz_io_failed_windows();
+        }
+        // Ctrl+Z at the start of a line is the end, as C has it.
+        if (more == 0 || wide[n] == 0x1A) { return true; }
+        n += more;
+        if (wide[n - 1] >= 0xD800 && wide[n - 1] < 0xDC00) { half = wide[--n]; }
+        if (n > 0) {
+            dz_in_len = (size_t)WideCharToMultiByte(CP_UTF8, 0, wide, (int)n, (char*)dz_in_bytes,
+                (int)sizeof dz_in_bytes, NULL, NULL);
+        }
+        return true;
+    }
+    if (!ReadFile(h, dz_in_bytes, (DWORD)sizeof dz_in_bytes, &got, NULL)) {
+        // What wrote to the pipe has ended.
+        if (GetLastError() == ERROR_BROKEN_PIPE) { return true; }
+        return dz_io_failed_windows();
+    }
+    dz_in_len = got;
+    return true;
+}
+#else
+static pthread_mutex_t dz_in_lock = PTHREAD_MUTEX_INITIALIZER;
+void dz_native_input_hold(void) { pthread_mutex_lock(&dz_in_lock); }
+void dz_native_input_let_go(void) { pthread_mutex_unlock(&dz_in_lock); }
+
+static bool dz_in_fill(void) {
+    for (;;) {
+        const ssize_t n = read(STDIN_FILENO, dz_in_bytes, sizeof dz_in_bytes);
+        if (n >= 0) {
+            dz_in_len = (size_t)n;
+            return true;
+        }
+        // A program started with no input at all has none to read.
+        if (errno == EBADF) { return true; }
+        if (errno != EINTR) { return dz_io_failed(); }
+    }
+}
+#endif
+
+// What there is next, up to the end of a line if `line`: 0 at the end, and where it could not be read.
+size_t dz_native_input_read(struct sl_u8 buf, bool line) {
+    dz_io_ok();
+    if (dz_in_at == dz_in_len && !dz_in_ended && buf.len > 0) {
+        dz_in_at = 0;
+        dz_in_len = 0;
+        if (!dz_in_fill()) { return 0; }
+        dz_in_ended = dz_in_len == 0;
+    }
+    size_t n = dz_in_len - dz_in_at;
+    if (n > buf.len) { n = buf.len; }
+    if (n == 0) { return 0; }
+    if (line) {
+        const uint8_t* end = (const uint8_t*)memchr(dz_in_bytes + dz_in_at, '\n', n);
+        if (end != NULL) { n = (size_t)(end - (dz_in_bytes + dz_in_at)) + 1; }
+    }
+    memcpy(buf.ptr, dz_in_bytes + dz_in_at, n);
+    dz_in_at += n;
+    return n;
+}
 
 // How a program ends beside threads that run on (T-1513).
 //

@@ -1,0 +1,11 @@
+/// Write bytes as they are to where `print!` writes, after what it has printed: a picture or a
+/// packed file for the program this one is piped into. Text is `print!`'s, which on Windows ends a
+/// line with `\r\n` where this changes nothing (spec §14.4).
+///
+/// They go out at once, so gather small pieces in a `List<u8>` and write them in one call.
+/// @param bytes what to write
+pub fn write_bytes(bytes: &[]u8) !-> void {
+    if !output_write(bytes) {
+        return error(io_last_error(), "cannot write the output: {}", io_last_reason())
+    }
+}

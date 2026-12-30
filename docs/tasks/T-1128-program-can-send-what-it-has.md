@@ -16,7 +16,7 @@ Decided in D-0233: **`std` has a function that sends out what `print!` and `prin
 
 | What | Where |
 |---|---|
-| `Process::flush` | `crates/dz_project/src/std/io/process.dz` |
+| `io::flush`, which it is now (D-0283) | `crates/dz_project/src/std/modules/io/flush.dz` |
 | Its C | `dz_native_process_flush` in `crates/dz_c/src/runtime/files.c`, declared in `runtime.rs` |
 
 **Done** (2026-12-24): `Process::flush()`, beside `Process::exit`, which already did it on the way out. `dz api search
@@ -24,5 +24,5 @@ flush` finds it. It gives nothing back, as `println!` does: a standard output th
 program's. It is `File::flush`'s name for the same thing; a `File` for standard output would have been a larger
 promise, a handle that must not be closed. `println!` is unchanged, and `eprintln!` was never held.
 
-Test: `process_flush_sends_out_what_was_printed` in `crates/dz/tests/run/command.rs`, which reads a line through a
+Test: `io_flush_sends_out_what_was_printed` in `crates/dz/tests/run/command.rs`, which reads a line through a
 pipe while the program waits to be told to end.

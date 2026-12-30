@@ -14,7 +14,7 @@ use crate::words;
 
 const USAGE: &str = "usage:
     dz api                       the modules, and how many declarations each has
-    dz api <module>              each of its declarations, one to a line
+    dz api <module>              each of its declarations, one to a line: `std`, `io`
     dz api <name>                one declaration whole: `File`, `File::open`, `rl::DrawText`
     dz api search <words>        the declarations whose name or comment says them
 
@@ -94,6 +94,12 @@ fn all<'a>(modules: &'a [ApiModule]) -> Vec<Found<'a>> {
 /// `std::File::open` both name `std::File::open`, and `Inner::Thing` a C++ `ns::Inner::Thing`.
 fn names(path: &str, asked: &str) -> bool {
     path == asked || path.strip_suffix(asked).is_some_and(|head| head.ends_with("::"))
+}
+
+/// What `m` holds in the module or namespace `asked` inside it: `io` or `std::io`.
+fn inside<'a>(m: &'a ApiModule, asked: &'a str) -> impl Iterator<Item = &'a ApiItem> {
+    let within = asked.strip_prefix(&format!("{}::", m.key)).unwrap_or(asked).to_owned();
+    m.items.iter().filter(move |i| i.name.rsplit_once("::").is_some_and(|(of, _)| of == within))
 }
 
 /// The first sentence of a doc comment.
@@ -182,6 +188,13 @@ impl Printer<'_> {
             found = types;
         }
         match found.as_slice() {
+            // A module inside another, `io` of `std`, and a header's C++ namespace.
+            [] if modules.iter().any(|m| inside(m, asked).next().is_some()) => {
+                for m in modules.iter().filter(|m| inside(m, asked).next().is_some()) {
+                    self.list(m, inside(m, asked).collect());
+                }
+                ExitCode::SUCCESS
+            }
             [] => {
                 eprintln!("error: nothing is called `{asked}`; try `dz api search {asked}`");
                 ExitCode::FAILURE
@@ -209,9 +222,17 @@ impl Printer<'_> {
     }
 
     fn module(&self, m: &ApiModule) -> ExitCode {
+        self.list(m, m.items.iter().collect());
+        if !self.as_json {
+            left_out(&m.left_out);
+        }
+        ExitCode::SUCCESS
+    }
+
+    /// Declarations of `m`, one to a line.
+    fn list(&self, m: &ApiModule, items: Vec<&ApiItem>) {
         if self.as_json {
-            let list: Vec<Value> = m
-                .items
+            let list: Vec<Value> = items
                 .iter()
                 .map(|item| {
                     let path = format!("{}::{}", m.key, item.name);
@@ -219,21 +240,25 @@ impl Printer<'_> {
                 })
                 .collect();
             println!("{}", json!(list));
-            return ExitCode::SUCCESS;
+            return;
         }
+        // All of one module inside it, or it whole.
+        let of = match items.first().and_then(|i| i.name.rsplit_once("::")) {
+            Some((of, _)) if items.len() < m.items.len() => format!("{}::{of}", m.key),
+            _ => m.key.clone(),
+        };
         println!(
-            "{}: {} declarations; `dz api {}::<name>` shows one whole, with its members.\n",
-            m.key,
-            m.items.len(),
-            m.key
+            "{of}: {} declarations; `dz api {of}::<name>` shows one whole, with its members.\n",
+            items.len()
         );
-        for item in &m.items {
+        for item in items {
             let gist = gist(&item.docs);
             let gist = if gist.is_empty() { gist } else { format!("  // {gist}") };
-            println!("{}{gist}", one_line(&item.header));
+            // What is in a module inside this one says which.
+            let inner = item.name.rsplit_once("::").map(|(of, _)| of.to_owned() + ": ");
+            let inner = inner.filter(|_| of == m.key && !m.foreign).unwrap_or_default();
+            println!("{inner}{}{gist}", one_line(&item.header));
         }
-        left_out(&m.left_out);
-        ExitCode::SUCCESS
     }
 
     fn whole(&self, f: &Found) {

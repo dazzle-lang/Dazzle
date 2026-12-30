@@ -1,0 +1,21 @@
+/// All that is left of what is typed or piped in, to the end. It waits for the end (spec §14.4).
+pub fn read_bytes() !-> List<u8> {
+    output_flush()
+    let mut bytes = List<u8>()
+    let mut piece: [4096]u8
+    input_hold()
+    loop {
+        let n = input_read(piece[..], false)
+        if n == 0 {
+            break
+        }
+        for b in piece[..n] {
+            bytes.push(b)
+        }
+    }
+    input_let_go()
+    if io_last_error() != 0 {
+        return error(io_last_error(), "cannot read the input: {}", io_last_reason())
+    }
+    return bytes
+}

@@ -275,8 +275,7 @@ impl<'a> Gen<'a> {
     fn profile_type(&self, t: &Ty) -> String {
         match t {
             Ty::Named { sym, args } => {
-                let s = self.res.symbol(*sym);
-                let path = format!("{}::{}", self.ws.module(s.module).name, s.name);
+                let path = self.path_of(*sym);
                 if args.is_empty() {
                     return path;
                 }
@@ -1697,13 +1696,13 @@ impl<'a> Gen<'a> {
     /// Nothing is skipped: a literal runs no code, so when it is built is not observable.
     pub fn static_place(&mut self, sym: SymbolId, ty: &Ty) -> Option<String> {
         let s = self.res.symbol(sym);
-        let name = format!("{}__{}", self.module_c(s.module), names::item(&s.name));
+        let name = format!("{}__{}", self.home_c(sym), names::item(&s.name));
         let get = format!("{name}__get");
         if self.constant_statics.contains(&name) || self.hot_places.contains_key(&name) {
             return Some(name);
         }
         if self.helpers.insert(format!("static {name}")) {
-            let shown = format!("{}::{}", self.ws.module(s.module).name, s.name);
+            let shown = self.path_of(sym);
             let body = self.hir.find(&BodyOwner::Static(sym))?;
             let ty = match self.table.get(sym) {
                 Some(ItemSig::Static(t)) => t.clone(),
@@ -1843,8 +1842,8 @@ impl<'a> Gen<'a> {
     /// read in place. Any other constant's function computes its value.
     pub fn const_fn(&mut self, sym: SymbolId) -> Option<(String, bool)> {
         let s = self.res.symbol(sym);
-        let name = format!("{}__{}", self.module_c(s.module), names::item(&s.name));
-        let shown = format!("{}::{}", self.ws.module(s.module).name, s.name);
+        let name = format!("{}__{}", self.home_c(sym), names::item(&s.name));
+        let shown = self.path_of(sym);
         let body = self.hir.find(&BodyOwner::Const(sym))?;
         Some(self.constant(sym, name, &shown, body))
     }

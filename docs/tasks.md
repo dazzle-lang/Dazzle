@@ -499,7 +499,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (22 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (25 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -507,7 +507,7 @@ milestones' open tasks come after.
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0540](tasks/T-0540-number-type-names-its-limits-usize.md)** "A number type names its limits: usize::MAX, i32::MIN, f64::EPSILON" · feature, checker
 - **[T-0890](tasks/T-0890-gaps-in-collections-deque-eq-on.md)** Gaps in the collections: `Deque`, `Eq` on maps and sets, `BinaryHeap`, `HashSet`, `join`, `Format` · feature, stdlib
-- **[T-0891](tasks/T-0891-standard-input-renaming-copying-files-running.md)** Standard input, renaming and copying files, and running another program, in `std` · feature, stdlib
+- **[T-0891](tasks/T-0891-standard-input-renaming-copying-files-running.md)** Running another program, in `std` · feature, stdlib
 - **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
 - **[T-0938](tasks/T-0938-what-release-removes-still-works-or.md)** What a release removes still works, or is rewritten, in a module for an older one · feature, project
@@ -523,6 +523,9 @@ milestones' open tasks come after.
 - **[T-1566](tasks/T-1566-everyday-tools-in-std.md)** Dates, base64, hashes such as SHA-256, and command-line options in `std` · feature, stdlib
 - **[T-1567](tasks/T-1567-official-packages.md)** Network, compression and regular expressions as packages of their own · feature, stdlib
 - **[T-1569](tasks/T-1569-unused-in-this-build-alone.md)** A name only another build reads is warned of as unused · feature, diagnostics
+- **[T-1591](tasks/T-1591-random-42-generator-one-own.md)** "`Random(42)`: a generator of one's own" · feature, stdlib
+- **[T-1592](tasks/T-1592-directory-as-value-directory-saves.md)** "`Directory` as a value: `Directory(\"saves\")`" · feature, stdlib
+- **[T-1593](tasks/T-1593-number-on-start-gives-back-not.md)** "A number `on start` gives back is not the exit code, and nothing says so" · feature, checker
 
 ## M13 — Hot reload (§17.6) (4 open)
 

@@ -85,7 +85,9 @@ pub fn read_facts(g: &mut Gen<'_>, files: &HashMap<ModuleId, Vec<ParsedFile>>, s
             for item in &pf.ast.items {
                 match &item.kind {
                     dz_ast::ItemKind::Struct(s) => {
-                        let Some(sym) = g.res.lookup(*mid, &s.name.name) else { continue };
+                        let Some(sym) = g.res.lookup_own(*mid, pf.file, &s.name.name) else {
+                            continue;
+                        };
                         if s.generics.params.is_empty() {
                             seeds.push(sym);
                         }
@@ -99,7 +101,9 @@ pub fn read_facts(g: &mut Gen<'_>, files: &HashMap<ModuleId, Vec<ParsedFile>>, s
                         }
                     }
                     dz_ast::ItemKind::Union(u) => {
-                        let Some(sym) = g.res.lookup(*mid, &u.name.name) else { continue };
+                        let Some(sym) = g.res.lookup_own(*mid, pf.file, &u.name.name) else {
+                            continue;
+                        };
                         if u.generics.params.is_empty() {
                             seeds.push(sym);
                         }
@@ -113,7 +117,7 @@ pub fn read_facts(g: &mut Gen<'_>, files: &HashMap<ModuleId, Vec<ParsedFile>>, s
                         }
                     }
                     dz_ast::ItemKind::Enum(en) => {
-                        if let Some(sym) = g.res.lookup(*mid, &en.name.name) {
+                        if let Some(sym) = g.res.lookup_own(*mid, pf.file, &en.name.name) {
                             seeds.push(sym);
                         }
                     }

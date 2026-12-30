@@ -38,7 +38,7 @@ impl Ctx<'_> {
         if !item.attrs.iter().any(|a| a.name.name == "export") {
             return;
         }
-        let Some(sym) = self.res.lookup(self.module, &f.name.name) else { return };
+        let Some(sym) = self.res.lookup_own(self.module, self.file, &f.name.name) else { return };
         let Some(ItemSig::Fn(sig)) = self.table.get(sym) else { return };
         let sig = sig.clone();
         let before = self.diags.error_count();

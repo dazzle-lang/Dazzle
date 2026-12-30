@@ -1,0 +1,7 @@
+/// Send out what `print!` and `println!` hold. Into a pipe or a file, what they write is held
+/// until there is much of it or the program ends, so an editor, a CI job or a program that
+/// reads this one as it runs sees a line only then: call this where it should be seen now.
+/// What `eprintln!` writes is never held. `File::flush` is a file's own.
+pub fn flush() {
+    output_flush()
+}

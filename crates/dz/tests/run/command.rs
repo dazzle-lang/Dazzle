@@ -385,11 +385,11 @@ fn a_crash_is_said() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `Process::flush` sends out what `println!` holds (spec §14.4, D-0233). Into a pipe, C keeps it
+/// `io::flush` sends out what `println!` holds (spec §14.4, D-0233). Into a pipe, C keeps it
 /// until its buffer is full or the program ends, so the line is read while the program still
 /// waits for a file this test makes only once it has it.
 #[test]
-fn process_flush_sends_out_what_was_printed() {
+fn io_flush_sends_out_what_was_printed() {
     use std::io::BufRead;
 
     if c_compiler().is_none() {
@@ -401,7 +401,7 @@ fn process_flush_sends_out_what_was_printed() {
         "[module]\nname = \"flushes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         concat!(
             "on start() {\n    println!(\"first\")\n    print!(\"sec\")\n    println!(\"ond\")\n",
-            "    Process::flush()\n    let args = Process::args()\n    let go = Path(args[1])\n",
+            "    io::flush()\n    let args = Process::args()\n    let go = Path(args[1])\n",
             "    for _ in 0..6000 {\n        if go.exists() { break }\n",
             "        Time::sleep(Duration::from_millis(10))\n    }\n    println!(\"last\")\n}\n"
         ),

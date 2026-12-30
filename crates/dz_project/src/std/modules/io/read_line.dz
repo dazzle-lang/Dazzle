@@ -1,0 +1,51 @@
+/// The next line that is typed in the program's window, or piped into it, without the `\n` or `\r\n`
+/// it ends with (spec §14.4). It waits until there is one. What the program has printed is shown
+/// first, so a question with `print!` is seen before its answer. What is no UTF-8 in it reads as
+/// U+FFFD, as a `char` of any text does.
+///
+/// ```dz
+/// print!("Your name: ")
+/// let name = io::read_line() or return
+/// println!("Hello, {}", name)
+/// ```
+/// @return the line, or `none` at the end: the pipe is closed, or Ctrl+Z on Windows and Ctrl+D elsewhere
+pub fn read_line() -> String? {
+    output_flush()
+    let mut bytes = List<u8>()
+    let mut piece: [256]u8
+    input_hold()
+    loop {
+        let n = input_read(piece[..], true)
+        if n == 0 {
+            break
+        }
+        for b in piece[..n] {
+            bytes.push(b)
+        }
+        if piece[n - 1] == 10 {
+            break
+        }
+    }
+    input_let_go()
+    if bytes.is_empty() {
+        return none
+    }
+    if bytes[bytes.len() - 1] == 10 {
+        bytes.truncate(bytes.len() - 1)
+        if !bytes.is_empty() && bytes[bytes.len() - 1] == 13 {
+            bytes.truncate(bytes.len() - 1)
+        }
+    }
+    if let &text = str::from_utf8(bytes.as_slice()) {
+        return String(text)
+    }
+    // `chars` reads any bytes.
+    let raw = unsafe {
+        bytes.as_slice() as &str
+    }
+    let mut out = String()
+    for c in raw.chars() {
+        out.push(c)
+    }
+    return out
+}

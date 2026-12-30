@@ -73,7 +73,7 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
             let base = s.base.as_ref()?;
             // The struct itself, and then the base: both by the same path rules the
             // checker will use, so the two phases cannot disagree about what `: X` names.
-            let own = w.r.lookup(module, &s.name.name)?;
+            let own = w.r.lookup_own(module, pf.file, &s.name.name)?;
             let target = w.struct_by_path(base)?;
             Some((own, target))
         })
@@ -243,11 +243,24 @@ impl<'a, 'w> Walker<'a, 'w> {
                     self.error(d);
                 }
                 ImportKind::Selective { path, names } => {
-                    let Some(target) = self.find_module(path) else { continue };
+                    // `import std::io::{ read_line }`, of a submodule of `std` (spec §14.4).
+                    let of = self.submodule_named(path);
+                    let target = match of {
+                        Some(of) => Some(self.r.symbol(of).module),
+                        None => self.find_module(path),
+                    };
+                    let Some(target) = target else { continue };
                     self.use_key(&path.segments[0].name.name);
                     for n in names {
-                        let Some(sym) = self.r.lookup(target, &n.name) else {
-                            self.unknown_member_of_module(target, &n.name, n.span);
+                        let found = match of {
+                            Some(of) => self.r.inner(of, &n.name),
+                            None => self.r.lookup(target, &n.name),
+                        };
+                        let Some(sym) = found else {
+                            match of {
+                                Some(of) => self.unknown_in_namespace(of, &n.name, n.span),
+                                None => self.unknown_member_of_module(target, &n.name, n.span),
+                            }
                             continue;
                         };
                         if !self.check_item_visible(sym, n.span) {
@@ -343,6 +356,21 @@ impl<'a, 'w> Walker<'a, 'w> {
                     at = *next;
                     owner = seg.name.name.clone();
                 }
+                None if self.submodule_named(path).is_some() => {
+                    let last = &seg.name.name;
+                    self.error(
+                        Diagnostic::error(
+                            codes::UNKNOWN_MODULE,
+                            format!("`{text}` cannot be given another name"),
+                        )
+                        .at(file, seg.name.span, "a module inside the standard library")
+                        .with_help(format!(
+                            "write `{text}::name`, `{last}::name` where dazzle.toml opens \
+                             `std`, or `import {text}::{{ name }}` (spec §14.4)"
+                        )),
+                    );
+                    return None;
+                }
                 None => {
                     self.error(
                         Diagnostic::error(
@@ -385,6 +413,14 @@ impl<'a, 'w> Walker<'a, 'w> {
         for key in keys {
             self.r.used_deps.insert((self.module, key));
         }
+    }
+
+    /// The submodule of `std` an import's path names, `std::io` (spec §14.4).
+    fn submodule_named(&self, path: &Path) -> Option<SymbolId> {
+        let [first, second] = &path.segments[..] else { return None };
+        let std = self.module_named(&first.name.name).filter(|m| *m == self.ws.prelude)?;
+        let sym = self.r.lookup(std, &second.name.name)?;
+        (self.r.symbol(sym).kind == crate::SymbolKind::Namespace).then_some(sym)
     }
 
     /// [`Walker::find_module`] without the report.
@@ -495,7 +531,7 @@ impl<'a, 'w> Walker<'a, 'w> {
             || self.is_local(name)
             || self.module_aliases.contains_key(name)
             || self.unqualified.contains_key(name)
-            || self.r.lookup(self.module, name).is_some()
+            || self.r.lookup_own(self.module, self.file, name).is_some()
         {
             return;
         }
@@ -548,9 +584,9 @@ impl<'a, 'w> Walker<'a, 'w> {
         );
         let outer_sym = self.self_sym;
         self.self_sym = match &item.kind {
-            ItemKind::Struct(s) => self.r.lookup(self.module, &s.name.name),
-            ItemKind::Union(u) => self.r.lookup(self.module, &u.name.name),
-            ItemKind::Enum(e) => self.r.lookup(self.module, &e.name.name),
+            ItemKind::Struct(s) => self.r.lookup_own(self.module, self.file, &s.name.name),
+            ItemKind::Union(u) => self.r.lookup_own(self.module, self.file, &u.name.name),
+            ItemKind::Enum(e) => self.r.lookup_own(self.module, self.file, &e.name.name),
             ItemKind::Impl(i) => match &i.self_ty.kind {
                 TypeKind::Path(p) => self.decl_by_path(p).filter(|s| {
                     use crate::SymbolKind::{Enum, Struct, Union};
@@ -662,7 +698,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 // A base's fields are in scope in the derived type's methods exactly as
                 // its own are (spec §7.3). Visibility is the checker's to enforce; the
                 // resolver's job is only that the name is not "not found".
-                if let Some(sym) = self.r.lookup(self.module, &s.name.name) {
+                if let Some(sym) = self.r.lookup_own(self.module, self.file, &s.name.name) {
                     if let Some(base) = self.r.symbol(sym).base {
                         for m in self.r.members_with_bases(base) {
                             if m.sort == crate::MemberSort::Field && !fields.contains(&m.name) {
@@ -718,7 +754,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 let (also, owner) = if i.inherent {
                     let named = match &i.self_ty.kind {
                         TypeKind::Path(p) if p.segments.len() == 1 => {
-                            self.r.lookup(self.module, &p.segments[0].name.name)
+                            self.r.lookup_own(self.module, self.file, &p.segments[0].name.name)
                         }
                         _ => None,
                     };
@@ -817,7 +853,7 @@ impl<'a, 'w> Walker<'a, 'w> {
 
     fn decl_by_name(&self, name: &str) -> Option<SymbolId> {
         self.r
-            .lookup(self.module, name)
+            .lookup_own(self.module, self.file, name)
             .or_else(|| self.unqualified.get(name).map(|(s, _)| *s))
             .or_else(|| self.r.names.get(&self.module).and_then(|n| n.picks.get(name)).copied())
             .or_else(|| match self.r.find_opened(self.module, &self.opened_modules(), name) {
@@ -1877,7 +1913,7 @@ impl<'a, 'w> Walker<'a, 'w> {
         if qualified && self.is_type_param(&name.name) {
             return Head::Local;
         }
-        if let Some(sym) = self.r.lookup(self.module, &name.name) {
+        if let Some(sym) = self.r.lookup_own(self.module, self.file, &name.name) {
             return Head::Symbol(sym);
         }
         if let Some((sym, idx)) = self.unqualified.get(&name.name).copied() {
@@ -1928,7 +1964,9 @@ impl<'a, 'w> Walker<'a, 'w> {
             }
             return;
         }
-        if self.is_local(&name.name) || self.r.lookup(self.module, &name.name).is_some() {
+        if self.is_local(&name.name)
+            || self.r.lookup_own(self.module, self.file, &name.name).is_some()
+        {
             return;
         }
         if let Some((sym, idx)) = self.unqualified.get(&name.name).copied() {
@@ -1978,28 +2016,14 @@ impl<'a, 'w> Walker<'a, 'w> {
             // for as many segments as it has (spec §15.2).
             if symbol.kind == crate::SymbolKind::Namespace {
                 match self.r.inner(current, &seg.name.name) {
+                    // A submodule of `std` has names of its own (spec §4).
+                    Some(id) if !self.check_item_visible(id, seg.name.span) => return,
                     Some(id) => {
                         current = id;
                         continue;
                     }
                     None => {
-                        let owner = symbol.name.clone();
-                        let names: Vec<String> =
-                            symbol.members.iter().map(|m| m.name.clone()).collect();
-                        let suggestion = closest(&seg.name.name, names.iter().map(String::as_str));
-                        let file = self.file;
-                        let mut d = Diagnostic::error(
-                            codes::NO_SUCH_MEMBER,
-                            format!("namespace `{owner}` has no `{}`", seg.name.name),
-                        )
-                        .at(
-                            file,
-                            seg.name.span,
-                            "not found in this namespace",
-                        );
-                        let at = crate::LeftOutIn::Namespace(current);
-                        d = self.left_out_or(d, at, &seg.name.name, suggestion);
-                        self.error(d);
+                        self.unknown_in_namespace(current, &seg.name.name, seg.name.span);
                         return;
                     }
                 }
@@ -2093,6 +2117,15 @@ impl<'a, 'w> Walker<'a, 'w> {
                     format!("`{owner}` has no member `{}`", seg.name.name),
                 )
                 .at(file, seg.name.span, "not found");
+                // As 0.6 had it (D-0283).
+                let std = symbol.module == self.ws.prelude;
+                if std && (owner.as_str(), seg.name.name.as_str()) == ("Process", "flush") {
+                    self.error(d.with_help(
+                        "it is `io::flush()` now, or `std::io::flush()` where `std` is not opened \
+                         (spec §14.4)",
+                    ));
+                    return;
+                }
                 let d = match self.r.cpp_path(current) {
                     Some(cpp) => {
                         let at = crate::LeftOutIn::Class(cpp.to_owned());
@@ -2150,6 +2183,19 @@ impl<'a, 'w> Walker<'a, 'w> {
         self.error(d);
     }
 
+    /// `ns::nothing`: a C++ namespace, or a submodule of `std`, has no such name.
+    fn unknown_in_namespace(&mut self, ns: SymbolId, name: &str, span: Span) {
+        let what = self.r.describe(ns);
+        let owner = &self.r.symbol(ns).name;
+        let names = self.r.symbol(ns).members.iter().map(|m| m.name.as_str());
+        let suggestion = closest(name, names);
+        let d =
+            Diagnostic::error(codes::NO_SUCH_MEMBER, format!("{what} `{owner}` has no `{name}`"))
+                .at(self.file, span, format!("not found in this {what}"));
+        let d = self.left_out_or(d, crate::LeftOutIn::Namespace(ns), name, suggestion);
+        self.error(d);
+    }
+
     fn unknown_member_of_module(&mut self, target: ModuleId, name: &str, span: Span) {
         let module_name = self.ws.module(target).name.clone();
         let candidates: Vec<String> =
@@ -2187,6 +2233,23 @@ impl<'a, 'w> Walker<'a, 'w> {
             (None, Some(s)) => d.did_you_mean(&s),
             (None, None) => d,
         }
+    }
+
+    /// How this file writes the public `name` of a submodule of `std`, where one has it.
+    fn in_submodule(&self, name: &str) -> Option<String> {
+        let mut held: Vec<SymbolId> = self.r.submodules.values().copied().collect();
+        held.sort();
+        held.dedup();
+        let ns = held.into_iter().find(|m| {
+            self.r.symbol(*m).members.iter().any(|x| x.name == name && x.vis == Vis::Public)
+        })?;
+        let own = &self.r.symbol(ns).name;
+        let std = self.ws.prelude;
+        if self.opened_modules().contains(&std) {
+            return Some(format!("{own}::{name}"));
+        }
+        let key = self.r.names.get(&self.module)?.deps.iter().find(|(_, m)| **m == std)?.0;
+        Some(format!("{key}::{own}::{name}"))
     }
 
     /// Report a leading segment that resolves to nothing.
@@ -2298,6 +2361,11 @@ impl<'a, 'w> Walker<'a, 'w> {
                      own takes raw memory from C, importing `malloc` and `free` from \
                      `stdlib.h` with a recipe (spec §14, §15.1)",
                 )
+            }
+            // `read_line()`, which is `io`'s (spec §14.4).
+            _ if self.in_submodule(&name.name).is_some() => {
+                let path = self.in_submodule(&name.name).unwrap_or_default();
+                d.with_help(format!("write `{path}` (spec §14.4)"))
             }
             _ if hidden_in.is_some() => d.with_help(format!(
                 "module `{}` has a `{}`, but it is not `pub`, so opening the dependency does \

@@ -1,0 +1,14 @@
+// Standard input and output, `runtime/files.c` (spec §14.4).
+
+/// One thread reads at a time, so a line is whole.
+extern fn input_hold()
+
+extern fn input_let_go()
+
+/// The next bytes, up to the end of a line if `line`: 0 at the end or on a failure, which `io_last_error` tells.
+extern fn input_read(buf: &mut []u8, line: bool) -> usize
+
+extern fn output_flush()
+
+/// All of `bytes` as they are, after what is held: false on a failure, which `io_last_error` tells.
+extern fn output_write(bytes: &[]u8) -> bool

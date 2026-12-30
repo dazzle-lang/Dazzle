@@ -1,0 +1,9 @@
+/// All that is left of what is typed or piped in, to the end, as text, which must be UTF-8
+/// (`IoError::InvalidData` otherwise). It waits for the end (spec §14.4).
+pub fn read_text() !-> String {
+    let bytes = read_bytes() or return
+    let text = str::from_utf8(bytes.as_slice()) or {
+        return error(IoError::InvalidData, "the input is not UTF-8 text")
+    }
+    return String(text)
+}

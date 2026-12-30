@@ -672,10 +672,7 @@ pub(crate) fn small_body(body: &Body) -> bool {
 /// What the profiler's report calls a body (T-0510): its Dazzle path, `json::Parser::object`,
 /// or `None` where it has none to give, and the C name stands in.
 fn profile_name(g: &Gen<'_>, owner: &BodyOwner) -> Option<String> {
-    let path = |s: SymbolId| {
-        let sym = g.res.symbol(s);
-        format!("{}::{}", g.ws.module(sym.module).name, sym.name)
-    };
+    let path = |s: SymbolId| g.path_of(s);
     Some(match owner {
         BodyOwner::Fn(s) => path(*s),
         BodyOwner::Method { owner, name } => format!("{}::{name}", path(*owner)),

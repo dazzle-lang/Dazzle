@@ -137,6 +137,10 @@ impl Query<'_> {
                     continue;
                 }
                 let mut it = item(file, d);
+                // By its path, as a header's of a C++ namespace is: `io::read_line`.
+                if let Some(of) = self.res.submodules.get(&file) {
+                    it.name = format!("{}::{}", self.res.symbol(*of).name, it.name);
+                }
                 // A trait's members and a type's variants are public as it is.
                 let all = own || d.kind == DeclKind::Trait;
                 for c in &d.children {

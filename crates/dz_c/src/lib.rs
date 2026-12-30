@@ -524,8 +524,7 @@ pub fn lower(
         entry
     } else {
         for &sym in &harnessed {
-            let symbol = res.symbol(sym);
-            let name = format!("{}::{}", ws.module(symbol.module).name, symbol.name);
+            let name = g.path_of(sym);
             if let Some(c) = g.fn_name(sym, &[]) {
                 harness.push((name, c));
             }
@@ -1494,6 +1493,26 @@ impl<'a> Gen<'a> {
     }
 
     /// A module's name as part of a C identifier.
+    /// The first part of a declaration's C name: its module's, and its submodule's in `std`
+    /// (spec §14.4).
+    fn home_c(&self, sym: SymbolId) -> String {
+        let s = self.res.symbol(sym);
+        match self.res.submodule_of(sym) {
+            Some(sub) => names::module(&format!(
+                "{}::{}",
+                self.ws.module(s.module).name,
+                self.res.symbol(sub).name
+            )),
+            None => self.module_c(s.module),
+        }
+    }
+
+    /// Its path from its module, `std::List`, `std::io::read_line`.
+    pub(crate) fn path_of(&self, sym: SymbolId) -> String {
+        let module = self.res.symbol(sym).module;
+        format!("{}::{}", self.ws.module(module).name, self.res.name_in_module(sym))
+    }
+
     fn module_c(&self, m: ModuleId) -> String {
         names::module(&self.ws.module(m).name)
     }
@@ -1587,7 +1606,7 @@ impl<'a> Gen<'a> {
                 return Some(s.name.clone());
             }
         }
-        let base = format!("{}__{}", self.module_c(s.module), names::item(&s.name));
+        let base = format!("{}__{}", self.home_c(sym), names::item(&s.name));
         if args.is_empty() {
             let owner = BodyOwner::Fn(sym);
             let body = self.hir.find(&owner)?;

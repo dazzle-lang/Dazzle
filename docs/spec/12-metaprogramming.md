@@ -567,7 +567,7 @@ then the values it names, and the compiler parses the literal where it is writte
 
 | Macro | Writes the text |
 |---|---|
-| `print!`, `println!` | to standard output; `println!` adds a line break. Into a pipe or a file it is held until much is written or the program ends: `Process::flush()` sends it out now (§14.4) |
+| `print!`, `println!` | to standard output; `println!` adds a line break. Into a pipe or a file it is held until much is written or the program ends: `io::flush()` sends it out now (§14.4) |
 | `eprint!`, `eprintln!` | to standard error, the same way, for diagnostics that must not mix with a program's output |
 | `format!` | into a new `String` |
 | `panic!` | as the message the program aborts with (§9.8) |

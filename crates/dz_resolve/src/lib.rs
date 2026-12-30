@@ -49,7 +49,8 @@ pub enum SymbolKind {
     Static,
     Macro,
     /// A C++ namespace, which holds the declarations written inside it: Dazzle reaches
-    /// them through it, `eng::ui::draw` (spec §15.2).
+    /// them through it, `eng::ui::draw` (spec §15.2). A submodule of `std` is one too, `io`
+    /// of `io::read_line` (spec §14.4).
     Namespace,
     /// A header's name for a function type, `c::AddProc` (spec §15.2; T-0094).
     TypeAlias,
@@ -274,8 +275,10 @@ pub struct Resolution {
     /// `rl::Vector2` in the file that imported it and has no other spelling (§3.3).
     pub file_module: HashMap<FileId, ModuleId>,
     /// What each C++ namespace symbol holds, by name — `eng::ui::draw` walks one link of
-    /// this per segment (spec §15.2).
+    /// this per segment (spec §15.2) — and each submodule of `std` (spec §14.4).
     pub inner: HashMap<(SymbolId, String), SymbolId>,
+    /// The submodule of `std` each of its files declares into, for a file of one (spec §14.4).
+    pub submodules: HashMap<FileId, SymbolId>,
     /// Every imported declaration by the C++ path it was imported under, so a type named
     /// in a signature — `::JPH::Body` — finds the symbol it belongs to wherever the
     /// namespaces put it (spec §15.2).
@@ -362,7 +365,38 @@ impl Resolution {
         self.names.get(&module)?.exported.get(name).copied()
     }
 
-    /// A name declared inside a C++ namespace (spec §15.2).
+    /// A name as `file` of `module` declares it or reaches it bare in its own module: of a
+    /// submodule of `std` first, for a file of one (spec §14.4).
+    pub fn lookup_own(&self, module: ModuleId, file: FileId, name: &str) -> Option<SymbolId> {
+        let nearer = self.submodules.get(&file).and_then(|m| self.inner(*m, name));
+        nearer.or_else(|| self.lookup(module, name))
+    }
+
+    /// The submodule of `std` that declares `sym`, if one does (spec §14.4).
+    pub fn submodule_of(&self, sym: SymbolId) -> Option<SymbolId> {
+        let s = self.symbol(sym);
+        self.submodules.get(&s.file).copied().filter(|m| *m != sym)
+    }
+
+    /// What `sym` is, for a message: a submodule of `std` is a module, though it is held as a C++
+    /// namespace is.
+    pub fn describe(&self, sym: SymbolId) -> &'static str {
+        if self.submodules.values().any(|m| *m == sym) {
+            return "module";
+        }
+        self.symbol(sym).kind.describe()
+    }
+
+    /// `sym`'s name under its module's: `List`, `io::read_line`.
+    pub fn name_in_module(&self, sym: SymbolId) -> String {
+        let name = &self.symbol(sym).name;
+        match self.submodule_of(sym) {
+            Some(m) => format!("{}::{name}", self.symbol(m).name),
+            None => name.clone(),
+        }
+    }
+
+    /// A name declared inside a C++ namespace (spec §15.2) or a submodule of `std`.
     pub fn inner(&self, ns: SymbolId, name: &str) -> Option<SymbolId> {
         self.inner.get(&(ns, name.to_owned())).copied()
     }
@@ -396,7 +430,7 @@ impl Resolution {
     /// opened dependencies. The two must agree, or the checker would type a name that
     /// resolution pointed elsewhere.
     pub fn lookup_in_file(&self, module: ModuleId, file: FileId, name: &str) -> Option<SymbolId> {
-        if let Some(id) = self.lookup(module, name) {
+        if let Some(id) = self.lookup_own(module, file, name) {
             return Some(id);
         }
         if let Some(id) = self.imports.get(&file).and_then(|i| i.unqualified.get(name)) {
@@ -479,10 +513,18 @@ impl Resolution {
         if module.and_then(|m| self.lookup_in_file(m, file, &s.name)) == Some(sym) {
             return vec![s.name.clone()];
         }
-        match self.module_spelling(file, s.module) {
-            Some(key) => vec![key, s.name.clone()],
-            None => vec![s.name.clone()],
+        let mut path: Vec<String> = Vec::new();
+        // A submodule of `std` is written before it, and `std` before that where it is closed.
+        let first = self.submodule_of(sym).unwrap_or(sym);
+        let bare = first != sym
+            && module.and_then(|m| self.lookup_in_file(m, file, &self.symbol(first).name))
+                == Some(first);
+        path.extend(self.module_spelling(file, s.module).filter(|_| !bare));
+        if first != sym {
+            path.push(self.symbol(first).name.clone());
         }
+        path.push(s.name.clone());
+        path
     }
 
     /// How `file` writes a module: the key or file alias it goes by, or failing that its
@@ -662,6 +704,7 @@ pub fn resolve_from(
         imports: HashMap::new(),
         file_module: HashMap::new(),
         inner: HashMap::new(),
+        submodules: HashMap::new(),
         foreign_cpp: HashMap::new(),
         foreign_path: HashMap::new(),
         foreign_decl: HashMap::new(),
@@ -687,7 +730,8 @@ pub fn resolve_from(
         }
         if let Some(module_files) = files.get(&module.id) {
             for pf in module_files {
-                collect_file(&mut r, &mut scope, module.id, pf);
+                let of = (module.id == ws.prelude).then(|| std_submodule(ws, pf.file)).flatten();
+                collect_file(&mut r, &mut scope, module.id, pf, of);
             }
         }
         r.scopes.insert(module.id, scope);
@@ -1180,8 +1224,52 @@ fn last_generic_is_pack(item: &Item) -> bool {
     generics.params.last().is_some_and(|p| p.is_pack)
 }
 
-fn collect_file(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId, pf: &ParsedFile) {
+/// The submodule of `std` that `file` is in, by where the file is (spec §14.4).
+fn std_submodule(ws: &Workspace, file: FileId) -> Option<&'static str> {
+    let at = ws.module(ws.prelude).embedded_files.iter().position(|f| *f == file)?;
+    dz_project::std_submodule(dz_project::STD_SOURCES.get(at)?.0)
+}
+
+/// The symbol of `std`'s submodule `name`, made by the first of its files. It holds what they
+/// declare as a C++ namespace does, and is a public name of `std` (spec §14.4).
+fn submodule(
+    r: &mut Resolution,
+    scope: &mut ModuleScope,
+    module: ModuleId,
+    file: FileId,
+    name: &str,
+) -> SymbolId {
+    if let Some(id) = scope.items.get(name) {
+        return *id;
+    }
+    let id = SymbolId(r.symbols.len() as u32);
+    r.symbols.push(Symbol {
+        name: name.to_owned(),
+        kind: SymbolKind::Namespace,
+        vis: Vis::Public,
+        module,
+        file,
+        span: Span::new(0, 0),
+        members: Vec::new(),
+        base: None,
+        packed: false,
+    });
+    scope.items.insert(name.to_owned(), id);
+    id
+}
+
+fn collect_file(
+    r: &mut Resolution,
+    scope: &mut ModuleScope,
+    module: ModuleId,
+    pf: &ParsedFile,
+    of: Option<&str>,
+) {
     r.file_module.insert(pf.file, module);
+    let of = of.map(|name| submodule(r, scope, module, pf.file, name));
+    if let Some(of) = of {
+        r.submodules.insert(pf.file, of);
+    }
     for item in &pf.ast.items {
         let Some((name, kind, members)) = describe_item(item) else { continue };
         let id = SymbolId(r.symbols.len() as u32);
@@ -1200,7 +1288,11 @@ fn collect_file(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId, p
             r.reviews.insert(id, text);
         }
 
-        if let Some(previous) = scope.items.get(&symbol.name).copied() {
+        let previous = match of {
+            Some(of) => r.inner(of, &symbol.name),
+            None => scope.items.get(&symbol.name).copied(),
+        };
+        if let Some(previous) = previous {
             let prev = &r.symbols[previous.0 as usize];
             let prev_span = prev.span;
             let prev_file = prev.file;
@@ -1226,7 +1318,24 @@ fn collect_file(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId, p
             continue;
         }
 
-        scope.items.insert(symbol.name.clone(), id);
+        match of {
+            Some(of) => {
+                r.inner.insert((of, symbol.name.clone()), id);
+                // What a dependent may name of it, which is what completion lists.
+                if symbol.vis == Vis::Public {
+                    r.symbols[of.0 as usize].members.push(MemberSymbol {
+                        name: symbol.name.clone(),
+                        sort: member_sort(kind),
+                        vis: Vis::Public,
+                        span: symbol.span,
+                        takes_self: false,
+                    });
+                }
+            }
+            None => {
+                scope.items.insert(symbol.name.clone(), id);
+            }
+        }
         r.symbols.push(symbol);
     }
 }

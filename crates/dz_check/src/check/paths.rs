@@ -318,7 +318,10 @@ impl Body<'_, '_> {
             // A bare type name in value position is only meaningful as a constructor
             // call, which `call` handles before reaching here.
             _ => {
-                let what = symbol_kind.describe_a();
+                let what = match symbol_kind {
+                    SymbolKind::Namespace => format!("a {}", self.cx.res.describe(sym)),
+                    _ => symbol_kind.describe_a(),
+                };
                 self.not_a_value(p, e.span, &what);
                 (Ty::Error, hir::ExprKind::Error)
             }
@@ -402,7 +405,9 @@ impl Body<'_, '_> {
                     "a value of it is one of its variants, `{shown}::{first}` (spec §7.4, §7.5)"
                 )
             }
-            _ => format!("`{shown}` is named where it is used: it holds no value of its own"),
+            _ => format!(
+                "`{shown}` holds no value of its own; what is in it is written `{shown}::name`"
+            ),
         };
         // `stat(…)`, which C has beside `struct stat` (spec §15.2, T-1191).
         let head = self.path_head(p).map(|(sym, _)| sym);

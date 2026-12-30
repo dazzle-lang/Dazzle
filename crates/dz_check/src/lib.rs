@@ -3412,10 +3412,7 @@ fn qualified_for(res: &Resolution, file: FileId, sym: SymbolId) -> String {
     if module == symbol.module || res.lookup_in_file(module, file, &name) == Some(sym) {
         return name;
     }
-    match res.module_spelling(file, symbol.module) {
-        Some(key) => format!("{key}::{name}"),
-        None => name,
-    }
+    res.spelling_in_file(file, sym).join("::")
 }
 
 fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
@@ -3882,10 +3879,14 @@ impl<'a> Ctx<'a> {
             },
             other => {
                 let name = self.res.symbol(sym).name.clone();
+                let what = match other {
+                    SymbolKind::Namespace => format!("a {}", self.res.describe(sym)),
+                    _ => other.describe_a(),
+                };
                 self.error(
                     codes::TYPE_MISMATCH,
                     span,
-                    format!("`{name}` is {} and cannot be used as a type", other.describe_a()),
+                    format!("`{name}` is {what} and cannot be used as a type"),
                     "not a type",
                 );
                 Ty::Error
@@ -3914,7 +3915,7 @@ impl<'a> Ctx<'a> {
             | ItemKind::MacroInvocation(_)
             | ItemKind::Error => return None,
         };
-        let sym = self.res.lookup(self.module, &name.name)?;
+        let sym = self.res.lookup_own(self.module, self.file, &name.name)?;
         if self.res.redefined.contains(&sym) {
             let first = self.res.symbol(sym);
             return (first.file == self.file && first.span == name.span).then_some(sym);

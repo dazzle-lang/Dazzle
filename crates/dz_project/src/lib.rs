@@ -2660,6 +2660,12 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/io/native.dz", include_str!("std/io/native.dz")),
     ("<std>/io/path.dz", include_str!("std/io/path.dz")),
     ("<std>/io/process.dz", include_str!("std/io/process.dz")),
+    ("<std>/modules/io/flush.dz", include_str!("std/modules/io/flush.dz")),
+    ("<std>/modules/io/native.dz", include_str!("std/modules/io/native.dz")),
+    ("<std>/modules/io/read_bytes.dz", include_str!("std/modules/io/read_bytes.dz")),
+    ("<std>/modules/io/read_line.dz", include_str!("std/modules/io/read_line.dz")),
+    ("<std>/modules/io/read_text.dz", include_str!("std/modules/io/read_text.dz")),
+    ("<std>/modules/io/write_bytes.dz", include_str!("std/modules/io/write_bytes.dz")),
     ("<std>/math/constants.dz", include_str!("std/math/constants.dz")),
     ("<std>/math/depth_range.dz", include_str!("std/math/depth_range.dz")),
     ("<std>/math/float.dz", include_str!("std/math/float.dz")),
@@ -2744,6 +2750,12 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
 /// One of `std`'s flags for the least level its log says (spec §12.9).
 fn log_flag(name: &str, doc: &str) -> FlagDecl {
     FlagDecl { name: name.to_owned(), span: Span::DUMMY, default: false, doc: Some(doc.to_owned()) }
+}
+
+/// The submodule of `std` a source file is in: `io` for `<std>/modules/io/read_line.dz`. The other
+/// folders only sort the files (spec §14.4).
+pub fn std_submodule(pseudo: &str) -> Option<&str> {
+    Some(pseudo.strip_prefix("<std>/modules/")?.split_once('/')?.0)
 }
 
 /// The text of the standard-library file shown at `pseudo`, if it is one.

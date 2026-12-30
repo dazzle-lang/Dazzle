@@ -15050,9 +15050,6 @@ body method Process::env -> String?
       local _1 value: &str
     return: !
       local _2 copy: String
-body method Process::flush -> void
-  block
-    call process_flush: void
 body method Process::exit -> void
   param _0 code: i32
   block
@@ -15073,13 +15070,282 @@ body fn process_env_done -> void
   param _0 value: &str
   block
     (empty)
-body fn process_flush -> void
-  block
-    (empty)
 body fn process_exit -> void
   param _0 code: i32
   block
     (empty)
+body fn flush -> void
+  block
+    call output_flush: void
+body fn input_hold -> void
+  block
+    (empty)
+body fn input_let_go -> void
+  block
+    (empty)
+body fn input_read -> usize
+  param _0 buf: &mut []u8
+  param _1 line: bool
+  block
+    (empty)
+body fn output_flush -> void
+  block
+    (empty)
+body fn output_write -> bool
+  param _0 bytes: &[]u8
+  block
+    (empty)
+body fn read_bytes !-> List<u8>
+  block
+    call output_flush: void
+    let _0 bytes: List<u8>
+      call-ctor List#0: List<u8>
+    let _1 piece: [4096]u8
+      (uninitialised)
+    call input_hold: void
+    while
+      bool true: bool
+      block
+        let _2 n: usize
+          call input_read: usize
+            slice: &mut []u8
+              local _1 piece: [4096]u8
+            bool false: bool
+        if: void
+          binary ==: bool
+            local _2 n: usize
+            int 0: usize
+          block
+            break: !
+        for _3 b
+          slice: &mut []u8
+            local _1 piece: [4096]u8
+            local _2 n: usize
+          block
+            call-method List::push: void
+              local _0 bytes: List<u8>
+              local _3 b: u8
+    call input_let_go: void
+    if: void
+      binary !=: bool
+        call io_last_error: u32
+        int 0: u32
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _4 arg·
+                    ref: &&str
+                      call io_last_reason: &str
+                  block
+                    let _6 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _6 text·: String
+                      binary +: usize
+                        int 23: usize
+                        len: usize
+                          deref: &str
+                            local _4 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str "cannot read the input: ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _4 arg·: &&str
+                    move: String
+                      local _6 text·: String
+              #2
+                intrinsic #location: SourceLocation
+    return: !
+      local _0 bytes: List<u8>
+body fn read_line -> String?
+  block
+    call output_flush: void
+    let _0 bytes: List<u8>
+      call-ctor List#0: List<u8>
+    let _1 piece: [256]u8
+      (uninitialised)
+    call input_hold: void
+    while
+      bool true: bool
+      block
+        let _2 n: usize
+          call input_read: usize
+            slice: &mut []u8
+              local _1 piece: [256]u8
+            bool true: bool
+        if: void
+          binary ==: bool
+            local _2 n: usize
+            int 0: usize
+          block
+            break: !
+        for _3 b
+          slice: &mut []u8
+            local _1 piece: [256]u8
+            local _2 n: usize
+          block
+            call-method List::push: void
+              local _0 bytes: List<u8>
+              local _3 b: u8
+        if: void
+          binary ==: bool
+            index: u8
+              local _1 piece: [256]u8
+              binary -: usize
+                local _2 n: usize
+                int 1: usize
+            int 10: u8
+          block
+            break: !
+    call input_let_go: void
+    if: void
+      call-method List::is_empty: bool
+        local _0 bytes: List<u8>
+      block
+        return: !
+          none: String?
+    if: void
+      binary ==: bool
+        deref: u8
+          call-method IndexMut::index_mut: &mut u8
+            local _0 bytes: List<u8>
+            binary -: usize
+              call-method List::len: usize
+                local _0 bytes: List<u8>
+              int 1: usize
+        int 10: u8
+      block
+        call-method List::truncate: void
+          local _0 bytes: List<u8>
+          binary -: usize
+            call-method List::len: usize
+              local _0 bytes: List<u8>
+            int 1: usize
+        if: void
+          binary &&: bool
+            unary !: bool
+              call-method List::is_empty: bool
+                local _0 bytes: List<u8>
+            binary ==: bool
+              deref: u8
+                call-method IndexMut::index_mut: &mut u8
+                  local _0 bytes: List<u8>
+                  binary -: usize
+                    call-method List::len: usize
+                      local _0 bytes: List<u8>
+                    int 1: usize
+              int 13: u8
+          block
+            call-method List::truncate: void
+              local _0 bytes: List<u8>
+              binary -: usize
+                call-method List::len: usize
+                  local _0 bytes: List<u8>
+                int 1: usize
+    if-let: void
+      builtin str_from_utf8: (&str)?
+        call-method List::as_slice: &[]u8
+          local _0 bytes: List<u8>
+      bind _4 text
+      block
+        return: !
+          call-ctor String#0: String
+            deref: &str
+              local _4 text: &&str
+    let _5 raw: &str
+      block-value: &str
+        block
+          cast: &str
+            call-method List::as_slice: &[]u8
+              local _0 bytes: List<u8>
+    let _6 out: String
+      call-ctor String#0: String
+    for _7 c
+      call-method Text::chars: Chars
+        local _5 raw: &str
+      block
+        call-method String::push: void
+          local _6 out: String
+          local _7 c: char
+    return: !
+      local _6 out: String
+body fn read_text !-> String
+  block
+    let _0 bytes: List<u8>
+      or: List<u8>
+        call read_bytes: !-> List<u8>
+        return: !
+    let _1 text: &str
+      or: &str
+        builtin str_from_utf8: (&str)?
+          call-method List::as_slice: &[]u8
+            local _0 bytes: List<u8>
+        clause _
+          block
+            return: !
+              builtin error: !-> !
+                struct-lit Error: Error
+                  #0
+                    cast: u32
+                      enum-variant IoError#3: IoError
+                  #1
+                    call-ctor String#0: String
+                      str "the input is not UTF-8 text": &str
+                  #2
+                    intrinsic #location: SourceLocation
+    return: !
+      call-ctor String#0: String
+        local _1 text: &str
+body fn write_bytes !-> void
+  param _0 bytes: &[]u8
+  block
+    if: void
+      unary !: bool
+        call output_write: bool
+          local _0 bytes: &[]u8
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _1 arg·
+                    ref: &&str
+                      call io_last_reason: &str
+                  block
+                    let _3 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _3 text·: String
+                      binary +: usize
+                        int 25: usize
+                        len: usize
+                          deref: &str
+                            local _1 arg·: &&str
+                    call-method String::push_str: void
+                      local _3 text·: String
+                      str "cannot write the output: ": &str
+                    call-method String::push_str: void
+                      local _3 text·: String
+                      deref: &str
+                        local _1 arg·: &&str
+                    move: String
+                      local _3 text·: String
+              #2
+                intrinsic #location: SourceLocation
 body const PI -> void
   block
     float 3.14159265358979: f32

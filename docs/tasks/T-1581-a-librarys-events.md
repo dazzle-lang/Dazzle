@@ -22,7 +22,7 @@ on tick<T>(state: &mut T) -> Flow { … }
 A program handles them by the library's name, `on sdl::frame(game: &mut Game) -> Flow { … }`, one handler for each, and the library's `on tick` is the program's. Where
 two libraries' events are handled and both bring one, the program writes its own and calls each, `sdl::tick(game)`; leaving it out is an error that names both and shows the code.
 
-Next, each on its own: SDL3's and raylib's bindings (T-1585), and `console::line` (T-0891).
+Next, each on its own: SDL3's and raylib's bindings (T-1585), and reading what is typed (T-1590), which got no events of its own (D-0282).
 
 ## Where the code is
 

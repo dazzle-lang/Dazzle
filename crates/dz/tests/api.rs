@@ -55,6 +55,15 @@ fn std_is_answered_from_anywhere() {
     assert!(one.contains("/// The whole file as text"), "{one}");
     assert_eq!(prints(&dir, &["api", "std::File::read_text"]), one);
 
+    // A module inside it, by its own name or its path (D-0283).
+    let io = prints(&dir, &["api", "io"]);
+    assert!(io.starts_with("std::io: "), "{io}");
+    assert!(io.contains("\npub fn read_line() -> String?  // The next line"), "{io}");
+    assert!(!io.contains("input_read"), "a private function: {io}");
+    assert_eq!(prints(&dir, &["api", "std::io"]), io);
+    let line = prints(&dir, &["api", "io::read_line"]);
+    assert!(line.starts_with("std::io::read_line "), "{line}");
+
     // A built-in type's methods are written in `impl`s and trait defaults.
     let text = prints(&dir, &["api", "str"]);
     assert!(text.contains("fn split_whitespace(&self) -> SplitWhitespace"), "{text}");

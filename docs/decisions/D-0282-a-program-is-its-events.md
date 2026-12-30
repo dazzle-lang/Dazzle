@@ -32,6 +32,10 @@ The user's calls, 2026-12-30, after several shapes were turned down.
 6. **A state the new code cannot use starts the program again**, and says why. Where a type of it changed, its fields are matched by
    name and type: a new one takes its default, and one that is gone is dropped (T-1583).
 
+**No events for a console** (the user, 2026-12-30: "I don't think we need console::line and console::init"). A console program is `on start`
+and `on tick`, which calls `io::read_line()`. Its new code waits for the line it is waiting for; events of a `console` library would
+have let it in at once, and be a second way to write the same program.
+
 Turned down before: a struct with a `Program` trait; events over statics; `fn main` beside events; `#[on_reload]`; a library's
 own `fn main`, which left a console program with no reload; and a `tick` that every program writes.
 

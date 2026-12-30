@@ -511,7 +511,7 @@ handles (§14.5).
 The standard library is **one module, `std`**, carried by the compiler as Dazzle source:
 the language's traits (`Drop`, `Clone`, `Reload`, `Eq`, `Ord`, the operators, `Iterate`, `Format`,
 `As`, `ImplicitAs`), its allocators, the containers, and the math, time, text, file and process
-types below. Its names are flat (`std::String`, `std::List`, `std::Vec2`), with one
+types below. Its types are flat (`std::String`, `std::List`, `std::Vec2`), with one
 declaration to a file, as any project may organise itself (§3.1). A module names it in its
 manifest like any dependency, and usually opens it (§3.2):
 
@@ -525,6 +525,12 @@ without the program naming them: a `for` over a `List` or a `println!` of a `Vec
 module that does not list `std`, which simply cannot write `List` or `Vec2` itself. Only what
 a program uses is instantiated and emitted, so a flat, always-present library costs a
 program nothing it does not call.
+
+**Functions that belong to no type are in a module inside `std`** (D-0283): `io`, below. Nothing
+is added to `dazzle.toml` for it. A module that opens `std` writes `io::read_line()`, and one that does
+not, `std::io::read_line()`; `import std::io::{ read_line }` names one of them bare in a file. A
+program's own `io`, a type, a dependency's key or anything else, is meant before it, and
+`std::io` still reaches it then. What a value can be of stays a type of `std`: a `File`, a `Path`, a `Thread`.
 
 The name `std` is reserved: a project named `std`, or a dependency key `std` with a `path`,
 is an error. (D-0057)
@@ -762,13 +768,45 @@ Every call that touches the disk is fallible (§9), and its error's `code` is an
 everywhere, including on Windows. (D-0068)
 
 **The process**: `Process::args()`, the command line as a `List<String>` with the program
-first, in UTF-8 on every platform; `Process::env(name)`, a variable as a `String?`;
-`Process::flush()`, which sends out what `print!` and `println!` hold (§12.9); and
+first, in UTF-8 on every platform; `Process::env(name)`, a variable as a `String?`; and
 `Process::exit(code)`, which flushes output and ends the program at once, without dropping
 what is still alive — an `on tick` that gives `.Stop` is the normal way to end (§3.1). It never comes back, so it
 may stand where a value is needed, `or Process::exit(1)`, and end a function that returns one. Where two threads end the
 program at once, by `Process::exit` or by coming to its end, the first decides the code and the
 other waits for the end.
+
+**What is typed, piped in and printed** is `io`'s (D-0283, T-1590):
+
+| Function | What it does |
+|---|---|
+| `io::read_line() -> String?` | waits for the next line and gives it without its end; `none` once there are no more |
+| `io::read_text() !-> String` | all that is left, as text; `InvalidData` where it is not UTF-8 |
+| `io::read_bytes() !-> List<u8>` | all that is left |
+| `io::write_bytes(bytes: &[]u8) !-> void` | writes bytes as they are, after what was printed: a picture, a packed file |
+| `io::flush()` | sends out what `print!` and `println!` hold (§12.9) |
+
+Text goes out with `print!`. On Windows that ends a line with `\r\n`, and `write_bytes` changes nothing. What reads
+first shows what the program has printed, so `print!("Name: ")` is a question. Text is UTF-8 everywhere, a
+Windows console's too. Files are not here: they are `File`'s. A program that keeps running reads in its `on tick`:
+
+```dz
+struct Todo {
+    pub items: List<String> = List<String>()
+}
+
+on start() -> Todo {
+    return Todo{}
+}
+
+on tick(todo: &mut Todo) -> Flow {
+    let text = io::read_line() or return .Stop
+    todo.items.push(text)
+    println!("{} to do", todo.items.len())
+    return .Continue
+}
+```
+
+`io::read_line()` keeps the tick waiting, and with it the new code of `dz dev reload` (§17.6): that goes in after the next line.
 
 ## 14.5 Handles: `Rc`, `Weak` and `Box`
 
