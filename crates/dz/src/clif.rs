@@ -214,10 +214,14 @@ fn build(
     }
     let started = Instant::now();
     let lines = args.line_directives;
-    let lowerer = Lowerer::new(analysis, dz_c::Mode::Program, optimized, lines, None)?;
+    let mut lowerer = Lowerer::new(analysis, dz_c::Mode::Program, optimized, lines, None)?;
+    lowerer.writes_c = false;
     let (whole, _) = lowerer.run(reusing, |lowered, reusing| match reusing {
-        Some(r) => r.records.store().map(|earlier| lowered.gathered(Some(earlier))),
-        None => Some(lowered.gathered(None)),
+        Some(r) => {
+            let earlier = r.records.store();
+            earlier.map(|earlier| lowered.gathered(Some(earlier), r.records.only_kept()))
+        }
+        None => Some(lowered.gathered(None, false)),
     });
     if !whole.diagnostics.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &whole.diagnostics);
@@ -253,7 +257,7 @@ fn build(
             "note: DZ_INCREMENTAL=verify: {} of {} functions are the last build's code",
             object.again, object.functions
         );
-        let again = compile(&lowerer.whole().gathered(None), None)?;
+        let again = compile(&lowerer.whole().gathered(None, false), None)?;
         if (&again.bytes, &again.foreign) != (&object.bytes, &object.foreign) {
             return Err(failed(
                 "DZ_INCREMENTAL=verify: compiling only what an edit reached made code a whole \

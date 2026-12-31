@@ -184,6 +184,17 @@ impl Pieces {
         }
     }
 
+    /// What [`Pieces::kept`] keeps of [`Pieces::hot`]: what the modules not lowered now have the
+    /// runtime told of, which lowering the others has to know.
+    pub fn kept_hot(&self, lowered: &HashSet<&str>) -> BTreeMap<String, String> {
+        if self.hot.is_empty() {
+            return BTreeMap::new();
+        }
+        let names = self.kept_names(lowered);
+        let kept = self.hot.iter().filter(|(n, _)| names.contains(n.as_str()));
+        kept.map(|(n, t)| (n.clone(), t.clone())).collect()
+    }
+
     /// What an earlier build's pieces hold of the modules not lowered now: the pieces their
     /// own functions reach, but a lowered module's own functions, which are lowered again, and
     /// what only those name. Not a function copied into its callers: a kept module above one
@@ -234,77 +245,54 @@ impl Pieces {
         self.reach(roots, &skip)
     }
 
-    /// What [`Pieces::kept`] keeps of [`Pieces::hot`]: what the modules not lowered now have the
-    /// runtime told of, which lowering the others has to know.
-    pub fn kept_hot(&self, lowered: &HashSet<&str>) -> BTreeMap<String, String> {
-        if self.hot.is_empty() {
-            return BTreeMap::new();
-        }
-        let names = self.kept_names(lowered);
-        let kept = self.hot.iter().filter(|(n, _)| names.contains(n.as_str()));
-        kept.map(|(n, t)| (n.clone(), t.clone())).collect()
-    }
-
-    /// For each of `stems`, the other modules, as their files' stems, whose instances that
-    /// module's own functions reach, through other instances and every other kind of piece
-    /// but another module's own functions (T-0650). An instance is its generic's module's
+    /// The modules, as their files' stems, whose own functions reach an instance of one of `moved`,
+    /// but each module's own, through other instances and every other kind of piece but another
+    /// module's own functions (T-0650). An instance is its generic's module's
     /// piece, but [`Pieces::kept`] keeps it for the modules that reach it, as it was written
     /// for them: where the generic's lines are reaches their C, and only theirs, so a line
     /// that moves in that module makes these modules lowered again, not every module above it.
     ///
-    /// A walk stops at any module's own function, whose module's roots it is, so what a piece
-    /// reaches is the same whichever module's walk comes to it: it is worked out once for
-    /// each piece the modules reach, a strongly connected component at a time, as instances
-    /// may call each other in a ring.
-    pub fn cites<'p>(&'p self, stems: &[&str]) -> Vec<Vec<String>> {
-        let reach = Reach { calls: true, ..Reach::of(self) };
-        let own = |n: &str| matches!(reach.known.get(n), Some((Some(f), _)) if !f.instance);
-        // The modules that have instances, each as a bit.
-        let mut modules: Vec<&str> = Vec::new();
-        let mut bit: FastMap<&str, usize> = FastMap::default();
-        for f in self.fns.values().filter(|f| f.instance) {
-            bit.entry(f.module.as_str()).or_insert_with(|| {
-                modules.push(f.module.as_str());
-                modules.len() - 1
-            });
-        }
-        let width = modules.len().div_ceil(64);
-        // The pieces a piece names that a walk goes on to.
-        let next = |n: &'p str| -> Vec<&'p str> {
-            let Some(&(f, other)) = reach.known.get(n) else { return Vec::new() };
-            let mut out: Vec<&'p str> = Vec::new();
-            if let Some(f) = f {
-                out.extend(f.words().filter_map(|w| reach.named(w)));
+    /// Walked back from those instances, a step at a time: each reads what every piece names, which is
+    /// written with it, on several cores. The walk goes no further than any module's own function,
+    /// whose module it has found.
+    pub fn citing(&self, moved: &HashSet<String>) -> HashSet<&str> {
+        let mut out: HashSet<&str> = HashSet::new();
+        // Each piece's name, the module whose own function it is, and what it names. A type's definition
+        // names types, and a location its file's literal, so neither is here.
+        let mut pieces: Vec<(&str, Option<&str>, &str)> = Vec::new();
+        for m in moved {
+            let of =
+                |(n, f): (&'_ String, &FnPiece)| (f.instance && f.module == *m).then(|| n.clone());
+            let mut found: FastSet<String> = self.fns.iter().filter_map(of).collect();
+            if found.is_empty() {
+                continue;
             }
-            if other {
-                out.extend(reach.other_words(n).iter().copied());
+            if pieces.is_empty() {
+                let own = |n: &String| self.fns.get(n).filter(|f| !f.instance).map(|f| &*f.module);
+                pieces.extend(self.fns.iter().map(|(n, f)| (&**n, own(n), &*f.words)));
+                pieces.extend(self.helpers.iter().map(|(n, h)| (&**n, own(n), &*h.words)));
+                pieces.extend(self.tables.iter().map(|(n, t)| (&**n, own(n), &**t)));
+                pieces.extend(self.natives.iter().map(|(n, t)| (&**n, own(n), &**t)));
             }
-            out.retain(|w| !own(w));
-            out
-        };
-        let mut sccs = Sccs::default();
-        let mut out = Vec::with_capacity(stems.len());
-        for &stem in stems {
-            let mut set = vec![0u64; width];
-            for root in (self.fns.iter()).filter(|(_, f)| !f.instance && f.module == stem) {
-                for w in next(root.0) {
-                    let c = sccs.visit(
-                        w,
-                        &next,
-                        &|n| self.fns.get(n).filter(|f| f.instance).map(|f| bit[f.module.as_str()]),
-                        width,
-                    );
-                    for (a, b) in set.iter_mut().zip(&sccs.sets[c]) {
-                        *a |= *b;
+            let mut seen = found.clone();
+            while !found.is_empty() {
+                let names =
+                    in_parallel(&pieces, |(_, _, words)| idents(words).any(|w| found.contains(w)));
+                let mut next = FastSet::default();
+                for (&(name, own, _), _) in pieces.iter().zip(names).filter(|(_, names)| *names) {
+                    match own {
+                        Some(module) => {
+                            out.extend((module != m).then_some(module));
+                        }
+                        None => {
+                            if seen.insert(name.to_owned()) {
+                                next.insert(name.to_owned());
+                            }
+                        }
                     }
                 }
+                found = next;
             }
-            let mut of: Vec<String> = (0..modules.len())
-                .filter(|&i| set[i / 64] & (1 << (i % 64)) != 0 && modules[i] != stem)
-                .map(|i| modules[i].to_owned())
-                .collect();
-            of.sort_unstable();
-            out.push(of);
         }
         out
     }
@@ -484,101 +472,6 @@ impl Pieces {
     }
 }
 
-/// [`Pieces::cites`]'s walk: Tarjan's strongly connected components over the pieces, each
-/// found the first time a walk comes to it, with the set of modules, as bits, whose
-/// instances it reaches. A component is finished before any that reaches it.
-#[derive(Default)]
-struct Sccs<'a> {
-    /// Each piece visited, by name: its number.
-    number: FastMap<&'a str, usize>,
-    /// Each piece's name, by number.
-    name: Vec<&'a str>,
-    low: Vec<usize>,
-    on_stack: Vec<bool>,
-    stack: Vec<usize>,
-    /// Each piece's component, once it is finished.
-    component: Vec<Option<usize>>,
-    next: Vec<Vec<&'a str>>,
-    /// Each component's set.
-    sets: Vec<Vec<u64>>,
-}
-
-impl<'a> Sccs<'a> {
-    /// Piece `n` visited: numbered, on the stack, with what it names.
-    fn enter(&mut self, n: &'a str, next: &dyn Fn(&'a str) -> Vec<&'a str>) -> usize {
-        let i = self.name.len();
-        self.number.insert(n, i);
-        self.name.push(n);
-        self.low.push(i);
-        self.on_stack.push(true);
-        self.stack.push(i);
-        self.component.push(None);
-        self.next.push(next(n));
-        i
-    }
-
-    /// The component of `start`, finished: visited now if it was not before.
-    fn visit(
-        &mut self,
-        start: &'a str,
-        next: &dyn Fn(&'a str) -> Vec<&'a str>,
-        bit: &dyn Fn(&'a str) -> Option<usize>,
-        width: usize,
-    ) -> usize {
-        if let Some(c) = self.number.get(start).and_then(|&n| self.component[n]) {
-            return c;
-        }
-        // Each frame: a piece, and how many of the pieces it names have been gone to.
-        let mut frames: Vec<(usize, usize)> = vec![(self.enter(start, next), 0)];
-        while let Some(&mut (v, ref mut k)) = frames.last_mut() {
-            if let Some(&w) = self.next[v].get(*k) {
-                *k += 1;
-                match self.number.get(w) {
-                    None => frames.push((self.enter(w, next), 0)),
-                    Some(&wi) if self.on_stack[wi] => self.low[v] = self.low[v].min(wi),
-                    Some(_) => {}
-                }
-                continue;
-            }
-            frames.pop();
-            if let Some(&(parent, _)) = frames.last() {
-                self.low[parent] = self.low[parent].min(self.low[v]);
-            }
-            if self.low[v] != v {
-                continue;
-            }
-            // `v` is the root of a component: its pieces are on the stack above it.
-            let c = self.sets.len();
-            let mut members = Vec::new();
-            while let Some(x) = self.stack.pop() {
-                self.on_stack[x] = false;
-                self.component[x] = Some(c);
-                members.push(x);
-                if x == v {
-                    break;
-                }
-            }
-            let mut set = vec![0u64; width];
-            for &x in &members {
-                if let Some(b) = bit(self.name[x]) {
-                    set[b / 64] |= 1 << (b % 64);
-                }
-                for w in &self.next[x] {
-                    if let Some(d) = self.number.get(w).and_then(|&wi| self.component[wi]) {
-                        if d != c {
-                            for (a, b) in set.iter_mut().zip(&self.sets[d]) {
-                                *a |= *b;
-                            }
-                        }
-                    }
-                }
-            }
-            self.sets.push(set);
-        }
-        self.component[self.number[start]].expect("a finished walk")
-    }
-}
-
 /// What [`Pieces::reach`] walks, found once for any number of walks: every name, with its
 /// function if it is one and whether another kind of piece has it, and each other piece's
 /// words, found the first time a walk comes to it.
@@ -586,9 +479,6 @@ struct Reach<'a> {
     pieces: &'a Pieces,
     known: FastMap<&'a str, (Option<&'a FnPiece>, bool)>,
     words: std::cell::RefCell<FastMap<&'a str, std::rc::Rc<Vec<&'a str>>>>,
-    /// Only the texts that can name a function are read: a helper's, a table's, a native's.
-    /// A type's definition names types, and a location its file's literal.
-    calls: bool,
 }
 
 impl<'a> Reach<'a> {
@@ -608,7 +498,7 @@ impl<'a> Reach<'a> {
         {
             known.entry(n).or_insert((None, true)).1 = true;
         }
-        Reach { pieces, known, words: Default::default(), calls: false }
+        Reach { pieces, known, words: Default::default() }
     }
 
     /// The piece a word of a text is of, by its own name.
@@ -628,13 +518,11 @@ impl<'a> Reach<'a> {
         }
         texts.extend(p.tables.get(n).map(String::as_str));
         texts.extend(p.natives.get(n).map(String::as_str));
-        if !self.calls {
-            if let Some(t) = p.types.get(n) {
-                texts.push(&t.def);
-                texts.extend(t.forward.as_deref());
-            }
-            texts.extend(p.locations.get(n).map(String::as_str));
+        if let Some(t) = p.types.get(n) {
+            texts.push(&t.def);
+            texts.extend(t.forward.as_deref());
         }
+        texts.extend(p.locations.get(n).map(String::as_str));
         let words: Vec<&'a str> =
             texts.iter().flat_map(|t| idents(t)).filter_map(|w| self.named(w)).collect();
         let words = std::rc::Rc::new(words);
@@ -1261,6 +1149,36 @@ mod tests {
         let text = p.to_text();
         assert_eq!(Pieces::from_text(&text), Some(p));
         assert_eq!(Pieces::from_text("fn x 1\n9\nshort\n"), None);
+    }
+
+    /// Through other instances and helpers, but through no module's own function.
+    #[test]
+    fn a_moved_instance_is_cited_by_the_modules_that_reach_it() {
+        let mut p = Pieces::default();
+        let mut put = |name: &str, module: &str, instance: bool, names: &str| {
+            let def = format!("void {name}(void) {{ {names}; }}");
+            let f = FnPiece::new(module.into(), false, String::new(), def, 0);
+            p.fns.insert(name.into(), FnPiece { instance, ..f });
+        };
+        put("g__pick", "g", true, "");
+        put("g__outer", "g", true, "g__pick");
+        put("g__own", "g", false, "g__pick");
+        put("direct__f", "direct", false, "g__pick");
+        put("through__f", "through", false, "g__outer");
+        put("dropped__f", "dropped", false, "dz_drop__T");
+        put("calls__f", "calls", false, "direct__f");
+        put("other__f", "other", false, "g__own");
+        let drop = "static void dz_drop__T(T* v) { g__pick(); }";
+        p.helpers.insert("dz_drop__T".into(), Helper::new(String::new(), drop.into(), true));
+        let citing = |moved: &str| {
+            let moved = HashSet::from([moved.to_owned()]);
+            let mut all: Vec<String> = p.citing(&moved).into_iter().map(str::to_owned).collect();
+            all.sort();
+            all
+        };
+        assert_eq!(citing("g"), ["direct", "dropped", "through"]);
+        // It has no instances.
+        assert!(citing("direct").is_empty());
     }
 
     #[test]

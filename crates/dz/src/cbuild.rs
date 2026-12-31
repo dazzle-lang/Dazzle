@@ -334,7 +334,7 @@ pub(crate) fn cmd_with(
     let mut timings = analysis.timings.clone();
     let reusing =
         records.as_ref().map(|r| Reusing { records: r, verify: reuse_mode == Some(true) });
-    let built = (backend.build)(&analysis, &c_dir, reusing, &mut timings);
+    let mut built = (backend.build)(&analysis, &c_dir, reusing, &mut timings);
     // How long it took is known when all of it is done.
     if let (Ok(b), Some(ready), false) = (&built, args.ready, args.timings) {
         if !carry(&b.exe, analysis.ws.as_ref().and_then(crate::fresh::carried)) {
@@ -342,7 +342,7 @@ pub(crate) fn cmd_with(
         }
         ready();
     }
-    if let Ok(b) = &built {
+    if let Ok(b) = &mut built {
         let started = Instant::now();
         if stamps {
             let mut warnings = if analysis.diags.is_empty() {
@@ -361,7 +361,10 @@ pub(crate) fn cmd_with(
             };
             if let Some(placements) = placements {
                 let store = (&b.store, b.layout.as_ref());
-                r.write(&analysis, placements, placed, store, &b.facts, b.reflects);
+                let written = r.write(&analysis, placements, placed, store, &b.facts, b.reflects);
+                if written.is_some() && args.ready.is_some() {
+                    r.remember(std::mem::take(&mut b.store));
+                }
             }
         }
         timings.lap("build stamp", started);
@@ -1662,6 +1665,10 @@ pub(crate) struct Lowerer<'a> {
     line_directives: bool,
     /// Where a profiled program writes its report.
     profile: Option<String>,
+    /// Whether what is lowered becomes C's files, or a backend's object ([`Records::kept_hot`]).
+    ///
+    /// [`Records::kept_hot`]: crate::reuse::Records::kept_hot
+    pub writes_c: bool,
     /// Every body placed, where what analysis placed was not enough ([`Built::placements`]).
     pub full: std::cell::OnceCell<dz_flow::placement::Placements>,
 }
@@ -1692,6 +1699,7 @@ impl<'a> Lowerer<'a> {
             optimize,
             line_directives,
             profile,
+            writes_c: true,
             full,
         })
     }
@@ -1784,7 +1792,8 @@ impl<'a> Lowerer<'a> {
                         .iter()
                         .map(|m| dz_c::module_stem(&self.ws.module(*m).name))
                         .collect();
-                    r.records.kept_hot(&stems.iter().map(String::as_str).collect())
+                    let stems = stems.iter().map(String::as_str).collect();
+                    r.records.kept_hot(&stems, !self.writes_c)
                 }
             };
             let lowered = kept_hot.map(|k| self.with(mono, Some(chosen), &k));

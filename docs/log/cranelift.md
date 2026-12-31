@@ -109,3 +109,9 @@ same time over all of `tests/run`, so nothing was given up. `dz dev` through C h
 The feature `cranelift` is on by default, so releases, CI and `cargo build` have it, and CI's own tests of everything else run debug builds through it
 wherever a user's would. The `dz` that the website's playground runs is without it, by its target and not by a flag, as a page has no machine code
 to run and nobody building it should need to know. A release's smoke test asks for a build by each backend and looks at which made it.
+
+## A reload keeps what it knew (T-1611; 2026-12-31)
+
+A reload of 50 modules went from about 400 to about 350 ms, by not doing again what the last one did: the compiler that stays has the last
+build's pieces in memory, walks what is kept once, asks who reaches a moved instance from that instance back, and makes the 15 thousand texts, places and trace names of
+such a program without reading them as C. Two guesses about where the time went were wrong, and timers in each step showed where it did go.

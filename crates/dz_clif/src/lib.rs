@@ -24,6 +24,7 @@ mod emit;
 mod foreign;
 mod kept;
 mod lower;
+mod plain;
 mod pp;
 mod program;
 mod read;

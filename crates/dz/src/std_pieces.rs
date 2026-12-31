@@ -97,11 +97,6 @@ impl StdPieces {
         self.facts.get()
     }
 
-    /// The same, looked at and left where they are.
-    pub fn look<T>(&self, at: impl FnOnce(&dz_c::Pieces) -> T) -> Option<T> {
-        self.pieces.borrow().as_ref().map(at)
-    }
-
     /// The pieces found, to put the files together from.
     pub fn take(&self) -> Option<dz_c::Pieces> {
         self.pieces.take()

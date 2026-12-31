@@ -26,6 +26,7 @@ use crate::data::{self, Const, Leaf, Target};
 use crate::debug::{self, Info, Notes};
 use crate::kept::{Ask, Asked, Code, Kept, Layouts};
 use crate::lower;
+use crate::plain::Plain;
 use crate::program::{Entity, Global, Owner, Program};
 use crate::read::Reader;
 use crate::token::{FastMap, Sym};
@@ -64,7 +65,7 @@ pub struct Emit<'p> {
     texts: FastMap<Rc<[u8]>, DataId>,
     /// Asked for and not yet made.
     todo: Vec<Sym>,
-    todo_data: Vec<Sym>,
+    todo_data: Vec<(Sym, Option<Plain<'p>>)>,
     /// Where each static of a thread's own is among them, and what each starts as.
     threads: FastMap<Sym, u64>,
     thread_size: u64,
@@ -353,9 +354,13 @@ impl<'p> Emit<'p> {
                 if let Some(func) = func {
                     let _ = send.send(func);
                 }
-            } else if let Some(s) = self.todo_data.pop() {
+            } else if let Some((s, plain)) = self.todo_data.pop() {
                 let name = self.prog.names.name(s).clone();
-                self.define(s).map_err(|r| r.within(&name))?;
+                match plain {
+                    Some(plain) => self.define_plain(s, plain),
+                    None => self.define(s),
+                }
+                .map_err(|r| r.within(&name))?;
             } else {
                 break;
             }
@@ -378,18 +383,27 @@ impl<'p> Emit<'p> {
         for a in asks {
             asked.push(match a {
                 Ask::Func(s) => {
-                    let Ok(has_body) = self.prog.has_body(s) else { return Ok(None) };
-                    Asked::Func(s, self.declared(s, has_body)?)
+                    let id = match self.ids.get(&s) {
+                        Some(id) => *id,
+                        None => {
+                            let Ok(has_body) = self.prog.has_body(s) else { return Ok(None) };
+                            self.declared(s, has_body)?
+                        }
+                    };
+                    Asked::Func(s, id)
                 }
                 // A static of the function's own is there only once the function is read.
-                Ask::Global(s) => match self.prog.entity(s) {
-                    Ok(Entity::Global(_)) => Asked::Global(s, self.global_of(s)?),
-                    _ => return Ok(None),
-                },
-                Ask::Text(bytes) => {
-                    let bytes: Rc<[u8]> = bytes.into();
-                    Asked::Text(bytes.clone(), self.literal(bytes)?)
+                Ask::Global(s) => {
+                    let id = match self.data.get(&s) {
+                        Some(id) => *id,
+                        None => match self.global_of(s) {
+                            Ok(id) => id,
+                            Err(_) => return Ok(None),
+                        },
+                    };
+                    Asked::Global(s, id)
                 }
+                Ask::Text(bytes) => Asked::Text(bytes.into(), self.literal(bytes)?),
                 Ask::Thread(s, at) => {
                     let Ok(Entity::Global(g)) = self.prog.entity(s) else { return Ok(None) };
                     if self.thread_place(s, &g)? != at {
@@ -514,6 +528,13 @@ impl<'p> Emit<'p> {
             return Ok(*d);
         }
         let name = self.prog.names.name(s).clone();
+        if let Some(plain) = self.prog.plain(s) {
+            let made = self.module.declare_data(&name, Linkage::Local, false, false);
+            let id = made.map_err(backend)?;
+            self.data.insert(s, id);
+            self.todo_data.push((s, Some(plain)));
+            return Ok(id);
+        }
         let Entity::Global(g) = self.prog.entity(s)? else {
             return Err(Refused::new(format!("`{name}` as a global")));
         };
@@ -521,7 +542,7 @@ impl<'p> Emit<'p> {
         let id = self.module.declare_data(&name, linkage, g.writable, false).map_err(backend)?;
         self.data.insert(s, id);
         if !g.external {
-            self.todo_data.push(s);
+            self.todo_data.push((s, None));
         }
         Ok(id)
     }
@@ -529,14 +550,14 @@ impl<'p> Emit<'p> {
     /// A string literal's bytes, and the zero after them.
     pub fn text(&mut self, n: u32) -> Result<DataId, Refused> {
         let text = self.prog.names.texts[n as usize].clone();
-        let id = self.literal(text.clone())?;
+        let id = self.literal(&text)?;
         self.ask(Asked::Text(text, id));
         Ok(id)
     }
 
     /// Those of `text`, once for all that are the same.
-    fn literal(&mut self, text: Rc<[u8]>) -> Result<DataId, Refused> {
-        if let Some(d) = self.texts.get(&text) {
+    fn literal(&mut self, text: &[u8]) -> Result<DataId, Refused> {
+        if let Some(d) = self.texts.get(text) {
             return Ok(*d);
         }
         let mut bytes = text.to_vec();
@@ -545,7 +566,7 @@ impl<'p> Emit<'p> {
         let mut d = DataDescription::new();
         d.define(bytes.into());
         self.module.define_data(id, &d).map_err(backend)?;
-        self.texts.insert(text, id);
+        self.texts.insert(text.into(), id);
         Ok(id)
     }
 
@@ -592,6 +613,37 @@ impl<'p> Emit<'p> {
     fn keep(&mut self, name: &str, d: &DataDescription) -> Result<(), Refused> {
         let id = self.module.declare_data(name, Linkage::Export, false, false).map_err(backend)?;
         self.module.define_data(id, d).map_err(backend)
+    }
+
+    /// The constant `s`, which is `plain`, as [`Emit::define`] makes it from its C.
+    fn define_plain(&mut self, s: Sym, plain: Plain<'p>) -> Result<(), Refused> {
+        let mut d = DataDescription::new();
+        let texts = match plain {
+            Plain::Text(text) => {
+                d.set_align(1);
+                d.define([text, &[0]].concat().into());
+                None
+            }
+            Plain::Location(names, [line, column]) => {
+                let mut bytes = vec![0; 24];
+                bytes[16..20].copy_from_slice(&line.to_le_bytes());
+                bytes[20..].copy_from_slice(&column.to_le_bytes());
+                d.define(bytes.into());
+                let [file, function] = names.map(|n| self.prog.names.sym(n));
+                Some([self.global_of(file)?, self.global_of(function)?])
+            }
+            Plain::Site([name, file]) => {
+                d.define(vec![0; 16].into());
+                Some([self.literal(name)?, self.literal(file)?])
+            }
+        };
+        for (at, id) in [0, 8].into_iter().zip(texts.into_iter().flatten()) {
+            d.set_align(8);
+            let v = self.module.declare_data_in_data(id, &mut d);
+            d.write_data_addr(at, v, 0);
+        }
+        let id = self.global_of(s)?;
+        self.module.define_data(id, &d).map_err(backend)
     }
 
     fn define(&mut self, s: Sym) -> Result<(), Refused> {

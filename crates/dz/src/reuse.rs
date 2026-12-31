@@ -71,6 +71,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
 
 use dz_project::{ModuleId, Workspace};
 use dz_resolve::ParsedFile;
@@ -120,9 +122,22 @@ pub struct Records {
     following: std::cell::RefCell<Option<HashSet<ModuleId>>>,
     /// The store, where [`Records::following`] read it, for [`Records::store`].
     stored: std::cell::RefCell<Option<dz_c::Pieces>>,
+    /// Whether [`Records::kept_hot`] left in `stored` only what is kept.
+    only_kept: std::cell::Cell<bool>,
     /// `std`'s pieces, for a build that would lower every module (T-1578).
     std: crate::std_pieces::StdPieces,
 }
+
+/// The store the last build of this process wrote, for the next one it makes (T-1611): to read a
+/// program's of 50 modules back is a tenth of a reload. It is that build's only while both files are
+/// as it left them, by size and time.
+struct Remembered {
+    path: PathBuf,
+    files: [(u64, SystemTime); 2],
+    pieces: dz_c::Pieces,
+}
+
+static REMEMBERED: Mutex<Option<Remembered>> = Mutex::new(None);
 
 /// Whether this build may reuse, and whether it also checks itself.
 pub fn mode() -> Option<bool> {
@@ -159,6 +174,7 @@ impl Records {
             interfaces: Default::default(),
             following: Default::default(),
             stored: Default::default(),
+            only_kept: Default::default(),
             std,
         }
     }
@@ -249,13 +265,8 @@ impl Records {
                     let stem = |m: &dz_project::Module| dz_c::module_stem(&m.name);
                     let moved: HashSet<String> =
                         moved.iter().map(|m| stem(ws.module(*m))).collect();
-                    let stems: Vec<String> = modules.iter().map(|m| stem(m)).collect();
-                    let stems: Vec<&str> = stems.iter().map(String::as_str).collect();
-                    for (m, cites) in modules.iter().zip(pieces.cites(&stems)) {
-                        if cites.iter().any(|c| moved.contains(c)) {
-                            out.insert(m.id);
-                        }
-                    }
+                    let citing = pieces.citing(&moved);
+                    out.extend(modules.iter().filter(|m| citing.contains(&*stem(m))).map(|m| m.id));
                     *self.stored.borrow_mut() = Some(pieces);
                 }
                 None => reached.extend(moved),
@@ -545,26 +556,69 @@ impl Records {
     /// read, and the whole program must be lowered. Read once: [`Records::following`] may
     /// have read it already.
     pub fn store(&self) -> Option<dz_c::Pieces> {
+        if let Some(read) = self.stored.borrow_mut().take() {
+            return Some(read);
+        }
         if self.keeps_only_std() {
             return self.std.take();
         }
-        if let Some(read) = self.stored.borrow_mut().take() {
-            return Some(read);
+        if let Some(pieces) = self.remembered() {
+            return Some(pieces);
         }
         let rest = dz_c::Pieces::from_text(&std::fs::read_to_string(self.store_path()).ok()?)?;
         Some(rest.overlaid(self.lowered_store()?))
     }
 
+    /// Keeps `store`, which this build has written, in memory for the next.
+    pub fn remember(&self, store: dz_c::Store) {
+        let made = store.rest.zip(self.stamps()).map(|(rest, files)| Remembered {
+            path: self.store_path(),
+            files,
+            pieces: rest.overlaid(store.lowered),
+        });
+        *REMEMBERED.lock().unwrap_or_else(|e| e.into_inner()) = made;
+    }
+
+    /// The store as [`Records::remember`] has it, given once.
+    fn remembered(&self) -> Option<dz_c::Pieces> {
+        let made = REMEMBERED.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+        (made.path == self.store_path() && Some(made.files) == self.stamps()).then_some(made.pieces)
+    }
+
+    /// The size and time of the store's two files.
+    fn stamps(&self) -> Option<[(u64, SystemTime); 2]> {
+        let of = |path: PathBuf| {
+            let meta = std::fs::metadata(path).ok()?;
+            Some((meta.len(), meta.modified().ok()?))
+        };
+        Some([of(self.store_path())?, of(self.lowered_path())?])
+    }
+
     /// What the store keeps of the modules not in `lowered` for the runtime to be told of, in a
-    /// program whose code can be swapped (`dz_c`'s `notes.rs`).
-    pub fn kept_hot(&self, lowered: &HashSet<&str>) -> Option<BTreeMap<String, String>> {
-        if self.keeps_only_std() {
-            return self.std.look(|p| p.kept_hot(lowered));
-        }
-        let store = self.store()?;
-        let kept = store.kept_hot(lowered);
+    /// program whose code can be swapped (`dz_c`'s `notes.rs`). With `only_kept` the store is no more than
+    /// what is kept from then on, so that it is walked once; not for a build that writes C, which
+    /// compares what it lowers with what the last one did.
+    pub fn kept_hot(
+        &self,
+        lowered: &HashSet<&str>,
+        only_kept: bool,
+    ) -> Option<BTreeMap<String, String>> {
+        let mut store = self.store()?;
+        let hot = if only_kept {
+            // One asked for again is of more modules, whose kept pieces are among those of fewer.
+            store = store.kept(lowered);
+            store.hot.clone()
+        } else {
+            store.kept_hot(lowered)
+        };
         *self.stored.borrow_mut() = Some(store);
-        Some(kept)
+        self.only_kept.set(only_kept);
+        Some(hot)
+    }
+
+    /// Whether [`Records::store`] is only what is kept of the modules not lowered.
+    pub fn only_kept(&self) -> bool {
+        self.only_kept.get()
     }
 
     /// The pieces the last build lowered, which a splice compares this build's with.

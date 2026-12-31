@@ -57,6 +57,7 @@ mod types;
 mod wrap;
 
 pub use layout::Layout;
+pub use lower::OUT_SUFFIX;
 pub use names::{foreign_field, is_temporary};
 pub use pieces::prelude;
 use pieces::Program;
@@ -114,6 +115,7 @@ pub struct Emitted {
 
 /// The pieces as the store keeps them (T-0424): those lowered, and the rest, which a build
 /// that put only its texts in leaves as the last build wrote them (`None`).
+#[derive(Default)]
 pub struct Store {
     pub rest: Option<Pieces>,
     pub lowered: Pieces,
@@ -862,9 +864,14 @@ impl Lowered {
 
     /// The program's pieces by name, with what `earlier`, the last build's, keeps of the modules
     /// not lowered now, and what the program has around them: [`put_together`] with no files.
-    pub fn gathered(self, earlier: Option<Pieces>) -> Gathered {
+    /// `kept` where that is all that `earlier` has ([`Pieces::kept`]).
+    pub fn gathered(self, earlier: Option<Pieces>, kept: bool) -> Gathered {
+        let pieces = match earlier {
+            Some(earlier) if kept => earlier.overlaid(self.fresh.clone()),
+            earlier => merged(&self.fresh, &self.stems, earlier),
+        };
         Gathered {
-            pieces: merged(&self.fresh, &self.stems, earlier),
+            pieces,
             program: self.program,
             diagnostics: self.diagnostics,
             facts: self.facts,

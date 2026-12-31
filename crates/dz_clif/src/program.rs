@@ -7,6 +7,7 @@ use std::rc::Rc;
 use dz_c::{Pieces, ProgramText};
 
 use crate::foreign::Foreign;
+use crate::plain::{self, Plain};
 use crate::pp::Macros;
 use crate::read::Reader;
 use crate::token::{FastMap, Names, Sym, Token};
@@ -381,16 +382,14 @@ impl<'p> Program<'p> {
         self.called.get(&s).copied().unwrap_or(s)
     }
 
-    /// The line with what a trace says of the function `name`, written before it.
-    fn site(&self, name: &str) -> Option<&'p str> {
-        let p = self.pieces;
-        let def = p.fns.get(name).map(|f| &f.def).or(p.helpers.get(name).map(|h| &h.def))?;
-        def.lines().find(|l| !l.starts_with(LINE)).filter(|l| l.starts_with(SITE))
+    /// The constant `s`, where it is one that needs no reading.
+    pub fn plain(&self, s: Sym) -> Option<Plain<'p>> {
+        plain::of(self.pieces, self.names.name(s))
     }
 
     /// What a trace calls the function `name`, `game::Player::hit`, where that is written as it is.
     pub fn traced(&self, name: &str) -> Option<&'p str> {
-        let said = self.site(name)?.split_once("= {\"")?.1.split_once('"')?.0;
+        let said = plain::site_line(self.pieces, name)?.split_once("= {\"")?.1.split_once('"')?.0;
         (!said.contains('\\')).then_some(said)
     }
 
@@ -438,7 +437,9 @@ impl<'p> Program<'p> {
             if let Some(t) = self.type_name(of)? {
                 self.complete(t)?;
             }
-        } else if let Some(site) = name.strip_prefix("dz_ts_").and_then(|of| self.site(of)) {
+        } else if let Some(site) =
+            name.strip_prefix("dz_ts_").and_then(|of| plain::site_line(self.pieces, of))
+        {
             self.unit(site)?;
         } else {
             self.foreign_entity(s)?;
