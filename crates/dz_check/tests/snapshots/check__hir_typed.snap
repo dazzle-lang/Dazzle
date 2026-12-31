@@ -2387,19 +2387,30 @@ body method HashMap::replace -> V?
   param _2 value: V
   param _3 loc: SourceLocation
   block
+    if: void
+      binary ==: bool
+        field #4: usize
+          local _0 self: HashMap<K, V>
+        int 0: usize
+      block
+        call-method HashMap::grow_to: void
+          local _0 self: HashMap<K, V>
+          int 1: usize
+          local _3 loc: SourceLocation
     let _4 h: u64
       call key_hash: u64
         ref: &K
           local _1 key: K
-    if-let: void
-      call-method HashMap::find: usize?
+    let (_5 slot, _6 found)
+      call-method HashMap::seek: (usize, bool)
         local _0 self: HashMap<K, V>
         ref: &K
           local _1 key: K
         local _4 h: u64
-      bind _5 slot
+    if: void
+      local _6 found: bool
       block
-        let _6 old: V
+        let _7 old: V
           block-value: V
             block
               builtin move_out: V
@@ -2417,7 +2428,7 @@ body method HashMap::replace -> V?
               move: V
                 local _2 value: V
         return: !
-          local _6 old: V
+          local _7 old: V
     let _: _
       call-method HashMap::place: usize
         local _0 self: HashMap<K, V>
@@ -2426,6 +2437,7 @@ body method HashMap::replace -> V?
         move: V
           local _2 value: V
         local _4 h: u64
+        local _5 slot: usize
         local _3 loc: SourceLocation
     return: !
       none: V?
@@ -2435,17 +2447,28 @@ body method HashMap::get_or_insert -> &mut V
   param _2 default: V
   param _3 loc: SourceLocation
   block
+    if: void
+      binary ==: bool
+        field #4: usize
+          local _0 self: HashMap<K, V>
+        int 0: usize
+      block
+        call-method HashMap::grow_to: void
+          local _0 self: HashMap<K, V>
+          int 1: usize
+          local _3 loc: SourceLocation
     let _4 h: u64
       call key_hash: u64
         ref: &K
           local _1 key: K
-    if-let: void
-      call-method HashMap::find: usize?
+    let (_5 slot, _6 found)
+      call-method HashMap::seek: (usize, bool)
         local _0 self: HashMap<K, V>
         ref: &K
           local _1 key: K
         local _4 h: u64
-      bind _5 slot
+    if: void
+      local _6 found: bool
       block
         return: !
           block-value: &mut V
@@ -2455,7 +2478,7 @@ body method HashMap::get_or_insert -> &mut V
                   field #2: own ^mut V
                     local _0 self: HashMap<K, V>
                   local _5 slot: usize
-    let _6 slot: usize
+    let _7 placed: usize
       call-method HashMap::place: usize
         local _0 self: HashMap<K, V>
         move: K
@@ -2463,6 +2486,7 @@ body method HashMap::get_or_insert -> &mut V
         move: V
           local _2 default: V
         local _4 h: u64
+        local _5 slot: usize
         local _3 loc: SourceLocation
     return: !
       block-value: &mut V
@@ -2471,7 +2495,7 @@ body method HashMap::get_or_insert -> &mut V
             index: V
               field #2: own ^mut V
                 local _0 self: HashMap<K, V>
-              local _6 slot: usize
+              local _7 placed: usize
 body method HashMap::get -> (&V)?
   param _0 self: HashMap<K, V>
   param _1 key: &K
@@ -3080,6 +3104,127 @@ body method HashMap::find -> usize?
             local _3 mask: usize
     return: !
       none: usize?
+body method HashMap::seek -> (usize, bool)
+  param _0 self: HashMap<K, V>
+  param _1 key: &K
+  param _2 h: u64
+  block
+    let _3 ctrl: own ^mut u8
+      field #0: own ^mut u8
+        local _0 self: HashMap<K, V>
+    let _4 keys: own ^mut K
+      field #1: own ^mut K
+        local _0 self: HashMap<K, V>
+    let _5 mask: usize
+      binary -: usize
+        field #4: usize
+          local _0 self: HashMap<K, V>
+        int 1: usize
+    let _6 tag: u8
+      call tag_of: u8
+        local _2 h: u64
+    let _7 at: usize
+      binary &: usize
+        cast: usize
+          local _2 h: u64
+        local _5 mask: usize
+    let _8 stride: usize
+      int 0: usize
+    let _9 free: usize
+      binary +: usize
+        local _5 mask: usize
+        int 1: usize
+    while (forever)
+      bool true: bool
+      block
+        let _10 group: u64
+          block-value: u64
+            block
+              call load_group: u64
+                local _3 ctrl: own ^mut u8
+                local _7 at: usize
+        let _11 hits: u64
+          call match_tag: u64
+            local _10 group: u64
+            local _6 tag: u8
+        while
+          binary !=: bool
+            local _11 hits: u64
+            int 0: u64
+          block
+            let _12 i: usize
+              binary &: usize
+                binary +: usize
+                  local _7 at: usize
+                  call first_byte: usize
+                    local _11 hits: u64
+                local _5 mask: usize
+            if: void
+              block-value: bool
+                block
+                  call-method Eq::eq: bool
+                    index: K
+                      local _4 keys: own ^mut K
+                      local _12 i: usize
+                    local _1 key: &K
+              block
+                return: !
+                  tuple: (usize, bool)
+                    local _12 i: usize
+                    bool true: bool
+            assign =
+              local _11 hits: u64
+              binary &: u64
+                local _11 hits: u64
+                binary -: u64
+                  local _11 hits: u64
+                  int 1: u64
+        let _13 open: u64
+          binary &: u64
+            local _10 group: u64
+            const CTRL_HIGH_BITS: u64
+        if: void
+          binary !=: bool
+            local _13 open: u64
+            int 0: u64
+          block
+            if: void
+              binary >: bool
+                local _9 free: usize
+                local _5 mask: usize
+              block
+                assign =
+                  local _9 free: usize
+                  binary &: usize
+                    binary +: usize
+                      local _7 at: usize
+                      call first_byte: usize
+                        local _13 open: u64
+                    local _5 mask: usize
+            if: void
+              binary !=: bool
+                call match_empty: u64
+                  local _10 group: u64
+                int 0: u64
+              block
+                return: !
+                  tuple: (usize, bool)
+                    local _9 free: usize
+                    bool false: bool
+        assign +=
+          local _8 stride: usize
+          const CTRL_GROUP: usize
+        assign =
+          local _7 at: usize
+          binary &: usize
+            binary +: usize
+              local _7 at: usize
+              local _8 stride: usize
+            local _5 mask: usize
+    return: !
+      tuple: (usize, bool)
+        local _9 free: usize
+        bool false: bool
 body method HashMap::free_slot -> usize
   param _0 self: HashMap<K, V>
   param _1 h: u64
@@ -3137,22 +3282,11 @@ body method HashMap::place -> usize
   param _1 key: K
   param _2 value: V
   param _3 h: u64
-  param _4 loc: SourceLocation
+  param _4 free: usize
+  param _5 loc: SourceLocation
   block
-    if: void
-      binary ==: bool
-        field #4: usize
-          local _0 self: HashMap<K, V>
-        int 0: usize
-      block
-        call-method HashMap::grow_to: void
-          local _0 self: HashMap<K, V>
-          int 1: usize
-          local _4 loc: SourceLocation
-    let _5 slot: usize
-      call-method HashMap::free_slot: usize
-        local _0 self: HashMap<K, V>
-        local _3 h: u64
+    let _6 slot: usize
+      local _4 free: usize
     if: void
       binary &&: bool
         binary ==: bool
@@ -3161,18 +3295,18 @@ body method HashMap::place -> usize
               index: u8
                 field #0: own ^mut u8
                   local _0 self: HashMap<K, V>
-                local _5 slot: usize
+                local _6 slot: usize
           const CTRL_EMPTY: u8
         binary ==: bool
           field #5: usize
             local _0 self: HashMap<K, V>
           int 0: usize
       block
-        let _6 usable: usize
+        let _7 usable: usize
           call usable_slots: usize
             field #4: usize
               local _0 self: HashMap<K, V>
-        let _7 wanted: usize
+        let _8 wanted: usize
           if: usize
             binary <=: bool
               binary +: usize
@@ -3180,7 +3314,7 @@ body method HashMap::place -> usize
                   local _0 self: HashMap<K, V>
                 int 1: usize
               binary /: usize
-                local _6 usable: usize
+                local _7 usable: usize
                 int 2: usize
             block
               binary +: usize
@@ -3191,14 +3325,14 @@ body method HashMap::place -> usize
               block-value: usize
                 block
                   binary +: usize
-                    local _6 usable: usize
+                    local _7 usable: usize
                     int 1: usize
         call-method HashMap::grow_to: void
           local _0 self: HashMap<K, V>
-          local _7 wanted: usize
-          local _4 loc: SourceLocation
+          local _8 wanted: usize
+          local _5 loc: SourceLocation
         assign =
-          local _5 slot: usize
+          local _6 slot: usize
           call-method HashMap::free_slot: usize
             local _0 self: HashMap<K, V>
             local _3 h: u64
@@ -3209,7 +3343,7 @@ body method HashMap::place -> usize
             index: u8
               field #0: own ^mut u8
                 local _0 self: HashMap<K, V>
-              local _5 slot: usize
+              local _6 slot: usize
         const CTRL_EMPTY: u8
       block
         assign -=
@@ -3218,26 +3352,26 @@ body method HashMap::place -> usize
           int 1: usize
     call-method HashMap::set_ctrl: void
       local _0 self: HashMap<K, V>
-      local _5 slot: usize
+      local _6 slot: usize
       call tag_of: u8
         local _3 h: u64
     call-method HashMap::show: void
       local _0 self: HashMap<K, V>
-      local _5 slot: usize
+      local _6 slot: usize
     block-value: void
       block
         builtin construct: void
           index: K
             field #1: own ^mut K
               local _0 self: HashMap<K, V>
-            local _5 slot: usize
+            local _6 slot: usize
           move: K
             local _1 key: K
         builtin construct: void
           index: V
             field #2: own ^mut V
               local _0 self: HashMap<K, V>
-            local _5 slot: usize
+            local _6 slot: usize
           move: V
             local _2 value: V
     assign +=
@@ -3245,7 +3379,7 @@ body method HashMap::place -> usize
         local _0 self: HashMap<K, V>
       int 1: usize
     return: !
-      local _5 slot: usize
+      local _6 slot: usize
 body method HashMap::set_ctrl -> void
   param _0 self: HashMap<K, V>
   param _1 i: usize
@@ -3551,66 +3685,155 @@ body method HashMap::grow_to -> void
         null: ^mut u8
       block
         return: !
-    for _15 i
-      range: usize..usize
-        int 0: i32
+    let _15 ctrl: own ^mut u8
+      field #0: own ^mut u8
+        local _0 self: HashMap<K, V>
+    let _16 keys: own ^mut K
+      field #1: own ^mut K
+        local _0 self: HashMap<K, V>
+    let _17 values: own ^mut V
+      field #2: own ^mut V
+        local _0 self: HashMap<K, V>
+    let _18 mask: usize
+      binary -: usize
+        local _6 slots: usize
+        int 1: usize
+    let _19 group_at: usize
+      int 0: usize
+    while
+      binary <: bool
+        local _19 group_at: usize
         local _14 old_slots: usize
       block
-        if: void
-          binary ==: bool
-            binary &: u8
-              block-value: u8
+        let _20 full: u64
+          binary &: u64
+            unary ~: u64
+              block-value: u64
                 block
-                  index: u8
+                  call load_group: u64
                     local _11 old_ctrl: ^mut u8
-                    local _15 i: usize
-              int 128: u8
-            int 0: u8
+                    local _19 group_at: usize
+            const CTRL_HIGH_BITS: u64
+        while
+          binary !=: bool
+            local _20 full: u64
+            int 0: u64
           block
-            let _16 h: u64
+            let _21 i: usize
+              binary +: usize
+                local _19 group_at: usize
+                call first_byte: usize
+                  local _20 full: u64
+            assign =
+              local _20 full: u64
+              binary &: u64
+                local _20 full: u64
+                binary -: u64
+                  local _20 full: u64
+                  int 1: u64
+            let _22 h: u64
               call key_hash: u64
                 block-value: &K
                   block
                     ref: &K
                       index: K
                         local _12 old_keys: ^mut K
-                        local _15 i: usize
-            let _17 slot: usize
-              call-method HashMap::free_slot: usize
-                local _0 self: HashMap<K, V>
-                local _16 h: u64
-            call-method HashMap::set_ctrl: void
-              local _0 self: HashMap<K, V>
-              local _17 slot: usize
+                        local _21 i: usize
+            let _23 at: usize
+              binary &: usize
+                cast: usize
+                  local _22 h: u64
+                local _18 mask: usize
+            let _24 stride: usize
+              int 0: usize
+            let _25 free: u64
+              binary &: u64
+                block-value: u64
+                  block
+                    call load_group: u64
+                      local _15 ctrl: own ^mut u8
+                      local _23 at: usize
+                const CTRL_HIGH_BITS: u64
+            while
+              binary ==: bool
+                local _25 free: u64
+                int 0: u64
+              block
+                assign +=
+                  local _24 stride: usize
+                  const CTRL_GROUP: usize
+                assign =
+                  local _23 at: usize
+                  binary &: usize
+                    binary +: usize
+                      local _23 at: usize
+                      local _24 stride: usize
+                    local _18 mask: usize
+                assign =
+                  local _25 free: u64
+                  binary &: u64
+                    block-value: u64
+                      block
+                        call load_group: u64
+                          local _15 ctrl: own ^mut u8
+                          local _23 at: usize
+                    const CTRL_HIGH_BITS: u64
+            let _26 slot: usize
+              binary &: usize
+                binary +: usize
+                  local _23 at: usize
+                  call first_byte: usize
+                    local _25 free: u64
+                local _18 mask: usize
+            let _27 tag: u8
               call tag_of: u8
-                local _16 h: u64
+                local _22 h: u64
+            block-value: void
+              block
+                assign =
+                  index: u8
+                    local _15 ctrl: own ^mut u8
+                    local _26 slot: usize
+                  local _27 tag: u8
+                assign =
+                  index: u8
+                    local _15 ctrl: own ^mut u8
+                    binary +: usize
+                      binary &: usize
+                        binary -: usize
+                          binary +: usize
+                            local _26 slot: usize
+                            local _6 slots: usize
+                          const CTRL_GROUP: usize
+                        local _18 mask: usize
+                      const CTRL_GROUP: usize
+                  local _27 tag: u8
             call-method HashMap::show: void
               local _0 self: HashMap<K, V>
-              local _17 slot: usize
+              local _26 slot: usize
             block-value: void
               block
                 if: void
                   type-query K::is_relocatable: bool
                   block
-                    let (_18 to, _19 from)
+                    let (_28 to, _29 from)
                       tuple: (^mut u8, ^u8)
                         cast: ^mut u8
-                          field #1: own ^mut K
-                            local _0 self: HashMap<K, V>
+                          local _16 keys: own ^mut K
                         cast: ^u8
                           local _12 old_keys: ^mut K
                     builtin memcpy: void
                       ref mut: &mut u8
                         index: u8
-                          local _18 to: ^mut u8
+                          local _28 to: ^mut u8
                           binary *: usize
-                            local _17 slot: usize
+                            local _26 slot: usize
                             type-query K::size: usize
                       ref: &u8
                         index: u8
-                          local _19 from: ^u8
+                          local _29 from: ^u8
                           binary *: usize
-                            local _15 i: usize
+                            local _21 i: usize
                             type-query K::size: usize
                       type-query K::size: usize
                   block
@@ -3618,35 +3841,33 @@ body method HashMap::grow_to -> void
                       block
                         builtin construct: void
                           index: K
-                            field #1: own ^mut K
-                              local _0 self: HashMap<K, V>
-                            local _17 slot: usize
+                            local _16 keys: own ^mut K
+                            local _26 slot: usize
                           builtin move_out: K
                             index: K
                               local _12 old_keys: ^mut K
-                              local _15 i: usize
+                              local _21 i: usize
                 if: void
                   type-query V::is_relocatable: bool
                   block
-                    let (_20 to, _21 from)
+                    let (_30 to, _31 from)
                       tuple: (^mut u8, ^u8)
                         cast: ^mut u8
-                          field #2: own ^mut V
-                            local _0 self: HashMap<K, V>
+                          local _17 values: own ^mut V
                         cast: ^u8
                           local _13 old_values: ^mut V
                     builtin memcpy: void
                       ref mut: &mut u8
                         index: u8
-                          local _20 to: ^mut u8
+                          local _30 to: ^mut u8
                           binary *: usize
-                            local _17 slot: usize
+                            local _26 slot: usize
                             type-query V::size: usize
                       ref: &u8
                         index: u8
-                          local _21 from: ^u8
+                          local _31 from: ^u8
                           binary *: usize
-                            local _15 i: usize
+                            local _21 i: usize
                             type-query V::size: usize
                       type-query V::size: usize
                   block
@@ -3654,13 +3875,15 @@ body method HashMap::grow_to -> void
                       block
                         builtin construct: void
                           index: V
-                            field #2: own ^mut V
-                              local _0 self: HashMap<K, V>
-                            local _17 slot: usize
+                            local _17 values: own ^mut V
+                            local _26 slot: usize
                           builtin move_out: V
                             index: V
                               local _13 old_values: ^mut V
-                              local _15 i: usize
+                              local _21 i: usize
+        assign +=
+          local _19 group_at: usize
+          const CTRL_GROUP: usize
     call-method Allocator::free: void
       local _7 a: &mut Allocator
       local _11 old_ctrl: ^mut u8
@@ -6216,6 +6439,32 @@ body method List::sort_by -> void
       ref: &ByFunction<T>
         struct-lit ByFunction: ByFunction<T>
       local _1 before: view fn(&T, &T) -> bool
+body method List::sort_digits -> bool
+  param _0 self: List<T>
+  block
+    if: void
+      binary <: bool
+        field #1: usize
+          local _0 self: List<T>
+        const RADIX_LEAST: usize
+      block
+        return: !
+          bool false: bool
+    let _1 flip: u64
+      or: u64
+        call radix_flip: u64?
+        return: !
+          bool false: bool
+    block-value: void
+      block
+        call radix_sort: void
+          field #0: own ^mut T
+            local _0 self: List<T>
+          field #1: usize
+            local _0 self: List<T>
+          local _1 flip: u64
+    return: !
+      bool true: bool
 body method List::sort_in -> void
   param _0 self: List<T>
   param _1 order: &O
@@ -9006,6 +9255,903 @@ body impl#45 method index_mut -> &mut T
               field #0: own ^mut T
                 local _0 self: List<T>
               local _1 i: usize
+body const RADIX_LEAST -> void
+  block
+    int 48: usize
+body const RADIX_BUFFER -> void
+  block
+    int 1024: usize
+body const RADIX_INSERTION -> void
+  block
+    int 16: usize
+body const RADIX_SPLIT_BITS -> void
+  block
+    int 8: u32
+body fn radix_flip -> u64?
+  block
+    if: void
+      binary ||: bool
+        binary ||: bool
+          binary <: bool
+            type-query usize::size: usize
+            int 8: usize
+          binary <: bool
+            type-query T::size: usize
+            int 4: usize
+        unary !: bool
+          type-query T::compared_by_bytes: bool
+      block
+        return: !
+          none: u64?
+    if: void
+      binary ||: bool
+        binary ||: bool
+          binary ==: bool
+            type-query T::name: &str
+            str "i32": &str
+          binary ==: bool
+            type-query T::name: &str
+            str "i64": &str
+        binary ==: bool
+          type-query T::name: &str
+          str "isize": &str
+      block
+        return: !
+          binary <<: u64
+            int 1: u64
+            cast: u64
+              binary -: usize
+                binary *: usize
+                  type-query T::size: usize
+                  int 8: usize
+                int 1: usize
+    return: !
+      int 0: u64
+body fn radix_key -> u64
+  param _0 data: ^mut T
+  param _1 i: usize
+  param _2 flip: u64
+  block
+    return: !
+      block-value: u64
+        block
+          if: u64
+            binary ==: bool
+              type-query T::size: usize
+              int 4: usize
+            block
+              binary ^^: u64
+                cast: u64
+                  index: u32
+                    cast: ^u32
+                      local _0 data: ^mut T
+                    local _1 i: usize
+                local _2 flip: u64
+            block
+              block-value: u64
+                block
+                  binary ^^: u64
+                    index: u64
+                      cast: ^u64
+                        local _0 data: ^mut T
+                      local _1 i: usize
+                    local _2 flip: u64
+body fn radix_put -> void
+  param _0 data: ^mut T
+  param _1 i: usize
+  param _2 key: u64
+  param _3 flip: u64
+  block
+    block-value: void
+      block
+        if: void
+          binary ==: bool
+            type-query T::size: usize
+            int 4: usize
+          block
+            assign =
+              index: u32
+                cast: ^mut u32
+                  local _0 data: ^mut T
+                local _1 i: usize
+              cast: u32
+                binary ^^: u64
+                  local _2 key: u64
+                  local _3 flip: u64
+          block
+            block-value: void
+              block
+                assign =
+                  index: u64
+                    cast: ^mut u64
+                      local _0 data: ^mut T
+                    local _1 i: usize
+                  binary ^^: u64
+                    local _2 key: u64
+                    local _3 flip: u64
+body fn radix_sort -> void
+  param _0 data: ^mut T
+  param _1 n: usize
+  param _2 flip: u64
+  block
+    let _3 buffer: [1024]u64
+      (uninitialised)
+    let _4 at: ^mut u64
+      ref mut: &mut u64
+        index: u64
+          local _3 buffer: [1024]u64
+          int 0: usize
+    block-value: void
+      block
+        call radix_part: void
+          local _0 data: ^mut T
+          local _1 n: usize
+          local _2 flip: u64
+          cast: ^mut T
+            local _4 at: ^mut u64
+body fn radix_some -> void
+  param _0 data: ^mut T
+  param _1 n: usize
+  param _2 flip: u64
+  param _3 buffer: ^mut T
+  block
+    block-value: void
+      block
+        if: void
+          binary <=: bool
+            local _1 n: usize
+            const RADIX_INSERTION: usize
+          block
+            call radix_insertion: void
+              local _0 data: ^mut T
+              local _1 n: usize
+              local _2 flip: u64
+          block
+            block-value: void
+              block
+                call radix_part: void
+                  local _0 data: ^mut T
+                  local _1 n: usize
+                  local _2 flip: u64
+                  local _3 buffer: ^mut T
+body fn radix_part -> void
+  param _0 data: ^mut T
+  param _1 n: usize
+  param _2 flip: u64
+  param _3 buffer: ^mut T
+  block
+    let _4 first: u64
+      block-value: u64
+        block
+          call radix_key: u64
+            local _0 data: ^mut T
+            int 0: usize
+            local _2 flip: u64
+    let _5 differ: u64
+      int 0: u64
+    let _6 before: u64
+      local _4 first: u64
+    let _7 falls: u64
+      int 0: u64
+    for _8 i
+      range: usize..usize
+        int 1: i32
+        local _1 n: usize
+      block
+        let _9 key: u64
+          block-value: u64
+            block
+              call radix_key: u64
+                local _0 data: ^mut T
+                local _8 i: usize
+                local _2 flip: u64
+        assign =
+          local _5 differ: u64
+          binary |: u64
+            local _5 differ: u64
+            binary ^^: u64
+              local _9 key: u64
+              local _4 first: u64
+        assign =
+          local _7 falls: u64
+          binary |: u64
+            local _7 falls: u64
+            cast: u64
+              binary <: bool
+                local _9 key: u64
+                local _6 before: u64
+        assign =
+          local _6 before: u64
+          local _9 key: u64
+    if: void
+      binary ==: bool
+        local _7 falls: u64
+        int 0: u64
+      block
+        return: !
+    let _10 top: u32
+      binary -: u32
+        int 64: u32
+        call-method Integer::leading_zeros: u32
+          local _5 differ: u64
+    if: void
+      binary &&: bool
+        binary <=: bool
+          local _10 top: u32
+          const RADIX_SPLIT_BITS: u32
+        binary >=: bool
+          local _1 n: usize
+          binary <<: usize
+            int 1: usize
+            cast: usize
+              local _10 top: u32
+      block
+        block-value: void
+          block
+            call radix_count: void
+              local _0 data: ^mut T
+              local _1 n: usize
+              local _2 flip: u64
+              binary <<: u64
+                binary >>: u64
+                  local _4 first: u64
+                  cast: u64
+                    local _10 top: u32
+                cast: u64
+                  local _10 top: u32
+              local _10 top: u32
+        return: !
+    if: void
+      binary <=: bool
+        local _1 n: usize
+        const RADIX_BUFFER: usize
+      block
+        block-value: void
+          block
+            call radix_through_buffer: void
+              local _0 data: ^mut T
+              local _1 n: usize
+              local _2 flip: u64
+              local _3 buffer: ^mut T
+              local _10 top: u32
+      block
+        block-value: void
+          block
+            let _11 size: u32
+              binary -: u32
+                int 63: u32
+                call-method Integer::leading_zeros: u32
+                  cast: u64
+                    local _1 n: usize
+            let _12 wanted: u32
+              if: u32
+                binary <: bool
+                  local _11 size: u32
+                  int 14: u32
+                block
+                  int 6: u32
+                block
+                  block-value: u32
+                    block
+                      const RADIX_SPLIT_BITS: u32
+            let _13 bits: u32
+              call least: u32
+                local _12 wanted: u32
+                local _10 top: u32
+            block-value: void
+              block
+                call radix_in_place: void
+                  local _0 data: ^mut T
+                  local _1 n: usize
+                  local _2 flip: u64
+                  local _3 buffer: ^mut T
+                  binary -: u32
+                    local _10 top: u32
+                    local _13 bits: u32
+                  local _13 bits: u32
+body fn radix_count -> void
+  param _0 data: ^mut T
+  param _1 n: usize
+  param _2 flip: u64
+  param _3 rest: u64
+  param _4 bits: u32
+  block
+    let _5 digits: usize
+      binary <<: usize
+        int 1: usize
+        cast: usize
+          local _4 bits: u32
+    let _6 mask: u64
+      cast: u64
+        binary -: usize
+          local _5 digits: usize
+          int 1: usize
+    let _7 counts: [256]usize
+      (uninitialised)
+    let _8 count: ^mut usize
+      ref mut: &mut usize
+        index: usize
+          local _7 counts: [256]usize
+          int 0: usize
+    block-value: void
+      block
+        for _9 i
+          range: usize..usize
+            int 0: i32
+            local _1 n: usize
+          block
+            assign +=
+              index: usize
+                local _8 count: ^mut usize
+                cast: usize
+                  binary &: u64
+                    call radix_key: u64
+                      local _0 data: ^mut T
+                      local _9 i: usize
+                      local _2 flip: u64
+                    local _6 mask: u64
+              int 1: usize
+        let _10 at: usize
+          int 0: usize
+        for _11 d
+          range: usize..usize
+            int 0: i32
+            local _5 digits: usize
+          block
+            let _12 end: usize
+              binary +: usize
+                local _10 at: usize
+                index: usize
+                  local _8 count: ^mut usize
+                  local _11 d: usize
+            for _13 i
+              range: usize..usize
+                local _10 at: usize
+                local _12 end: usize
+              block
+                call radix_put: void
+                  local _0 data: ^mut T
+                  local _13 i: usize
+                  binary |: u64
+                    local _3 rest: u64
+                    cast: u64
+                      local _11 d: usize
+                  local _2 flip: u64
+            assign =
+              local _10 at: usize
+              local _12 end: usize
+body fn least -> u32
+  param _0 a: u32
+  param _1 b: u32
+  block
+    return: !
+      if: u32
+        binary <: bool
+          local _0 a: u32
+          local _1 b: u32
+        block
+          local _0 a: u32
+        block
+          block-value: u32
+            block
+              local _1 b: u32
+body fn radix_through_buffer -> void
+  param _0 data: ^mut T
+  param _1 n: usize
+  param _2 flip: u64
+  param _3 buffer: ^mut T
+  param _4 top: u32
+  block
+    let _5 size: u32
+      binary -: u32
+        int 64: u32
+        call-method Integer::leading_zeros: u32
+          cast: u64
+            local _1 n: usize
+    let _6 bits: u32
+      call least: u32
+        call least: u32
+          local _5 size: u32
+          const RADIX_SPLIT_BITS: u32
+        binary /: u32
+          binary +: u32
+            local _4 top: u32
+            int 1: u32
+          int 2: u32
+    let _7 digits: usize
+      binary <<: usize
+        int 1: usize
+        cast: usize
+          local _6 bits: u32
+    let _8 mask: u64
+      cast: u64
+        binary -: usize
+          local _7 digits: usize
+          int 1: usize
+    let _9 high: u64
+      cast: u64
+        binary -: u32
+          local _4 top: u32
+          local _6 bits: u32
+    let _10 low: u64
+      if: u64
+        binary >: bool
+          local _4 top: u32
+          binary *: u32
+            int 2: u32
+            local _6 bits: u32
+        block
+          binary -: u64
+            local _9 high: u64
+            cast: u64
+              local _6 bits: u32
+        block
+          block-value: u64
+            block
+              int 0: u64
+    let _11 low_places: [256]u16
+      (uninitialised)
+    let _12 high_places: [256]u16
+      (uninitialised)
+    let _13 low_at: ^mut u16
+      ref mut: &mut u16
+        index: u16
+          local _11 low_places: [256]u16
+          int 0: usize
+    let _14 high_at: ^mut u16
+      ref mut: &mut u16
+        index: u16
+          local _12 high_places: [256]u16
+          int 0: usize
+    block-value: void
+      block
+        for _15 i
+          range: usize..usize
+            int 0: i32
+            local _1 n: usize
+          block
+            let _16 key: u64
+              call radix_key: u64
+                local _0 data: ^mut T
+                local _15 i: usize
+                local _2 flip: u64
+            assign +=
+              index: u16
+                local _13 low_at: ^mut u16
+                cast: usize
+                  binary &: u64
+                    binary >>: u64
+                      local _16 key: u64
+                      local _10 low: u64
+                    local _8 mask: u64
+              int 1: u16
+            assign +=
+              index: u16
+                local _14 high_at: ^mut u16
+                cast: usize
+                  binary &: u64
+                    binary >>: u64
+                      local _16 key: u64
+                      local _9 high: u64
+                    local _8 mask: u64
+              int 1: u16
+        let _17 lows: u16
+          int 0: u16
+        let _18 highs: u16
+          int 0: u16
+        for _19 d
+          range: usize..usize
+            int 0: i32
+            local _7 digits: usize
+          block
+            let (_20 l, _21 h)
+              tuple: (u16, u16)
+                index: u16
+                  local _13 low_at: ^mut u16
+                  local _19 d: usize
+                index: u16
+                  local _14 high_at: ^mut u16
+                  local _19 d: usize
+            assign =
+              index: u16
+                local _13 low_at: ^mut u16
+                local _19 d: usize
+              local _17 lows: u16
+            assign =
+              index: u16
+                local _14 high_at: ^mut u16
+                local _19 d: usize
+              local _18 highs: u16
+            assign +=
+              local _17 lows: u16
+              local _20 l: u16
+            assign +=
+              local _18 highs: u16
+              local _21 h: u16
+        for _22 i
+          range: usize..usize
+            int 0: i32
+            local _1 n: usize
+          block
+            let _23 key: u64
+              call radix_key: u64
+                local _0 data: ^mut T
+                local _22 i: usize
+                local _2 flip: u64
+            let _24 d: usize
+              cast: usize
+                binary &: u64
+                  binary >>: u64
+                    local _23 key: u64
+                    local _10 low: u64
+                  local _8 mask: u64
+            let _25 to: u16
+              index: u16
+                local _13 low_at: ^mut u16
+                local _24 d: usize
+            assign =
+              index: u16
+                local _13 low_at: ^mut u16
+                local _24 d: usize
+              binary +: u16
+                local _25 to: u16
+                int 1: u16
+            call radix_put: void
+              local _3 buffer: ^mut T
+              cast: usize
+                local _25 to: u16
+              local _23 key: u64
+              local _2 flip: u64
+        for _26 i
+          range: usize..usize
+            int 0: i32
+            local _1 n: usize
+          block
+            let _27 key: u64
+              call radix_key: u64
+                local _3 buffer: ^mut T
+                local _26 i: usize
+                local _2 flip: u64
+            let _28 d: usize
+              cast: usize
+                binary &: u64
+                  binary >>: u64
+                    local _27 key: u64
+                    local _9 high: u64
+                  local _8 mask: u64
+            let _29 to: u16
+              index: u16
+                local _14 high_at: ^mut u16
+                local _28 d: usize
+            assign =
+              index: u16
+                local _14 high_at: ^mut u16
+                local _28 d: usize
+              binary +: u16
+                local _29 to: u16
+                int 1: u16
+            call radix_put: void
+              local _0 data: ^mut T
+              cast: usize
+                local _29 to: u16
+              local _27 key: u64
+              local _2 flip: u64
+        if: void
+          binary ==: bool
+            local _10 low: u64
+            int 0: u64
+          block
+            return: !
+        let _30 from: usize
+          int 0: usize
+        let _31 part: u64
+          binary >>: u64
+            call radix_key: u64
+              local _0 data: ^mut T
+              int 0: usize
+              local _2 flip: u64
+            local _10 low: u64
+        for _32 i
+          range: usize..usize
+            int 1: i32
+            local _1 n: usize
+          block
+            let _33 next: u64
+              binary >>: u64
+                call radix_key: u64
+                  local _0 data: ^mut T
+                  local _32 i: usize
+                  local _2 flip: u64
+                local _10 low: u64
+            if: void
+              binary !=: bool
+                local _33 next: u64
+                local _31 part: u64
+              block
+                if: void
+                  binary >: bool
+                    binary -: usize
+                      local _32 i: usize
+                      local _30 from: usize
+                    int 1: usize
+                  block
+                    call radix_some: void
+                      ref mut: &mut T
+                        index: T
+                          local _0 data: ^mut T
+                          local _30 from: usize
+                      binary -: usize
+                        local _32 i: usize
+                        local _30 from: usize
+                      local _2 flip: u64
+                      local _3 buffer: ^mut T
+                assign =
+                  local _30 from: usize
+                  local _32 i: usize
+                assign =
+                  local _31 part: u64
+                  local _33 next: u64
+        if: void
+          binary >: bool
+            binary -: usize
+              local _1 n: usize
+              local _30 from: usize
+            int 1: usize
+          block
+            call radix_some: void
+              ref mut: &mut T
+                index: T
+                  local _0 data: ^mut T
+                  local _30 from: usize
+              binary -: usize
+                local _1 n: usize
+                local _30 from: usize
+              local _2 flip: u64
+              local _3 buffer: ^mut T
+body fn radix_in_place -> void
+  param _0 data: ^mut T
+  param _1 n: usize
+  param _2 flip: u64
+  param _3 buffer: ^mut T
+  param _4 shift: u32
+  param _5 bits: u32
+  block
+    let _6 digits: usize
+      binary <<: usize
+        int 1: usize
+        cast: usize
+          local _5 bits: u32
+    let _7 mask: u64
+      cast: u64
+        binary -: usize
+          local _6 digits: usize
+          int 1: usize
+    let _8 next_of: [256]usize
+      (uninitialised)
+    let _9 end_of: [256]usize
+      (uninitialised)
+    let _10 next: ^mut usize
+      ref mut: &mut usize
+        index: usize
+          local _8 next_of: [256]usize
+          int 0: usize
+    let _11 end: ^mut usize
+      ref mut: &mut usize
+        index: usize
+          local _9 end_of: [256]usize
+          int 0: usize
+    block-value: void
+      block
+        for _12 i
+          range: usize..usize
+            int 0: i32
+            local _1 n: usize
+          block
+            assign +=
+              index: usize
+                local _11 end: ^mut usize
+                cast: usize
+                  binary &: u64
+                    binary >>: u64
+                      call radix_key: u64
+                        local _0 data: ^mut T
+                        local _12 i: usize
+                        local _2 flip: u64
+                      cast: u64
+                        local _4 shift: u32
+                    local _7 mask: u64
+              int 1: usize
+        let _13 sum: usize
+          int 0: usize
+        for _14 d
+          range: usize..usize
+            int 0: i32
+            local _6 digits: usize
+          block
+            assign =
+              index: usize
+                local _10 next: ^mut usize
+                local _14 d: usize
+              local _13 sum: usize
+            assign +=
+              local _13 sum: usize
+              index: usize
+                local _11 end: ^mut usize
+                local _14 d: usize
+            assign =
+              index: usize
+                local _11 end: ^mut usize
+                local _14 d: usize
+              local _13 sum: usize
+        let _15 waiting: bool
+          bool true: bool
+        while
+          local _15 waiting: bool
+          block
+            assign =
+              local _15 waiting: bool
+              bool false: bool
+            for _16 d
+              range: usize..usize
+                int 0: i32
+                local _6 digits: usize
+              block
+                let _17 stop: usize
+                  index: usize
+                    local _11 end: ^mut usize
+                    local _16 d: usize
+                for _18 i
+                  range: usize..usize
+                    index: usize
+                      local _10 next: ^mut usize
+                      local _16 d: usize
+                    local _17 stop: usize
+                  block
+                    let _19 key: u64
+                      call radix_key: u64
+                        local _0 data: ^mut T
+                        local _18 i: usize
+                        local _2 flip: u64
+                    let _20 of: usize
+                      cast: usize
+                        binary &: u64
+                          binary >>: u64
+                            local _19 key: u64
+                            cast: u64
+                              local _4 shift: u32
+                          local _7 mask: u64
+                    let _21 to: usize
+                      index: usize
+                        local _10 next: ^mut usize
+                        local _20 of: usize
+                    assign =
+                      index: usize
+                        local _10 next: ^mut usize
+                        local _20 of: usize
+                      binary +: usize
+                        local _21 to: usize
+                        int 1: usize
+                    call radix_put: void
+                      local _0 data: ^mut T
+                      local _18 i: usize
+                      call radix_key: u64
+                        local _0 data: ^mut T
+                        local _21 to: usize
+                        local _2 flip: u64
+                      local _2 flip: u64
+                    call radix_put: void
+                      local _0 data: ^mut T
+                      local _21 to: usize
+                      local _19 key: u64
+                      local _2 flip: u64
+                assign =
+                  local _15 waiting: bool
+                  binary ||: bool
+                    local _15 waiting: bool
+                    binary <: bool
+                      index: usize
+                        local _10 next: ^mut usize
+                        local _16 d: usize
+                      local _17 stop: usize
+        if: void
+          binary ==: bool
+            local _4 shift: u32
+            int 0: u32
+          block
+            return: !
+        let _22 from: usize
+          int 0: usize
+        for _23 d
+          range: usize..usize
+            int 0: i32
+            local _6 digits: usize
+          block
+            let _24 to: usize
+              index: usize
+                local _11 end: ^mut usize
+                local _23 d: usize
+            if: void
+              binary >: bool
+                binary -: usize
+                  local _24 to: usize
+                  local _22 from: usize
+                int 1: usize
+              block
+                call radix_some: void
+                  ref mut: &mut T
+                    index: T
+                      local _0 data: ^mut T
+                      local _22 from: usize
+                  binary -: usize
+                    local _24 to: usize
+                    local _22 from: usize
+                  local _2 flip: u64
+                  local _3 buffer: ^mut T
+            assign =
+              local _22 from: usize
+              local _24 to: usize
+body fn radix_insertion -> void
+  param _0 data: ^mut T
+  param _1 n: usize
+  param _2 flip: u64
+  block
+    block-value: void
+      block
+        for _3 i
+          range: usize..usize
+            int 1: i32
+            local _1 n: usize
+          block
+            let _4 key: u64
+              call radix_key: u64
+                local _0 data: ^mut T
+                local _3 i: usize
+                local _2 flip: u64
+            if: void
+              binary >=: bool
+                local _4 key: u64
+                call radix_key: u64
+                  local _0 data: ^mut T
+                  binary -: usize
+                    local _3 i: usize
+                    int 1: usize
+                  local _2 flip: u64
+              block
+                continue: !
+            let _5 j: usize
+              local _3 i: usize
+            while
+              binary &&: bool
+                binary >: bool
+                  local _5 j: usize
+                  int 0: usize
+                binary <: bool
+                  local _4 key: u64
+                  call radix_key: u64
+                    local _0 data: ^mut T
+                    binary -: usize
+                      local _5 j: usize
+                      int 1: usize
+                    local _2 flip: u64
+              block
+                call radix_put: void
+                  local _0 data: ^mut T
+                  local _5 j: usize
+                  call radix_key: u64
+                    local _0 data: ^mut T
+                    binary -: usize
+                      local _5 j: usize
+                      int 1: usize
+                    local _2 flip: u64
+                  local _2 flip: u64
+                assign -=
+                  local _5 j: usize
+                  int 1: usize
+            call radix_put: void
+              local _0 data: ^mut T
+              local _5 j: usize
+              local _4 key: u64
+              local _2 flip: u64
 body impl#48 method contains -> bool
   param _0 self: List<T>
   param _1 v: &T
@@ -9735,6 +10881,14 @@ body impl#55 method advance -> void
 body impl#56 method sort -> void
   param _0 self: List<T>
   block
+    if: void
+      type-query T::compared_by_bytes: bool
+      block
+        if: void
+          call-method List::sort_digits: bool
+            local _0 self: List<T>
+          block
+            return: !
     call-method List::sort_in<ByOrd<T>>: void
       local _0 self: List<T>
       ref: &ByOrd<T>

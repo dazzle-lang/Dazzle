@@ -1,0 +1,309 @@
+// How `List::sort` puts integers of 4 and 8 bytes in order: by their digits, with no comparison
+// (T-1608). Which of two equal integers comes first cannot be told, so the order is the one the
+// sort by `<` gives. No memory is allocated, so a `#[no_heap]` function may still sort.
+
+/// Fewer than this many are sorted as every other type is, by comparing (`List::sort_in`).
+const RADIX_LEAST: usize = 48
+
+/// As many as this are sorted through a buffer on the stack; more are split in place first.
+const RADIX_BUFFER: usize = 1024
+
+/// A part this short or shorter is insertion sorted.
+const RADIX_INSERTION: usize = 16
+
+/// The digit a pass splits by has at most this many bits.
+const RADIX_SPLIT_BITS: u32 = 8
+
+/// What makes the bits of a `T` order as its values do, as unsigned numbers: the sign bit of a
+/// signed integer, flipped, and nothing for an unsigned one or a `char`. `none` for a type that is
+/// neither, or too small to gain, and on a system whose stack may be small: the buffer and the
+/// counts take some 40 KiB of it at most.
+#[inline]
+fn radix_flip<view T>() -> u64? {
+    if sizeof(usize) < 8 || sizeof(T) < 4 || !compared_by_bytes(T) {
+        return none
+    }
+    // A type that is compared by its bytes is one of the language's own, so the name is too.
+    if T::name == "i32" || T::name == "i64" || T::name == "isize" {
+        return 1 << (sizeof(T) * 8 - 1) as u64
+    }
+    return 0
+}
+
+/// The bits of integer `i` of those at `data`, as a number that orders as it does.
+#[inline]
+unsafe fn radix_key<view T>(data: ^mut T, i: usize, flip: u64) -> u64 {
+    return unsafe {
+        if sizeof(T) == 4 {
+            (data as ^u32)[i] as u64 ^^ flip
+        } else {
+            (data as ^u64)[i] ^^ flip
+        }
+    }
+}
+
+/// Make integer `i` of those at `data` the one `key` was read from.
+#[inline]
+unsafe fn radix_put<view T>(data: ^mut T, i: usize, key: u64, flip: u64) {
+    unsafe {
+        if sizeof(T) == 4 {
+            (data as ^mut u32)[i] = (key ^^ flip) as u32
+        } else {
+            (data as ^mut u64)[i] = key ^^ flip
+        }
+    }
+}
+
+/// Sort `n` integers at `data`.
+unsafe fn radix_sort<view T>(data: ^mut T, n: usize, flip: u64) {
+    // As `u64`s, so it is aligned for either size.
+    let mut buffer: [RADIX_BUFFER]u64
+    let at: ^mut u64 = &mut buffer[0]
+    unsafe {
+        radix_part(data, n, flip, at as ^mut T)
+    }
+}
+
+/// Sort a part of the integers, which is mostly a few.
+#[inline]
+unsafe fn radix_some<view T>(data: ^mut T, n: usize, flip: u64, buffer: ^mut T) {
+    unsafe {
+        if n <= RADIX_INSERTION {
+            radix_insertion(data, n, flip)
+        } else {
+            radix_part(data, n, flip, buffer)
+        }
+    }
+}
+
+/// Sort `n` integers at `data`, by the highest bits they differ in and then, each part of them
+/// with the same such bits, by the next. It calls itself for a part, at most once for every six
+/// bits of an integer where more than `RADIX_BUFFER` are left.
+unsafe fn radix_part<view T>(data: ^mut T, n: usize, flip: u64, buffer: ^mut T) {
+    // The bits they do not all share, and whether they are in order already.
+    let first = unsafe {
+        radix_key(data, 0, flip)
+    }
+    let mut differ: u64 = 0
+    let mut before = first
+    let mut falls: u64 = 0
+    for i in 1..n {
+        let key = unsafe {
+            radix_key(data, i, flip)
+        }
+        differ = differ | key ^^ first
+        falls = falls | (key < before) as u64
+        before = key
+    }
+    if falls == 0 {
+        return
+    }
+    let top = 64 - differ.leading_zeros()
+    if top <= RADIX_SPLIT_BITS && n >= 1 << top as usize {
+        unsafe {
+            radix_count(data, n, flip, first >> top as u64 << top as u64, top)
+        }
+        return
+    }
+    if n <= RADIX_BUFFER {
+        unsafe {
+            radix_through_buffer(data, n, flip, buffer, top)
+        }
+    } else {
+        // Few enough bits to leave parts that fill a good share of the buffer, but at least six,
+        // so what a part leaves to its own parts soon runs out.
+        let size = 63 - (n as u64).leading_zeros()
+        let wanted = if size < 14 {
+            6
+        } else {
+            RADIX_SPLIT_BITS
+        }
+        let bits = least(wanted, top)
+        unsafe {
+            radix_in_place(data, n, flip, buffer, top - bits, bits)
+        }
+    }
+}
+
+/// Sort integers that differ in their lowest `bits` bits only, eight at most: how many there are
+/// of each is all there is to know, so they are counted and written again over `rest`, the bits
+/// they share.
+unsafe fn radix_count<view T>(data: ^mut T, n: usize, flip: u64, rest: u64, bits: u32) {
+    let digits = 1 << bits as usize
+    let mask = (digits - 1) as u64
+    let mut counts: [256]usize
+    let count: ^mut usize = &mut counts[0]
+    unsafe {
+        for i in 0..n {
+            count[(radix_key(data, i, flip) & mask) as usize] += 1
+        }
+        let mut at: usize = 0
+        for d in 0..digits {
+            let end = at + count[d]
+            for i in at..end {
+                radix_put(data, i, rest | d as u64, flip)
+            }
+            at = end
+        }
+    }
+}
+
+#[inline]
+fn least(a: u32, b: u32) -> u32 {
+    return if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+/// Sort at most `RADIX_BUFFER` integers that differ in their lowest `top` bits at most: by the
+/// highest of those bits, two digits' worth, the lower digit first, to the buffer and back. Each
+/// pass keeps the order of integers it cannot tell apart, so after both they are in order by both
+/// digits. So many digits leave almost no two integers alike, and nothing for a branch to guess
+/// wrong; those that are alike lie together, and are sorted by what is left of them.
+unsafe fn radix_through_buffer<view T>(
+    data: ^mut T,
+    n: usize,
+    flip: u64,
+    buffer: ^mut T,
+    top: u32
+) {
+    let size = 64 - (n as u64).leading_zeros()
+    let bits = least(least(size, RADIX_SPLIT_BITS), (top + 1) / 2)
+    let digits = 1 << bits as usize
+    let mask = (digits - 1) as u64
+    let high = (top - bits) as u64
+    let low = if top > 2 * bits {
+        high - bits as u64
+    } else {
+        0
+    }
+    let mut low_places: [256]u16
+    let mut high_places: [256]u16
+    let low_at: ^mut u16 = &mut low_places[0]
+    let high_at: ^mut u16 = &mut high_places[0]
+    unsafe {
+        for i in 0..n {
+            let key = radix_key(data, i, flip)
+            low_at[(key >> low & mask) as usize] += 1
+            high_at[(key >> high & mask) as usize] += 1
+        }
+        let mut lows: u16 = 0
+        let mut highs: u16 = 0
+        for d in 0..digits {
+            let (l, h) = (low_at[d], high_at[d])
+            low_at[d] = lows
+            high_at[d] = highs
+            lows += l
+            highs += h
+        }
+        for i in 0..n {
+            let key = radix_key(data, i, flip)
+            let d = (key >> low & mask) as usize
+            let to = low_at[d]
+            low_at[d] = to + 1
+            radix_put(buffer, to as usize, key, flip)
+        }
+        for i in 0..n {
+            let key = radix_key(buffer, i, flip)
+            let d = (key >> high & mask) as usize
+            let to = high_at[d]
+            high_at[d] = to + 1
+            radix_put(data, to as usize, key, flip)
+        }
+        if low == 0 {
+            return
+        }
+        let mut from: usize = 0
+        let mut part = radix_key(data, 0, flip) >> low
+        for i in 1..n {
+            let next = radix_key(data, i, flip) >> low
+            if next != part {
+                if i - from > 1 {
+                    radix_some(&mut data[from], i - from, flip, buffer)
+                }
+                from = i
+                part = next
+            }
+        }
+        if n - from > 1 {
+            radix_some(&mut data[from], n - from, flip, buffer)
+        }
+    }
+}
+
+/// Split many integers by the `bits` bits from `shift`, in place. Each step swaps one that waits
+/// to where the next of its digit goes, whichever part that is in, so a step waits for no other's
+/// swap, as following each one moved out to its place would (ska_sort's order of the swaps).
+unsafe fn radix_in_place<view T>(
+    data: ^mut T,
+    n: usize,
+    flip: u64,
+    buffer: ^mut T,
+    shift: u32,
+    bits: u32
+) {
+    let digits = 1 << bits as usize
+    let mask = (digits - 1) as u64
+    let mut next_of: [256]usize
+    let mut end_of: [256]usize
+    let next: ^mut usize = &mut next_of[0]
+    let end: ^mut usize = &mut end_of[0]
+    unsafe {
+        for i in 0..n {
+            end[(radix_key(data, i, flip) >> shift as u64 & mask) as usize] += 1
+        }
+        let mut sum: usize = 0
+        for d in 0..digits {
+            next[d] = sum
+            sum += end[d]
+            end[d] = sum
+        }
+        let mut waiting = true
+        while waiting {
+            waiting = false
+            for d in 0..digits {
+                let stop = end[d]
+                for i in next[d]..stop {
+                    let key = radix_key(data, i, flip)
+                    let of = (key >> shift as u64 & mask) as usize
+                    let to = next[of]
+                    next[of] = to + 1
+                    radix_put(data, i, radix_key(data, to, flip), flip)
+                    radix_put(data, to, key, flip)
+                }
+                waiting = waiting || next[d] < stop
+            }
+        }
+        if shift == 0 {
+            return
+        }
+        let mut from: usize = 0
+        for d in 0..digits {
+            let to = end[d]
+            if to - from > 1 {
+                radix_some(&mut data[from], to - from, flip, buffer)
+            }
+            from = to
+        }
+    }
+}
+
+/// Sort a few integers.
+unsafe fn radix_insertion<view T>(data: ^mut T, n: usize, flip: u64) {
+    unsafe {
+        for i in 1..n {
+            let key = radix_key(data, i, flip)
+            if key >= radix_key(data, i - 1, flip) {
+                continue
+            }
+            let mut j = i
+            while j > 0 && key < radix_key(data, j - 1, flip) {
+                radix_put(data, j, radix_key(data, j - 1, flip), flip)
+                j -= 1
+            }
+            radix_put(data, j, key, flip)
+        }
+    }
+}

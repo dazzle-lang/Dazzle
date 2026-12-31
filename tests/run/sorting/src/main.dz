@@ -359,6 +359,92 @@ fn not_strict() {
     println!("300 tokens by <= dropped exactly once: {}", DROPS - before == 300)
 }
 
+/// The bits of an integer at `i` of `n`, in an order that `List::sort` may do badly by digits:
+/// anything, in order, reversed, all equal, few bits, only high bits, runs that differ in their
+/// last bits alone, a few far from the rest, and around the sign bit.
+fn digits(shape: i32, i: usize, n: usize) -> u64 {
+    let any = Random::range(0, 1 << 30) as u64 << 34 ^^ Random::range(0, 1 << 30) as u64 << 17 ^^ Random::range(0, 1 << 30) as u64
+    return switch shape {
+        case 0 { any }
+        case 1 { i as u64 }
+        case 2 { (n - i) as u64 }
+        case 3 { 0xFFFFFFFFFFFFFFFF }
+        case 4 { any & 5 }
+        case 5 { any & 0xF0000000F0000000 }
+        case 6 { any & 0x0300000003000007 }
+        case 7 {
+            if i % 97 == 0 {
+                any
+            } else {
+                any & 0xFF
+            }
+        }
+        default { any % 16 + 0x7FFFFFFF7FFFFFF8 }
+    }
+}
+
+/// Whether `sort`, by their digits, leaves `xs` as `sort_by`, which compares them, does.
+fn sorts_alike<T: Ord + Eq + Clone>(xs: List<T>) -> bool {
+    let mut compared = xs.clone()
+    let mut by_digits = xs
+    by_digits.sort()
+    compared.sort_by(fn(a: &T, b: &T) -> bool { return a.cmp(b) == .Less })
+    let mut same = by_digits.len() == compared.len()
+    for i in 0..compared.len() {
+        same = same && by_digits[i] == compared[i]
+    }
+    return same
+}
+
+macro check -> stmt {
+    pattern { ( $t: type , $keys: expr , $wrong: expr ) }
+    expand {
+        let mut xs = List<$t>()
+        for &k in $keys {
+            xs.push(k as $t)
+        }
+        if !sorts_alike(xs) {
+            $wrong += 1
+        }
+    }
+}
+
+/// Integers sorted by their digits (T-1608): every type of them, at the lengths where the way
+/// of sorting changes and one past it.
+fn by_digits() {
+    Random::seed(17)
+    let mut wrong = 0
+    for shape in 0..9 {
+        for n in [47, 48, 49, 200, 1023, 1024, 1025, 3000, 20000] {
+            let mut keys = List<u64>()
+            for i in 0..n as usize {
+                keys.push(digits(shape, i, n as usize))
+            }
+            check!(u64, keys, wrong)
+            check!(i64, keys, wrong)
+            check!(usize, keys, wrong)
+            check!(isize, keys, wrong)
+            check!(u32, keys, wrong)
+            check!(i32, keys, wrong)
+            check!(u16, keys, wrong)
+            check!(i8, keys, wrong)
+        }
+    }
+    let mut letters = List<char>()
+    for _ in 0..100 {
+        for c in "zebra é 世界 🎲".chars() {
+            letters.push(c)
+        }
+    }
+    letters.sort()
+    for i in 1..letters.len() {
+        if letters[i - 1] > letters[i] {
+            wrong += 1
+        }
+    }
+    println!("by digits as by comparing: {} wrong", wrong)
+}
+
 struct Row {
     pub key: i32
     pub place: i32
@@ -427,6 +513,7 @@ on start() {
     move_only()
     text()
     networks()
+    by_digits()
     not_strict()
     shapes()
 }

@@ -671,7 +671,9 @@ it or a reference to what holds it, since `retain` moves and drops elements betw
 **Sorting.** `xs.sort()` orders a `List` of anything `Ord` by `<` — through the `Sort`
 trait — and `xs.sort_by(before)` by any strict order, a `view fn(&T, &T) -> bool`; `xs.swap(i,
 j)` exchanges two elements. The sort is an introsort, as `std::sort` is: quicksort, with
-insertion sort for short runs and a heapsort once quicksort splits badly. It allocates
+insertion sort for short runs and a heapsort once quicksort splits badly; `sort()` puts the
+same order on integers of 32 and 64 bits and on `char`s by their digits, with no comparison,
+where there are enough of them and the system is a 64-bit one (T-1608). It allocates
 nothing, is `n log n` at worst, and is not stable. An order that is not strict, `a <= b` or
 one that answers at random, leaves the elements in an unspecified order, every one of them
 still there: it never reads outside the list. `String`, `&str` and `Path` are `Ord` by

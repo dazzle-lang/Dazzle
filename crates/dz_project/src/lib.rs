@@ -2660,6 +2660,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/collections/filtered.dz", include_str!("std/collections/filtered.dz")),
     ("<std>/collections/key.dz", include_str!("std/collections/key.dz")),
     ("<std>/collections/list.dz", include_str!("std/collections/list.dz")),
+    ("<std>/collections/radix_sort.dz", include_str!("std/collections/radix_sort.dz")),
     ("<std>/collections/search.dz", include_str!("std/collections/search.dz")),
     ("<std>/collections/slice_iter.dz", include_str!("std/collections/slice_iter.dz")),
     ("<std>/collections/slot_map.dz", include_str!("std/collections/slot_map.dz")),

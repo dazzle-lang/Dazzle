@@ -478,7 +478,7 @@ tests/run/handles
   src/main.dz:39:17 Rc<Texture>  heap: a `Weak` can outlive the scope
   src/main.dz:72:13 Rc<i32>  heap: a `Weak` can outlive the scope
 tests/run/hash_map_churn
-  src/main.dz:131:22 String  heap: stored in `words` on every pass of a loop
+  src/main.dz:147:22 String  heap: stored in `words` on every pass of a loop
 tests/run/hazards_drops
   src/main.dz:55:17 res  heap: moved to `keep` on every pass of a loop
   src/main.dz:160:26 res  heap: kept as `Res?`

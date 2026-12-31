@@ -96,6 +96,22 @@ fn one_hash() {
         }
     }
     println!("one hash: {} entries, {} of 300 right", m.len(), right)
+    // An entry past a removed one is still found, not put in the removed one's place a second
+    // time (T-1608).
+    let mut again = 0
+    for i in 0..300 {
+        let n = m.get_or_insert(Clash{ id: i }, i * 2)
+        if n == i * 2 {
+            again += 1
+        }
+        n += 1
+        m.insert(Clash{ id: i }, i)
+    }
+    let mut sum = 0
+    for _k, &v in m {
+        sum += v
+    }
+    println!("one hash, added back: {} entries, {} right, sum {}", m.len(), again, sum)
 }
 
 fn the_rest() {

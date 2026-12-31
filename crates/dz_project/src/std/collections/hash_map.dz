@@ -78,8 +78,12 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         value: V,
         loc: SourceLocation = #location
     ) -> V? in self@home kills self@items, self[*] sends key to self, value to self {
+        if m_slots == 0 {
+            self.grow_to(1, loc)
+        }
         let h = key_hash(&key)
-        if let slot = self.find(&key, h) {
+        let (slot, found) = self.seek(&key, h)
+        if found {
             let old = unsafe {
                 move_out(m_values[slot])
             }
@@ -88,7 +92,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             }
             return old
         }
-        let _ = self.place(key, value, h, loc)
+        let _ = self.place(key, value, h, slot, loc)
         return none
     }
 
@@ -108,15 +112,19 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         default: V,
         loc: SourceLocation = #location
     ) -> &mut V in self@items kills self@items sends key to self, default to self {
+        if m_slots == 0 {
+            self.grow_to(1, loc)
+        }
         let h = key_hash(&key)
-        if let slot = self.find(&key, h) {
+        let (slot, found) = self.seek(&key, h)
+        if found {
             return unsafe {
                 &mut m_values[slot]
             }
         }
-        let slot = self.place(key, default, h, loc)
+        let placed = self.place(key, default, h, slot, loc)
         return unsafe {
-            &mut m_values[slot]
+            &mut m_values[placed]
         }
     }
 
@@ -404,6 +412,50 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return none
     }
 
+    /// The slot holding `key`, whose hash is `h`, and `true`; or the one it would be put in,
+    /// the first free along its probe, and `false`. One probe answers both, where a `find` and
+    /// then a `free_slot` were two (T-1608). The map must have slots.
+    #[inline]
+    fn seek(&self, key: &K, h: u64) -> (usize, bool) {
+        // Read once: no write is made here, but the caller's are of bytes, after which a C
+        // compiler reads every field again.
+        let ctrl = m_ctrl
+        let keys = m_keys
+        let mask = m_slots - 1
+        let tag = tag_of(h)
+        let mut at = h as usize & mask
+        let mut stride: usize = 0
+        // No slot yet: past the last.
+        let mut free = mask + 1
+        loop {
+            let group = unsafe {
+                load_group(ctrl, at)
+            }
+            let mut hits = match_tag(group, tag)
+            while hits != 0 {
+                let i = at + first_byte(hits) & mask
+                if unsafe {
+                    keys[i].eq(key)
+                } {
+                    return (i, true)
+                }
+                hits = hits & hits - 1
+            }
+            let open = group & CTRL_HIGH_BITS
+            if open != 0 {
+                if free > mask {
+                    free = at + first_byte(open) & mask
+                }
+                if match_empty(group) != 0 {
+                    return (free, false)
+                }
+            }
+            stride += CTRL_GROUP
+            at = at + stride & mask
+        }
+        return (free, false)
+    }
+
     /// The first slot along `h`'s probe that is empty or holds a removed entry's marker.
     fn free_slot(&self, h: u64) -> usize {
         let mask = m_slots - 1
@@ -422,20 +474,18 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return 0
     }
 
-    /// Put an entry known not to be present into the first free slot of its probe, growing
-    /// first when it would take the last of the room, and say which slot that was.
+    /// Put an entry known not to be present into `free`, the first free slot of its probe,
+    /// growing first when it would take the last of the room, and say which slot it went in.
     #[inline]
     fn place(
         &mut self,
         key: K,
         value: V,
         h: u64,
+        free: usize,
         loc: SourceLocation
     ) -> usize kills self@items sends key to self, value to self {
-        if m_slots == 0 {
-            self.grow_to(1, loc)
-        }
-        let mut slot = self.free_slot(h)
+        let mut slot = free
         if unsafe {
             m_ctrl[slot]
         } == CTRL_EMPTY && m_growth_left == 0 {
@@ -566,32 +616,60 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         if old_ctrl == null {
             return
         }
-        for i in 0..old_slots {
-            if (unsafe {
-                old_ctrl[i]
-            } & 0x80) == 0 {
+        // The new arrays, read once: a write of a control byte could be to any field, so a C
+        // compiler would read them again for every entry (T-1608).
+        let ctrl = m_ctrl
+        let keys = m_keys
+        let values = m_values
+        let mask = slots - 1
+        let mut group_at: usize = 0
+        while group_at < old_slots {
+            let mut full = ~unsafe {
+                load_group(old_ctrl, group_at)
+            } & CTRL_HIGH_BITS
+            while full != 0 {
+                let i = group_at + first_byte(full)
+                full = full & full - 1
                 let h = key_hash(unsafe {
                     &old_keys[i]
                 })
-                let slot = self.free_slot(h)
-                self.set_ctrl(slot, tag_of(h))
+                // The first free slot of its probe: nothing was removed from the new arrays.
+                let mut at = h as usize & mask
+                let mut stride: usize = 0
+                let mut free = unsafe {
+                    load_group(ctrl, at)
+                } & CTRL_HIGH_BITS
+                while free == 0 {
+                    stride += CTRL_GROUP
+                    at = at + stride & mask
+                    free = unsafe {
+                        load_group(ctrl, at)
+                    } & CTRL_HIGH_BITS
+                }
+                let slot = at + first_byte(free) & mask
+                let tag = tag_of(h)
+                unsafe {
+                    ctrl[slot] = tag
+                    ctrl[(slot + slots - CTRL_GROUP & mask) + CTRL_GROUP] = tag
+                }
                 self.show(slot)
                 // Moved as bytes when they may be, with no reset of the old (D-0105).
                 unsafe {
                     if K::is_relocatable {
-                        let (to, from) = (m_keys as ^mut u8, old_keys as ^u8)
+                        let (to, from) = (keys as ^mut u8, old_keys as ^u8)
                         memcpy(&mut to[slot * sizeof(K)], &from[i * sizeof(K)], sizeof(K))
                     } else {
-                        construct(m_keys[slot], move_out(old_keys[i]))
+                        construct(keys[slot], move_out(old_keys[i]))
                     }
                     if V::is_relocatable {
-                        let (to, from) = (m_values as ^mut u8, old_values as ^u8)
+                        let (to, from) = (values as ^mut u8, old_values as ^u8)
                         memcpy(&mut to[slot * sizeof(V)], &from[i * sizeof(V)], sizeof(V))
                     } else {
-                        construct(m_values[slot], move_out(old_values[i]))
+                        construct(values[slot], move_out(old_values[i]))
                     }
                 }
             }
+            group_at += CTRL_GROUP
         }
         a.free(old_ctrl, old_slots + CTRL_GROUP, 1, loc)
         a.free(unsafe {

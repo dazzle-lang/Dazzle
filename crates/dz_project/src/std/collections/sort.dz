@@ -6,6 +6,11 @@ pub trait Sort {
 
 impl<view T: Ord> Sort for List<T> {
     fn sort(&mut self) kills self@items {
+        if compared_by_bytes(T) {
+            if self.sort_digits() {
+                return
+            }
+        }
         self.sort_in(&ByOrd<T>{}, ord_before<T>)
     }
 }

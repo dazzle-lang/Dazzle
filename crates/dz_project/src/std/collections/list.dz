@@ -408,6 +408,19 @@ pub struct List<view T> {
         self.sort_in(&ByFunction<T>{}, before)
     }
 
+    /// Sort integers by their digits, comparing none of them (T-1608), and say whether it did: not
+    /// where there are few, nor any other type.
+    pub(module) fn sort_digits(&mut self) -> bool kills self@items {
+        if m_len < RADIX_LEAST {
+            return false
+        }
+        let flip = radix_flip<T>() or return false
+        unsafe {
+            radix_sort(m_data, m_len, flip)
+        }
+        return true
+    }
+
     /// The sort, by an order. Generic over it, rather than taking a function, so a sort by
     /// `Ord` (`sort()`) compares in place: a function passed down the recursion is called
     /// through its pointer by clang for every comparison, which took `frame_systems`'
