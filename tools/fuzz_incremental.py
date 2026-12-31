@@ -185,7 +185,7 @@ def threaded(top):
 
 
 def lines_of(ran, any_order):
-    lines = re.sub(r"\d+ MiB", "MiB", ran[1]).splitlines()
+    lines = re.sub(r"\d+ MiB( of \d+)?", "MiB", ran[1]).splitlines()
     return ran[0], sorted(lines) if any_order else lines
 
 
@@ -206,7 +206,7 @@ def said(out):
     """What a build said, but for how long it took and which C libraries it had to build."""
     lines = [l for l in out.replace("\r\n", "\n").split("\n") if not re.match(r"\s*(built|up to date|compiling|wrapping|linking)\b", l)]
     # The warnings of the modules an edit did not reach come after the others.
-    return sorted(re.split(r"\n\n(?=\S)", "\n".join(lines).strip()))
+    return sorted(m.strip() for m in re.split(r"\n\n(?=\S)", "\n".join(lines).strip()))
 
 
 def built(cmd, env, seconds):
