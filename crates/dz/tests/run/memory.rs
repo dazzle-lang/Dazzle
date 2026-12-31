@@ -196,6 +196,26 @@ fn a_program_ends_with_its_code_beside_threads_that_run_on() {
     }
     let many = copy_fixture("exit_on_many_threads", "dz_exit_on_many_threads");
     ends_every_time(&many, "exit_on_many_threads", 30, 0);
+
+    // What was printed is there, though the threads end as `main` returns: on Windows, 11 runs in 413
+    // had none of it (T-1607).
+    let name = "ended_beside_threads";
+    let main = "static READY: Atomic<i32> = Atomic<i32>(0)\n\nfn ends() {\n    READY.add(1)\n    \
+                while READY.load() <= 16 {\n    }\n}\n\non start() {\n    println!(\"printed\")\n    \
+                for _ in 0..16 {\n        let _t = spawn(ends)\n    }\n    \
+                while READY.load() < 16 {\n        Time::sleep(Duration::from_millis(1))\n    }\n    \
+                READY.add(1)\n}\n";
+    let dir = scratch(&format!("dz_{name}"), &manifest(name), main);
+    let built = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let exe = dir.join("build/c/bin").join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let runs: Vec<u32> = (0..200).collect();
+    parallel::for_each(&runs, |run| {
+        let out = Command::new(&exe).output().unwrap();
+        let said = normalise(&String::from_utf8_lossy(&out.stdout));
+        assert_eq!((out.status.code(), &*said), (Some(0), "printed"), "run {run}");
+    });
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A container asked for more than an allocation holds panics at the line that asked (spec

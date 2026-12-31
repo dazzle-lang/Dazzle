@@ -1133,6 +1133,11 @@ void dz_end_first(int32_t code) {
     }
     mine = true;
 #endif
+#if defined(_WIN32)
+    // Where another thread is ending just now, Windows may end the process before the C library has
+    // written out what was printed: with its code, and none of its text (T-1607).
+    fflush(stdout);
+#endif
 #if defined(_MSC_VER)
     dz_end_code = code;
     atomic_store(&dz_ends_by_itself, true);
