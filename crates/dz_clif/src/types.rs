@@ -36,6 +36,23 @@ pub struct Field {
     pub name: Sym,
     pub ty: Ty,
     pub at: u64,
+    pub bits: Bits,
+}
+
+/// A field as a struct is written.
+pub struct Written {
+    /// None for a struct with no name, whose fields are its own, or for bits that fill a gap.
+    pub name: Option<Sym>,
+    pub ty: Ty,
+    pub align: u64,
+    pub bits: Option<u64>,
+}
+
+/// Which bits of the integer at its place a bit field is. A `count` of 0 is any other field.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Bits {
+    pub from: u8,
+    pub count: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -128,16 +145,58 @@ impl Types {
     }
 
     /// Gives struct `n` its fields, each a name, a type and the alignment written on it.
-    pub fn define(&mut self, n: u32, fields: Vec<(Sym, Ty, u64)>) {
+    pub fn define(&mut self, n: u32, fields: Vec<Written>, pack: u64, windows: bool) {
         let is_union = self.structs[n as usize].is_union;
         let (mut size, mut align) = (0u64, 1u64);
         let mut out = Vec::with_capacity(fields.len());
-        for (name, ty, written) in fields {
-            let (s, a) = self.size_align(ty);
-            let a = a.max(written);
-            let at = if is_union { 0 } else { size.next_multiple_of(a) };
-            out.push(Field { name, ty, at });
-            size = size.max(at + s);
+        // The integer the last bit field is in, where, and how many of its bits are taken. On
+        // Windows the next one is in it where it is of the same size and fits; elsewhere bits
+        // follow bits, and one starts another integer only where it would cross into it.
+        let mut open: Option<(u64, u64, u64)> = None;
+        for f in fields {
+            let (s, a) = self.size_align(f.ty);
+            let a = a.min(pack).max(f.align);
+            let Some(count) = f.bits else {
+                open = None;
+                let at = if is_union { 0 } else { size.next_multiple_of(a) };
+                match (f.name, self.kind(f.ty)) {
+                    (Some(name), _) => {
+                        out.push(Field { name, ty: f.ty, at, bits: Bits::default() });
+                    }
+                    // What a struct with no name holds is held by the one it is in.
+                    (None, Kind::Struct(n)) => {
+                        let inside = &self.structs[*n as usize].fields;
+                        out.extend(inside.iter().map(|x| Field { at: at + x.at, ..x.clone() }));
+                    }
+                    _ => {}
+                }
+                size = size.max(at + s);
+                align = align.max(a);
+                continue;
+            };
+            let (at, from) = match open {
+                _ if is_union => (0, 0),
+                Some((at, bytes, used)) if windows && bytes == s && used + count <= 8 * s => {
+                    (at, used)
+                }
+                _ if windows => (size.next_multiple_of(a), 0),
+                _ => {
+                    let bit = open.map_or(size * 8, |(at, _, used)| at * 8 + used);
+                    let unit = 8 * s;
+                    let bit = match bit % unit + count <= unit {
+                        true => bit,
+                        false => bit.next_multiple_of(unit),
+                    };
+                    (bit / unit * s, bit % unit)
+                }
+            };
+            open = Some((at, s, from + count));
+            if let Some(name) = f.name {
+                let bits = Bits { from: from as u8, count: count as u8 };
+                out.push(Field { name, ty: f.ty, at, bits });
+            }
+            // On Windows the whole integer is the struct's; elsewhere only the bytes of the bits.
+            size = size.max(if windows { at + s } else { at + (from + count).div_ceil(8) });
             align = align.max(a);
         }
         let s = &mut self.structs[n as usize];
@@ -241,5 +300,36 @@ impl Types {
             Kind::Struct(n) => self.structs[*n as usize].name.to_string(),
             Kind::Fn(_) => "a function".into(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `struct { int8_t c; uint32_t x : 4; uint32_t y : 30; uint8_t z : 3; }` as MSVC and as GCC
+    /// for Linux lay it out: where each is, and the size.
+    #[test]
+    fn bits_go_where_each_system_puts_them() {
+        let laid = |windows: bool| {
+            let mut types = Types::default();
+            let t = types.declare("s".into(), false);
+            let Kind::Struct(n) = *types.kind(t) else { panic!("not a struct") };
+            let u32_ = types.of(Kind::Int(4, false));
+            let u8_ = types.of(Kind::Int(1, false));
+            let field = |name, ty, bits| Written { name: Some(name), ty, align: 1, bits };
+            let fields = vec![
+                field(1, Ty::I8, None),
+                field(2, u32_, Some(4)),
+                field(3, u32_, Some(30)),
+                field(4, u8_, Some(3)),
+            ];
+            types.define(n, fields, u64::MAX, windows);
+            let s = &types.structs[n as usize];
+            let at: Vec<_> = s.fields.iter().map(|f| (f.at, f.bits.from, f.bits.count)).collect();
+            (at, s.size)
+        };
+        assert_eq!(laid(true), (vec![(0, 0, 0), (4, 0, 4), (8, 0, 30), (12, 0, 3)], 16));
+        assert_eq!(laid(false), (vec![(0, 0, 0), (0, 8, 4), (4, 0, 30), (8, 0, 3)], 12));
     }
 }

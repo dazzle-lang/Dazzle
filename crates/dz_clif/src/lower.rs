@@ -16,9 +16,9 @@ use crate::abi::{self, Abi, Pass};
 use crate::ast::{Body, Expr, Init, Stmt, E};
 use crate::data::{self, Leaf};
 use crate::emit::Emit;
-use crate::program::Entity;
+use crate::program::{Entity, Owner};
 use crate::token::{FastMap, Op, Sym};
-use crate::types::{FnTy, Kind, Ty};
+use crate::types::{Bits, FnTy, Kind, Ty};
 use crate::Refused;
 
 /// A place in memory: in the frame, or where a pointer points.
@@ -58,6 +58,8 @@ enum V {
 enum Place {
     Var(Variable),
     In(Mem),
+    /// A bit field of the integer there: what type that is held as, and whether it is signed.
+    Bits(Mem, Bits, ir::Type, bool),
 }
 
 /// Part of the frame, given back once what it was for is over, so a long body whose blocks
@@ -161,6 +163,7 @@ impl Lower<'_, '_> {
                     match place {
                         Place::Var(var) => self.b.def_var(var, v),
                         Place::In(m) => self.store(m, v),
+                        Place::Bits(..) => {}
                     }
                     place
                 }
@@ -390,8 +393,10 @@ impl Lower<'_, '_> {
             if let Some(v) = self.special(n, args)? {
                 return Ok(v);
             }
-            if let Entity::Func(_) = self.em.prog.entity(n)? {
-                known = Some(self.em.func(n)?);
+            if let Entity::Func(f) = self.em.prog.entity(n)? {
+                if !f.foreign {
+                    known = Some(self.em.func(n)?);
+                }
             }
         }
         let (ty, abi, through) = match &known {
@@ -408,9 +413,10 @@ impl Lower<'_, '_> {
         if args.len() < ty.params.len() || (args.len() > ty.params.len() && !ty.variadic) {
             return Err(Refused::new("a call with arguments its function does not take"));
         }
-        if ty.variadic {
+        if ty.variadic && known.is_some() {
             return Err(Refused::new("a call of a function that takes `...`"));
         }
+        let mut signature = abi.signature.clone();
         let mut given = Vec::with_capacity(args.len() + 1);
         let mut result = V::None;
         if abi.ret == Pass::Pointer {
@@ -445,13 +451,22 @@ impl Lower<'_, '_> {
             };
             given.push(v);
         }
+        // What `...` takes: a text, after the format the compiler wrote (spec §15.2).
+        for &a in &args[ty.params.len()..] {
+            let (v, t) = self.scalar_typed(a)?;
+            if self.em.prog.decayed(t).is_none() {
+                return Err(Refused::new("something other than a pointer given to a `...`"));
+            }
+            signature.params.push(ir::AbiParam::new(types::I64));
+            given.push(v);
+        }
         let inst = match (known.as_ref(), through) {
             (Some(k), _) => {
                 let r = self.func_ref(k.id);
                 self.b.ins().call(r, &given)
             }
             (None, Some(p)) => {
-                let sig = self.b.import_signature(abi.signature.clone());
+                let sig = self.b.import_signature(signature);
                 self.b.ins().call_indirect(sig, p, &given)
             }
             (None, None) => return Err(Refused::new("a call of nothing")),
@@ -869,14 +884,12 @@ impl Lower<'_, '_> {
             Expr::Field(b, f) => {
                 let (v, t) = self.value(b)?;
                 let V::In(m) = v else { return Err(Refused::new("a field of a number")) };
-                let (at, ty) = self.em.prog.field(t, f)?;
-                (Place::In(m.plus(at)?), ty)
+                self.field(m, t, f)?
             }
             Expr::Arrow(b, f) => {
                 let (p, t) = self.scalar_typed(b)?;
                 let t = self.em.prog.pointed(t)?;
-                let (at, ty) = self.em.prog.field(t, f)?;
-                (Place::In(Mem::ptr(p).plus(at)?), ty)
+                self.field(Mem::ptr(p), t, f)?
             }
             Expr::Index(b, i) => {
                 let (v, t) = self.value(b)?;
@@ -907,10 +920,37 @@ impl Lower<'_, '_> {
         })
     }
 
+    /// The field `f` of the `t` at `m`.
+    fn field(&mut self, m: Mem, t: Ty, f: Sym) -> R<(Place, Ty)> {
+        let (at, ty, bits) = self.em.prog.field_bits(t, f)?;
+        let m = m.plus(at)?;
+        Ok((if bits.count == 0 { Place::In(m) } else { self.bits(m, ty, bits)? }, ty))
+    }
+
+    fn bits(&mut self, m: Mem, t: Ty, bits: Bits) -> R<Place> {
+        let r = abi::register(&self.em.prog, t)?;
+        Ok(Place::Bits(m, bits, r, self.em.prog.types.is_signed(t)))
+    }
+
     fn global(&mut self, n: Sym) -> R<Mem> {
         let Entity::Global(g) = self.em.prog.entity(n)? else {
             return Err(Refused::new("a function as a global"));
         };
+        let (owner, ty) = (g.owner, g.ty);
+        if owner != Owner::Program {
+            let made = owner == Owner::Macro;
+            let place = self.em.prog.foreign_place(n, made);
+            let f = self.em.func(place)?;
+            let r = self.func_ref(f.id);
+            if !made {
+                let i = self.b.ins().call(r, &[]);
+                return Ok(Mem::ptr(self.b.inst_results(i)[0]));
+            }
+            let m = self.room_for(ty)?;
+            let to = self.addr(m);
+            self.b.ins().call(r, &[to]);
+            return Ok(m);
+        }
         let missing = || Refused::new("a thread's static it did not see at the top");
         if g.thread_local {
             if g.external {
@@ -938,6 +978,16 @@ impl Lower<'_, '_> {
                 let r = abi::register(&self.em.prog, t)?;
                 V::One(self.load(r, m))
             }
+            Place::Bits(m, bits, r, signed) => {
+                let v = self.load(r, m);
+                let above = r.bits() as i64 - i64::from(bits.from) - i64::from(bits.count);
+                let v = self.b.ins().ishl_imm(v, above);
+                let down = r.bits() as i64 - i64::from(bits.count);
+                V::One(match signed {
+                    true => self.b.ins().sshr_imm(v, down),
+                    false => self.b.ins().ushr_imm(v, down),
+                })
+            }
         })
     }
 
@@ -945,6 +995,17 @@ impl Lower<'_, '_> {
         match p {
             Place::Var(var) => self.b.def_var(var, v),
             Place::In(m) => self.store(m, v),
+            Place::Bits(m, bits, r, _) => {
+                let mask = u64::MAX >> (64 - bits.count) << bits.from;
+                let was = self.load(r, m);
+                let kept = self.b.ins().iconst(r, narrow(!mask, r));
+                let kept = self.b.ins().band(was, kept);
+                let v = self.b.ins().ishl_imm(v, i64::from(bits.from));
+                let ours = self.b.ins().iconst(r, narrow(mask, r));
+                let v = self.b.ins().band(v, ours);
+                let v = self.b.ins().bor(kept, v);
+                self.store(m, v);
+            }
         }
     }
 
@@ -962,6 +1023,12 @@ impl Lower<'_, '_> {
                 if let Entity::Func(f) = self.em.prog.entity(n)? {
                     let ty = self.em.prog.types.of(Kind::Fn(f.ty.clone()));
                     let ty = self.em.prog.types.ptr(ty);
+                    if f.foreign {
+                        let id = self.em.foreign(n)?;
+                        let g = self.data_ref(id);
+                        let p = self.b.ins().symbol_value(types::I64, g);
+                        return Ok((V::One(self.load(types::I64, Mem::ptr(p))), ty));
+                    }
                     let id = self.em.func(n)?.id;
                     let r = self.func_ref(id);
                     return Ok((V::One(self.b.ins().func_addr(types::I64, r)), ty));
@@ -1152,8 +1219,14 @@ impl Lower<'_, '_> {
             let size = self.em.prog.size_align(t)?.0;
             self.fill(m, 0, size)?;
         }
-        for (at, t, e) in leaves {
+        for Leaf { at, ty: t, e, bits } in leaves {
             let to = m.plus(at)?;
+            if bits.count > 0 {
+                let v = self.scalar_as(e, t)?;
+                let place = self.bits(to, t, bits)?;
+                self.write(place, v);
+                continue;
+            }
             if !self.is_aggregate(t) {
                 let zero = matches!(body.expr(e), Expr::Int(0, _));
                 if zero && !whole {
@@ -1251,6 +1324,7 @@ impl Lower<'_, '_> {
                         self.b.def_var(var, v);
                     }
                     (Some(i), Place::In(m)) => self.initialise(m, t, i)?,
+                    (_, Place::Bits(..)) => return Err(Refused::new("a local of some bits")),
                     (Some(Init::List(items)), Place::Var(var)) => match &items[..] {
                         [(_, Init::One(e))] => {
                             let v = self.scalar_as(*e, t)?;

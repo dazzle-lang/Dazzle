@@ -577,7 +577,7 @@ milestones' open tasks come after.
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 
-## none — not scheduled (26 open)
+## none — not scheduled (25 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -597,7 +597,6 @@ milestones' open tasks come after.
 - **[T-0777](tasks/T-0777-other-files-too-large-read-lower.md)** The other files too large to read: lower.rs, ties/body.rs, dz_check's lib.rs, clang.rs, run.rs · feature, tooling
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
-- **[T-1061](tasks/T-1061-cranelift-calls-into-c-libraries.md)** Cranelift backend: calls into C libraries · feature, codegen
 - **[T-1062](tasks/T-1062-cranelift-recompiles-only-what-changed.md)** Cranelift backend: an edit compiles only what it changed · feature, codegen
 - **[T-1063](tasks/T-1063-cranelift-debug-information.md)** Cranelift backend: debug information · feature, codegen
 - **[T-1064](tasks/T-1064-cranelift-on-linux-and-macos.md)** Cranelift backend on Linux and macOS, x86-64 and aarch64 · feature, codegen

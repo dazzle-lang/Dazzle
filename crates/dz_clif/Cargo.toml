@@ -8,6 +8,7 @@ description = "The Cranelift backend of the Dazzle compiler (T-0343)"
 
 [dependencies]
 dz_c.workspace = true
+dz_cppimport.workspace = true
 
 # One release of Cranelift, exactly: its crates only work with each other's same version, and
 # its interface changes in each. The newest whose `rust-version` is this workspace's (1.88).

@@ -20,6 +20,7 @@ mod abi;
 mod ast;
 mod data;
 mod emit;
+mod foreign;
 mod lower;
 mod pp;
 mod program;
@@ -62,13 +63,21 @@ impl std::fmt::Display for Refused {
 /// A program compiled: an ELF object, which the bundled TCC links on every system.
 pub struct Object {
     pub bytes: Vec<u8>,
+    /// C to compile beside it, after the program's own headers, where it uses any of theirs.
+    pub foreign: Option<String>,
+    /// The functions it calls and does not have, the wrappers over C++ among them.
+    pub imports: Vec<String>,
     /// How many functions were reached and compiled, and how much code they are.
     pub functions: usize,
     pub code_bytes: usize,
 }
 
-/// Compiles the program `lowered` is, for the machine this runs on.
-pub fn compile(lowered: &dz_c::Lowered, optimize: bool) -> Result<Object, Refused> {
+/// Compiles the program `lowered` is, which imports `headers`, for the machine this runs on.
+pub fn compile(
+    lowered: &dz_c::Lowered,
+    headers: &[&dz_cppimport::Header],
+    optimize: bool,
+) -> Result<Object, Refused> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err(Refused::new("a system other than Windows on x86-64"));
     }
@@ -76,7 +85,8 @@ pub fn compile(lowered: &dz_c::Lowered, optimize: bool) -> Result<Object, Refuse
     let text = lowered.program();
     let header = dz_c::runtime_header();
     let work = move || -> Result<emit::Made, Refused> {
-        let prog = program::Program::new(pieces, text, header, cfg!(windows))?;
+        let foreign = foreign::Foreign::new(headers);
+        let prog = program::Program::new(pieces, text, header, foreign, cfg!(windows))?;
         emit::program(prog, cfg!(windows), optimize)
     };
     // Expressions are read and lowered by recursion, and one may be thousands of terms long
@@ -89,5 +99,11 @@ pub fn compile(lowered: &dz_c::Lowered, optimize: bool) -> Result<Object, Refuse
             Err(e) => Err(Refused::new(format!("no thread to compile on: {e}"))),
         }
     })?;
-    Ok(Object { bytes: made.object, functions: made.functions, code_bytes: made.code_bytes })
+    Ok(Object {
+        bytes: made.object,
+        foreign: made.foreign,
+        imports: made.imports,
+        functions: made.functions,
+        code_bytes: made.code_bytes,
+    })
 }

@@ -1,9 +1,9 @@
 //! What is known while compiling: constants, and where each value of an initialiser goes.
 
 use crate::ast::{Body, Expr, Init, Place, E};
-use crate::program::{Entity, Program};
+use crate::program::{Entity, Owner, Program};
 use crate::token::{Op, Sym};
-use crate::types::{Kind, Ty};
+use crate::types::{Bits, Kind, Ty};
 use crate::Refused;
 
 /// What an address in a table points into.
@@ -184,7 +184,7 @@ fn place(prog: &mut Program<'_>, body: &Body, e: E) -> Result<(Target, i64, Ty),
         Expr::Text(s) => (Target::Text(*s), 0, ty),
         Expr::Name(n) => {
             if let Entity::Global(g) = prog.entity(*n)? {
-                if g.thread_local {
+                if g.thread_local || g.owner != Owner::Program {
                     return Err(unknown());
                 }
             }
@@ -206,7 +206,13 @@ fn place(prog: &mut Program<'_>, body: &Body, e: E) -> Result<(Target, i64, Ty),
 }
 
 /// A value of an initialiser: where in the whole it goes, as what, and which expression it is.
-pub type Leaf = (u64, Ty, E);
+#[derive(Clone, Copy)]
+pub struct Leaf {
+    pub at: u64,
+    pub ty: Ty,
+    pub e: E,
+    pub bits: Bits,
+}
 
 /// Takes `init`, of a `ty` at `at`, apart into its values, and says whether they are all of
 /// it: what no value is written for is zeros (C11 6.7.9).
@@ -221,7 +227,7 @@ pub fn plan(
     prog.complete(ty)?;
     match init {
         Init::One(e) => {
-            out.push((at, ty, *e));
+            out.push(Leaf { at, ty, e: *e, bits: Bits::default() });
             Ok(true)
         }
         Init::List(items) if !prog.types.is_aggregate(ty) => match &items[..] {
@@ -259,14 +265,14 @@ fn members(
         }
         _ => return Err(unknown()),
     };
-    let member = |prog: &Program<'_>, i: u64| -> (u64, Ty) {
+    let member = |prog: &Program<'_>, i: u64| -> (u64, Ty, Bits) {
         match prog.types.kind(ty) {
-            Kind::Array(of, _) => (i * prog.types.size(*of), *of),
+            Kind::Array(of, _) => (i * prog.types.size(*of), *of, Bits::default()),
             Kind::Struct(n) => {
                 let f = &prog.types.structs[*n as usize].fields[i as usize];
-                (f.at, f.ty)
+                (f.at, f.ty, f.bits)
             }
-            _ => (0, ty),
+            _ => (0, ty, Bits::default()),
         }
     };
     let (mut i, mut done, mut whole) = (0, 0, true);
@@ -290,7 +296,7 @@ fn members(
         if i >= count {
             break;
         }
-        let (o, mut t) = member(prog, i);
+        let (o, mut t, mut bits) = member(prog, i);
         let mut o = at + o;
         i = if is_union { count } else { i + 1 };
         done += 1;
@@ -298,8 +304,8 @@ fn members(
             for p in inside {
                 match p {
                     Place::Field(f) => {
-                        let (x, ty) = prog.field(t, *f)?;
-                        (o, t) = (o + x, ty);
+                        let (x, ty, b) = prog.field_bits(t, *f)?;
+                        (o, t, bits) = (o + x, ty, b);
                     }
                     Place::Index(n) => {
                         let of = prog.pointed(t)?;
@@ -315,12 +321,18 @@ fn members(
                 let text = matches!(body.expr(*e), Expr::Text(_))
                     && matches!(prog.types.kind(t), Kind::Array(..));
                 if is == t || text {
-                    out.push((o, t, *e));
+                    out.push(Leaf { at: o, ty: t, e: *e, bits });
                     *next += 1;
                 } else {
                     // The braces of a member may be left out: it takes the values it needs.
                     whole &= members(prog, body, t, o, items, next, false, out)?;
                 }
+            }
+            Init::One(e) if bits.count > 0 => {
+                // The bits of the integer beside it have to be something already.
+                out.push(Leaf { at: o, ty: t, e: *e, bits });
+                whole = false;
+                *next += 1;
             }
             _ => {
                 whole &= plan(prog, body, t, o, init, out)?;

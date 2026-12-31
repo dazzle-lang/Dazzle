@@ -5,9 +5,9 @@ use std::rc::Rc;
 
 use crate::ast::{Body, Expr, Init, Local, Place, Stmt, E};
 use crate::pp::binds;
-use crate::program::{Entity, Func, Global, Program};
+use crate::program::{Entity, Func, Global, Owner, Program};
 use crate::token::{FastMap, Names, Op, Sym, Tok, Token, P};
-use crate::types::{FnTy, Kind, Ty};
+use crate::types::{FnTy, Kind, Ty, Written};
 use crate::Refused;
 
 /// The keywords, numbered before any other name, in this order.
@@ -37,7 +37,8 @@ keywords! {
     If = "if", Else = "else", For = "for", While = "while", Do = "do", Switch = "switch",
     Case = "case", Default = "default", Break = "break", Continue = "continue",
     Goto = "goto", Return = "return", Sizeof = "sizeof", AlignOf = "_Alignof",
-    OffsetOf = "offsetof",
+    OffsetOf = "offsetof", TypeOf = "__typeof__", StaticAssert = "_Static_assert",
+    Pack = "#pack",
 }
 
 pub fn keywords(names: &mut Names) {
@@ -81,6 +82,8 @@ pub struct Reader<'a, 'p> {
     undo: Vec<(Sym, Option<Named>)>,
     /// The function being read, whose name its statics' names start with.
     within: Option<Sym>,
+    /// The most a field is aligned to, by the last `#pragma pack`.
+    pack: u64,
 }
 
 impl<'a, 'p> Reader<'a, 'p> {
@@ -93,6 +96,7 @@ impl<'a, 'p> Reader<'a, 'p> {
             bound: FastMap::default(),
             undo: Vec::new(),
             within: None,
+            pack: u64::MAX,
         }
     }
 
@@ -174,7 +178,7 @@ impl<'a, 'p> Reader<'a, 'p> {
 
     fn starts_type_at(&mut self, n: usize) -> Result<bool, Refused> {
         match self.peek_at(n) {
-            Some(Tok::Name(n)) if n <= kw::Enum => Ok(true),
+            Some(Tok::Name(n)) if n <= kw::Enum || n == kw::TypeOf => Ok(true),
             Some(Tok::Name(n)) if n < kw::Last || self.bound.contains_key(&n) => Ok(false),
             Some(Tok::Name(n)) => Ok(self.prog.type_name(n)?.is_some()),
             _ => Ok(false),
@@ -234,7 +238,23 @@ impl<'a, 'p> Reader<'a, 'p> {
                     found = Some(self.record(n == kw::Union)?);
                     continue;
                 }
-                kw::Enum => return Err(Refused::new("a C `enum`")),
+                kw::Enum => {
+                    self.at += 1;
+                    let name = self.name()?;
+                    let name = self.prog.names.name(name).clone();
+                    let t = self.prog.foreign_type(&name)?;
+                    found = Some(t.ok_or_else(|| Refused::new(format!("`enum {name}`")))?);
+                    continue;
+                }
+                // The type of a field that C has no other name for.
+                kw::TypeOf => {
+                    self.at += 1;
+                    self.want(P::LParen)?;
+                    let e = self.expression()?;
+                    self.want(P::RParen)?;
+                    found = Some(self.prog.type_of(&self.body, e)?);
+                    continue;
+                }
                 n if n < kw::Last => break,
                 n => {
                     let any = found.is_some() || short || int || char || signed || unsigned;
@@ -256,9 +276,9 @@ impl<'a, 'p> Reader<'a, 'p> {
                 let bytes = match () {
                     _ if char => 1,
                     _ if short => 2,
-                    // `long` is 64 bits but on Windows, where nothing written here says it alone.
-                    _ if long == 1 => return Err(Refused::new("C's `long`")),
-                    _ if long > 1 => 8,
+                    // `long` is 64 bits but on Windows.
+                    _ if long == 1 && self.prog.windows => 4,
+                    _ if long > 0 => 8,
                     _ => 4,
                 };
                 self.prog.types.of(Kind::Int(bytes, !unsigned))
@@ -294,14 +314,14 @@ impl<'a, 'p> Reader<'a, 'p> {
             let s = self.spec()?;
             loop {
                 let d = self.declarator(s.ty)?;
-                let Some(name) = d.name else {
-                    return Err(Refused::new("a field with no name"));
-                };
-                if self.is(P::Colon) {
-                    return Err(Refused::new("a bit field"));
-                }
+                let bits = if self.eat(P::Colon) { Some(self.constant()?) } else { None };
                 self.prog.complete(d.ty)?;
-                fields.push((name, d.ty, s.align));
+                let unnamed =
+                    bits.is_some() || matches!(self.prog.types.kind(d.ty), Kind::Struct(_));
+                if d.name.is_none() && !unnamed || bits == Some(0) {
+                    return Err(Refused::new("a field with no name"));
+                }
+                fields.push(Written { name: d.name, ty: d.ty, align: s.align, bits });
                 if !self.eat(P::Comma) {
                     break;
                 }
@@ -310,7 +330,7 @@ impl<'a, 'p> Reader<'a, 'p> {
         }
         let Kind::Struct(n) = *self.prog.types.kind(ty) else { return Err(self.odd("a struct")) };
         if !self.prog.types.structs[n as usize].defined {
-            self.prog.types.define(n, fields);
+            self.prog.types.define(n, fields, self.pack, self.prog.windows);
         }
         Ok(ty)
     }
@@ -412,6 +432,24 @@ impl<'a, 'p> Reader<'a, 'p> {
             if self.eat(P::Semi) {
                 continue;
             }
+            // What the C holds a C++ class's layout to, which is held to it here too.
+            if self.eat_word(kw::Pack) {
+                self.pack = match self.constant()? {
+                    0 => u64::MAX,
+                    n => n,
+                };
+                continue;
+            }
+            if self.eat_word(kw::StaticAssert) {
+                self.want(P::LParen)?;
+                if self.constant()? == 0 {
+                    return Err(Refused::new("a struct it lays out another way than C"));
+                }
+                self.want(P::Comma)?;
+                self.primary()?;
+                self.want(P::RParen)?;
+                continue;
+            }
             let s = self.spec()?;
             if self.eat(P::Semi) {
                 continue;
@@ -423,7 +461,7 @@ impl<'a, 'p> Reader<'a, 'p> {
                     self.prog.typedefs.insert(name, d.ty);
                 } else if let Kind::Fn(f) = self.prog.types.kind(d.ty) {
                     let ty = f.clone();
-                    let mut f = Func { ty, noreturn: s.noreturn, body: None };
+                    let mut f = Func { ty, noreturn: s.noreturn, body: None, foreign: false };
                     if self.is(P::LBrace) {
                         f.body = Some((self.toks.clone(), self.at, d.params));
                         self.skip_brackets()?;
@@ -451,6 +489,7 @@ impl<'a, 'p> Reader<'a, 'p> {
             external: s.is_extern,
             writable: !s.is_const || matches!(self.prog.types.kind(ty), Kind::Ptr(_)),
             align: s.align,
+            owner: Owner::Program,
         };
         if self.eat(P::Assign) {
             g.init = Some((self.toks.clone(), self.at));
@@ -896,7 +935,14 @@ impl<'a, 'p> Reader<'a, 'p> {
             Some(Tok::Name(n)) if n >= kw::Last => match self.bound.get(&n) {
                 Some(Named::Local(l)) => Expr::Local(*l),
                 Some(Named::Global(g)) => Expr::Name(*g),
-                None => Expr::Name(self.prog.called(n)),
+                None => match self.prog.foreign_number(n)? {
+                    Some((dz_cppimport::ConstValue::Int(v), t)) => Expr::Int(v as u64, t),
+                    Some((dz_cppimport::ConstValue::Float { value, .. }, t)) => match t {
+                        Ty::F32 => Expr::F32(value as f32),
+                        _ => Expr::F64(value),
+                    },
+                    _ => Expr::Name(self.prog.called(n)),
+                },
             },
             _ => {
                 self.at -= 1;

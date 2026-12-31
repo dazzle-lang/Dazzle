@@ -92,6 +92,17 @@ impl Macros {
                         self.all.remove(n);
                     }
                 }
+                // `#pragma pack(push, 1)`, which a packed C++ class is laid out by, and
+                // `#pragma pack(pop)`: a word no program can write, and how far to align.
+                "pragma"
+                    if reading
+                        && matches!(rest.first(), Some(t) if t.tok == Tok::Name(names.sym("pack"))) =>
+                {
+                    let most = rest.iter().find(|t| matches!(t.tok, Tok::Int(..)));
+                    let none = Token { tok: Tok::Int(0, IntKind::Int), first: false };
+                    out.push(Token { tok: Tok::Name(names.sym("#pack")), first: false });
+                    out.push(*most.unwrap_or(&none));
+                }
                 "define" | "undef" | "include" | "pragma" => {}
                 other if reading => return Err(Refused::new(format!("`#{other}`"))),
                 _ => {}

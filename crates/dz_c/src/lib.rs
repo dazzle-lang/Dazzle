@@ -56,6 +56,8 @@ mod types;
 mod wrap;
 
 pub use layout::Layout;
+pub use names::foreign_field;
+pub use pieces::prelude;
 use pieces::Program;
 pub use pieces::{FnPiece, Helper, Pieces, Program as ProgramText};
 pub use types::TypeDef;

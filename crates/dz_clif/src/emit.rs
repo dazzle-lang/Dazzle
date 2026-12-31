@@ -100,6 +100,8 @@ struct Code {
 
 pub struct Made {
     pub object: Vec<u8>,
+    pub foreign: Option<String>,
+    pub imports: Vec<String>,
     pub functions: usize,
     pub code_bytes: usize,
 }
@@ -164,12 +166,19 @@ pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made,
         code_bytes += c.bytes.len();
         em.module.define_function_bytes(c.id, c.align, &c.bytes, &c.relocs).map_err(backend)?;
     }
+    let foreign = em.prog.foreign.source();
+    let made = em.module.declarations().get_functions();
+    let mut imports: Vec<String> = made
+        .filter(|(_, f)| f.linkage == Linkage::Import)
+        .filter_map(|(_, f)| f.name.clone())
+        .collect();
+    imports.sort_unstable();
     let mut product = em.module.finish();
     if windows {
         unwinding(&mut product, &codes)?;
     }
     let object = product.emit().map_err(backend)?;
-    Ok(Made { object, functions: codes.len(), code_bytes })
+    Ok(Made { object, foreign, imports, functions: codes.len(), code_bytes })
 }
 
 /// How every function here begins, as `preserve_frame_pointers` has it: `push rbp; mov rbp, rsp`.
@@ -286,6 +295,12 @@ impl Emit<'_> {
         Ok(known)
     }
 
+    /// The pointer to the header's function `s` that the C file beside the program has.
+    pub fn foreign(&mut self, s: Sym) -> Result<DataId, Refused> {
+        let name = self.prog.foreign_pointer(s);
+        self.module.declare_data(&name, Linkage::Import, false, false).map_err(backend)
+    }
+
     pub fn global(&mut self, s: Sym) -> Result<DataId, Refused> {
         if let Some(d) = self.data.get(&s) {
             return Ok(*d);
@@ -388,8 +403,21 @@ impl Emit<'_> {
         let body: Body = r.body;
         let mut leaves: Vec<Leaf> = Vec::new();
         data::plan(&mut self.prog, &body, g.ty, base, &init, &mut leaves)?;
-        for (at, ty, e) in leaves {
+        for Leaf { at, ty, e, bits } in leaves {
             let at = at as usize;
+            if bits.count > 0 {
+                let v = data::integer(&mut self.prog, &body, e)?;
+                let end = at + self.prog.types.size(ty) as usize;
+                let Some(to) = bytes.get_mut(at..end) else {
+                    return Err(Refused::new("a value past the end"));
+                };
+                let mask = u64::MAX >> (64 - bits.count) << bits.from;
+                for (i, b) in to.iter_mut().enumerate() {
+                    let of = |v: u64| (v >> (8 * i)) as u8;
+                    *b = *b & !of(mask) | of(v << bits.from) & of(mask);
+                }
+                continue;
+            }
             let mut put = |v: &[u8]| -> Result<(), Refused> {
                 let to = bytes.get_mut(at..at + v.len());
                 to.ok_or_else(|| Refused::new("a value past the end"))?.copy_from_slice(v);

@@ -36,3 +36,23 @@ where its header has it inline, so `<math.h>` goes through the shim.
 A debug `dz` refused twelve programs a release one built. Cranelift's verifier was on under `debug_assertions` alone, and it was
 right: the block after an `if` that returns from both branches, at the end of a function, was jumped to by dead code and never had
 an instruction. Cranelift drops dead blocks after verifying, so no machine code was wrong. The test now asks for the verifier.
+
+## C and C++ libraries (T-1061; 2026-12-31)
+
+The programs refused until now all used one. Most of a header is known already: libclang laid out its structs and gave its
+functions' types, so the backend looks both up by C's name, as it does the program's own.
+
+**What a name is, only C knows.** `RLAPI Color Fade(…)` may be a function of a DLL, a `static inline` one or a macro of another name, and
+`RAYWHITE` is a value only a C compiler can make. Rather than ask the importer for each, the program's object names nothing
+of a header's. A generated C file over the headers holds a pointer to each function used and a function for each variable and
+macro, and TCC, which already links the program, compiles it. The cost is a load at each call into a library.
+
+**It checks itself.** The same file asserts the size of each struct used and where its fields are, so a layout read
+wrongly fails the build. C++ classes were held to theirs already, by assertions the C backend writes, which the reader now
+obeys: `cpphazards` failed on one, for a `#pragma pack` that was skipped.
+
+**Casts in the header's own spelling** (`(vec4 *)`) are for the C compiler, and their names are nowhere in what was
+imported. A name met only there is a type nothing looks inside.
+
+The programs' output matched at the first run. Images are what was compared for the rest: raylib's window and a
+seeded ray tracer, the same bytes through both backends.

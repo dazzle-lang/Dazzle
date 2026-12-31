@@ -1723,7 +1723,7 @@ fn in_force(marker: &Path) -> bool {
 /// libraries' its recipes compile, so a debug build is debuggable into a library. One
 /// function, so `dz fetch` compiles the libraries with what a build passes and the build
 /// finds them up to date.
-fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
+pub(crate) fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
     let tcc = Path::new(cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
     let msvc = crate::toolchain::is_msvc(cc);
     let mut opt: Vec<String> = Vec::new();
@@ -1873,7 +1873,7 @@ fn web_link_flags(optimize: Optimize, asyncify: bool) -> Vec<String> {
 /// exceptions off unless told, so a throw aborts the page, where a wrapper's `try` must catch
 /// it and make it a panic that names the function (spec §15.6). C has no `try`, and is
 /// compiled the same with it.
-fn library_flags(opt: &[String], web: bool) -> Vec<String> {
+pub(crate) fn library_flags(opt: &[String], web: bool) -> Vec<String> {
     let mut flags = opt.to_vec();
     if web {
         flags.push("-fexceptions".into());
@@ -1930,7 +1930,7 @@ struct Chosen {
 }
 
 /// The variables the program's C headers declare.
-fn foreign_variables(ws: &dz_project::Workspace) -> std::collections::BTreeSet<String> {
+pub(crate) fn foreign_variables(ws: &dz_project::Workspace) -> std::collections::BTreeSet<String> {
     ws.modules()
         .filter_map(|m| m.foreign.as_ref())
         .filter(|f| !f.header.cpp)
@@ -2035,7 +2035,7 @@ pub(crate) fn cmake_compilers(
 }
 
 /// Whether a C header of the program's declares a struct with a `const` member.
-fn has_const_member(ws: &dz_project::Workspace) -> bool {
+pub(crate) fn has_const_member(ws: &dz_project::Workspace) -> bool {
     use dz_project::cppimport::DeclKind;
     ws.modules().filter_map(|m| m.foreign.as_ref()).filter(|f| !f.header.cpp).any(|f| {
         f.header.decls.iter().any(|d| match &d.kind {
@@ -2050,7 +2050,7 @@ fn has_const_member(ws: &dz_project::Workspace) -> bool {
 /// header alone too: the wrappers over it are C++, and what links them, the system's, has not the
 /// helpers TCC's objects call, `__atomic_load_4` and the like (T-0998), or on Windows cannot read
 /// those objects at all (T-0898).
-fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
+pub(crate) fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
     for (_, lib) in ws.cpp_libs() {
         let name = &lib.name;
         if lib.cmake.is_some() {
@@ -2079,7 +2079,7 @@ fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
 /// (`clang++` for `clang`), so the C++ objects and the C ones agree on flags and runtime. A
 /// C compiler with none, such as TCC, still compiles the C, and the system's C++ compiler
 /// does the rest.
-fn cxx_of(cc: &str, ws: &dz_project::Workspace, chosen: Option<&str>) -> String {
+pub(crate) fn cxx_of(cc: &str, ws: &dz_project::Workspace, chosen: Option<&str>) -> String {
     // A web build's is `--cxx`, else `emcc`'s `em++`: `DZ_CXX` and `[build] cxx` name the
     // host's, as `DZ_CC` does its C compiler ([`web_c_compiler`]).
     if ws.target == dz_project::Target::Web {
@@ -2147,7 +2147,7 @@ fn user_obj_dir(c_dir: &Path) -> PathBuf {
 /// Visual Studio's C++ headers compiled by a clang older than they ask for. The same where a
 /// header has a type aligned past 16 bytes, which MinGW's GCC passes by value off its alignment
 /// (T-0983).
-fn system_c_compiler(ws: &dz_project::Workspace) -> String {
+pub(crate) fn system_c_compiler(ws: &dz_project::Workspace) -> String {
     let cpp = || has_cpp_sources(ws) || cpp_header(ws).is_some();
     let over_aligned = || {
         let mut headers = ws.modules().filter_map(|m| m.foreign.as_ref()).map(|f| &f.header);

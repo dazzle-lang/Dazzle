@@ -1,5 +1,5 @@
-//! The Cranelift backend over the programs of `tests/run/` (T-1060): each builds and prints its
-//! `expected.txt`, or is refused and is in [`REFUSED`], which is the measure of what is left.
+//! The Cranelift backend over the programs of `tests/run/` (T-1060), those that use C and C++
+//! libraries among them (T-1061): each builds and prints its `expected.txt`.
 //! `cargo test --release -p dz --features cranelift --test cranelift`; without the feature there
 //! is nothing here.
 #![cfg(all(feature = "cranelift", windows))]
@@ -10,49 +10,6 @@ use std::sync::Mutex;
 
 #[path = "../../dz_driver/tests/parallel/mod.rs"]
 mod parallel;
-
-/// What it does not build yet. One that builds is taken off; one it stopped building is a
-/// regression, never an addition.
-const REFUSED: &[&str] = &[
-    "array_compare",
-    "atomics",
-    "c_behind_cpp",
-    "c_array_params",
-    "c_members",
-    "c_name_clash",
-    "c_number_names",
-    "c_only",
-    "c_renamed",
-    "c_tagged_union",
-    "c_untagged",
-    "callback_left_out",
-    "cinterop",
-    "cinterop_header",
-    "cmake",
-    "cpp_over_aligned",
-    "cpp_statics_at_the_end",
-    "cpphazards",
-    "cppinterop",
-    "cppthrow",
-    "enum_defaults",
-    "foreign_grids",
-    "foreign_nested",
-    "foreign_numbers",
-    "foreign_send",
-    "foreign_thread_regions",
-    "function_pointers",
-    "library_run",
-    "mutex",
-    "parallel_over_aligned",
-    "parse_numbers",
-    "region_refilled",
-    "region_stack",
-    "shared_types",
-    "stack_over_aligned",
-    "static_text",
-    "thread_statics",
-    "waiting_sleeps",
-];
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -96,7 +53,7 @@ fn programs() -> Vec<(String, PathBuf)> {
 }
 
 #[test]
-fn every_program_runs_or_is_refused() {
+fn every_program_runs() {
     let tcc = Path::new(env!("CARGO_BIN_EXE_dz")).parent().unwrap().join("lib/tcc/tcc.exe");
     if !tcc.is_file() {
         eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
@@ -117,13 +74,6 @@ fn every_program_runs_or_is_refused() {
         let _ = std::fs::remove_dir_all(&to);
         let text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
         let (stdout, stderr) = (text(&out.stdout), text(&out.stderr));
-        let refused = stderr.contains("the Cranelift backend cannot build this program yet");
-        match (refused, REFUSED.contains(&name.as_str())) {
-            (true, true) => return,
-            (true, false) => return say(name, format!("refused: {stderr}")),
-            (false, true) => return say(name, "builds now: take it off `REFUSED`".to_owned()),
-            (false, false) => {}
-        }
         let expected = text(&std::fs::read(dir.join("expected.txt")).unwrap());
         match expected.strip_prefix("panic!\n") {
             Some(lines) if out.status.success() => say(name, format!("no panic: {lines}")),

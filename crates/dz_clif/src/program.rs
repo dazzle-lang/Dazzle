@@ -6,10 +6,11 @@ use std::rc::Rc;
 
 use dz_c::{Pieces, ProgramText};
 
+use crate::foreign::Foreign;
 use crate::pp::Macros;
 use crate::read::Reader;
 use crate::token::{FastMap, Names, Sym, Token};
-use crate::types::{FnTy, Kind, Ty, Types};
+use crate::types::{Bits, FnTy, Kind, Ty, Types};
 use crate::Refused;
 
 /// A function's tokens, the place of its `{`, and its parameters' names.
@@ -20,6 +21,8 @@ pub struct Func {
     pub noreturn: bool,
     /// None for one the runtime or the C library defines.
     pub body: Option<Text>,
+    /// A C header's, reached through the C file beside the program (`foreign.rs`).
+    pub foreign: bool,
 }
 
 pub struct Global {
@@ -31,6 +34,18 @@ pub struct Global {
     pub external: bool,
     pub writable: bool,
     pub align: u64,
+    pub owner: Owner,
+}
+
+/// Whose a [`Global`] is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Owner {
+    /// The program's, or the runtime's.
+    Program,
+    /// A C header's, whose place the C file beside the program says (`foreign.rs`).
+    Header,
+    /// A header's macro, whose value that file makes each time it is written.
+    Macro,
 }
 
 #[derive(Clone)]
@@ -51,6 +66,8 @@ pub struct Program<'p> {
     /// What `<math.h>`'s are called here.
     called: FastMap<Sym, Sym>,
     pieces: &'p Pieces,
+    pub foreign: Foreign<'p>,
+    pub windows: bool,
 }
 
 /// What the macros of the runtime's header that ask the C compiler something are here: this
@@ -135,6 +152,7 @@ impl<'p> Program<'p> {
         pieces: &'p Pieces,
         text: &ProgramText,
         header: &str,
+        foreign: Foreign<'p>,
         windows: bool,
     ) -> Result<Program<'p>, Refused> {
         let mut names = Names::default();
@@ -154,6 +172,8 @@ impl<'p> Program<'p> {
             reading: Vec::new(),
             called: FastMap::default(),
             pieces,
+            foreign,
+            windows,
         };
         let ints = [
             ("int8_t", Ty::I8),
@@ -206,7 +226,7 @@ impl<'p> Program<'p> {
             return Ok(Some(t));
         }
         let name = self.names.name(s).clone();
-        let Some(def) = self.pieces.types.get(&*name) else { return Ok(None) };
+        let Some(def) = self.pieces.types.get(&*name) else { return self.foreign_bare(&name) };
         // Asked again by its own declaration, where it is the name being declared.
         if self.reading.contains(&s) {
             return Ok(None);
@@ -228,7 +248,10 @@ impl<'p> Program<'p> {
             return Ok(t);
         }
         let name = self.names.name(s).clone();
-        let t = self.types.declare(name, is_union);
+        let t = match self.foreign_type(&name)? {
+            Some(t) => t,
+            None => self.types.declare(name, is_union),
+        };
         self.tags.insert(s, t);
         Ok(t)
     }
@@ -241,11 +264,15 @@ impl<'p> Program<'p> {
                 self.complete(e)
             }
             Kind::Struct(n) => {
-                let s = &self.types.structs[*n as usize];
+                let n = *n;
+                let s = &self.types.structs[n as usize];
                 if s.defined {
                     return Ok(());
                 }
                 let name = s.name.clone();
+                if self.foreign_layout(n)? {
+                    return Ok(());
+                }
                 if let Some(def) = self.pieces.types.get(&*name) {
                     self.unit(&def.def)?;
                 }
@@ -267,11 +294,16 @@ impl<'p> Program<'p> {
 
     /// The field `f` of the struct `t`: where it is, and its type.
     pub fn field(&mut self, t: Ty, f: Sym) -> Result<(u64, Ty), Refused> {
+        self.field_bits(t, f).map(|(at, ty, _)| (at, ty))
+    }
+
+    /// The same, and which bits of it one that is a bit field is.
+    pub fn field_bits(&mut self, t: Ty, f: Sym) -> Result<(u64, Ty, Bits), Refused> {
         self.complete(t)?;
         if let Kind::Struct(n) = self.types.kind(t) {
             let s = &self.types.structs[*n as usize];
             if let Some(f) = s.fields.iter().find(|x| x.name == f) {
-                return Ok((f.at, f.ty));
+                return Ok((f.at, f.ty, f.bits));
             }
         }
         Err(Refused::new(format!("the field `{}` of `{}`", self.names.name(f), self.types.say(t))))
@@ -308,10 +340,13 @@ impl<'p> Program<'p> {
             if let Some(t) = self.type_name(of)? {
                 self.complete(t)?;
             }
+        } else {
+            self.foreign_entity(s)?;
         }
-        self.entities.get(&s).cloned().ok_or_else(|| {
-            Refused::new(format!("`{name}`, which is C's: a program that calls C libraries"))
-        })
+        self.entities
+            .get(&s)
+            .cloned()
+            .ok_or_else(|| Refused::new(format!("`{name}`, which no header it imports declares")))
     }
 
     pub fn keep_func(&mut self, name: Sym, f: Func) {
