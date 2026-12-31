@@ -36,7 +36,9 @@ on start() {
         let p = pair(n)
         let size = n as usize
         println!("{} {} {}", n, p.wide.to_bits(), p.less.to_bits())
-        println!("  {} {}", size as f64 == p.wide, size as f32 == p.less)
+        // A `usize` is 32 bits on the web, where it is another number.
+        let same = size as u64
+        println!("  {} {}", size as f64 == same as f64, size as f32 == same as f32)
     }
     println!("{}", sum(&ns).to_bits())
 }

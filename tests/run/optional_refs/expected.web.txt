@@ -7,3 +7,5 @@ after 3 109
 empty true
 slot 3
 slot -1
+in another 109
+a none in one is none itself false
