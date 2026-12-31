@@ -9,9 +9,9 @@ use std::process::Command;
 mod tcc;
 use tcc::tcc;
 
-/// Whether Cranelift is what nobody names here: where the TCC a release ships is, and on macOS, which has none.
+/// Whether Cranelift is what nobody names here: on Windows only with the TCC a release ships, which links it.
 fn chosen() -> bool {
-    cfg!(target_os = "macos") || tcc().is_some()
+    cfg!(not(windows)) || tcc().is_some()
 }
 
 struct Project(PathBuf);
@@ -85,7 +85,7 @@ fn a_build_that_says_something_of_c_is_made_through_it() {
     if !chosen() {
         return;
     }
-    // macOS has the system's alone.
+    // Where there is none, the system's.
     let tcc = tcc().unwrap_or_else(|| PathBuf::from("cc"));
     let path = tcc.to_string_lossy().replace('\\', "/");
     let p = Project::new("backend", "", HELLO);
@@ -106,6 +106,22 @@ fn a_build_that_says_something_of_c_is_made_through_it() {
         p.dz(&["run"], &[]);
         assert!(p.c() && !p.cranelift(), "[{table}] cc");
     }
+}
+
+/// On Linux TCC hands some structs to functions by rules of its own, which code by Cranelift would read
+/// as others.
+#[test]
+#[cfg(target_os = "linux")]
+fn tcc_does_not_link_it_on_linux() {
+    let Some(tcc) = tcc() else { return };
+    let p = Project::new("by_tcc", "", HELLO);
+    let out = Command::new(env!("CARGO_BIN_EXE_dz"))
+        .args(["build", "--backend", "cranelift", "--cc"])
+        .args([&tcc, &p.0])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && said.contains("name another C compiler"), "{said}");
 }
 
 /// The two put the program in one place, so each build is of what was asked for last.

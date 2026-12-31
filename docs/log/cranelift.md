@@ -100,6 +100,10 @@ verifier and the relocations to a linker, but runs nothing: CI does, on each sys
 **The first run on Linux** found one mistake of the backend's in 468 programs, on x86-64 and on ARM: a C struct inside a C struct has its fields only
 once something asks for them, and what chooses registers looked in it before. It saw nothing there, and took a float's register.
 
+**On Linux the system's compiler links, not the TCC a release ships** (T-1064), found by CI's first whole run there. TCC passes a struct with an integer
+and a float in it by a rule of its own, and reaches a thread's own variables wrongly from a shared library, which every `dz dev` runs. gcc took the
+same time over all of `tests/run`, so nothing was given up. `dz dev` through C had the second fault too, and takes the system's compiler now.
+
 ## In every `dz` (T-1595; 2026-12-31)
 
 The feature `cranelift` is on by default, so releases, CI and `cargo build` have it, and CI's own tests of everything else run debug builds through it

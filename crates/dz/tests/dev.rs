@@ -258,7 +258,7 @@ fn new_code_takes_the_place_of_the_old_and_the_state_stays() {
 fn code_cranelift_refuses_is_built_through_c() {
     // Cranelift is what nobody names, where there is something to link it and no C compiler is named.
     let chosen =
-        std::env::var_os("DZ_CC").is_none() && (cfg!(target_os = "macos") || tcc::tcc().is_some());
+        std::env::var_os("DZ_CC").is_none() && (cfg!(not(windows)) || tcc::tcc().is_some());
     if !cranelift() || !chosen {
         return;
     }

@@ -154,7 +154,11 @@ pub fn command(cxx: &str) -> Command {
     if !CHAR_HAS_SIGN {
         command.arg("-fsigned-char");
     }
-    if let Some(dir) = bundled_tcc().filter(|t| *t == Path::new(cxx)).and_then(Path::parent) {
+    let same = |t: &Path| {
+        t == Path::new(cxx) || t.canonicalize().ok() == Path::new(cxx).canonicalize().ok()
+    };
+    let named_so = Path::new(cxx).file_stem().is_some_and(|n| n == "tcc");
+    if let Some(dir) = bundled_tcc().filter(|t| named_so && same(t)).and_then(Path::parent) {
         command.arg(format!("-B{}", dir.display()));
     }
     command

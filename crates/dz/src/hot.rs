@@ -67,11 +67,22 @@ pub fn link(l: &Link<'_>) -> Result<Files, ExitCode> {
     }
 }
 
+/// Whether TCC can build what is swapped. On Linux it reaches a thread's own variables as a program does
+/// its own, which in a library are another's.
+pub const BY_TCC: bool = cfg!(windows);
+
 fn is_tcc(cc: &str) -> bool {
     Path::new(cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"))
 }
 
 fn link_all(l: &Link<'_>) -> Result<Files, String> {
+    if is_tcc(l.cc) && !BY_TCC {
+        return Err(format!(
+            "`{}` cannot build what `dz dev` runs on this system: it does not find a thread's own \
+             variables in a library; name another C compiler, or none",
+            l.cc
+        ));
+    }
     let files = files_in(l.bin_dir);
     let (runtime, program) = l.objects.split_first().ok_or("nothing was compiled")?;
     // What the program links to name what is in the base.

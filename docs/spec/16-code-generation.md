@@ -7,7 +7,9 @@
 > itself is C throughout. The Cranelift backend makes the machine code inside `dz`, with no C
 > compiler run on the program. **A debug build is made by Cranelift** where it can
 > build the program, and through C otherwise, which a note says; a release build, and any that names a C
-> compiler or `--backend c`, is made through C (D-0285). Both lower from the same checked and
+> compiler or `--backend c`, is made through C (D-0285). A C compiler links it and builds its C
+> libraries: on Windows the TCC shipped with `dz`, elsewhere the system's, and a Linux that has none
+> builds through C with that TCC. Both lower from the same checked and
 > instantiated program, so neither changes what a program means, and both put it in `build/c/bin/`.
 
 This section describes the C backend: which files it writes (§16.1), what the C looks like

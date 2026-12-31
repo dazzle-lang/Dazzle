@@ -2210,7 +2210,8 @@ fn c_compiler(
     if let Some(cc) = named_c_compiler(chosen, ws) {
         return alone(cc);
     }
-    if let (Optimize::Debug, Some(tcc)) = (optimize, crate::toolchain::bundled_tcc()) {
+    let tcc = crate::toolchain::bundled_tcc().filter(|_| !ws.hot || crate::hot::BY_TCC);
+    if let (Optimize::Debug, Some(tcc)) = (optimize, tcc) {
         let why = if library {
             let name = &ws.module(ws.root).name;
             Some(format!("`{name}` is a library for other compilers' programs"))
@@ -2404,6 +2405,11 @@ pub(crate) fn system_c_compiler(ws: &dz_project::Workspace) -> String {
         .map(str::to_owned)
         .or_else(crate::toolchain::native_compiler)
         .unwrap_or_else(|| "cc".to_owned())
+}
+
+/// Whether there is one on the path.
+pub(crate) fn has_c_compiler() -> bool {
+    C_COMPILERS.into_iter().any(|c| crate::build::version_of(c).is_some())
 }
 
 /// The C compilers looked for on the path, in order.

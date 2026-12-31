@@ -471,9 +471,9 @@ jobs:
         run: cargo test -p dz --test run thread_sanitizer -- --ignored
 
   # The Cranelift backend on every system (T-1064): every program of
-  # `tests/run`, what a debug build does by default, and `dz dev`. With the TCC a release ships
-  # where there is one, and where the system's compiler links, again with that. Until every one of
-  # these has passed, a failure here is no failure of the run.
+  # `tests/run`, what a debug build does by default, and `dz dev`. The TCC a release ships is there
+  # too, which links on Windows and is one of the compilers a build may name on Linux. Until every
+  # one of these has passed, a failure here is no failure of the run.
   cranelift:
     name: cranelift (${{ matrix.name }})
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
@@ -538,14 +538,6 @@ jobs:
         run: >
           cargo test -p dz --no-fail-fast
           --test cranelift --test default_backend --test dev_cranelift --test gdb_printers
-
-      - name: Test with the system's compiler for a linker
-        if: always() && runner.os == 'Linux'
-        env:
-          DZ_CC: gcc
-        run: >
-          cargo test -p dz --no-fail-fast
-          --test cranelift --test dev_cranelift
 
       - name: Take the TCC away
         if: always()

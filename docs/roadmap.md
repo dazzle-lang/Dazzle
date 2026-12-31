@@ -40,7 +40,7 @@ A program is no longer one `fn main()`: it is `on start`, which makes its state,
 
 ## Builds with no C compiler: Cranelift
 
-`dz build --backend cranelift` makes the machine code inside `dz`, with no C written and no C compiler run on your program. It is for the builds you make while you work: they are to be faster, and to run faster than unoptimised C. C stays for release builds and for the systems Cranelift does not know.
+A debug build makes the machine code inside `dz`, with no C written and no C compiler run on your program. It is for the builds you make while you work, and its programs run faster than unoptimised C. A C compiler still links the program and builds its C libraries: on Windows the one `dz` carries, elsewhere your system's. C stays for release builds and for the systems Cranelift does not know.
 
 | What | Tasks |
 |---|---|

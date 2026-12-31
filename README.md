@@ -33,8 +33,8 @@ calls C libraries straight from their headers, without writing bindings.
   live; scope and ownership determine when memory is released.
 - **Builds that keep up with you.** A one-function edit of a game is built again in about a
   quarter of a second. While you work, `dz` makes the machine code itself, with Cranelift, and
-  needs no C compiler; for release it writes C, which clang, GCC or MSVC optimises. Cranelift is
-  new since 0.6, whose builds all go through C.
+  runs no C compiler on your program; for release it writes C, which clang, GCC or MSVC
+  optimises. Cranelift is new since 0.6, whose builds all go through C.
 - **New code in a running program.** `dz dev` puts what you changed into a game as it runs,
   with its state, its window and its sounds where they were. New since 0.6.
 - **Direct C interoperability.** Use C libraries from their headers, built from

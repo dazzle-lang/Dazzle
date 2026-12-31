@@ -25,10 +25,18 @@ Refused by name until now, but on Windows (`dz_clif::compile`).
 
 ## Who links
 
-On Windows the bundled TCC, always. Elsewhere an object is of one kind whoever made it, so there is no need of the DLLs
-that Windows has for a library TCC cannot build (`dlls.rs`): the bundled TCC links where it can build all the program uses, and
-otherwise the system's compiler does everything it would have. On macOS that is always so: TCC does not make Mach-O
-objects the system's linker reads, `dz` ships none there, and a build through C needs a compiler too.
+On Windows the bundled TCC, always. Elsewhere the system's compiler, which also builds the runtime and the C libraries. An object is of one kind there
+whoever made it, so there is no need of the DLLs that Windows has for a library TCC cannot build (`dlls.rs`).
+
+The bundled TCC did it on Linux at first, and CI said why it cannot:
+
+- it hands some structs to functions by rules of its own ([T-1612](T-1612-tcc-on-linux-hands-some-structs.md)), which Cranelift's code reads by the system's;
+- in a shared library, which is what `dz dev` swaps, it looks for a thread's own variables where the program's are. On ARM every program under `dz dev`
+  ended with a stack overflow, and on x86-64 it was other memory that was written. So `dz dev` through C takes the system's compiler on Linux too, and
+  says no to `--cc tcc`.
+
+It saves nothing either: CI ran all of `tests/run` in 77.4 s linked by TCC and in 77.9 s by gcc, and on ARM in 85.2 s and 83.1 s. A Linux with no compiler but
+the bundled TCC builds through C with it, as before.
 
 ## What Cranelift asked for
 

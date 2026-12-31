@@ -39,11 +39,21 @@ pub fn suits(args: &CArgs<'_>) -> bool {
         && args.line_directives
         && args.compilers.cc.is_none()
         && ["DZ_CC", "DZ_CFLAGS", "DZ_LDFLAGS"].iter().all(unsaid)
-        && (cfg!(target_os = "macos") || crate::toolchain::bundled_tcc().is_some())
+        && links()
         && dz_project::build_optimize(entry, args.options.optimize) == Optimize::Debug
         && dz_project::build_target(entry, args.options.target) != dz_project::Target::Web
         && dz_project::build_output(entry) == dz_project::OutputKind::Executable
         && !dz_project::names_c_compiler(entry)
+}
+
+/// Whether there is what links it ([`linker`]). A Linux with no C compiler of its own is built through C,
+/// by the bundled TCC.
+fn links() -> bool {
+    if cfg!(windows) {
+        crate::toolchain::bundled_tcc().is_some()
+    } else {
+        cfg!(target_os = "macos") || crate::cbuild::has_c_compiler()
+    }
 }
 
 /// What stopped a build that is not for a mistake in the program.
@@ -142,6 +152,13 @@ fn cmd_of(args: &CArgs<'_>, root: PathBuf, refusals: &Refusals) -> ExitCode {
         place: place.clone(),
         build: &|analysis, dir, reusing, timings| {
             let cc = analysis.ws.as_ref().map(|ws| linker(ws, args.compilers.cc));
+            if let Some(tcc) = cc.as_ref().filter(|cc| !cfg!(windows) && is_tcc(cc)) {
+                eprintln!(
+                    "error: `--backend cranelift` cannot be used with `{tcc}`, which hands some \
+                     structs to functions by rules of its own; name another C compiler"
+                );
+                return Err(ExitCode::FAILURE);
+            }
             let to = Places { dir, place: &place, cc: &cc.unwrap_or_default() };
             build(analysis, to, args, refusals, reusing, timings)
         },
@@ -403,15 +420,16 @@ fn swapped(
     Ok(made.code)
 }
 
-/// The C compiler that compiles what little C there is beside the program, and links it: TCC, where
-/// there is one and it can.
+/// The C compiler that compiles what little C there is beside the program, and links it: the bundled TCC on
+/// Windows, and elsewhere the system's, by whose rules this backend's code calls C. TCC has its own on
+/// Linux: it returns a `{bool, double}` in two integer registers, and passes a packed struct in
+/// registers.
 fn linker(ws: &dz_project::Workspace, named: Option<&str>) -> String {
-    let tcc = crate::toolchain::bundled_tcc().map(|t| t.to_string_lossy().into_owned());
     if cfg!(windows) {
-        return tcc.unwrap_or_default();
+        let tcc = crate::toolchain::bundled_tcc();
+        return tcc.map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
     }
     crate::cbuild::named_c_compiler(named, ws)
-        .or_else(|| tcc.filter(|_| crate::cbuild::beyond_tcc(ws).is_none()))
         .unwrap_or_else(|| crate::cbuild::system_c_compiler(ws))
 }
 
