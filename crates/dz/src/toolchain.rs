@@ -101,7 +101,15 @@ pub fn cmake_command(cxx: &str, program: &str) -> Command {
             return cmd;
         }
     }
-    command_for(cxx, program)
+    let mut cmd = command_for(cxx, program);
+    if !CHAR_HAS_SIGN {
+        // What CMake begins a project's own flags with.
+        for var in ["CFLAGS", "CXXFLAGS"] {
+            let own = std::env::var(var).unwrap_or_default();
+            cmd.env(var, format!("-fsigned-char {own}").trim_end());
+        }
+    }
+    cmd
 }
 
 #[cfg(windows)]
@@ -129,10 +137,23 @@ fn vs_cmake_dir() -> Option<PathBuf> {
         .then(|| Path::new(root).join("Common7/IDE/CommonExtensions/Microsoft/CMake"))
 }
 
+/// Whether a plain `char` has a sign here with nothing said. Where it has none, ARM Linux among them,
+/// every C compiler is told that it has, so that a program is the same on each system (D-0286).
+const CHAR_HAS_SIGN: bool = cfg!(any(
+    windows,
+    target_vendor = "apple",
+    target_arch = "x86_64",
+    target_arch = "x86",
+    target_family = "wasm"
+));
+
 /// A command running the compiler itself. The bundled TCC is told where its own headers and
 /// `libtcc1.a` are, since they are wherever the release was unpacked (T-0347).
 pub fn command(cxx: &str) -> Command {
     let mut command = command_for(cxx, cxx);
+    if !CHAR_HAS_SIGN {
+        command.arg("-fsigned-char");
+    }
     if let Some(dir) = bundled_tcc().filter(|t| *t == Path::new(cxx)).and_then(Path::parent) {
         command.arg(format!("-B{}", dir.display()));
     }

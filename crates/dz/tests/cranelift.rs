@@ -60,12 +60,6 @@ fn through_c(name: &str) -> bool {
         && matches!(name, "cpp_over_aligned" | "parallel_over_aligned" | "stack_over_aligned")
 }
 
-/// Not on ARM Linux, by either backend: C's `char` is unsigned there, so `char*` is a `^mut u8`, and the
-/// program has `^mut i8` (T-1610).
-fn has_signed_chars(name: &str) -> bool {
-    cfg!(all(target_os = "linux", target_arch = "aarch64")) && name == "cinterop"
-}
-
 #[test]
 fn every_program_runs() {
     if tcc::no_linker() {
@@ -74,9 +68,6 @@ fn every_program_runs() {
     let wrong = Mutex::new(Vec::new());
     let say = |name: &str, what: String| wrong.lock().unwrap().push(format!("{name}: {what}"));
     parallel::for_each(&programs(), |(name, dir)| {
-        if has_signed_chars(name) {
-            return;
-        }
         let to = copied(dir, name);
         let out = Command::new(env!("CARGO_BIN_EXE_dz"))
             .arg("run")

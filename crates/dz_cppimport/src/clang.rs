@@ -210,6 +210,8 @@ fn arguments(req: &Request<'_>) -> Vec<String> {
     // header's `extern "C"` guard is only visible this way. One C++ refuses is read again
     // as C, which is what includes it (`parse`, T-0405).
     let mut args = vec!["-x".to_owned(), "c++".to_owned(), format!("-std={}", req.cpp_standard)];
+    // ARM Linux has none unless it is asked for, as every C compiler `dz` runs there is (D-0286).
+    args.push("-fsigned-char".to_owned());
     // Another machine's headers (T-0020): its triple and C library, as its compiler reads
     // them, in place of the host's SDK or the bundled TCC's headers below.
     if !req.target.is_empty() {

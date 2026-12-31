@@ -98,7 +98,7 @@ on start() {
     println!("stored {}", unsafe { stored(2) })
 
     // `char *` (§15.2): the C++ types differ — `int8_t` is `signed char` — so the call is
-    // cast at the boundary. (A platform whose plain `char` is unsigned maps it to `u8`.)
+    // cast at the boundary. It is `i8` where C's plain `char` has no sign too (D-0286).
     let mut word: [3]i8
     word[0] = 'h' as i8
     word[1] = 'i' as i8

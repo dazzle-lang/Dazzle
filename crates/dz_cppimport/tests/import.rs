@@ -1703,3 +1703,48 @@ fn a_type_and_a_function_of_one_name_are_both_imported() {
     // With one of them left, either way of naming it does.
     assert!(h.rename("info", "Info") && named(&h, "Info", true));
 }
+
+/// C leaves it to each system whether a plain `char` has a sign, and ARM Linux gives it none. It is `i8` on
+/// each (D-0286).
+#[test]
+fn a_char_has_a_sign_on_every_system() {
+    let dir = std::env::temp_dir().join(format!("dz_import_char_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("text.h"), "char *shout(char *text);\nstruct Key { char c; };\n")
+        .unwrap();
+    let byte = CType::Int(CInt { bits: 8, signed: true, varies: false });
+    for target in
+        ["aarch64-unknown-linux-gnu", "armv7-unknown-linux-gnueabihf", "x86_64-unknown-linux-gnu"]
+    {
+        let req = Request {
+            headers: &["text.h".to_owned()],
+            include_dirs: std::slice::from_ref(&dir),
+            defines: &[],
+            cpp_standard: "c++17",
+            from_dir: &dir,
+            instantiate: &[],
+            cache: None,
+            target: &[format!("--target={target}")],
+        };
+        let h = match import(&req) {
+            Ok(h) => h,
+            Err(ImportError::Unavailable(e)) => {
+                eprintln!("skipping: libclang is not available: {e}");
+                return;
+            }
+            Err(e) => panic!("{target}: {e:?}"),
+        };
+        match &h.decl("shout").unwrap().kind {
+            DeclKind::Fn { params, .. } => {
+                let text = CType::Ptr { mutable: true, pointee: Box::new(byte.clone()) };
+                assert_eq!(params[0].ty, text, "{target}");
+            }
+            other => panic!("{other:?}"),
+        }
+        match &h.decl("Key").unwrap().kind {
+            DeclKind::Struct { fields, .. } => assert_eq!(fields[0].ty, byte, "{target}"),
+            other => panic!("{other:?}"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

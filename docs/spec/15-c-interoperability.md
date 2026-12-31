@@ -428,6 +428,7 @@ the name does not exist, and `dz api` lists it after what was imported.
 | C / C++ | Dazzle |
 |---|---|
 | `int`, `unsigned`, `float`, … | `i32`, `u32`, `f32`, …, the exact width resolved by libclang |
+| `char` | `i8` on every system. C gives it no sign on some, ARM Linux among them, so `dz` tells each C compiler it runs there that it has one, for the C libraries it builds too (D-0286) |
 | `size_t`, `uintptr_t` / `ptrdiff_t`, `intptr_t` | `usize` / `isize` |
 | `T*` | `^mut T` |
 | `const T*` | `^T`, read-only as in C (D-0037) |
