@@ -2,7 +2,7 @@
 //! libraries among them (T-1061): each builds and prints its `expected.txt`.
 //! `cargo test --release -p dz --features cranelift --test cranelift`; without the feature there
 //! is nothing here.
-#![cfg(all(feature = "cranelift", windows))]
+#![cfg(feature = "cranelift")]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,6 +10,7 @@ use std::sync::Mutex;
 
 #[path = "../../dz_driver/tests/parallel/mod.rs"]
 mod parallel;
+mod tcc;
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -52,11 +53,16 @@ fn programs() -> Vec<(String, PathBuf)> {
     found
 }
 
+/// Those that a debug build makes through C, as `dz` itself chooses to: they pass a struct aligned past 16
+/// bytes on the stack, which System V aligns there, and Cranelift aligns no stack past 16 (T-1064).
+fn through_c(name: &str) -> bool {
+    cfg!(all(unix, target_arch = "x86_64"))
+        && matches!(name, "cpp_over_aligned" | "parallel_over_aligned" | "stack_over_aligned")
+}
+
 #[test]
 fn every_program_runs() {
-    let tcc = Path::new(env!("CARGO_BIN_EXE_dz")).parent().unwrap().join("lib/tcc/tcc.exe");
-    if !tcc.is_file() {
-        eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
+    if tcc::no_linker() {
         return;
     }
     let wrong = Mutex::new(Vec::new());
@@ -64,7 +70,8 @@ fn every_program_runs() {
     parallel::for_each(&programs(), |(name, dir)| {
         let to = copied(dir, name);
         let out = Command::new(env!("CARGO_BIN_EXE_dz"))
-            .args(["run", "--backend", "cranelift"])
+            .arg("run")
+            .args(if through_c(name) { &[][..] } else { &["--backend", "cranelift"] })
             .arg(&to)
             .env_remove("DZ_REGIONS")
             // A release build of `dz` leaves Cranelift's verifier out (T-1240).

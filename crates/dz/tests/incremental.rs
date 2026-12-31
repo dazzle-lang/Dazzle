@@ -20,6 +20,8 @@ use std::process::{Child, ChildStderr, Command, Stdio};
 
 #[path = "../../dz_driver/tests/parallel/mod.rs"]
 mod parallel;
+#[cfg(feature = "cranelift")]
+mod tcc;
 
 fn dz() -> &'static str {
     env!("CARGO_BIN_EXE_dz")
@@ -47,7 +49,7 @@ enum Backend<'a> {
     /// The C of `dz dev`, whose incremental builds are all made by one process (T-1596). Its
     /// programs are not run: `tests/dev.rs` runs them.
     Dev(&'a str),
-    #[cfg(all(feature = "cranelift", windows))]
+    #[cfg(feature = "cranelift")]
     Cranelift,
 }
 
@@ -57,7 +59,7 @@ impl Backend<'_> {
         match self {
             Backend::C(_) => "c",
             Backend::Dev(_) => "dev/c",
-            #[cfg(all(feature = "cranelift", windows))]
+            #[cfg(feature = "cranelift")]
             Backend::Cranelift => "clif",
         }
     }
@@ -65,7 +67,7 @@ impl Backend<'_> {
     fn language(self) -> &'static str {
         match self {
             Backend::C(_) | Backend::Dev(_) => "C",
-            #[cfg(all(feature = "cranelift", windows))]
+            #[cfg(feature = "cranelift")]
             Backend::Cranelift => "machine code",
         }
     }
@@ -805,7 +807,7 @@ fn command(stage: &str, project: &Path, backend: Backend, incremental: &str) -> 
     match backend {
         Backend::C(cc) => cmd.args(["--backend", "c", "--cc", cc]),
         Backend::Dev(cc) => cmd.args(["--cc", cc]),
-        #[cfg(all(feature = "cranelift", windows))]
+        #[cfg(feature = "cranelift")]
         Backend::Cranelift => cmd.args(["--backend", "cranelift"]).env_remove("DZ_CLIF_FLAGS"),
     };
     cmd.env("DZ_INCREMENTAL", incremental)
@@ -1003,10 +1005,9 @@ fn what_dz_dev_builds_again_equals_a_clean_build() {
 
 /// The same of `--backend cranelift` (T-1062), whose object must be the clean build's.
 #[test]
-#[cfg(all(feature = "cranelift", windows))]
+#[cfg(feature = "cranelift")]
 fn an_incremental_cranelift_build_equals_a_clean_one() {
-    if !Path::new(dz()).parent().unwrap().join("lib/tcc/tcc.exe").is_file() {
-        eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
+    if tcc::no_linker() {
         return;
     }
     every_scenario(Backend::Cranelift, "clif");

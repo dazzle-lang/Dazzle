@@ -86,3 +86,13 @@ and so was a program's own `t_1`. In the C these are `count__1` and `t_1__0` now
 
 **A breakpoint on a function** stops where the second row of its lines begins, so there is one where its parameters are where a debugger
 looks for them, though it be on the line of the first.
+
+## Linux and macOS (T-1064; 2026-12-31)
+
+**What differs is mostly how a struct crosses a call**, and there are three more ways of it beside Windows': the task has each. The rules count registers,
+and Cranelift counts them for itself and by its own rules, so where the two would differ the count is made here and
+arguments that nobody reads use up what is left.
+
+**Tried on Windows first.** Cranelift makes code for any system it knows, so a `dz` changed for the purpose wrote each program of
+`tests/run` as an object of each of the four, and LLVM's linkers made a library of each. That holds the code to Cranelift's
+verifier and the relocations to a linker, but runs nothing: CI does, on each system.

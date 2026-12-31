@@ -89,7 +89,13 @@ pub struct Last<'a> {
 }
 
 /// Whether it makes programs for the machine it runs on (T-1064).
-pub const HERE: bool = cfg!(all(windows, target_arch = "x86_64"));
+pub const HERE: bool = cfg!(any(
+    all(windows, target_arch = "x86_64"),
+    all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
+));
 
 /// Compiles the program of `pieces`, with `text` around them, which imports `headers`, for the
 /// machine this runs on. One whose code can be swapped, `hot`, is a library, whose one function
@@ -106,7 +112,7 @@ pub fn compile(
     last: Option<Last<'_>>,
 ) -> Result<Object, Refused> {
     if !HERE {
-        return Err(Refused::new("a system other than Windows on x86-64"));
+        return Err(Refused::new("a program for this system"));
     }
     let header = dz_c::runtime_header();
     let work = move || -> Result<emit::Made, Refused> {

@@ -2367,7 +2367,7 @@ pub fn optimize_of(analysis: &crate::build::Analysis) -> Optimize {
 
 /// The per-user cache's folder of what is known about the toolchain (`dz_project::
 /// user_cache_dir`), or where there is none, the build's own.
-fn user_obj_dir(c_dir: &Path) -> PathBuf {
+pub(crate) fn user_obj_dir(c_dir: &Path) -> PathBuf {
     match dz_project::user_cache_dir() {
         Some(dir) => dir.join("obj"),
         None => c_dir.join("obj"),

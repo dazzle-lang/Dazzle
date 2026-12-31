@@ -8,11 +8,10 @@ use cranelift_codegen::ir::{
     self, types, Block, BlockArg, FuncRef, GlobalValue, InstBuilder, MemFlags, StackSlot,
     StackSlotData, StackSlotKind, TrapCode, Value,
 };
-use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Switch, Variable};
 use cranelift_module::Module;
 
-use crate::abi::{self, Abi, Pass};
+use crate::abi::{self, Abi, Part, Pass};
 use crate::ast::{Body, Expr, Init, Stmt, E};
 use crate::data::{self, Leaf};
 use crate::debug;
@@ -45,6 +44,13 @@ impl Mem {
         let at = i32::try_from(at).map_err(|_| Refused::new("a type of more than 2 GiB"))?;
         Ok(Mem { at, ..self })
     }
+}
+
+/// Whether code says how far a thing is, and not where a table says it is. On Windows it always does,
+/// all of a program being linked together. Elsewhere what the object does not define may be a
+/// library's, and on ARM `cranelift-object` cannot say how far anything but a function is.
+fn is_near(defined: bool) -> bool {
+    cfg!(windows) || (defined && cfg!(all(target_os = "linux", target_arch = "x86_64")))
 }
 
 /// What an expression gives: a scalar, or where a struct is.
@@ -91,7 +97,7 @@ pub struct Lower<'a, 'p> {
     labels: FastMap<Sym, Block>,
     /// Whether what comes next can be reached.
     live: bool,
-    funcs: FastMap<u32, FuncRef>,
+    funcs: FastMap<(u32, bool), FuncRef>,
     globals: FastMap<u32, GlobalValue>,
     /// This thread's statics, and the head of its trace frames, asked for once at the top.
     thread: Option<Value>,
@@ -155,28 +161,38 @@ impl Lower<'_, '_> {
         self.at(self.body.line);
         // The parameters' own block, which lasts the whole function.
         self.blocks.push(Vec::new());
-        let mut given = self.b.block_params(entry).to_vec().into_iter();
+        let mut given = self.abi.as_given(self.b.block_params(entry)).into_iter();
         let mut next = || given.next().ok_or_else(|| Refused::new("a parameter with no value"));
         if self.abi.ret == Pass::Pointer {
             self.out = Some(next()?);
         }
         let abi = self.abi.clone();
         for (i, p) in abi.params.iter().enumerate() {
-            let v = next()?;
             let ty = self.body.locals[i].ty;
             let place = match p {
-                Pass::Pointer => Place::In(Mem::ptr(v)),
-                _ => {
+                Pass::Nothing => return Err(Refused::new("a `void` parameter")),
+                Pass::Pointer | Pass::Stack(_) => Place::In(Mem::ptr(next()?)),
+                Pass::Value(_) => {
                     let place = self.new_local(i as u32)?;
                     match place {
-                        Place::Var(var) => self.b.def_var(var, v),
-                        Place::In(m) => self.store(m, v),
+                        Place::Var(var) => self.b.def_var(var, next()?),
+                        Place::In(m) => self.store(m, next()?),
                         Place::Bits(..) => {}
                     }
                     place
                 }
+                Pass::Parts(parts) => {
+                    let place = self.new_local(i as u32)?;
+                    let Place::In(m) = place else {
+                        return Err(Refused::new("a struct that is no place"));
+                    };
+                    let size = self.em.prog.types.size(ty);
+                    for part in parts {
+                        self.store_part(m, size, *part, next()?)?;
+                    }
+                    place
+                }
             };
-            debug_assert!(*p != Pass::Nothing, "{ty:?}");
             self.locals[i] = Some(place);
             self.show(i as u32, true, true)?;
         }
@@ -425,17 +441,21 @@ impl Lower<'_, '_> {
     // --- calls
 
     fn func_ref(&mut self, known: &Known) -> FuncRef {
+        // A linker brings a call to a function wherever it is.
+        self.func_near(known, true)
+    }
+
+    fn func_near(&mut self, known: &Known, near: bool) -> FuncRef {
         let id = known.id;
-        if let Some(f) = self.funcs.get(&id.as_u32()) {
+        if let Some(f) = self.funcs.get(&(id.as_u32(), near)) {
             return *f;
         }
         let func = &mut self.b.func;
         let signature = func.import_signature(known.abi.signature.clone());
         let name = ir::UserExternalName { namespace: 0, index: id.as_u32() };
         let name = ir::ExternalName::user(func.declare_imported_user_function(name));
-        // Everything is in the one program, near enough for a call to say how far.
-        let f = func.import_function(ir::ExtFuncData { name, signature, colocated: true });
-        self.funcs.insert(id.as_u32(), f);
+        let f = func.import_function(ir::ExtFuncData { name, signature, colocated: near });
+        self.funcs.insert((id.as_u32(), near), f);
         f
     }
 
@@ -445,7 +465,7 @@ impl Lower<'_, '_> {
         }
         let g = self.em.module.declare_data_in_func(id, self.b.func);
         if let ir::GlobalValueData::Symbol { colocated, .. } = &mut self.b.func.global_values[g] {
-            *colocated = true;
+            *colocated = is_near(*colocated);
         }
         self.globals.insert(id.as_u32(), g);
         g
@@ -514,9 +534,25 @@ impl Lower<'_, '_> {
             let v = match p {
                 Pass::Nothing => return Err(Refused::new("a `void` argument")),
                 Pass::Value(_) => self.scalar_as(a, t)?,
-                Pass::Bytes(r) => {
+                Pass::Parts(parts) => {
                     let m = self.aggregate(a)?;
-                    self.load(*r, m)
+                    let size = self.em.prog.types.size(t);
+                    for part in parts {
+                        given.push(self.load_part(m, size, *part)?);
+                    }
+                    continue;
+                }
+                Pass::Stack(bytes) => {
+                    let m = self.aggregate(a)?;
+                    let size = self.em.prog.types.size(t);
+                    if u64::from(*bytes) == size {
+                        self.addr(m)
+                    } else {
+                        // More is read than the struct has.
+                        let copy = self.room(u64::from(*bytes), 8)?;
+                        self.copy(copy, m, size)?;
+                        self.addr(copy)
+                    }
                 }
                 Pass::Pointer => {
                     // The callee may write to what it is given: a copy, unless it was made here.
@@ -535,6 +571,13 @@ impl Lower<'_, '_> {
             given.push(v);
         }
         // What `...` takes: a text, after the format the compiler wrote (spec §15.2).
+        for r in &abi.unused {
+            given.push(match *r {
+                types::F64 => self.b.ins().f64const(0.0),
+                r => self.b.ins().iconst(r, 0),
+            });
+        }
+        let mut given = abi.ordered(given);
         for &a in &args[ty.params.len()..] {
             let (v, t) = self.scalar_typed(a)?;
             if self.em.prog.decayed(t).is_none() {
@@ -554,23 +597,48 @@ impl Lower<'_, '_> {
             }
             (None, None) => return Err(Refused::new("a call of nothing")),
         };
-        let back = self.b.inst_results(inst).first().copied();
+        let back = self.b.inst_results(inst).to_vec();
         if known.is_some_and(|k| k.noreturn) {
             self.never();
         }
-        match (abi.ret, back) {
-            (Pass::Value(_), Some(v)) => result = V::One(v),
-            (Pass::Bytes(_), Some(v)) => {
+        match &abi.ret {
+            Pass::Value(_) => result = V::One(back[0]),
+            Pass::Parts(parts) => {
                 let m = match into {
                     Some(m) => m,
                     None => self.room_for(ty.ret)?,
                 };
-                self.store(m, v);
+                let size = self.em.prog.types.size(ty.ret);
+                for (part, v) in parts.iter().zip(back) {
+                    self.store_part(m, size, *part, v)?;
+                }
                 result = V::In(m);
             }
             _ => {}
         }
         Ok((result, ty.ret))
+    }
+
+    /// The part of the struct of `size` bytes in `m` that a register has.
+    fn load_part(&mut self, m: Mem, size: u64, (r, at): Part) -> R<Value> {
+        let (from, left) = (m.plus(u64::from(at))?, size - u64::from(at));
+        if u64::from(r.bytes()) <= left {
+            return Ok(self.load(r, from));
+        }
+        let whole = self.room(8, 8)?;
+        self.copy(whole, from, left)?;
+        Ok(self.load(r, whole))
+    }
+
+    fn store_part(&mut self, m: Mem, size: u64, (r, at): Part, v: Value) -> R<()> {
+        let (to, left) = (m.plus(u64::from(at))?, size - u64::from(at));
+        if u64::from(r.bytes()) <= left {
+            self.store(to, v);
+            return Ok(());
+        }
+        let whole = self.room(8, 8)?;
+        self.store(whole, v);
+        self.copy(to, whole, left)
     }
 
     /// The functions better written out than called.
@@ -1113,7 +1181,7 @@ impl Lower<'_, '_> {
                         return Ok((V::One(self.load(types::I64, Mem::ptr(p))), ty));
                     }
                     let known = self.em.func(n)?;
-                    let r = self.func_ref(&known);
+                    let r = self.func_near(&known, is_near(f.body.is_some()));
                     return Ok((V::One(self.b.ins().func_addr(types::I64, r)), ty));
                 }
                 let (p, t) = self.place(e)?;
@@ -1528,7 +1596,8 @@ impl Lower<'_, '_> {
     }
 
     fn ret(&mut self, v: Option<E>) -> R<()> {
-        match (self.abi.ret, v) {
+        let abi = self.abi.clone();
+        match (&abi.ret, v) {
             (Pass::Nothing, None) => {
                 self.b.ins().return_(&[]);
             }
@@ -1540,16 +1609,20 @@ impl Lower<'_, '_> {
                 let v = self.scalar_as(e, self.ret)?;
                 self.b.ins().return_(&[v]);
             }
-            (Pass::Bytes(r), Some(e)) => {
+            (Pass::Parts(parts), Some(e)) => {
                 let m = self.aggregate(e)?;
-                let v = self.load(r, m);
-                self.b.ins().return_(&[v]);
+                let size = self.em.prog.types.size(self.ret);
+                let all: R<Vec<Value>> =
+                    parts.iter().map(|p| self.load_part(m, size, *p)).collect();
+                self.b.ins().return_(&all?);
             }
             (Pass::Pointer, Some(e)) => {
                 let out = self.out.ok_or_else(|| Refused::new("a result with no place"))?;
                 self.struct_into(Mem::ptr(out), self.ret, e)?;
-                self.b.ins().return_(&[out]);
+                let back = [out];
+                self.b.ins().return_(if abi.handed_back { &back } else { &[] });
             }
+            (Pass::Stack(_), Some(_)) => return Err(Refused::new("a result on the stack")),
             (_, None) => return Err(Refused::new("a `return` of nothing")),
         }
         self.live = false;
@@ -1636,14 +1709,5 @@ fn narrow(v: u64, r: ir::Type) -> i64 {
     match r.bits() {
         64 => v as i64,
         n => (v & ((1 << n) - 1)) as i64,
-    }
-}
-
-/// The calling convention of C on the system.
-pub fn convention(windows: bool) -> CallConv {
-    if windows {
-        CallConv::WindowsFastcall
-    } else {
-        CallConv::SystemV
     }
 }

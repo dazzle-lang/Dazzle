@@ -5,8 +5,10 @@
 //! layout, so this is what holds them to it when `std`'s `String` or a container's fields change.
 //! Skipped where there is no gdb.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
+
+mod tcc;
 
 const PROGRAM: &str = r#"fn show(n: usize) {
     println!("{}", n)
@@ -31,9 +33,8 @@ on start() {
 
 /// Whether there is a gdb here, and `backend` makes programs it reads.
 fn gdb_reads(backend: &str) -> bool {
-    let tcc = Path::new(env!("CARGO_BIN_EXE_dz")).parent().unwrap().join("lib/tcc/tcc.exe");
     let made = match backend {
-        "cranelift" => cfg!(all(feature = "cranelift", windows)) && tcc.is_file(),
+        "cranelift" => cfg!(feature = "cranelift") && !tcc::no_linker(),
         _ => cfg!(target_os = "linux"),
     };
     let there = made && Command::new("gdb").arg("--version").output().is_ok();

@@ -470,6 +470,83 @@ jobs:
       - name: Run every program that starts a thread under ThreadSanitizer
         run: cargo test -p dz --test run thread_sanitizer -- --ignored
 
+  # The Cranelift backend on every system (T-1064), in a `dz` built with it: every program of
+  # `tests/run`, what a debug build does by default, and `dz dev`. With the TCC a release ships
+  # where there is one, and where the system's compiler links, again with that. Until every one of
+  # these has passed, a failure here is no failure of the run.
+  cranelift:
+    name: cranelift (${{ matrix.name }})
+    if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest, target: x86_64-linux }
+          - { name: linux-arm, os: ubuntu-24.04-arm, target: aarch64-linux }
+          - { name: macos, os: macos-latest }
+          - { name: windows, os: windows-latest, target: x86_64-windows }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # As the first job finds it, which says why.
+      - name: Find libclang
+        run: |
+          if [ "${{ runner.os }}" = Windows ]; then
+            lib="C:/Program Files/LLVM/bin/libclang.dll"
+          elif [ "${{ runner.os }}" = macOS ]; then
+            lib=/Library/Developer/CommandLineTools/usr/lib/libclang.dylib
+            [ -f "$lib" ] || { brew install llvm; lib=$(brew --prefix llvm)/lib/libclang.dylib; }
+          else
+            newest() {
+              ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 2>/dev/null \
+                | sort -V | tail -n1
+            }
+            lib=$(newest)
+            [ -n "$lib" ] || { sudo apt-get update; sudo apt-get install -y libclang-dev; lib=$(newest); }
+          fi
+          [ -f "$lib" ] || { echo "::error::no libclang at $lib"; exit 1; }
+          echo "LIBCLANG_PATH=$(dirname "$lib")" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build -p dz --features cranelift --all-targets
+
+      - name: The TCC a release ships
+        if: matrix.target
+        run: |
+          py=python3; if [ "${{ runner.os }}" = Windows ]; then py=python; fi
+          $py tools/release.py tcc --target ${{ matrix.target }} --out build/tcc
+          mkdir -p target/lib
+          cp -r build/tcc/lib/tcc target/lib/tcc
+          ls target/lib/tcc
+
+      - name: Test
+        run: >
+          cargo test -p dz --features cranelift --no-fail-fast
+          --test cranelift --test default_backend --test dev_cranelift --test gdb_printers
+
+      - name: Test with the system's compiler for a linker
+        if: always() && runner.os == 'Linux'
+        env:
+          DZ_CC: gcc
+        run: >
+          cargo test -p dz --features cranelift --no-fail-fast
+          --test cranelift --test dev_cranelift
+
+      - name: Take the TCC away
+        if: always()
+        run: rm -rf target/lib/tcc build/tcc
+
   # Every `tests/run` program built for the web, by Emscripten, and run by Node against its
   # expected output (T-0502): the web's `usize` is 32 bits, and this is where that shows.
   # Emscripten is pinned, as the lint toolchain is, so a new release cannot turn it red on

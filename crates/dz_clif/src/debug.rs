@@ -19,7 +19,9 @@ use std::rc::Rc;
 use cranelift_codegen::ir::{SourceLoc, StackSlot};
 use cranelift_codegen::CompiledCode;
 use cranelift_object::object::write::{Object, Relocation, SymbolId};
-use cranelift_object::object::{RelocationEncoding, RelocationFlags, RelocationKind, SectionKind};
+use cranelift_object::object::{
+    BinaryFormat, RelocationEncoding, RelocationFlags, RelocationKind, SectionKind,
+};
 
 use crate::kept::Bytes;
 use crate::token::{FastMap, Names};
@@ -713,17 +715,33 @@ impl<'a> Info<'a> {
         }
         abbrevs.push(0);
 
+        // In a Mach-O object a place in another of these sections is only a number.
+        let mach = object.format() == BinaryFormat::MachO;
+        if mach {
+            for (at, to) in &self.in_info {
+                if let To::Ranges(n) = to {
+                    self.info[*at..at + 4].copy_from_slice(&n.to_le_bytes());
+                }
+            }
+        }
         let mut section = |name: &str, bytes: &[u8]| {
-            let s = object.add_section(Vec::new(), name.as_bytes().to_vec(), SectionKind::Debug);
+            let (segment, name) = match mach {
+                true => (b"__DWARF".to_vec(), format!("__{name}")),
+                false => (Vec::new(), format!(".{name}")),
+            };
+            let s = object.add_section(segment, name.into_bytes(), SectionKind::Debug);
             object.append_section_data(s, bytes, 1);
             (s, object.section_symbol(s))
         };
-        let (_, abbrevs) = section(".debug_abbrev", &abbrevs);
-        let (info, _) = section(".debug_info", &self.info);
-        let (line, in_line) = section(".debug_line", &lines);
-        let (_, ranges) = section(".debug_ranges", &self.ranges);
+        let (_, abbrevs) = section("debug_abbrev", &abbrevs);
+        let (info, _) = section("debug_info", &self.info);
+        let (line, in_line) = section("debug_line", &lines);
+        let (_, ranges) = section("debug_ranges", &self.ranges);
         for (section, all) in [(info, &self.in_info), (line, &self.in_lines)] {
             for (at, to) in all {
+                if mach && !matches!(to, To::Code(_) | To::Data(_)) {
+                    continue;
+                }
                 let (symbol, addend, size) = match to {
                     To::Code(at) => (code, *at as i64, 64),
                     To::Data(s) => (*s, 0, 64),

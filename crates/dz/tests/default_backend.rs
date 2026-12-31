@@ -1,18 +1,13 @@
 //! Which backend makes a build that names none (T-1606): Cranelift for a debug build, C where it cannot
-//! and where the build says something of C. In a `dz` with the feature, on Windows, with the TCC
-//! shipped with `dz` beside it.
-#![cfg(all(feature = "cranelift", windows))]
+//! and where the build says something of C. In a `dz` with the feature, with the TCC shipped with `dz`
+//! beside it.
+#![cfg(feature = "cranelift")]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn tcc() -> Option<PathBuf> {
-    let tcc = Path::new(env!("CARGO_BIN_EXE_dz")).parent().unwrap().join("lib/tcc/tcc.exe");
-    if !tcc.is_file() {
-        eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
-    }
-    tcc.is_file().then_some(tcc)
-}
+mod tcc;
+use tcc::tcc;
 
 struct Project(PathBuf);
 
@@ -75,7 +70,8 @@ fn a_debug_build_is_made_by_cranelift() {
     assert_eq!(p.dz(&["run"], &[]), ("hello\n".into(), String::new()));
     assert!(p.cranelift() && !p.c());
     // Where a debug build has always put it.
-    assert!(p.0.join("build/c/bin/app.exe").is_file());
+    let exe = format!("build/c/bin/app{}", std::env::consts::EXE_SUFFIX);
+    assert!(p.0.join(exe).is_file());
     assert!(!p.0.join("build/clif/bin").exists());
 }
 
@@ -95,7 +91,8 @@ fn a_build_that_says_something_of_c_is_made_through_it() {
     let p = Project::new("flags", "", HELLO);
     p.dz(&["run"], &[("DZ_CFLAGS", Path::new("-DDZ_DEFAULT_TEST"))]);
     assert!(p.c() && !p.cranelift(), "DZ_CFLAGS");
-    for table in ["build", "build.target.windows"] {
+    let here = format!("build.target.{}", std::env::consts::OS);
+    for table in ["build", &here] {
         let p = Project::new(table, &format!("\n[{table}]\ncc = \"{path}\"\n"), HELLO);
         p.dz(&["run"], &[]);
         assert!(p.c() && !p.cranelift(), "[{table}] cc");

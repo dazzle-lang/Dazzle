@@ -10,17 +10,17 @@ use std::sync::{Arc, Mutex};
 
 use cranelift_codegen::control::ControlPlane;
 use cranelift_codegen::ir;
-use cranelift_codegen::isa::{CallConv, OwnedTargetIsa};
+use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_codegen::Context;
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, ModuleReloc};
-use cranelift_object::object::write::Relocation;
-use cranelift_object::object::{elf, RelocationFlags, SectionKind, SymbolFlags};
+use cranelift_object::object::write::{MachOBuildVersion, Relocation};
+use cranelift_object::object::{elf, macho, RelocationFlags, SectionKind, SymbolFlags};
 use cranelift_object::{ObjectBuilder, ObjectModule, ObjectProduct};
 use target_lexicon::{BinaryFormat, Triple};
 
-use crate::abi::{self, Abi};
+use crate::abi::{self, Abi, Convention};
 use crate::ast::{Body, Expr};
 use crate::data::{self, Const, Leaf, Target};
 use crate::debug::{self, Info, Notes};
@@ -56,7 +56,7 @@ pub struct Known {
 pub struct Emit<'p> {
     pub prog: Program<'p>,
     pub module: ObjectModule,
-    pub conv: CallConv,
+    pub conv: Convention,
     funcs: FastMap<Sym, Known>,
     /// The number of each function asked for, those whose types nothing has asked for too.
     ids: FastMap<Sym, FuncId>,
@@ -86,11 +86,13 @@ fn backend(e: impl std::fmt::Display) -> Refused {
     Refused::new(format!("Cranelift says: {e}"))
 }
 
-/// The machine code is for: the host, in the object format TCC links.
+/// The machine code is for: the host, in the object format of what links it.
 fn target(optimize: bool) -> Result<OwnedTargetIsa, Refused> {
     let mut triple = Triple::host();
-    // The bundled TCC reads ELF alone, whatever the system's own objects are.
-    triple.binary_format = BinaryFormat::Elf;
+    // On Windows that is the TCC shipped with `dz`, which reads ELF alone.
+    if cfg!(windows) {
+        triple.binary_format = BinaryFormat::Elf;
+    }
     let mut flags = settings::builder();
     for (name, value) in [
         ("opt_level", if optimize { "speed" } else { "none" }),
@@ -99,7 +101,8 @@ fn target(optimize: bool) -> Result<OwnedTargetIsa, Refused> {
         ("enable_probestack", "true"),
         ("probestack_strategy", "inline"),
         ("enable_verifier", if cfg!(debug_assertions) { "true" } else { "false" }),
-        ("is_pic", "false"),
+        // A program is loaded anywhere on every other system, and so is a library.
+        ("is_pic", if cfg!(windows) { "false" } else { "true" }),
         ("unwind_info", "false"),
         ("preserve_frame_pointers", "true"),
     ] {
@@ -140,7 +143,7 @@ pub fn program<'p>(
     let mut em = Emit {
         prog,
         module: ObjectModule::new(builder),
-        conv: lower::convention(windows),
+        conv: Convention::HERE,
         funcs: FastMap::default(),
         ids: FastMap::default(),
         data: FastMap::default(),
@@ -210,12 +213,18 @@ pub fn program<'p>(
     let root = em.prog.names.sym(HOT_ROOT);
     let root = em.ids.get(&root).copied();
     let mut product = em.module.finish();
-    if let Some((symbol, _)) = root.and_then(|id| product.functions[id]) {
+    if let Some((symbol, _)) = root.filter(|_| windows).and_then(|id| product.functions[id]) {
         let st_info = elf::STB_GLOBAL << 4 | elf::STT_FUNC;
         product.object.symbol_mut(symbol).flags = SymbolFlags::Elf { st_info, st_other: EXPORTED };
     }
     if windows {
         unwinding(&mut product, &codes)?;
+    }
+    if cfg!(target_os = "macos") {
+        // Without it the linker warns that it has to guess. macOS 11 is the first on ARM.
+        let mut version = MachOBuildVersion::default();
+        (version.platform, version.minos) = (macho::PLATFORM_MACOS, 11 << 16);
+        product.object.set_macho_build_version(version);
     }
     let mut layouts = Layouts::new();
     if let Some(files) = files {
@@ -413,7 +422,7 @@ impl<'p> Emit<'p> {
         let body = Reader::new(&mut self.prog, toks.clone(), *at).function(s, &f.ty, params)?;
         let mut func = ir::Function::with_name_signature(
             ir::UserFuncName::user(0, known.id.as_u32()),
-            ir::Signature::new(self.conv),
+            ir::Signature::new(self.conv.cranelift()),
         );
         self.asked = key.map(|_| Vec::new());
         self.notes = self.told.then(|| {
@@ -456,7 +465,7 @@ impl<'p> Emit<'p> {
             true if ROOTS.contains(&&**name) || &**name == HOT_ROOT => Linkage::Export,
             true => Linkage::Local,
         };
-        let untold = ir::Signature::new(self.conv);
+        let untold = ir::Signature::new(self.conv.cranelift());
         let id = self.module.declare_function(name, linkage, &untold).map_err(backend)?;
         self.ids.insert(s, id);
         if has_body {

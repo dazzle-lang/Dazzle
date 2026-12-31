@@ -7,6 +7,10 @@
 //! which the same TCC compiles. The library itself is built as the C backend builds it in a debug
 //! build: by that TCC, or by the system's compiler into DLLs where TCC cannot (`dlls.rs`).
 //!
+//! Elsewhere than on Windows objects are of one kind whoever made them, so where TCC cannot build
+//! what the program uses, the system's compiler does what it does here, and nothing is a DLL. On
+//! macOS it always does: `dz` ships no TCC there (`linker`, T-1064).
+//!
 //! In a `dz` built with the `cranelift` feature alone (D-0221). Apart from `cbuild.rs`'s build
 //! in what it makes, in a folder of its own, `build/clif/`, but for the program, which is where
 //! that build puts it, in `build/c/bin/`. When it is made is that build's: the
@@ -35,7 +39,7 @@ pub fn suits(args: &CArgs<'_>) -> bool {
         && args.line_directives
         && args.compilers.cc.is_none()
         && ["DZ_CC", "DZ_CFLAGS", "DZ_LDFLAGS"].iter().all(unsaid)
-        && crate::toolchain::bundled_tcc().is_some()
+        && (cfg!(target_os = "macos") || crate::toolchain::bundled_tcc().is_some())
         && dz_project::build_optimize(entry, args.options.optimize) == Optimize::Debug
         && dz_project::build_target(entry, args.options.target) != dz_project::Target::Web
         && dz_project::build_output(entry) == dz_project::OutputKind::Executable
@@ -121,13 +125,13 @@ fn cmd_of(args: &CArgs<'_>, root: PathBuf, refusals: &Refusals) -> ExitCode {
     if let Some(what) = refused {
         return refusals.cannot(what);
     }
-    let Some(tcc) = crate::toolchain::bundled_tcc() else {
+    if cfg!(windows) && crate::toolchain::bundled_tcc().is_none() {
         eprintln!(
             "error: `--backend cranelift` links with the TCC shipped with dz, which is not beside \
              this one (`lib/tcc/`)"
         );
         return ExitCode::FAILURE;
-    };
+    }
     let builds = match args.options.hot {
         true => root.join("build").join("dev"),
         false => root.join("build"),
@@ -137,7 +141,8 @@ fn cmd_of(args: &CArgs<'_>, root: PathBuf, refusals: &Refusals) -> ExitCode {
         name: format!("cranelift {}", flags()),
         place: place.clone(),
         build: &|analysis, dir, reusing, timings| {
-            let to = Places { dir, place: &place, tcc };
+            let cc = analysis.ws.as_ref().map(|ws| linker(ws, args.compilers.cc));
+            let to = Places { dir, place: &place, cc: &cc.unwrap_or_default() };
             build(analysis, to, args, refusals, reusing, timings)
         },
     };
@@ -164,7 +169,7 @@ fn cannot(what: &str) -> ExitCode {
 struct Places<'a> {
     dir: &'a Path,
     place: &'a Path,
-    tcc: &'a Path,
+    cc: &'a str,
 }
 
 fn build(
@@ -179,7 +184,7 @@ fn build(
         eprintln!("error: analysis did not finish");
         return Err(ExitCode::FAILURE);
     };
-    let Places { dir, place, tcc } = to;
+    let Places { dir, place, cc } = to;
     let bin = &*place.join("bin");
     let failed = |what: String| refusals.failed(what);
     let optimized = crate::cbuild::optimize_of(analysis);
@@ -252,7 +257,7 @@ fn build(
     // Not again where it is the same, so that nothing is linked either.
     crate::shared::write(&program, &object.bytes)
         .map_err(|e| failed(format!("cannot write {}: {e}", program.display())))?;
-    let runtime = runtime(dir, tcc, ws.hot).map_err(failed)?;
+    let runtime = runtime(dir, cc, ws.hot).map_err(failed)?;
     let started = timings.lap("runtime", started);
     let foreign = foreign(analysis, to, &args.compilers, &object, refusals)?;
     let mut objects = vec![program];
@@ -266,7 +271,7 @@ fn build(
         let (facts, reflects) = (whole.facts.clone(), whole.reflects);
         return Ok(Built {
             exe: code,
-            cc: tcc.to_string_lossy().into_owned(),
+            cc: cc.to_owned(),
             libs: foreign.parts,
             store: whole.store(),
             layout: None,
@@ -291,24 +296,33 @@ fn build(
     let name = root.name.replace("::", "_");
     let exe = bin.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     let _aside = crate::shared::Aside::of(&exe);
-    let cc = tcc.to_string_lossy();
-    let mut link = crate::toolchain::command(&cc);
+    // What has C++ in it is linked by the compiler of that, for its library.
+    let driver = if cfg!(windows) { cc } else { &foreign.cxx };
+    let mut link = crate::toolchain::command(driver);
     link.arg("-o").arg(&exe).args(&objects);
-    if files.is_some() {
-        // Without it TCC leaves out what the object says to a debugger.
-        link.arg("-gdwarf");
+    if is_tcc(driver) {
+        if files.is_some() {
+            // Without it TCC leaves out what the object says to a debugger.
+            link.arg("-gdwarf");
+        }
+    } else {
+        link.args(fast_linker(driver, dir));
     }
     match &linked {
         Some(linked) => {
             link.arg(&linked.glue).args(&linked.defs);
             // Of the system's libraries, those TCC knows the names in.
-            let has = |l: &&String| tcc.with_file_name("lib").join(format!("{l}.def")).is_file();
+            let defs = Path::new(cc).with_file_name("lib");
+            let has = |l: &&String| defs.join(format!("{l}.def")).is_file();
             link.args(linked.system.iter().filter(has).map(|l| format!("-l{l}")));
         }
         None => {
             let inputs = ws.link_inputs();
             link.args(&foreign.libraries);
-            link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
+            link.args(crate::toolchain::libraries(cc, &inputs.dirs, &inputs.libs));
+            for f in &inputs.frameworks {
+                link.args(["-framework", f.as_str()]);
+            }
             link.args(&inputs.flags);
         }
     }
@@ -320,8 +334,11 @@ fn build(
         }
     } else {
         link.arg("-lm");
+        if !is_tcc(driver) {
+            link.arg("-pthread");
+        }
     }
-    let link = crate::toolchain::fit_line(link, &cc, &dir.join("link.rsp"))
+    let link = crate::toolchain::fit_line(link, driver, &dir.join("link.rsp"))
         .map_err(|e| failed(format!("cannot write what to link: {e}")))?;
     run(link, "link the program").map_err(failed)?;
     // What the next build looks at to know whether this one still holds.
@@ -343,7 +360,7 @@ fn build(
     let (facts, reflects) = (whole.facts.clone(), whole.reflects);
     Ok(Built {
         exe,
-        cc: cc.into_owned(),
+        cc: cc.to_owned(),
         libs,
         store: whole.store(),
         layout: None,
@@ -358,7 +375,7 @@ fn build(
 /// own, in that order.
 fn swapped(
     ws: &dz_project::Workspace,
-    Places { dir, place, tcc }: Places<'_>,
+    Places { dir, place, cc }: Places<'_>,
     foreign: &Foreign,
     mut objects: Vec<PathBuf>,
 ) -> Result<PathBuf, ExitCode> {
@@ -371,10 +388,9 @@ fn swapped(
             ExitCode::FAILURE
         })?;
     }
-    let cc = tcc.to_string_lossy();
     let made = crate::hot::link(&crate::hot::Link {
         ws,
-        cc: &cc,
+        cc,
         native_cc: &foreign.cc,
         native_cxx: &foreign.cxx,
         flags: &[],
@@ -385,6 +401,27 @@ fn swapped(
         bin_dir: &place.join("bin"),
     })?;
     Ok(made.code)
+}
+
+/// The C compiler that compiles what little C there is beside the program, and links it: TCC, where
+/// there is one and it can.
+fn linker(ws: &dz_project::Workspace, named: Option<&str>) -> String {
+    let tcc = crate::toolchain::bundled_tcc().map(|t| t.to_string_lossy().into_owned());
+    if cfg!(windows) {
+        return tcc.unwrap_or_default();
+    }
+    crate::cbuild::named_c_compiler(named, ws)
+        .or_else(|| tcc.filter(|_| crate::cbuild::beyond_tcc(ws).is_none()))
+        .unwrap_or_else(|| crate::cbuild::system_c_compiler(ws))
+}
+
+fn is_tcc(cc: &str) -> bool {
+    Path::new(cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"))
+}
+
+/// `mold` or `lld`, where the driver `cc` links with one.
+fn fast_linker(cc: &str, dir: &Path) -> Vec<String> {
+    crate::build::fast_linker(cc, crate::build::is_gcc(cc), &[], &crate::cbuild::user_obj_dir(dir))
 }
 
 fn no_dlls(why: &str) -> String {
@@ -409,7 +446,7 @@ struct Foreign {
 
 fn foreign(
     analysis: &crate::build::Analysis,
-    Places { dir, place, tcc }: Places<'_>,
+    Places { dir, place, cc }: Places<'_>,
     compilers: &Compilers<'_>,
     program: &dz_clif::Object,
     refusals: &Refusals,
@@ -418,21 +455,17 @@ fn foreign(
     let ws = analysis.ws.as_ref().expect("lowered, so analysed");
     let res = analysis.resolution.as_ref().expect("lowered, so analysed");
     let failed = |what: String| refusals.failed(what);
-    let cc = tcc.to_string_lossy().into_owned();
-    let mut made = Foreign { cc: cc.clone(), cxx: cc.clone(), ..Foreign::default() };
+    let mut made = Foreign { cc: cc.to_owned(), cxx: cc.to_owned(), ..Foreign::default() };
     let imports = ws.modules().any(|m| m.foreign.is_some());
     if !imports && ws.cpp_libs().is_empty() {
         return Ok(made);
     }
     // MinGW's C runtime may be either of Windows' two, so its DLLs may not share the heap.
-    let suits = |c: &String| {
-        let tcc =
-            Path::new(c).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
-        !tcc && cfg!(windows) && !crate::build::is_mingw(c)
-    };
+    let suits = |c: &String| !is_tcc(c) && !crate::build::is_mingw(c);
     let named = crate::cbuild::named_c_compiler(compilers.cc, ws).filter(suits);
     let asked = crate::cbuild::named_c_compiler(compilers.cc, ws);
     let native = match (named, crate::cbuild::beyond_tcc(ws)) {
+        _ if cfg!(not(windows)) => None,
         (Some(named), _) => Some(named),
         (None, None) => None,
         (None, Some(why)) => {
@@ -448,11 +481,12 @@ fn foreign(
         }
     };
     let optimize = crate::cbuild::optimize_of(analysis);
-    let native_cc = native.clone().unwrap_or_else(|| cc.clone());
+    let native_cc = native.clone().unwrap_or_else(|| cc.to_owned());
     let cxx = cxx_of(&native_cc, ws, compilers.cxx);
     let standard = ws.module(ws.root).build.cpp_standard.clone();
     let with = |compiler| {
-        let opt = library_flags(&optimisation_flags(compiler, optimize), false);
+        let mut opt = library_flags(&optimisation_flags(compiler, optimize), false);
+        opt.extend(place_flags(ws.hot, compiler));
         crate::native::Tool { compiler, opt }
     };
     let (c_tool, cpp_tool) = (with(&native_cc), with(&cxx));
@@ -474,11 +508,15 @@ fn foreign(
     made.parts.extend(wrappers.iter().map(|(_, object)| object.clone()));
 
     let mut flags = vec!["-g0".to_owned()];
+    if !is_tcc(cc) {
+        flags.push("-w".into());
+        flags.extend(place_flags(ws.hot, cc));
+    }
     if crate::cbuild::has_const_member(ws) {
         // As in `cbuild.rs`: a copy of a struct with a `const` member is no write of it.
         flags.push("-w".into());
     }
-    if native.is_some() || ws.hot {
+    if cfg!(windows) && (native.is_some() || ws.hot) {
         let read = crate::dlls::Libraries::read(&made.libraries, &wrappers, &ws.link_inputs());
         let libraries = read.map_err(|why| refusals.cannot(&no_dlls(&why)))?;
         let (extra, _) = libraries
@@ -491,18 +529,24 @@ fn foreign(
         made.libraries.extend(wrappers.into_iter().map(|(_, object)| object));
     }
     if ws.hot {
-        flags.push(crate::toolchain::define(&cc, "DZ_SWAP"));
+        flags.push(crate::toolchain::define(cc, "DZ_SWAP"));
     }
     let cpp = ws.cpp_flags(ws.root);
-    flags.extend(cpp.include_dirs.iter().map(|d| crate::toolchain::include_dir(&cc, d)));
-    flags.extend(cpp.defines.iter().map(|d| crate::toolchain::define(&cc, d)));
+    flags.extend(cpp.include_dirs.iter().map(|d| crate::toolchain::include_dir(cc, d)));
+    flags.extend(cpp.defines.iter().map(|d| crate::toolchain::define(cc, d)));
     if let Some(text) = &program.foreign {
         let text = format!("{}{text}", dz_c::prelude(ws));
-        let object = over_headers(dir, &cc, &flags, &text).map_err(failed)?;
+        let object = over_headers(dir, cc, &flags, &text).map_err(failed)?;
         made.parts.push(object.clone());
         made.object = Some(object);
     }
     Ok(made)
+}
+
+/// What C is compiled with to be in a library, as all of a program whose code can be swapped is.
+fn place_flags(hot: bool, cc: &str) -> Vec<String> {
+    let kind = hot.then_some(dz_project::OutputKind::StaticLib);
+    kind.map(|k| crate::library::object_flags(k, cc)).unwrap_or_default()
 }
 
 /// Compiles the C file over the program's headers, `text`, where it is not already compiled from
@@ -539,18 +583,18 @@ fn run(mut command: std::process::Command, what: &str) -> Result<(), String> {
     match command.output() {
         Ok(o) if o.status.success() => Ok(()),
         Ok(o) => Err(format!(
-            "the TCC shipped with dz did not {what}, a bug in dz:\n{}{}",
+            "the C compiler did not {what}:\n{}{}",
             String::from_utf8_lossy(&o.stdout),
             String::from_utf8_lossy(&o.stderr)
         )),
-        Err(e) => Err(format!("cannot run TCC: {e}")),
+        Err(e) => Err(format!("cannot run the C compiler: {e}")),
     }
 }
 
 /// The runtime's objects, compiled once for every project (`shared::c_object_dir`): the C
 /// backend's `dz_rt.c`, and what this backend asks of a C compiler beside it. `hot` is for a
 /// program whose code can be swapped.
-fn runtime(dir: &Path, tcc: &Path, hot: bool) -> Result<Vec<PathBuf>, String> {
+fn runtime(dir: &Path, cc: &str, hot: bool) -> Result<Vec<PathBuf>, String> {
     use std::hash::{Hash, Hasher};
     let files = [
         ("dz_rt.h", dz_c::runtime_header()),
@@ -558,10 +602,8 @@ fn runtime(dir: &Path, tcc: &Path, hot: bool) -> Result<Vec<PathBuf>, String> {
         ("dz_clif.c", dz_clif::RUNTIME_C),
     ];
     let mut h = std::hash::DefaultHasher::new();
-    ("cranelift 1", hot).hash(&mut h);
-    files.hash(&mut h);
-    tcc.hash(&mut h);
-    std::fs::metadata(tcc).ok().and_then(|m| m.modified().ok()).hash(&mut h);
+    let flags = runtime_flags(cc, hot);
+    ("cranelift 2", files, cc, crate::fresh::tool_line(cc), &flags).hash(&mut h);
     let shared = crate::shared::c_object_dir(dir, &format!("{:016x}", h.finish()));
     let mut objects = Vec::new();
     for source in ["dz_rt.c", "dz_clif.c"] {
@@ -573,15 +615,39 @@ fn runtime(dir: &Path, tcc: &Path, hot: bool) -> Result<Vec<PathBuf>, String> {
                 crate::shared::write(&shared.join(name), text.as_bytes()).map_err(bad)?;
             }
             let temp = crate::shared::temp_of(&object);
-            let mut c = crate::toolchain::command(&tcc.to_string_lossy());
-            c.arg("-c").arg(shared.join(source)).arg("-o").arg(&temp);
-            if hot {
-                c.arg("-DDZ_SWAP");
-            }
+            let mut c = crate::toolchain::command(cc);
+            c.args(&flags).arg("-c").arg(shared.join(source)).arg("-o").arg(&temp);
             run(c, "compile the runtime")?;
             crate::shared::place(&temp, &object).map_err(bad)?;
         }
         objects.push(object);
     }
     Ok(objects)
+}
+
+fn runtime_flags(cc: &str, hot: bool) -> Vec<String> {
+    let mut flags = Vec::new();
+    if hot {
+        flags.push("-DDZ_SWAP".to_owned());
+    }
+    flags.extend(place_flags(hot, cc));
+    if !is_tcc(cc) {
+        // As `cbuild.rs` has it, and optimised, as it is compiled once.
+        flags.extend(
+            [
+                "-std=c11",
+                "-fno-strict-aliasing",
+                "-fno-finite-loops",
+                "-ffp-contract=off",
+                "-pthread",
+                "-w",
+                "-O1",
+            ]
+            .map(str::to_owned),
+        );
+        if cfg!(target_os = "linux") {
+            flags.push("-fstack-clash-protection".into());
+        }
+    }
+    flags
 }

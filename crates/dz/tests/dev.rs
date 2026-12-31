@@ -10,6 +10,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod tcc;
+
 /// How long a line may take to come: the first has a whole build before it, on a busy machine.
 const PATIENCE: Duration = Duration::from_secs(240);
 
@@ -47,11 +49,7 @@ fn cranelift() -> bool {
 
 fn no_compiler() -> bool {
     if cranelift() {
-        let tcc = Path::new(env!("CARGO_BIN_EXE_dz")).parent().unwrap().join("lib/tcc/tcc.exe");
-        if !tcc.is_file() {
-            eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
-        }
-        return !tcc.is_file();
+        return tcc::no_linker();
     }
     let runs = |cc: &str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
     let none = !["cc", "clang", "gcc"].into_iter().any(runs) && std::env::var_os("DZ_CC").is_none();

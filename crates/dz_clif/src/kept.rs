@@ -304,13 +304,16 @@ pub struct Was<'k> {
 const FORMAT: &str = "dz code 2";
 
 /// The relocations a function's code has, by their place here.
-const RELOCS: [Reloc; 6] = [
+const RELOCS: [Reloc; 9] = [
     Reloc::Abs8,
     Reloc::X86PCRel4,
     Reloc::X86CallPCRel4,
     Reloc::X86CallPLTRel4,
     Reloc::X86GOTPCRel4,
     Reloc::Abs4,
+    Reloc::Arm64Call,
+    Reloc::Aarch64AdrGotPage21,
+    Reloc::Aarch64Ld64GotLo12Nc,
 ];
 
 const FUNC: u8 = 0;
