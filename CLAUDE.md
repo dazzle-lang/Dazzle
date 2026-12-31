@@ -12,7 +12,7 @@ compiler choice, not a backend), and its foreign interface is the C ABI. The C++
 `dz_cpp`, is gone (T-0342). C++ headers are still imported, and the C reaches them through
 `extern "C"` wrappers `dz` generates (D-0146, T-0352: `crates/dz_c/src/wrap.rs`,
 `crates/dz/src/wrap.rs`); a C++ compiler builds only those and a library's C++ sources.
-The Cranelift backend is planned beside C, for faster builds and a JIT (T-0343), so keep the
+The Cranelift backend makes debug builds (T-0343, D-0285) and reads what `dz_c` lowers, so keep the
 lowering `dz_c` works from as data, not C text.
 
 **Always `git pull` first**, before reading or changing anything else in a session. The
@@ -185,8 +185,8 @@ crates/
   dz_mono/            monomorphization: which instances each module needs (spec §8.4)
   dz_c/               C11 emission, the runtime, and the C side of the C++ wrappers (spec §16,
                       §15.6)
-  dz_clif/            the Cranelift backend being built beside it (T-0343), `--backend cranelift`
-                      in a `dz` with the feature `cranelift`: it reads `dz_c`'s pieces
+  dz_clif/            the Cranelift backend beside it (T-0343), which makes debug builds: it reads
+                      `dz_c`'s pieces
   dz_cppimport/       `import cpp`: libclang (loaded at run time) reads a header into plain
                       declarations, which become a module of their own (spec §15)
   dz_driver/          the analysis pipeline as a library, shared by the CLI and the LSP;

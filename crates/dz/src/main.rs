@@ -15,7 +15,7 @@ mod build;
 mod cbuild;
 mod check_steps;
 mod checked;
-#[cfg(feature = "cranelift")]
+#[cfg(all(feature = "cranelift", not(target_family = "wasm")))]
 mod clif;
 mod dev;
 mod dlls;
@@ -1545,13 +1545,13 @@ enum Backend {
     /// Nobody said: Cranelift for a debug build where it can, and C (T-1606, D-0285).
     Chosen,
     C,
-    #[cfg_attr(not(feature = "cranelift"), allow(dead_code))]
+    #[cfg_attr(not(all(feature = "cranelift", not(target_family = "wasm"))), allow(dead_code))]
     Cranelift,
 }
 
 /// `dz build`, `dz run` or a build of `dz dev`, by `backend`.
 fn build_by(backend: Backend, args: cbuild::CArgs<'_>) -> ExitCode {
-    #[cfg(feature = "cranelift")]
+    #[cfg(all(feature = "cranelift", not(target_family = "wasm")))]
     if backend == Backend::Cranelift || (backend == Backend::Chosen && clif::suits(&args)) {
         return match clif::cmd(&args, backend == Backend::Cranelift) {
             Ok(code) => code,
@@ -1567,9 +1567,8 @@ fn build_by(backend: Backend, args: cbuild::CArgs<'_>) -> ExitCode {
 fn backend(value: Option<&String>, builds: bool) -> Result<Backend, ExitCode> {
     let why = match value.map(String::as_str) {
         Some("c") => return Ok(Backend::C),
-        Some("cranelift") if !cfg!(feature = "cranelift") => {
-            "this `dz` is built without the Cranelift backend (`cargo build -p dz --features \
-             cranelift` builds one with it)"
+        Some("cranelift") if !cfg!(all(feature = "cranelift", not(target_family = "wasm"))) => {
+            "this `dz` was built without the Cranelift backend, so it builds through C"
         }
         Some("cranelift") if builds => return Ok(Backend::Cranelift),
         Some("cranelift") => {

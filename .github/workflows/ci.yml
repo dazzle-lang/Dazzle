@@ -470,7 +470,7 @@ jobs:
       - name: Run every program that starts a thread under ThreadSanitizer
         run: cargo test -p dz --test run thread_sanitizer -- --ignored
 
-  # The Cranelift backend on every system (T-1064), in a `dz` built with it: every program of
+  # The Cranelift backend on every system (T-1064): every program of
   # `tests/run`, what a debug build does by default, and `dz dev`. With the TCC a release ships
   # where there is one, and where the system's compiler links, again with that. Until every one of
   # these has passed, a failure here is no failure of the run.
@@ -523,7 +523,7 @@ jobs:
           echo "LIBCLANG_PATH=$(dirname "$lib")" >> "$GITHUB_ENV"
 
       - name: Build
-        run: cargo build -p dz --features cranelift --all-targets
+        run: cargo build -p dz --all-targets
 
       - name: The TCC a release ships
         if: matrix.target
@@ -536,7 +536,7 @@ jobs:
 
       - name: Test
         run: >
-          cargo test -p dz --features cranelift --no-fail-fast
+          cargo test -p dz --no-fail-fast
           --test cranelift --test default_backend --test dev_cranelift --test gdb_printers
 
       - name: Test with the system's compiler for a linker
@@ -544,7 +544,7 @@ jobs:
         env:
           DZ_CC: gcc
         run: >
-          cargo test -p dz --features cranelift --no-fail-fast
+          cargo test -p dz --no-fail-fast
           --test cranelift --test dev_cranelift
 
       - name: Take the TCC away

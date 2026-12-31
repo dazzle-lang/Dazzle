@@ -31,10 +31,10 @@ calls C libraries straight from their headers, without writing bindings.
 - **Memory placement without allocator plumbing.** No garbage collector and no
   allocator arguments in ordinary code. The compiler chooses where allocations
   live; scope and ownership determine when memory is released.
-- **Builds that keep up with you.** From 0.4, the C backend with TCC rebuilds a
-  one-function edit of a game in about a quarter of a second; the same C builds with
-  clang, GCC or MSVC for release. A Cranelift backend is planned beside it, for faster
-  builds still.
+- **Builds that keep up with you.** A one-function edit of a game is built again in about a
+  quarter of a second. While you work, `dz` makes the machine code itself, with Cranelift, and
+  needs no C compiler; for release it writes C, which clang, GCC or MSVC optimises. Cranelift is
+  new since 0.6, whose builds all go through C.
 - **New code in a running program.** `dz dev` puts what you changed into a game as it runs,
   with its state, its window and its sounds where they were. New since 0.6.
 - **Direct C interoperability.** Use C libraries from their headers, built from
@@ -336,7 +336,7 @@ are unfinished. Dazzle has safe multithreading checked at compile time, on the d
 the web: `parallel for` loops, `parallel` blocks and their results, threads, a mutex,
 atomics, `Once` and channels, and closures. Freestanding embedded targets are not
 implemented yet. References are checked twice, by two checkers written apart. `dz dev` puts new code in a running
-program. Next: the Cranelift backend.
+program, and Cranelift makes debug builds.
 
 Safe Dazzle code has **no undefined behavior, on one thread or many**: no use of
 freed memory and no data races, checked at compile time. That is the rule the compiler is
@@ -355,11 +355,10 @@ the C libraries you call carry their own safety obligations.
 Up to 0.3, Dazzle compiled to C++17 and imported C++ headers. From 0.4 it no longer uses
 C++ as a backend, and has two instead:
 
-- **C**, built by whichever C compiler you have: clang, GCC, MSVC or TCC. TCC makes a
-  development build in a fraction of the time; an optimising compiler makes the release
-  build. It runs on any platform with a C compiler;
-- **Cranelift**, generating code inside `dz` itself, for even faster builds and a **JIT**
-  (planned).
+- **C**, built by whichever C compiler you have: clang, GCC, MSVC or TCC. An optimising
+  compiler makes the release build. It runs on any platform with a C compiler;
+- **Cranelift**, generating code inside `dz` itself, which makes the builds you work with
+  (new since 0.6).
 
 Its foreign interface is **C's**. C++ headers are still imported, and the C reaches them
 through `extern "C"` wrappers `dz` generates.
@@ -403,8 +402,8 @@ Leaving C++ also frees the backend. Dazzle lowers a program to one plain form (d
 out, temporaries named, every type concrete) before any code is written, so C is one way to
 emit it and **Cranelift** is another: those are Dazzle's two backends. Cranelift runs
 inside `dz`, with no C written and no C compiler started; it makes debug builds that run
-faster than unoptimised C; and it can compile straight into memory, a JIT, so a game can
-have a module rebuilt and swapped in while it keeps running. The C backend stays for
+faster than unoptimised C; and what it makes can be swapped into a game while it keeps
+running. The C backend stays for
 optimised release builds and for every platform Cranelift does not target: consoles, 32-bit
 microcontrollers, the web.
 

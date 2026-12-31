@@ -69,7 +69,7 @@ impl<T: Clone> Clone for Buffer<T> {            // copy constructor -> `b.clone(
 | Module | one `dazzle.toml` = one module | folders mean nothing; a dependency's key is the name every file writes, `rl::DrawLine`, and `open = true` writes its exports bare (§3) |
 | Metaprogramming | `macro m -> decl { … }`, invoked `#m …`; an `expr` or `stmt` macro `m!(…)` | declarative pattern → expand, so the LSP can complete inside it (§12) |
 | Reflection | `typeof<T>()` | one static table; your structs carry zero extra bytes (§13) |
-| Compiles to | C, built by any C compiler (clang, GCC, MSVC, TCC) | with `#line` back to `.dz`, so debuggers and profilers show your source; C headers are imported and called directly, C++ ones through `extern "C"` wrappers `dz` writes (§15.6); a Cranelift backend, for faster builds and a JIT, is planned (§16, D-0145) |
+| Compiles to | Machine code by Cranelift inside `dz` for a debug build, and C, built by any C compiler (clang, GCC, MSVC, TCC), for a release one | with `#line` back to `.dz`, so debuggers and profilers show your source; C headers are imported and called directly, C++ ones through `extern "C"` wrappers `dz` writes (§15.6); what each backend is for is in §16 (D-0145, D-0285) |
 
 **The five rules that shape everything else:** private by default · no implicit numeric
 conversions · every value is initialised · moved-from values reset, running no code · a

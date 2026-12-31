@@ -1716,7 +1716,7 @@ CONFIGS = {
     "tcc": ([], {}),
     "gcc": (["--cc", "gcc", "--release"], {"DZ_CFLAGS": WARN}),
     "cl": (["--cc", "cl", "--release"], {"DZ_CFLAGS": "/WX"}),
-    # A `dz` built with the feature `cranelift` alone has it (T-1060): only where `--on` names it.
+    # Only where `--on` names it (T-1060).
     "clif": (["--backend", "cranelift"], {}),
     "clif2": (["--backend", "cranelift", "--release"], {}),
 }

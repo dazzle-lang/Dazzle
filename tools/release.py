@@ -14,8 +14,9 @@ What a release holds, so that the only thing `dz` asks of the machine is a C++ c
       bin/dz                     (dz.exe, and libclang.dll beside it, on Windows)
       lib/libclang.so            (Linux; lib/libclang.dylib on macOS)
       lib/clang/<major>/include  clang's own headers (stddef.h, ...), which glibc's include
-      lib/tcc/                   TinyCC, which a C build for debugging uses when no compiler
-                                 is named (T-0347; Linux and Windows: on macOS TinyCC has no
+      lib/tcc/                   TinyCC, which links what Cranelift makes of a program (T-1064),
+                                 and which a C build for debugging uses when no compiler is
+                                 named (T-0347; Linux and Windows: on macOS TinyCC has no
                                  thread-local storage)
       LICENSE, LICENSE-LLVM.txt, LICENSE-TCC.txt, and on Windows LICENSE-MinGW-w64.txt, for
       the Windows headers TinyCC reads (T-0720)
@@ -662,17 +663,22 @@ def cmd_smoke(args):
             if found:
                 sys.exit(f"error: a C compiler is still on PATH: {[shutil.which(c) for c in found]}")
         run([str(dz), "--version"], env)
-        # Through C, the default, which a debug build compiles with the bundled TCC where the
-        # archive has one: the build's stamp names the compiler it used (`fresh.rs`).
-        result = run([str(dz), "run", str(project)], env)
-        if "hello from Dazzle" not in result.stdout:
-            sys.exit("error: the smoke program did not print its greeting")
+        # By Cranelift, which makes a debug build that names no backend (D-0285), and then through
+        # C, which the bundled TCC compiles where the archive has one: the build's stamp names the
+        # compiler it used (`fresh.rs`).
+        for how in ([], ["--backend", "c"]):
+            result = run([str(dz), "run", *how, str(project)], env)
+            if "hello from Dazzle" not in result.stdout:
+                sys.exit("error: the smoke program did not print its greeting")
+            if not how and not (project / "build" / "clif" / "obj" / "program.o").is_file():
+                sys.exit("error: a debug build was not made by Cranelift")
         projects = [project]
         if args.no_compiler:
             # What a new user types first (T-0347's "done when").
             fresh = tmp / "fresh"
             run([str(dz), "new", str(fresh)], env)
             run([str(dz), "run", str(fresh)], env)
+            run([str(dz), "run", "--backend", "c", str(fresh)], env)
             projects.append(fresh)
             if os.name == "nt":
                 windows_header(dz, tmp, env)

@@ -8,8 +8,7 @@ deterministically, have no undefined behaviour outside `unsafe`, data races incl
 traits, unions, macros, closures, reflection and threads, and calls C libraries, and C++ ones
 through C wrappers, which `dz` fetches and builds from source. A language server analyses a
 program as it is edited. Still to come: a `parallel for` whose passes add to one result and
-jobs with dependencies (§22), some editor features (§17.4), and the Cranelift backend
-(§16). The language is young and still changes. Open work is the backlog,
+jobs with dependencies (§22), and some editor features (§17.4). The language is young and still changes. Open work is the backlog,
 `docs/tasks.md`; what was built, and why, is in `docs/log/`.
 **Releases:** 0.1 on 2026-11-04 (revision 117), 0.2 on 2026-11-17 (revision 143), 0.3 on
 2026-12-02 (revision 186), 0.4 on 2026-12-07 (revision 230), 0.4.1 on 2026-12-12
@@ -18,8 +17,8 @@ not versioned: each revision in §21 is a change to the language, and each compi
 (`v0.6.0`, …) carries one revision.
 **Target:** a light, safe systems language that builds fast, for the places C++ is used
 today: games and engines, embedded systems, tools, and real-time code. Its output is C,
-built by any C compiler (clang, GCC, MSVC, TCC), and its foreign interface is C's; a
-Cranelift backend, for faster builds and a JIT, is planned (D-0145).
+built by any C compiler (clang, GCC, MSVC, TCC), or for a debug build machine code that
+`dz` makes itself, by Cranelift (D-0285). Its foreign interface is C's (D-0145).
 
 There is one file per top-level section. **Start with §0.1**, the whole language on one
 page. Section numbers never change: code, commits and the other documents cite them

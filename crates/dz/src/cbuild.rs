@@ -102,7 +102,7 @@ fn folder(args: &CArgs<'_>) -> PathBuf {
 }
 
 /// Whether what the C backend built of `args` last still holds.
-#[cfg(feature = "cranelift")]
+#[cfg(all(feature = "cranelift", not(target_family = "wasm")))]
 pub(crate) fn holds(args: &CArgs<'_>) -> bool {
     !args.options.hot && crate::fresh::check(&folder(args), &key(args, "c")).is_some()
 }

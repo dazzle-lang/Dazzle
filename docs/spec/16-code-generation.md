@@ -5,7 +5,7 @@
 > as TCC for a debug build and an optimising one for a release build. C++ headers are reached
 > through `extern "C"` wrappers `dz` writes and compiles (§15.6, D-0146), so the program
 > itself is C throughout. The Cranelift backend makes the machine code inside `dz`, with no C
-> compiler run on the program. **A debug build is made by Cranelift** where `dz` has it and it can
+> compiler run on the program. **A debug build is made by Cranelift** where it can
 > build the program, and through C otherwise, which a note says; a release build, and any that names a C
 > compiler or `--backend c`, is made through C (D-0285). Both lower from the same checked and
 > instantiated program, so neither changes what a program means, and both put it in `build/c/bin/`.

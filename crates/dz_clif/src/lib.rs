@@ -1,6 +1,6 @@
 //! The Cranelift backend (T-0343, D-0145): a program's machine code made inside `dz`, for
-//! debug builds. It is beside the C backend, not instead of it, and `--backend cranelift`
-//! alone reaches it.
+//! debug builds, which it makes unless they ask for C (D-0285). It is beside the C backend, which
+//! builds the rest and what this one refuses.
 //!
 //! **What it builds from** (D-0220, open). `dz_c` lowers a program to named pieces: functions,
 //! helpers, types, tables, literals. Drops are written out in them, temporaries named and
@@ -12,7 +12,7 @@
 //! **What it does not know it refuses**, naming the function it is in: a program it builds
 //! does what the C one does, or it is not built.
 //!
-//! **The runtime** is `dz_c`'s own (`dz_rt.c`), compiled once by the bundled TCC with a small
+//! **The runtime** is `dz_c`'s own (`dz_rt.c`), compiled once by the C compiler that links, with a small
 //! file of this backend's ([`RUNTIME_C`]) and linked with every program. The header's inline
 //! functions are read from the header and compiled with the program.
 

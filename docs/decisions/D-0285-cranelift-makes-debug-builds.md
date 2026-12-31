@@ -19,4 +19,4 @@ What follows from it:
 - Web pages, libraries for other languages, `dz test`, `dz bench` and profiled programs are C's.
 - A debugger shows its lines and variables as those of a build through C (T-1063).
 
-It holds in a `dz` that has Cranelift in it, which a released one has with T-1595.
+It holds in every `dz` from 0.7 on (T-1595).

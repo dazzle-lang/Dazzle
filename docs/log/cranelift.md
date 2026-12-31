@@ -99,3 +99,9 @@ verifier and the relocations to a linker, but runs nothing: CI does, on each sys
 
 **The first run on Linux** found one mistake of the backend's in 468 programs, on x86-64 and on ARM: a C struct inside a C struct has its fields only
 once something asks for them, and what chooses registers looked in it before. It saw nothing there, and took a float's register.
+
+## In every `dz` (T-1595; 2026-12-31)
+
+The feature `cranelift` is on by default, so releases, CI and `cargo build` have it, and CI's own tests of everything else run debug builds through it
+wherever a user's would. The `dz` that the website's playground runs is without it, by its target and not by a flag, as a page has no machine code
+to run and nobody building it should need to know. A release's smoke test asks for a build by each backend and looks at which made it.

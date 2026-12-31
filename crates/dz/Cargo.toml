@@ -26,15 +26,18 @@ dz_mono.workspace = true
 dz_c.workspace = true
 dz_driver.workspace = true
 dz_lsp.workspace = true
-dz_clif = { workspace = true, optional = true }
 serde_json.workspace = true
 
 [features]
-# `--backend cranelift` (T-0343). Off by default: what it adds to `dz` is in D-0221.
+# The Cranelift backend, which makes debug builds (T-0343, D-0285). `--no-default-features` is a `dz`
+# without it, for a processor Cranelift knows nothing of: every build is through C there.
+default = ["cranelift"]
 cranelift = ["dep:dz_clif"]
 
-# Its C does not build for the web, where `dz` runs on what WASI gives.
+# On the web `dz` runs on what WASI gives: mimalloc's C does not build for it, and it has no machine
+# code to run.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+dz_clif = { workspace = true, optional = true }
 mimalloc = { version = "0.1.52", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

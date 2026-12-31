@@ -1,6 +1,6 @@
 //! Which backend makes a build that names none (T-1606): Cranelift for a debug build, C where it cannot
-//! and where the build says something of C. In a `dz` with the feature, with the TCC shipped with `dz`
-//! beside it.
+//! and where the build says something of C. With the TCC shipped with `dz` beside it, but
+//! on macOS, which has none.
 #![cfg(feature = "cranelift")]
 
 use std::path::{Path, PathBuf};
@@ -8,6 +8,11 @@ use std::process::Command;
 
 mod tcc;
 use tcc::tcc;
+
+/// Whether Cranelift is what nobody names here: where the TCC a release ships is, and on macOS, which has none.
+fn chosen() -> bool {
+    cfg!(target_os = "macos") || tcc().is_some()
+}
 
 struct Project(PathBuf);
 
@@ -63,7 +68,7 @@ const HELLO: &str = "on start() {\n    println!(\"hello\")\n}\n";
 
 #[test]
 fn a_debug_build_is_made_by_cranelift() {
-    if tcc().is_none() {
+    if !chosen() {
         return;
     }
     let p = Project::new("debug", "", HELLO);
@@ -77,7 +82,11 @@ fn a_debug_build_is_made_by_cranelift() {
 
 #[test]
 fn a_build_that_says_something_of_c_is_made_through_it() {
-    let Some(tcc) = tcc() else { return };
+    if !chosen() {
+        return;
+    }
+    // macOS has the system's alone.
+    let tcc = tcc().unwrap_or_else(|| PathBuf::from("cc"));
     let path = tcc.to_string_lossy().replace('\\', "/");
     let p = Project::new("backend", "", HELLO);
     p.dz(&["run", "--backend", "c"], &[]);
@@ -102,7 +111,7 @@ fn a_build_that_says_something_of_c_is_made_through_it() {
 /// The two put the program in one place, so each build is of what was asked for last.
 #[test]
 fn one_after_the_other_each_makes_its_own() {
-    if tcc().is_none() {
+    if !chosen() {
         return;
     }
     let p = Project::new("turns", "", HELLO);
@@ -119,7 +128,7 @@ fn one_after_the_other_each_makes_its_own() {
 /// by Cranelift again when it can be.
 #[test]
 fn what_cranelift_refuses_is_built_through_c() {
-    if tcc().is_none() {
+    if !chosen() {
         return;
     }
     // More than there is room for among a thread's own statics.
@@ -158,7 +167,7 @@ fn what_cranelift_refuses_is_built_through_c() {
 /// A mistake in the program is said once, and by neither backend.
 #[test]
 fn a_mistake_is_said_once() {
-    if tcc().is_none() {
+    if !chosen() {
         return;
     }
     let p = Project::new("mistake", "", "on start() {\n    let x: i32 = \"a\"\n}\n");

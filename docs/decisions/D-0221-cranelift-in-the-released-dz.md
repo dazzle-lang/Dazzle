@@ -11,7 +11,6 @@ Cranelift adds 5.0 MiB to `dz`, from 20.8 to 25.8 MiB (Windows, the release prof
 nothing took 10 min 45 s without them and 10 min 39 s with them, once each on a machine with other
 builds running, so the difference is within the noise and not known.
 
-**Until then:** the `cranelift` feature of the crate `dz`, off by default, so releases, CI and
-`cargo build` have nothing of it, and a `dz` without it says so when asked for the backend. Once it
-builds C libraries (T-1061) and is worth using, it would go in every release: a feature the person
-has to compile `dz` for is one nobody has.
+It was the `cranelift` feature of the crate `dz`, off by default, until it built the examples and C libraries
+(T-1061), on each system (T-1064): a feature the person has to compile `dz` for is one nobody has. It is on by
+default since T-1595, and only the `dz` in the website's playground is without it, as a page runs no machine code.

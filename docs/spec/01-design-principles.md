@@ -26,8 +26,8 @@ The principles, in priority order. When two conflict, the earlier one wins.
    have no ties and no placement there (D-0145).
 6. **Compile fast.** Someone working in a large native codebase recompiles hundreds of
    times a day, so a design that trades compile time for cleverness loses. This is why
-   Dazzle compiles to C, which a fast C compiler such as TCC builds while you work, and not
-   to C++; a Cranelift backend with a JIT is planned beside it (§16, D-0145).
+   Dazzle compiles to C and not to C++, and why, while you work, `dz` makes the machine code
+   itself, by Cranelift, with no C compiler run on the program (§16, D-0145, D-0285).
 
 ## 1.1 Non-goals
 
