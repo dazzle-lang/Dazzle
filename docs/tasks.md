@@ -576,7 +576,7 @@ milestones' open tasks come after.
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 
-## none — not scheduled (22 open)
+## none — not scheduled (21 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -598,5 +598,4 @@ milestones' open tasks come after.
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
 - **[T-1066](tasks/T-1066-lowering-as-data-where-text.md)** The lowering as data where it is C text · feature, codegen
 - **[T-1609](tasks/T-1609-bindings-start-at-on-start-not.md)** The bindings start at on start, not fn main · feature, interop
-- **[T-1612](tasks/T-1612-tcc-on-linux-hands-some-structs.md)** TCC on Linux hands some structs to functions by rules of its own · bug, codegen
-- **[T-1613](tasks/T-1613-benchmarks-debug-build-by-cranelift-has.md)** Benchmarks: a debug build by Cranelift has a row of its own · feature, tooling
+- **[T-1615](tasks/T-1615-benchmarks-record-run-on-linux-machine.md)** Benchmarks: record a run on the Linux machine, with debug builds by Cranelift · feature, tooling

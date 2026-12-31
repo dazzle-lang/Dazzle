@@ -85,7 +85,7 @@ dz new --agent <path>      the same, with the files that tell a coding agent the
 dz agent init [path]       add those files to a project, overwriting none
 dz run [path] [-- args]    build the project and execute it, giving it `args`
 dz run <file.dz> [-- args] the same of one file that is in no project (§3.1)
-dz build [path]            generate C and compile it
+dz build [path]            build a project
 dz c [path]                generate C only, no compilation
 dz test [path] [filter]    build the project's #[test] functions and run them
 dz bench [path] [filter]   build the project's #[bench] functions and time them (--release)

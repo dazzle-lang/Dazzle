@@ -60,7 +60,7 @@ usage:
                                 (`--watch`: at every save)
     dz dev reload [path]        from another terminal: builds, puts the new code in, and prints the
                                 errors or what became of it (also `restart`, `status` and `stop`)
-    dz build [path]             generate C and compile it
+    dz build [path]             build a project
     dz c     [path]             generate C only, no compilation
     dz test  [path]             build the project's `#[test]` functions and run them
     dz bench [path]             build the project's `#[bench]` functions and time them
@@ -116,7 +116,7 @@ nothing anyone ships.
 `run`, `build`, `c`, `test` and `bench` take a build mode, which overrides the
 manifest's `[build] optimize` for that one command:
 
-    --debug                     -O0 -g  (the default)
+    --debug                     not optimised, for a debugger  (the default)
     --release                   -O2, link-time optimised: ThinLTO with clang
     --shipping                  -O3 -DNDEBUG, full link-time optimisation
 
@@ -151,6 +151,11 @@ itself instead:
 and, as `check` does, `--timings`, which prints how long each phase took on
 standard error: reading the manifests, importing C headers, each of Dazzle's own
 phases, emitting the C, and the C compiler.
+
+A debug build that names no C compiler is made by Cranelift, which is part of
+`dz`. A release, `dz c` and what Cranelift does not do yet go through C:
+
+    --backend c                 a debug build through C too
 
 The C compiler is `--cc <compiler>`, else `DZ_CC`, else the manifest's
 `[build] cc`, else, for a debug build, the TCC shipped with `dz`, else the first
