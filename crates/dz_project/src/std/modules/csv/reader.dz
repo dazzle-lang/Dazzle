@@ -1,0 +1,150 @@
+/// Reads the lines of a CSV text (RFC 4180).
+view struct Reader {
+    m_text:      &str
+    m_bytes:     &[]u8
+    tie @text = m_text, m_bytes
+    m_separator: u8
+    m_at:        usize = 0
+
+    /// At the start of `text`.
+    pub Reader(text: &str into @text, separator: char) {
+        m_text = text
+        m_bytes = text as &[]u8
+        m_separator = separator as u8
+        // A byte order mark, which Excel writes.
+        if text.starts_with("\u{FEFF}") {
+            m_at = 3
+        }
+    }
+
+    /// The text as JSON: a list with an object for each line, by the names of the first.
+    pub fn json(&mut self) !-> DataText {
+        let mut names = List<String>()
+        self.pass_empty()
+        while m_at < m_bytes.len {
+            let name = self.cell() or return
+            let text = name or String()
+            names.push(String(text.as_str().trim()))
+            if !self.another() {
+                break
+            }
+        }
+        let mut out = DataText{}
+        out.put("[")
+        let mut first = true
+        loop {
+            self.pass_empty()
+            if m_at >= m_bytes.len {
+                break
+            }
+            let line = m_at
+            out.mark(line)
+            out.put(if first { "{" } else { ",{" })
+            first = false
+            let mut n: usize = 0
+            loop {
+                let at = m_at
+                let cell = self.cell() or return
+                if n < names.len() {
+                    if n > 0 {
+                        out.put(",")
+                    }
+                    out.put_text(names[n].as_str())
+                    out.put(":")
+                    out.mark(at)
+                    if let &text = cell {
+                        out.put_text(text.as_str())
+                    } else {
+                        out.put("null")
+                    }
+                }
+                n += 1
+                if !self.another() {
+                    break
+                }
+            }
+            if n != names.len() {
+                return error("line {}: {} cells, where the first line names {}", self.line_of(line), n, names.len())
+            }
+            out.put("}")
+        }
+        out.put("]")
+        return out
+    }
+
+    /// The text of a cell, `none` where nothing is there, not even `""`.
+    fn cell(&mut self) !-> String? {
+        let start = m_at
+        if self.peek() != '"' as u8 {
+            while m_at < m_bytes.len && m_bytes[m_at] != m_separator && !self.at_line_end() {
+                m_at += 1
+            }
+            if m_at == start {
+                return none
+            }
+            return String(m_text.cut_bytes(start, m_at))
+        }
+        let mut out = String()
+        m_at += 1
+        let mut from = m_at
+        while m_at < m_bytes.len {
+            if m_bytes[m_at] != '"' as u8 {
+                m_at += 1
+                continue
+            }
+            out.push_str(m_text.cut_bytes(from, m_at))
+            m_at += 1
+            if self.peek() != '"' as u8 {
+                if m_at < m_bytes.len && m_bytes[m_at] != m_separator && !self.at_line_end() {
+                    return error("line {}: more in a cell after the `\"` that ends it; one within it is written `\"\"`", self.line_of(m_at))
+                }
+                return out
+            }
+            // `""` is one.
+            from = m_at
+            m_at += 1
+        }
+        return error("line {}: a cell with no `\"` at its end", self.line_of(start))
+    }
+
+    /// Whether the line has another cell, and past what ended this one.
+    fn another(&mut self) -> bool {
+        if m_at < m_bytes.len && m_bytes[m_at] == m_separator {
+            m_at += 1
+            return true
+        }
+        self.take_line()
+        return false
+    }
+
+    fn peek(&self) -> u8 {
+        return if m_at < m_bytes.len { m_bytes[m_at] } else { 0 }
+    }
+
+    fn at_line_end(&self) -> bool {
+        return self.peek() == '\n' as u8 || self.peek() == '\r' as u8 && m_at + 1 < m_bytes.len && m_bytes[m_at + 1] == '\n' as u8
+    }
+
+    fn take_line(&mut self) {
+        if self.at_line_end() {
+            m_at += if self.peek() == '\r' as u8 { 2 } else { 1 }
+        }
+    }
+
+    /// Past lines with nothing in them.
+    fn pass_empty(&mut self) {
+        while self.at_line_end() {
+            self.take_line()
+        }
+    }
+
+    fn line_of(&self, at: usize) -> usize {
+        let mut line: usize = 1
+        for i in 0..at.min(m_bytes.len) {
+            if m_bytes[i] == '\n' as u8 {
+                line += 1
+            }
+        }
+        return line
+    }
+}

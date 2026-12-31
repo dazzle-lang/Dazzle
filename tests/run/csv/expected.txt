@@ -1,0 +1,50 @@
+Player name,hp,speed,alive,mood,level,note
+Ana,100,1.5,true,Calm,7,
+"Bo, ""B""
+and é",-1,0.0,false,Angry,,""
+"",100,inf,true,Calm,," x "
+a;b,100,1000000000000000000000.0,true,Calm,,null
+4 true
+Player name;hp;speed;alive;mood;level;note
+Ana;100;1.5;true;Calm;7;
+"Bo, ""B""
+and é";-1;0.0;false;Angry;;""
+"";100;inf;true;Calm;;" x "
+"a;b";100;1000000000000000000000.0;true;Calm;;null
+true
+[{"name":"Ana","hp":5,"speed":0,"alive":true,"mood":"Calm","level":null,"note":null,"cache":3},{"name":"B\"o\"","hp":6,"speed":0,"alive":true,"mood":"Calm","level":null,"note":null,"cache":3}]
+[{"name":"","hp":1,"speed":0,"alive":true,"mood":"Calm","level":null,"note":null,"cache":3},{"name":"","hp":2,"speed":0,"alive":true,"mood":"Calm","level":null,"note":null,"cache":3}]
+[{"name":"","hp":100,"speed":null,"alive":true,"mood":"Calm","level":null,"note":null,"cache":3},{"name":"","hp":100,"speed":-1000,"alive":false,"mood":"Angry","level":null,"note":null,"cache":3}]
+[{"name":"","hp":100,"speed":0,"alive":true,"mood":"Calm","level":null,"note":null,"cache":3},{"name":"","hp":100,"speed":0,"alive":true,"mood":"Calm","level":null,"note":"","cache":3}]
+[{"name":"5\" pipe","hp":100,"speed":0,"alive":true,"mood":"Calm","level":null,"note":null,"cache":3}]
+[]
+[]
+[]
+[{"a":"1","b":null},{"a":"true","b":""}]
+2
+line 3, hp: expected a whole number, found "ten"
+[]
+line 4, hp: expected a whole number, found `1.5`
+[]
+line 2, hp: expected a whole number, found an empty cell
+[]
+line 2, level: 300 does not fit in `u8`
+[]
+line 2, mood: `Mood` has no `Sad`
+[]
+line 2, alive: expected `true` or `false`, found "yes"
+[]
+line 2: 1 cells, where the first line names 2
+[]
+line 2: 2 cells, where the first line names 1
+[]
+line 2: a cell with no `"` at its end
+[]
+line 2: more in a cell after the `"` that ends it; one within it is written `""`
+[]
+row 1: `at` is more than one value, and a cell holds one
+row 1 is one value, with no name for its column
+row 2 has nothing in it, and a line with nothing is no row
+[]
+row 2 has the field `b`, where the first has another
+changed: 0

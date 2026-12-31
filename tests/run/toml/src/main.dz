@@ -1,0 +1,243 @@
+// TOML written from a program's types and read back into them (spec §14.4, T-1565).
+
+struct Window {
+    pub width:  i32 = 800
+    pub height: i32 = 600
+    pub title:  String `toml:"name"`
+    pub cache:  i32 = 3 `toml:"-"`
+}
+
+impl Serialize for Window {}
+
+struct Unit {
+    pub name:  String
+    pub hp:    i32 = 100
+    pub at:    Vec2
+    pub level: u8?
+    pub bag:   List<Item> = []
+}
+
+impl Serialize for Unit {}
+
+struct Item {
+    pub id: i32
+}
+
+impl Serialize for Item {}
+
+struct Config {
+    pub seed:   u64
+    pub speed:  f64 = 1
+    pub scale:  f32 = 0.1
+    pub full:   bool
+    pub window: Window
+    pub units:  List<Unit> = []
+    pub keys:   HashMap<String, List<String>> = HashMap<String, List<String>>()
+    pub born:   String?
+}
+
+impl Serialize for Config {}
+
+fn config(text: &str) -> Config? {
+    return toml::read<Config>(text) or { e ->
+        println!("{}", e.message)
+        return none
+    }
+}
+
+fn written<T: Serialize>(value: &T) -> String {
+    return toml::write(value) or { e ->
+        String(e.message.as_str())
+    }
+}
+
+/// Any TOML, as JSON.
+fn value(text: &str) {
+    let v = toml::read<json::Value>(text) or { e ->
+        println!("{}", e.message)
+        return
+    }
+    println!("{}", json::write(&v))
+}
+
+fn structs() {
+    let mut c = Config{ seed: u64::MAX, speed: 1e21 }
+    c.window.title = String("Ana \"A\" \\ \n\t\u{1}\u{7f}é😀")
+    c.units.push(Unit{ name: String("Ana"), level: 7, at: Vec2{ x: 1.5, y: -2 } })
+    c.units.push(Unit{ name: String("Bo"), bag: [Item{ id: 1 }, Item{ id: 2 }] })
+    c.keys.insert(String("move left"), [String("a"), String("left")])
+    let text = written(&c)
+    print!("{}", text)
+    let back = config(text.as_str()) or Config{}
+    println!("{} {}", written(&back).as_str() == text.as_str(), json::write(&back).as_str() == json::write(&c).as_str())
+    // A field that is missing, and one that is no field.
+    let few = config("seed = 5\nother = [{ a = 1 }, 1979-05-27]\n[window]\nname = 'W'\n") or Config{}
+    println!("{} {} {} {}", few.seed, few.speed, few.window.width, few.window.title)
+}
+
+fn all_of_it() {
+    value("# a comment\n\ntitle = \"T\"  # and one more\r\n\"a b\".'c.d'.e-1 = 1\n1.2 = true\n\"\" = 0")
+    value("a = [1, +2, -3, 1_000, 0xDEAD_beef, 0o17, 0b101, 0, -0]\nb = [1.5, -0.25, 1e3, 1.5E-2, 6.626e-34, 1_0.0_1]")
+    value("a = \"\\b\\t\\n\\f\\r\\e\\\"\\\\\\x41\\u00e9\\U0001F600\"\nb = 'C:\\n'\nc = '''\nI'm\r\n''two'''''\nd = \"\"\"\none \\\n   \n  two \"\" \\\"\"\" \"\"\"\"\"")
+    value("a = [ # one\n  1, 2, # two\n  [], [ 'x', ] ,\n]\nb = { x = 1, y.z = 2, }\nc = {}\nd = {\n  e = 1, # why\n  f = 2\n}")
+    value("[a.b]\nx = 1\n[a]\ny = 2\n[[a.c]]\n[[a.c]]\nz = 3\n[a.c.d]\nw = 4\n[[a.c.e]]\n[ q . \"r\" ]")
+    value("a.b.c = 1\na.b.d = 2\n[a.b.e]\nf = 3")
+    value("a = 1979-05-27T07:32:00Z\nb = 1979-05-27 00:32:00.999999-07:00\nc = 1979-05-27t07:32\nd = 2024-02-29\ne = 07:32:00\nf = 23:59:60.5")
+    value("")
+    value("\u{FEFF}a = 1")
+    let odd = toml::read<HashMap<String, f64>>("a = inf\nb = -inf\nc = nan\nd = -nan\ne = 3\nf = +inf") or HashMap<String, f64>()
+    println!("{} {} {}", odd.get(&String("a")) or 0.0, odd.get(&String("b")) or 0.0, odd.get(&String("e")) or 0.0)
+    println!("{} {}", (odd.get(&String("c")) or 0.0).is_nan(), (odd.get(&String("d")) or 0.0).is_nan())
+}
+
+fn mistakes() {
+    let _ = config("[window]\nwidth = 5\nheight = \"ten\"")
+    let _ = config("[[units]]\nhp = 1\n\n[[units]]\nhp = 1.5\n")
+    let _ = config("[[units]]\n[[units]]\nlevel = 300\n")
+    let _ = config("units = 5")
+    let _ = config("[units]\nhp = 3")
+    let _ = config("window.height = nan")
+    let _ = config("seed = -1")
+    for text in [
+        "a",
+        "a =",
+        "a = 1 b = 2",
+        "= 1",
+        "a = tru",
+        "a = 01",
+        "a = 1__0",
+        "a = _1",
+        "a = 1.",
+        "a = .5",
+        "a = 0x",
+        "a = 0b12",
+        "a = +0x1",
+        "a = 1e",
+        "a = 1e_5",
+        "a = 1_e5",
+        "a = 0xfffffffffffffffff",
+        "a = 9223372036854775808",
+        "a = 2023-02-29",
+        "a = 24:00:00",
+        "a = 1979-05-27T07:32:00+25:00",
+        "a = 07:32:00Z",
+        "a = \"no end",
+        "a = \"no\nend\"",
+        "a = '''no end''",
+        "a = \"\\q\"",
+        "a = \"\\u12g4\"",
+        "a = \"\\ud800\"",
+        "a = \"\u{1}\"",
+        "# \u{1}",
+        "a = [1 2]",
+        "a = [1,, 2]",
+        "a = [1",
+        "a = {b = 1",
+        "a = {b}",
+        "a = {,}",
+        "[a",
+        "[a]]",
+        "[[a]",
+        "[]",
+        "[a.]",
+        "[a] b = 1",
+        "a = 1\na = 2",
+        "[a]\n[a]",
+        "[a]\nb = 1\n[a.b]",
+        "a = 1\n[a]",
+        "a.b = 1\n[a]",
+        "a = {}\n[a.b]",
+        "a = {b = 1}\na.c = 2",
+        "[a.b]\n[a]\nb.c = 1",
+        "a = []\n[[a]]",
+        "[a]\n[[a]]",
+        "[[a]]\n[a]",
+        "a = {b = 1, b = 2}",
+        "a = 1\na.b = 2",
+        "\"\"\"a\"\"\" = 1",
+        "a = 1\rb = 2",
+    ] {
+        value(text)
+    }
+    let mut deep = String("a = ")
+    for _ in 0..100000 {
+        deep.push('[')
+    }
+    value(deep.as_str())
+    let mut dots = String("a")
+    for _ in 0..100000 {
+        dots.push_str(".a")
+    }
+    dots.push_str(" = 1")
+    value(dots.as_str())
+}
+
+fn no_toml() {
+    println!("{}", written(&5))
+    let list: List<i32> = [1]
+    println!("{}", written(&list))
+    let mut holes = HashMap<String, List<i32?>>()
+    holes.insert(String("a"), [1, none])
+    println!("{}", written(&holes))
+    let empty = HashMap<String, i32>()
+    println!("[{}]", written(&empty))
+}
+
+/// JSON of any shape comes back alike through TOML.
+fn round(text: &str) {
+    let v = json::read<json::Value>(text) or .Null{}
+    let made = written(&v)
+    print!("{}", made)
+    let back = toml::read<json::Value>(made.as_str()) or .Null{}
+    println!("{}", json::write(&back))
+}
+
+/// Text cut short, and damaged: read or refused, never a stop, and what was read is written so that it is
+/// read alike.
+fn damaged() {
+    let text = "a.b = 1\n[c]\nd = [1, 0x2, 'x', {e = 1.5}]\n[[f.g]]\nh = \"\"\"\nq\\u00e9\"\"\"\n[[f.g]]\ni = 1979-05-27 07:32:00\n[f.g.j]\n\"k l\" = nan\n"
+    let bytes = text.as_bytes()
+    let put = "\"'\\{}[],=.:0123456789eE+-_#xtfnu \n\r\u{1}".as_bytes()
+    Random::seed(7)
+    let mut changed = 0
+    let mut good = 0
+    for n in 0..4000 {
+        let mut b = List<u8>()
+        for &x in bytes {
+            b.push(x)
+        }
+        let at = Random::range(0, b.len() as i32) as usize
+        let with = put[Random::range(0, put.len as i32) as usize]
+        switch n % 4 {
+            case 0 {
+                b[at] = with
+            }
+            case 1 {
+                let _ = b.remove_at(at)
+            }
+            case 2 {
+                b.insert_at(at, with)
+            }
+            default {
+                b.truncate(at)
+            }
+        }
+        let v = toml::read<json::Value>(str::from_utf8(b.as_slice()) or "") or continue
+        good += 1
+        let once = written(&v)
+        let twice = toml::read<json::Value>(once.as_str()) or .Null{}
+        if written(&twice).as_str() != once.as_str() {
+            changed += 1
+        }
+    }
+    println!("changed: {} {}", changed, good > 500)
+}
+
+on start() {
+    structs()
+    all_of_it()
+    mistakes()
+    no_toml()
+    round("{\"a\": {\"b\": {\"c\": 1}}, \"x y\": {\"\": {}}, \"l\": [{\"m\": [{\"n\": 1}], \"o\": {\"p\": [1, {\"q\": {}}]}}, {}], \"r\": [[{}], []], \"s\": null, \"t\": 1}")
+    damaged()
+}

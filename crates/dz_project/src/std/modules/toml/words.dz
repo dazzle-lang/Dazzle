@@ -1,0 +1,193 @@
+fn quoted(text: &str) -> String {
+    let mut out = String()
+    {
+        let mut to = unsafe { Formatter::string(&mut out) }
+        write_quoted(&mut to, text)
+    }
+    return out
+}
+
+/// What a key has with no quotes around it.
+fn is_bare(c: u8) -> bool {
+    return c >= '0' as u8 && c <= '9' as u8 || c >= 'a' as u8 && c <= 'z' as u8 || c >= 'A' as u8 && c <= 'Z' as u8 || c == '_' as u8 || c == '-' as u8
+}
+
+fn is_control(c: u8) -> bool {
+    return c < 32 && c != '\t' as u8 || c == 127
+}
+
+fn digit_of(c: u8) -> u64? {
+    if c >= '0' as u8 && c <= '9' as u8 {
+        return (c - '0' as u8) as u64
+    }
+    if c >= 'a' as u8 && c <= 'f' as u8 {
+        return (c - 'a' as u8) as u64 + 10
+    }
+    if c >= 'A' as u8 && c <= 'F' as u8 {
+        return (c - 'A' as u8) as u64 + 10
+    }
+    return none
+}
+
+/// TOML's number `word` as a `DataReader` reads one: `1_000` is `1000`, and `0xff` is `255`.
+fn number(word: &str) -> String? {
+    let bytes = word as &[]u8
+    if bytes.len == 0 {
+        return none
+    }
+    let minus = bytes[0] == '-' as u8
+    let from: usize = if minus || bytes[0] == '+' as u8 { 1 } else { 0 }
+    let rest = word.cut_bytes(from, bytes.len)
+    if rest == "nan" {
+        return String(rest)
+    }
+    if rest == "inf" {
+        return String(if minus { "-inf" } else { "inf" })
+    }
+    if from == 0 && bytes.len > 2 && bytes[0] == '0' as u8 {
+        let base: u64 = switch bytes[1] as char {
+            case 'x' { 16 }
+            case 'o' { 8 }
+            case 'b' { 2 }
+            default { 0 }
+        }
+        if base > 0 {
+            let digits = no_underscores(word.cut_bytes(2, bytes.len), true) or return none
+            let mut value: u64 = 0
+            for &c in digits.as_str().as_bytes() {
+                let d = digit_of(c) or return none
+                if d >= base {
+                    return none
+                }
+                let times = value.checked_mul(base) or return none
+                value = times.checked_add(d) or return none
+            }
+            return format!("{}", value)
+        }
+    }
+    let digits = no_underscores(rest, false) or return none
+    let d = digits.as_str().as_bytes()
+    let mut i: usize = 0
+    while i < d.len && is_digit(d[i]) {
+        i += 1
+    }
+    if i == 0 || i > 1 && d[0] == '0' as u8 {
+        return none
+    }
+    if i < d.len && d[i] == '.' as u8 {
+        let point = i
+        i += 1
+        while i < d.len && is_digit(d[i]) {
+            i += 1
+        }
+        if i == point + 1 {
+            return none
+        }
+    }
+    if i < d.len && (d[i] == 'e' as u8 || d[i] == 'E' as u8) {
+        i += 1
+        if i < d.len && (d[i] == '+' as u8 || d[i] == '-' as u8) {
+            i += 1
+        }
+        let first = i
+        while i < d.len && is_digit(d[i]) {
+            i += 1
+        }
+        if i == first {
+            return none
+        }
+    }
+    if i != d.len {
+        return none
+    }
+    return format!("{}{}", if minus { "-" } else { "" }, digits)
+}
+
+/// Without each `_`, which goes between two digits, of which `a` to `f` are some where `letters` are.
+fn no_underscores(text: &str, letters: bool) -> String? {
+    let bytes = text as &[]u8
+    let mut out = String()
+    for i in 0..bytes.len {
+        if bytes[i] != '_' as u8 {
+            out.push(bytes[i] as char)
+        } else if i == 0 || i + 1 == bytes.len || !is_digit(bytes[i - 1]) && !(letters && digit_of(bytes[i - 1]) != none) || !is_digit(bytes[i + 1]) && !(letters && digit_of(bytes[i + 1]) != none) {
+            return none
+        }
+    }
+    return out
+}
+
+/// Whether `word` is a date, a time, or both: `1979-05-27T07:32:00.5-07:00`.
+fn is_date(word: &str) -> bool {
+    let b = word as &[]u8
+    let mut at: usize = 0
+    let dated = b.len >= 10 && b[4] == '-' as u8
+    if dated {
+        let century = two(b, 0) or return false
+        let year = century * 100 + (two(b, 2) or return false)
+        let month = two(b, 5) or return false
+        let day = two(b, 8) or return false
+        let leap = year % 4 == 0 && year % 100 != 0 || year % 400 == 0
+        let days = switch month {
+            case 2 { if leap { 29 } else { 28 } }
+            case 4, 6, 9, 11 { 30 }
+            default { 31 }
+        }
+        if b[7] != '-' as u8 || month < 1 || month > 12 || day < 1 || day > days {
+            return false
+        }
+        if b.len == 10 {
+            return true
+        }
+        if b[10] != 'T' as u8 && b[10] != 't' as u8 && b[10] != ' ' as u8 {
+            return false
+        }
+        at = 11
+    }
+    if !is_clock(b, at) {
+        return false
+    }
+    at += 5
+    if at < b.len && b[at] == ':' as u8 {
+        let second = two(b, at + 1) or return false
+        if second > 60 {
+            return false
+        }
+        at += 3
+        if at < b.len && b[at] == '.' as u8 {
+            let point = at
+            at += 1
+            while at < b.len && is_digit(b[at]) {
+                at += 1
+            }
+            if at == point + 1 {
+                return false
+            }
+        }
+    }
+    if at == b.len {
+        return true
+    }
+    if !dated {
+        return false
+    }
+    if b[at] == 'Z' as u8 || b[at] == 'z' as u8 {
+        return at + 1 == b.len
+    }
+    return (b[at] == '+' as u8 || b[at] == '-' as u8) && is_clock(b, at + 1) && at + 6 == b.len
+}
+
+/// Whether `07:32` is at `at`.
+fn is_clock(b: &[]u8, at: usize) -> bool {
+    let hour = two(b, at) or return false
+    let minute = two(b, at + 3) or return false
+    return b[at + 2] == ':' as u8 && hour < 24 && minute < 60
+}
+
+/// The two digits at `at`.
+fn two(b: &[]u8, at: usize) -> i32? {
+    if at + 2 > b.len || !is_digit(b[at]) || !is_digit(b[at + 1]) {
+        return none
+    }
+    return (b[at] - '0' as u8) as i32 * 10 + (b[at + 1] - '0' as u8) as i32
+}

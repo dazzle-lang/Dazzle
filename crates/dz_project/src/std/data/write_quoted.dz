@@ -1,0 +1,30 @@
+/// `text` in quotes, as JSON and TOML both write it.
+fn write_quoted(out: &mut Formatter, text: &str) {
+    out.write_char('"')
+    let bytes = text as &[]u8
+    let mut from: usize = 0
+    for i in 0..bytes.len {
+        let c = bytes[i]
+        // TOML writes the last of them so too.
+        if c >= 32 && c != '"' as u8 && c != '\\' as u8 && c != 127 {
+            continue
+        }
+        out.write_str(text.cut_bytes(from, i))
+        from = i + 1
+        switch c as char {
+            case '"' { out.write_str("\\\"") }
+            case '\\' { out.write_str("\\\\") }
+            case '\n' { out.write_str("\\n") }
+            case '\r' { out.write_str("\\r") }
+            case '\t' { out.write_str("\\t") }
+            default {
+                let digits = "0123456789abcdef" as &[]u8
+                out.write_str("\\u00")
+                out.write_char(digits[(c >> 4) as usize] as char)
+                out.write_char(digits[(c & 15) as usize] as char)
+            }
+        }
+    }
+    out.write_str(text.cut_bytes(from, bytes.len))
+    out.write_char('"')
+}

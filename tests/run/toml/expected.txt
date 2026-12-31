@@ -1,0 +1,132 @@
+seed = 18446744073709551615
+speed = 1000000000000000000000.0
+scale = 0.1
+full = false
+
+[window]
+width = 800
+height = 600
+name = "Ana \"A\" \\ \n\t\u0001\u007fé😀"
+
+[[units]]
+name = "Ana"
+hp = 100
+at = { x = 1.5, y = -2.0 }
+level = 7
+bag = []
+
+[[units]]
+name = "Bo"
+hp = 100
+at = { x = 0.0, y = 0.0 }
+
+[[units.bag]]
+id = 1
+
+[[units.bag]]
+id = 2
+
+[keys]
+"move left" = ["a", "left"]
+true true
+5 1 800 W
+{"title":"T","a b":{"c.d":{"e-1":1}},"1":{"2":true},"":0}
+{"a":[1,2,-3,1000,3735928559,15,5,0,0],"b":[1.5,-0.25,1000,0.015,0.0000000000000000000000000000000006626,10.01]}
+{"a":"\u0008\t\n\u000c\r\u001b\"\\Aé😀","b":"C:\\n","c":"I'm\n''two''","d":"one two \"\" \"\"\" \"\""}
+{"a":[1,2,[],["x"]],"b":{"x":1,"y":{"z":2}},"c":{},"d":{"e":1,"f":2}}
+{"a":{"b":{"x":1},"y":2,"c":[{},{"z":3,"d":{"w":4},"e":[{}]}]},"q":{"r":{}}}
+{"a":{"b":{"c":1,"d":2,"e":{"f":3}}}}
+{"a":"1979-05-27T07:32:00Z","b":"1979-05-27 00:32:00.999999-07:00","c":"1979-05-27t07:32","d":"2024-02-29","e":"07:32:00","f":"23:59:60.5"}
+{}
+{"a":1}
+inf -inf 3
+true true
+line 3, window.height: expected a whole number, found "ten"
+line 5, units[1].hp: expected a whole number, found `1.5`
+line 3, units[1].level: 300 does not fit in `u8`
+line 1, units: expected a list, found `5`
+line 1, units: expected a list, found a table
+line 1, window.height: expected a whole number, found `nan`
+line 1, seed: -1 does not fit in `u64`
+line 1: expected `=`, found the end of the text
+line 1: expected a value, found the end of the text
+line 1: expected the end of the line, found `b`
+line 1: expected a key, found `=`
+line 1: expected a value, found `tru`
+line 1: expected a value, found `01`
+line 1: expected a value, found `1__0`
+line 1: expected a value, found `_1`
+line 1: expected a value, found `1.`
+line 1: expected a value, found `.5`
+line 1: expected a value, found `0x`
+line 1: expected a value, found `0b12`
+line 1: expected a value, found `+0x1`
+line 1: expected a value, found `1e`
+line 1: expected a value, found `1e_5`
+line 1: expected a value, found `1_e5`
+line 1: expected a value, found `0xfffffffffffffffff`
+line 1, a: 9223372036854775808 does not fit in `i64`
+line 1: expected a value, found `2023-02-29`
+line 1: expected a value, found `24:00:00`
+line 1: expected a value, found `1979-05-27T07:32:00+25:00`
+line 1: expected a value, found `07:32:00Z`
+line 1: a text with no end
+line 1: a text with no end
+line 1: a text with no end
+line 1: no character is written so after a `\`
+line 1: 4 hex digits go after `\u`
+line 1: no character has this number
+line 1: a control character in a text
+line 1: a control character in a comment
+line 1: expected `,` or `]`, found `2`
+line 1: expected a value, found `,`
+line 1: expected `,` or `]`, found the end of the text
+line 1: expected `,` or `}`, found the end of the text
+line 1: expected `=`, found `}`
+line 1: expected a key, found `,`
+line 1: expected `]`, found the end of the text
+line 1: expected the end of the line, found `]`
+line 1: expected `]]`, found the end of the text
+line 1: expected a key, found `]`
+line 1: expected a key, found `]`
+line 1: expected the end of the line, found `b`
+line 2: `a` is there twice
+line 2: `a` is there twice
+line 3: `b` is there twice
+line 2: `a` is there twice
+line 2: `a` is there twice
+line 2: `a` has its whole value already, and nothing can be put in it
+line 2: `a` has its whole value already, and nothing can be put in it
+line 3: `b` has its whole value already, and nothing can be put in it
+line 2: `a` is there already, and is no `[[a]]`
+line 2: `a` is there already, and is no `[[a]]`
+line 2: `a` is there twice
+line 1: `b` is there twice
+line 2: `a` has its whole value already, and nothing can be put in it
+line 1: expected `=`, found `"a"""`
+line 1: expected the end of the line, found a control character
+line 1: nested more than 128 deep
+line 1: nested more than 128 deep
+TOML is made of keys and their values, and this is one value
+TOML is made of keys and their values, and this is one value
+a list has a `none` in it, which TOML has no word for
+[]
+r = [[{}], []]
+t = 1
+
+[a.b]
+c = 1
+
+["x y".""]
+
+[[l]]
+
+[[l.m]]
+n = 1
+
+[l.o]
+p = [1, { q = {} }]
+
+[[l]]
+{"r":[[{}],[]],"t":1,"a":{"b":{"c":1}},"x y":{"":{}},"l":[{"m":[{"n":1}],"o":{"p":[1,{"q":{}}]}},{}]}
+changed: 0 true

@@ -1,0 +1,10 @@
+/// What a `Node` is.
+enum Kind {
+    /// `text` is the value, as JSON.
+    Value
+    Table
+    /// `[1, 2]`, whole where it is written.
+    List
+    /// `[[units]]`, one item for each.
+    Tables
+}

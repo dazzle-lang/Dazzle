@@ -1,0 +1,161 @@
+// CSV written from a list of a program's structs, and read back into one (spec §14.4, T-1565).
+
+enum Mood {
+    Calm
+    Angry
+}
+
+impl Serialize for Mood {
+    fn serialize(&self, to: &mut DataWriter) {
+        to.text(self.name())
+    }
+
+    fn deserialize(&mut self, from: &mut DataReader) !-> void kills self {
+        self = from.variant<Mood>() or return
+    }
+}
+
+struct Unit {
+    pub name:  String `csv:"Player name"`
+    pub hp:    i32 = 100
+    pub speed: f64
+    pub alive: bool = true
+    pub mood:  Mood
+    pub level: u8?
+    pub note:  String?
+    pub cache: i32 = 3 `csv:"-"`
+}
+
+impl Serialize for Unit {}
+
+struct One {
+    pub n: i32?
+}
+
+impl Serialize for One {}
+
+struct Place {
+    pub at: Vec2
+}
+
+impl Serialize for Place {}
+
+fn units(text: &str, separator: char = ',') -> List<Unit> {
+    return csv::read<Unit>(text, separator) or { e ->
+        println!("{}", e.message)
+        return []
+    }
+}
+
+fn written<T: Serialize>(rows: &List<T>, separator: char = ',') -> String {
+    return csv::write(rows, separator) or { e ->
+        String(e.message.as_str())
+    }
+}
+
+fn show(text: &str) {
+    println!("{}", json::write(&units(text)))
+}
+
+fn structs() {
+    let list: List<Unit> = [
+        Unit{ name: String("Ana"), speed: 1.5, level: 7 },
+        Unit{ name: String("Bo, \"B\"\nand é"), hp: -1, alive: false, mood: .Angry, note: String("") },
+        Unit{ name: String(""), speed: 1.0 / 0.0, note: String(" x ") },
+        Unit{ name: String("a;b"), speed: 1e21, note: String("null") },
+    ]
+    let text = written(&list)
+    print!("{}", text)
+    let back = units(text.as_str())
+    println!("{} {}", back.len(), written(&back).as_str() == text.as_str())
+    let other = written(&list, ';')
+    print!("{}", other)
+    println!("{}", written(&units(other.as_str(), ';')).as_str() == text.as_str())
+}
+
+fn texts() {
+    // The columns in another order, one that is no field, and one that is missing.
+    show("\u{FEFF}hp, Player name ,other\r\n 5 ,Ana,x\r\n\r\n\"6\",\"B\"\"o\"\"\",\r\n")
+    show("hp\n1\n2")
+    show("alive,speed,mood\nTRUE,NaN,Calm\nFalse,-1e3,Angry\n")
+    show("Player name,note,level\n,,\n\"\",\"\",\n")
+    show("Player name\n5\" pipe\n")
+    show("hp,Player name\n")
+    show("")
+    show("\n\n")
+    let any = csv::read<json::Value>("a,b\n1,\ntrue,\"\"\n") or []
+    println!("{}", json::write(&any))
+    let maps = csv::read<HashMap<String, i32>>("a\n1\n2\n") or []
+    println!("{}", maps[1].get(&String("a")) or 0)
+}
+
+fn mistakes() {
+    show("hp\n1\nten\n")
+    show("hp,Player name\n1,\"two\nlines\"\n1.5,x\n")
+    show("hp,Player name\n,x\n")
+    show("level\n300\n")
+    show("mood\nSad\n")
+    show("alive\nyes\n")
+    show("hp,Player name\n1\n")
+    show("hp\n1,2\n")
+    show("Player name\n\"no end\n")
+    show("Player name\n\"a\"b\n")
+    let places: List<Place> = [Place{}]
+    println!("{}", written(&places))
+    let numbers: List<i32> = [1, 2]
+    println!("{}", written(&numbers))
+    let ones: List<One> = [One{ n: 1 }, One{}]
+    println!("{}", written(&ones))
+    let nobody: List<Unit> = []
+    println!("[{}]", written(&nobody))
+    let two: List<json::Value> = [
+        json::read<json::Value>("{\"a\": 1, \"b\": 2}") or .Null{},
+        json::read<json::Value>("{\"b\": 2, \"a\": 1}") or .Null{},
+    ]
+    println!("{}", written(&two))
+}
+
+/// Text cut short, and damaged: read or refused, never a stop, and what was read is written so that it is
+/// read alike.
+fn damaged() {
+    let text = "Player name,hp,note\nAna,5,\"a,\"\"b\"\"\nc\"\r\nBo,-6,\n"
+    let bytes = text.as_bytes()
+    let put = "\",\n\r 0a;".as_bytes()
+    Random::seed(7)
+    let mut changed = 0
+    for n in 0..4000 {
+        let mut b = List<u8>()
+        for &x in bytes {
+            b.push(x)
+        }
+        let at = Random::range(0, b.len() as i32) as usize
+        let with = put[Random::range(0, put.len as i32) as usize]
+        switch n % 4 {
+            case 0 {
+                b[at] = with
+            }
+            case 1 {
+                let _ = b.remove_at(at)
+            }
+            case 2 {
+                b.insert_at(at, with)
+            }
+            default {
+                b.truncate(at)
+            }
+        }
+        let list = csv::read<Unit>(str::from_utf8(b.as_slice()) or "") or continue
+        let once = written(&list)
+        if written(&units(once.as_str())).as_str() != once.as_str() {
+            changed += 1
+        }
+    }
+    println!("changed: {}", changed)
+}
+
+on start() {
+    structs()
+    texts()
+    mistakes()
+    damaged()
+}

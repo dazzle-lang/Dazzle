@@ -1,0 +1,9 @@
+/// What the text of a `DataReader` was. One that is not JSON is written as it, with what JSON has no word for,
+/// by its own module: `toml::read` and `csv::read` do.
+enum DataForm {
+    Json
+    /// `inf` and `nan` are numbers.
+    Toml
+    /// Each cell is a text, whatever is asked of it, and an empty one `null`.
+    Csv
+}

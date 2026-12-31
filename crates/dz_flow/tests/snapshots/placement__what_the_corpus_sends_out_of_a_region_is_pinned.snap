@@ -1206,6 +1206,18 @@ tests/run/through_a_reference_in_a_view
   src/main.dz:85:21 List<String>  heap: stored in `over.list`
   src/main.dz:86:24 long  heap: stored in `over.list`
   src/main.dz:93:19 List<String>  heap: passed to `by_what_it_kept` (line 96)
+tests/run/toml
+  src/main.dz:17:29 List<Item>  heap: a field's default
+  src/main.dz:34:30 List<Unit>  heap: a field's default
+  src/main.dz:68:41 String  heap: stored in `made·`, which is stored in turn
+  src/main.dz:68:54 String  heap: stored in `made·`, which is stored in turn
+  src/main.dz:94:13 config  heap: not kept by `let`
+  src/main.dz:95:13 config  heap: not kept by `let`
+  src/main.dz:96:13 config  heap: not kept by `let`
+  src/main.dz:97:13 config  heap: not kept by `let`
+  src/main.dz:98:13 config  heap: not kept by `let`
+  src/main.dz:99:13 config  heap: not kept by `let`
+  src/main.dz:100:13 config  heap: not kept by `let`
 tests/run/trait_generic_methods
   src/main.dz:98:16 String  heap: passed to `loud.write`
 tests/run/trait_lent
@@ -1303,4 +1315,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-448 programs, 52 importing C++ or fetching with git left out
+450 programs, 52 importing C++ or fetching with git left out

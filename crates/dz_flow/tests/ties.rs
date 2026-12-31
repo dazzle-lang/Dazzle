@@ -60,8 +60,11 @@ impl Fixture {
         let mut files = HashMap::new();
         for module in ws.modules() {
             let mut parsed = Vec::new();
-            for path in &module.sources {
-                let file = map.add_bytes(path, &module.read_source(path).unwrap()).unwrap();
+            for (n, path) in module.sources.iter().enumerate() {
+                // `std`'s files are in the map already, and by those is it known which are of `json`.
+                let file = module.embedded_files.get(n).copied().unwrap_or_else(|| {
+                    map.add_bytes(path, &module.read_source(path).unwrap()).unwrap()
+                });
                 let text = map.get(file).text();
                 let lexed = dz_lex::lex(file, text);
                 let p = dz_parse::parse(file, text, &lexed.tokens);

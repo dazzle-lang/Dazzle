@@ -1,0 +1,20 @@
+/// A value in a TOML text. A table's parts may lie anywhere in it, so all of them are found before the first is read.
+struct Node {
+    pub kind:   Kind
+    pub key:    String = String()
+    pub text:   String = String()
+    /// Where the key and the value are.
+    pub key_at: usize = 0
+    pub at:     usize = 0
+    pub depth:  usize = 0
+    /// Its children, in their order, as `next` of each: 0 ends them, since the first node is no child.
+    pub first:  usize = 0
+    pub last:   usize = 0
+    pub next:   usize = 0
+    /// `{ a = 1 }`, which nothing can be added to.
+    pub closed: bool = false
+    /// Whether `[a]` named it, which one line may.
+    pub named:  bool = false
+    /// Whether `a.b = 1` made it, so that no `[a]` may.
+    pub dotted: bool = false
+}

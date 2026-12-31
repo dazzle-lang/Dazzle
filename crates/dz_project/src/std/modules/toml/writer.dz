@@ -1,0 +1,237 @@
+/// Writes TOML from the JSON that a `DataWriter` wrote, on one line and right.
+view struct Writer {
+    m_text:  &str
+    m_bytes: &[]u8
+    tie @text = m_text, m_bytes
+    /// `units.at`, the table that is written.
+    m_path:  String = String()
+    /// Whether that is an item of a `[[list]]`, whose small groups stay in it: `at = { x = 1.0, y = 2.0 }`.
+    m_item:  bool = false
+    pub out: String = String()
+
+    /// Of the JSON `text`; `table(0)` writes it.
+    pub Writer(text: &str into @text) {
+        m_text = text
+        m_bytes = text as &[]u8
+    }
+
+    /// The fields of the object at `at`: first those of one line, since all after a `[table]` is that table's.
+    pub fn table(&mut self, at: usize) !-> void kills self {
+        let mut i = at + 1
+        while m_bytes[i] != '}' as u8 {
+            if m_bytes[i] == ',' as u8 {
+                i += 1
+            }
+            let value = self.past(i) + 1
+            if !self.is_table(value) && !self.is_nothing(value) {
+                self.key(i)
+                self.out.push_str(" = ")
+                self.line_value(value) or return
+                self.out.push('\n')
+            }
+            i = self.past(value)
+        }
+        i = at + 1
+        while m_bytes[i] != '}' as u8 {
+            if m_bytes[i] == ',' as u8 {
+                i += 1
+            }
+            let value = self.past(i) + 1
+            if self.is_table(value) {
+                self.sub_table(i, value) or return
+            }
+            i = self.past(value)
+        }
+    }
+
+    /// The field at `key`, whose value is an object or a list of them.
+    fn sub_table(&mut self, key: usize, value: usize) !-> void kills self.m_path@text, self.out@text {
+        let outer = self.m_path.byte_len()
+        let in_item = m_item
+        if outer > 0 {
+            self.m_path.push('.')
+        }
+        let name = self.key_text(key)
+        self.m_path.push_str(name.as_str())
+        if m_bytes[value] == '{' as u8 {
+            m_item = false
+            if self.has_lines(value) {
+                self.header("[", "]")
+            }
+            self.table(value) or return
+        } else {
+            m_item = true
+            let mut item = value + 1
+            while m_bytes[item] != ']' as u8 {
+                if m_bytes[item] == ',' as u8 {
+                    item += 1
+                }
+                self.header("[[", "]]")
+                self.table(item) or return
+                item = self.past(item)
+            }
+        }
+        self.m_path.truncate(outer)
+        m_item = in_item
+    }
+
+    fn header(&mut self, open: &str, close: &str) kills self.out@text {
+        if !self.out.is_empty() {
+            self.out.push('\n')
+        }
+        self.out.push_str(open)
+        self.out.push_str(self.m_path.as_str())
+        self.out.push_str(close)
+        self.out.push('\n')
+    }
+
+    /// Whether the object at `at` has a field of one line, or no field: `[a]` need not be there for `[a.b]`.
+    fn has_lines(&self, at: usize) -> bool {
+        let mut i = at + 1
+        let mut tables = false
+        while m_bytes[i] != '}' as u8 {
+            if m_bytes[i] == ',' as u8 {
+                i += 1
+            }
+            let value = self.past(i) + 1
+            if self.is_table(value) {
+                tables = true
+            } else if !self.is_nothing(value) {
+                return true
+            }
+            i = self.past(value)
+        }
+        return !tables
+    }
+
+    /// Whether the value at `at` has headers of its own: an object, or a list of nothing else.
+    fn is_table(&self, at: usize) -> bool {
+        if m_bytes[at] == '{' as u8 {
+            return !m_item || !self.is_small(at)
+        }
+        if m_bytes[at] != '[' as u8 || m_bytes[at + 1] == ']' as u8 {
+            return false
+        }
+        let mut i = at + 1
+        while m_bytes[i] != ']' as u8 {
+            if m_bytes[i] == ',' as u8 {
+                i += 1
+            }
+            if m_bytes[i] != '{' as u8 {
+                return false
+            }
+            i = self.past(i)
+        }
+        return true
+    }
+
+    /// Whether the object at `at` has neither an object nor a list in it.
+    fn is_small(&self, at: usize) -> bool {
+        let mut i = at + 1
+        while m_bytes[i] != '}' as u8 {
+            if m_bytes[i] == ',' as u8 {
+                i += 1
+            }
+            let value = self.past(i) + 1
+            if m_bytes[value] == '{' as u8 || m_bytes[value] == '[' as u8 {
+                return false
+            }
+            i = self.past(value)
+        }
+        return true
+    }
+
+    /// `null`, and not `nan`.
+    fn is_nothing(&self, at: usize) -> bool {
+        return m_bytes[at] == 'n' as u8 && m_bytes[at + 1] == 'u' as u8
+    }
+
+    /// The value at `at`, on this line.
+    fn line_value(&mut self, at: usize) !-> void kills self.out@text {
+        let list = m_bytes[at] == '[' as u8
+        if !list && m_bytes[at] != '{' as u8 {
+            self.out.push_str(m_text.cut_bytes(at, self.past(at)))
+            return
+        }
+        let end = if list { ']' as u8 } else { '}' as u8 }
+        self.out.push_str(if list { "[" } else { "{" })
+        let mut i = at + 1
+        let mut any = false
+        while m_bytes[i] != end {
+            if m_bytes[i] == ',' as u8 {
+                i += 1
+            }
+            let key = i
+            let value = if list { i } else { self.past(i) + 1 }
+            i = self.past(value)
+            if self.is_nothing(value) {
+                if list {
+                    return error("a list has a `none` in it, which TOML has no word for")
+                }
+                continue
+            }
+            if any {
+                self.out.push_str(", ")
+            } else if !list {
+                self.out.push(' ')
+            }
+            any = true
+            if !list {
+                self.key(key)
+                self.out.push_str(" = ")
+            }
+            self.line_value(value) or return
+        }
+        self.out.push_str(if list { "]" } else if any { " }" } else { "}" })
+    }
+
+    fn key(&mut self, at: usize) kills self.out@text {
+        let name = self.key_text(at)
+        self.out.push_str(name.as_str())
+    }
+
+    /// The key in quotes at `at`, without them where TOML needs none.
+    fn key_text(&self, at: usize) -> String {
+        let end = self.past(at)
+        for i in at + 1..end - 1 {
+            if !is_bare(m_bytes[i]) {
+                return String(m_text.cut_bytes(at, end))
+            }
+        }
+        if end == at + 2 {
+            return String("\"\"")
+        }
+        return String(m_text.cut_bytes(at + 1, end - 1))
+    }
+
+    /// The end of the value at `at`.
+    fn past(&self, at: usize) -> usize {
+        let mut i = at
+        let mut deep = 0
+        loop {
+            switch m_bytes[i] as char {
+                case '"' {
+                    i += 1
+                    while m_bytes[i] != '"' as u8 {
+                        i += if m_bytes[i] == '\\' as u8 { 2 } else { 1 }
+                    }
+                }
+                case '{', '[' { deep += 1 }
+                case '}', ']' { deep -= 1 }
+                default {
+                    if deep == 0 {
+                        // A number or a word, up to what ends it.
+                        while i < m_bytes.len && m_bytes[i] != ',' as u8 && m_bytes[i] != '}' as u8 && m_bytes[i] != ']' as u8 {
+                            i += 1
+                        }
+                        return i
+                    }
+                }
+            }
+            i += 1
+            if deep == 0 {
+                return i
+            }
+        }
+    }
+}

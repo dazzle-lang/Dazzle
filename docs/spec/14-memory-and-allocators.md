@@ -892,6 +892,56 @@ fn first_hp(text: &str) !-> i64 {
 }
 ```
 
+**TOML** is `toml`'s, for the settings a person writes, and **CSV** is `csv`'s, for a sheet of rows (D-0284, T-1565). The `impl` that
+JSON needs is theirs too, and all said of it above holds: a field that is missing, a tag, here `` `toml:"name"` `` and `` `csv:"name"` ``,
+and where a mistake is.
+
+```dz
+struct Window {
+    pub width:  i32 = 800
+    pub height: i32 = 600
+}
+
+struct Config {
+    pub volume: f64 = 0.5
+    pub window: Window
+}
+
+struct Unit {
+    pub name: String
+    pub hp:   i32 = 100
+}
+
+impl Serialize for Window {}
+impl Serialize for Config {}
+impl Serialize for Unit {}
+
+on start() !-> void {
+    let config = toml::read<Config>("volume = 0.8\n\n[window]\nwidth = 1280\n") or return
+    print!("{}", toml::write(&config) or return)
+
+    let units = csv::read<Unit>("name,hp\nAna,5\nBo,7\n") or return
+    print!("{}", csv::write(&units) or return)
+}
+```
+
+| Function | What it does |
+|---|---|
+| `toml::read<T>(text: &str) !-> T` | the `T` that the text is, all of it |
+| `toml::write(value: &T) !-> String` | a line for each field, then a `[table]` for each that has fields of its own |
+| `csv::read<T>(text: &str, separator: char = ',') !-> List<T>` | a `T` for each line after the first, which names the fields |
+| `csv::write(rows: &List<T>, separator: char = ',') !-> String` | the names, then a line for each |
+
+- **`toml` reads TOML 1.1**, and so 1.0. A date or a time is read as a `String`, as it is written, since `std` has no type for one yet; a
+  date that is none, 30 February, is an error. A `json::Value` holds any TOML, whose shape is not known.
+- **TOML has no `null`.** A field that is `none` is left out, and comes back as `none`. A `none` in a list, and a value with no
+  keys, such as a number or a list, are errors of `toml::write`.
+- **In a list of structs each is a `[[units]]`**, and a small struct within one stays on its line: `at = { x = 1.0, y = 2.0 }`.
+- **A cell of CSV holds one value**, so a field that is a struct or a list is an error of `csv::write`. A cell may be in quotes, with the
+  separator, a line's end or `""`, which is one quote, in it (RFC 4180).
+- **A cell with nothing in it is `none`**, or an empty `String`, and an error where a number is read. `""` is a text with nothing in it.
+  A line with nothing in it is passed over, and one with more or fewer cells than the first is an error.
+
 ## 14.5 Handles: `Rc`, `Weak` and `Box`
 
 A **handle** holds a value in an allocation of its own, as `List` holds its elements. Game

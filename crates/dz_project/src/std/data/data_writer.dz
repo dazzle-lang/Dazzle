@@ -1,4 +1,4 @@
-/// Where a `Serialize` writes a value (spec §14.4). `json::write` makes one.
+/// Where a `Serialize` writes a value (spec §14.4). `json::write`, `toml::write` and `csv::write` make one.
 pub view struct DataWriter {
     m_out:    Formatter
     /// The key a field's tag has for this format.
@@ -10,10 +10,13 @@ pub view struct DataWriter {
     m_depth:  i32 = 0
     /// Whether a key was, whose value goes beside it.
     m_keyed:  bool = false
+    /// Whether what is written is made TOML or CSV after, which have a word for each float.
+    m_exact:  bool = false
 
     /// `unsafe`, as `Formatter::string` is: `out` must outlive the writer.
     pub unsafe fn to_string(out: &mut String, format: const &str, lines: bool) -> DataWriter {
-        return DataWriter{ m_out: unsafe { Formatter::string(out) }, m_format: format, m_lines: lines }
+        let exact = format == "toml" || format == "csv"
+        return DataWriter{ m_out: unsafe { Formatter::string(out) }, m_format: format, m_lines: lines, m_exact: exact }
     }
 
     fn line(&mut self) {
@@ -93,32 +96,7 @@ pub view struct DataWriter {
     /// A text, in quotes.
     pub fn text(&mut self, text: &str) {
         self.begin_value()
-        m_out.write_char('"')
-        let bytes = text as &[]u8
-        let mut from: usize = 0
-        for i in 0..bytes.len {
-            let c = bytes[i]
-            if c >= 32 && c != '"' as u8 && c != '\\' as u8 {
-                continue
-            }
-            m_out.write_str(text.cut_bytes(from, i))
-            from = i + 1
-            switch c as char {
-                case '"' { m_out.write_str("\\\"") }
-                case '\\' { m_out.write_str("\\\\") }
-                case '\n' { m_out.write_str("\\n") }
-                case '\r' { m_out.write_str("\\r") }
-                case '\t' { m_out.write_str("\\t") }
-                default {
-                    let digits = "0123456789abcdef" as &[]u8
-                    m_out.write_str("\\u00")
-                    m_out.write_char(digits[(c >> 4) as usize] as char)
-                    m_out.write_char(digits[(c & 15) as usize] as char)
-                }
-            }
-        }
-        m_out.write_str(text.cut_bytes(from, bytes.len))
-        m_out.write_char('"')
+        write_quoted(&mut m_out, text)
     }
 
     /// A whole number.
@@ -137,17 +115,35 @@ pub view struct DataWriter {
     /// no number for them.
     pub fn float(&mut self, value: f64) {
         self.begin_value()
-        if value.is_finite() {
+        if m_exact {
+            self.exact(format!("{}", value), value)
+        } else if value.is_finite() {
             value.format(&mut m_out)
         } else {
             m_out.write_str("null")
         }
     }
 
+    /// A float that no reader takes for a whole number, and each that is no number by its name.
+    fn exact(&mut self, digits: String, value: f64) {
+        if value.is_nan() {
+            m_out.write_str("nan")
+        } else if !value.is_finite() {
+            m_out.write_str(if value > 0 { "inf" } else { "-inf" })
+        } else {
+            m_out.write_str(digits.as_str())
+            if !digits.as_str().contains(".") && !digits.as_str().contains("e") {
+                m_out.write_str(".0")
+            }
+        }
+    }
+
     /// `float`, in an `f32`'s fewer digits.
     pub fn float_32(&mut self, value: f32) {
         self.begin_value()
-        if value.is_finite() {
+        if m_exact {
+            self.exact(format!("{}", value), value as f64)
+        } else if value.is_finite() {
             value.format(&mut m_out)
         } else {
             m_out.write_str("null")

@@ -51,7 +51,7 @@ A debug build makes the machine code inside `dz`, with no C written and no C com
 | Linux and macOS, on x86-64 and ARM | T-1064 |
 | `dz dev` puts new code in a running program through it | T-1065 |
 | `dz dev` keeps its compiler running, so a reload checks only what an edit reaches | T-1596 |
-| Small functions inlined, and faster statics of a thread | T-1067 |
+| Debug builds that run faster: what a panic's trace costs is paid only where a function can panic | T-1067 |
 | A debug build uses it unless you say otherwise, and C where it cannot | T-1606 |
 | It is in the `dz` you download | T-1595 |
 

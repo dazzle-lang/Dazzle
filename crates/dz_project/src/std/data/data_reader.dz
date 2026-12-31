@@ -1,11 +1,14 @@
-/// Where a `Serialize` reads a value (spec §14.4). `json::read` makes one.
+/// Where a `Serialize` reads a value (spec §14.4). `json::read`, `toml::read` and `csv::read` make one.
 ///
 /// Each function takes what it reads from the text. One that finds something else fails, and its error says
 /// where: `line 3, units[0].hp: expected a whole number, found "ten"`.
 pub view struct DataReader {
     m_text:   &str
     m_bytes:  &[]u8
-    tie @text = m_text, m_bytes
+    /// What the text was before it was written as JSON, and where each part of it was there.
+    m_source: &[]u8
+    m_marks:  &[]DataMark
+    tie @text = m_text, m_bytes, m_source, m_marks
     /// The key a field's tag has for this format.
     m_format: const &str
     m_at:     usize = 0
@@ -14,6 +17,7 @@ pub view struct DataReader {
     m_depth:  i32 = 0
     /// The last key, in its quotes.
     m_key:    usize = 0
+    m_form:   DataForm = .Json
 
     /// A reader at the start of `text`, for a program that reads it with no `json::read`.
     /// @param text what is read
@@ -21,11 +25,22 @@ pub view struct DataReader {
     pub DataReader(text: &str into @text, format: const &str) {
         m_text = text
         m_bytes = text as &[]u8
+        m_source = m_bytes
+        m_marks = []
         m_format = format
         // A byte order mark, which some editors on Windows write.
         if m_bytes.len >= 3 && m_bytes[0] == 0xEF && m_bytes[1] == 0xBB && m_bytes[2] == 0xBF {
             m_at = 3
         }
+    }
+
+    /// A reader of `text`, which another format's `source` is as JSON, its parts at `marks`.
+    pub(module) fn made(text: &str, source: &str, marks: &[]DataMark, form: DataForm, format: const &str) -> DataReader in (text, source, marks) {
+        let mut from = DataReader(text, format)
+        from.m_source = source as &[]u8
+        from.m_marks = marks
+        from.m_form = form
+        return from
     }
 
     fn peek(&self) -> u8 {
@@ -60,9 +75,16 @@ pub view struct DataReader {
     }
 
     fn place_of(&self, at: usize) -> String {
+        let mut to = at
+        for &m in m_marks {
+            if m.at > at {
+                break
+            }
+            to = m.of
+        }
         let mut line = 1
-        for i in 0..at.min(m_bytes.len) {
-            if m_bytes[i] == '\n' as u8 {
+        for i in 0..to.min(m_source.len) {
+            if m_source[i] == '\n' as u8 {
                 line += 1
             }
         }
@@ -77,6 +99,12 @@ pub view struct DataReader {
     fn found(&self, at: usize) -> String {
         if at >= m_bytes.len {
             return String("the end of the text")
+        }
+        if m_form == .Csv && m_bytes[at] == 'n' as u8 {
+            return String("an empty cell")
+        }
+        if m_form == .Toml && m_bytes[at] == '{' as u8 {
+            return String("a table")
         }
         let mut end = at + 1
         let quoted = m_bytes[at] == '"' as u8
@@ -138,6 +166,10 @@ pub view struct DataReader {
         let mut out = String()
         for &s in steps {
             if s.list {
+                // A line of a CSV text is told by its number.
+                if m_form == .Csv {
+                    continue
+                }
                 out.push_str(format!("[{}]", s.index).as_str())
             } else if s.from != 0 {
                 if !out.is_empty() {
@@ -163,7 +195,7 @@ pub view struct DataReader {
 
     /// `{`. `next_key` gives each key after it, and `false` at the end.
     pub fn begin_object(&mut self) !-> void {
-        self.begin('{', "an object") or return
+        self.begin('{', if m_form == .Toml { "a table" } else { "an object" }) or return
     }
 
     /// `[`. `next_item` says whether there is another, and `false` at the end.
@@ -360,6 +392,9 @@ pub view struct DataReader {
 
     /// A text.
     pub fn text(&mut self) !-> String {
+        if m_form == .Csv && self.nothing() {
+            return String()
+        }
         if self.next() != '"' as u8 {
             return error("{}", self.expected("a text", m_at))
         }
@@ -377,12 +412,18 @@ pub view struct DataReader {
         return found
     }
 
-    /// The number that is next, as it is written, and whether it is a whole one.
-    fn number(&mut self, what: &str) !-> (usize, bool) {
-        let c = self.next()
+    /// The number that is next, from where to where it is written, and whether it is a whole one.
+    fn number(&mut self, what: &str) !-> (usize, usize, bool) {
+        let mut c = self.next()
+        let from = m_at
+        let quoted = m_form == .Csv && c == '"' as u8
+        if quoted {
+            m_at += 1
+            c = self.next()
+        }
         let start = m_at
         if c != '-' as u8 && !is_digit(c) {
-            return error("{}", self.expected(what, start))
+            return error("{}", self.expected(what, from))
         }
         if c == '-' as u8 {
             m_at += 1
@@ -409,10 +450,16 @@ pub view struct DataReader {
             good = good && is_digit(self.peek())
             self.pass_digits()
         }
-        if !good || is_word(self.peek()) {
-            return error("{}", self.expected(what, start))
+        let end = m_at
+        good = good && !is_word(self.peek())
+        if quoted {
+            good = good && self.next() == '"' as u8
+            m_at += 1
         }
-        return (start, whole)
+        if !good {
+            return error("{}", self.expected(what, from))
+        }
+        return (start, end, whole)
     }
 
     fn pass_digits(&mut self) {
@@ -423,49 +470,76 @@ pub view struct DataReader {
 
     /// A whole number from `low` to `high`, for a value of the type `name`.
     pub fn integer(&mut self, low: i64 = i64::MIN, high: i64 = i64::MAX, name: &str = "i64") !-> i64 {
-        let (start, whole) = self.number("a whole number") or return
+        let (start, end, whole) = self.number("a whole number") or return
         if !whole {
             return error("{}", self.expected("a whole number", start))
         }
-        let value = m_text.cut_bytes(start, m_at).parse_i64() or return error("{}", self.does_not_fit(name, start))
+        let value = m_text.cut_bytes(start, end).parse_i64() or return error("{}", self.does_not_fit(name, start, end))
         if value < low || value > high {
-            return error("{}", self.does_not_fit(name, start))
+            return error("{}", self.does_not_fit(name, start, end))
         }
         return value
     }
 
     /// A whole number from 0 to `high`, for a value of the type `name`.
     pub fn unsigned(&mut self, high: u64 = u64::MAX, name: &str = "u64") !-> u64 {
-        let (start, whole) = self.number("a whole number") or return
+        let (start, end, whole) = self.number("a whole number") or return
         if !whole {
             return error("{}", self.expected("a whole number", start))
         }
-        let value = m_text.cut_bytes(start, m_at).parse_u64() or return error("{}", self.does_not_fit(name, start))
+        let value = m_text.cut_bytes(start, end).parse_u64() or return error("{}", self.does_not_fit(name, start, end))
         if value > high {
-            return error("{}", self.does_not_fit(name, start))
+            return error("{}", self.does_not_fit(name, start, end))
         }
         return value
     }
 
-    fn does_not_fit(&self, name: &str, at: usize) -> String {
-        return self.error_at(format!("{} does not fit in `{}`", m_text.cut_bytes(at, m_at), name).as_str(), at)
+    fn does_not_fit(&self, name: &str, at: usize, end: usize) -> String {
+        return self.error_at(format!("{} does not fit in `{}`", m_text.cut_bytes(at, end), name).as_str(), at)
     }
 
-    /// A number. `null` is a NaN, as `DataWriter::float` writes one.
+    /// A number. JSON's `null` is a NaN, as `DataWriter::float` writes one.
     pub fn float(&mut self) !-> f64 {
-        if self.nothing() {
+        if let x = self.no_number() {
+            return x
+        }
+        let (start, end, _) = self.number("a number") or return
+        return m_text.cut_bytes(start, end).parse_f64() or return error("{}", self.does_not_fit("f64", start, end))
+    }
+
+    /// A NaN or an infinity, if one is next.
+    fn no_number(&mut self) -> f64? {
+        if m_form == .Json {
+            return if self.nothing() { 0.0 / 0.0 } else { none }
+        }
+        if self.value_is("nan") {
             return 0.0 / 0.0
         }
-        let (start, _) = self.number("a number") or return
-        return m_text.cut_bytes(start, m_at).parse_f64() or return error("{}", self.does_not_fit("f64", start))
+        if self.value_is("inf") {
+            return 1.0 / 0.0
+        }
+        return if self.value_is("-inf") { -1.0 / 0.0 } else { none }
+    }
+
+    /// Whether the next value is `word`, which is taken then. In a cell it may have spaces around it, and be in
+    /// capitals, as a spreadsheet writes `TRUE`.
+    fn value_is(&mut self, word: &str) -> bool {
+        if m_form != .Csv {
+            return self.word(word)
+        }
+        if self.next() != '"' as u8 || self.raw(m_at).trim().to_ascii_lowercase().as_str() != word {
+            return false
+        }
+        m_at = self.end_of_text(m_at)
+        return true
     }
 
     /// `true` or `false`.
     pub fn boolean(&mut self) !-> bool {
-        if self.word("true") {
+        if self.value_is("true") {
             return true
         }
-        if self.word("false") {
+        if self.value_is("false") {
             return false
         }
         return error("{}", self.expected("`true` or `false`", m_at))
@@ -500,7 +574,14 @@ pub view struct DataReader {
             case '[' { return .List }
             case '"' { return .Text }
             case 't', 'f' { return .Boolean }
-            case 'n' { return .Nothing }
+            case 'n' {
+                return if m_form == .Toml && m_bytes.len > m_at + 1 && m_bytes[m_at + 1] == 'a' as u8 { .Float } else { .Nothing }
+            }
+            case 'i' {
+                if m_form == .Toml {
+                    return .Float
+                }
+            }
             default { }
         }
         if c == '-' || is_digit(c as u8) {
@@ -508,7 +589,12 @@ pub view struct DataReader {
             while end < m_bytes.len && is_word(m_bytes[end]) {
                 end += 1
             }
-            return if m_text.cut_bytes(m_at, end).parse_i64() != none { .Integer } else { .Float }
+            let word = m_text.cut_bytes(m_at, end)
+            if m_form == .Toml {
+                // A float is told by how it is written, so that no whole number is rounded.
+                return if word.contains(".") || word.contains("e") || word.contains("E") || word == "-inf" { .Float } else { .Integer }
+            }
+            return if word.parse_i64() != none { .Integer } else { .Float }
         }
         return error("{}", self.expected("a value", m_at))
     }
@@ -529,7 +615,11 @@ pub view struct DataReader {
                 }
             }
             case Text { self.pass_text() or return }
-            case Integer, Float { let _ = self.number("a number") or return }
+            case Integer, Float {
+                if self.no_number() == none {
+                    let _ = self.number("a number") or return
+                }
+            }
             case Boolean { let _ = self.boolean() or return }
             case Nothing {
                 if !self.nothing() {
@@ -537,6 +627,15 @@ pub view struct DataReader {
                 }
             }
         }
+    }
+
+    /// The next value as it is written, where it is a number, `true` or `null`: what `toml::write` and
+    /// `csv::write` go over.
+    pub(module) fn written(&mut self) !-> &str in self@text {
+        let _ = self.next()
+        let from = m_at
+        self.skip() or return
+        return m_text.cut_bytes(from, m_at)
     }
 
     /// Fails where there is more after the value that was read.

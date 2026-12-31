@@ -1,0 +1,68 @@
+/// `rows` as CSV: a line with the names of their fields, and then one for each. No rows are an empty text.
+/// @param rows what is written, of a type with an `impl Serialize`
+/// @param separator what is between two cells: `';'` for an Excel where a comma is a decimal's
+/// @return the text, or an error where a field is more than one value, or two rows differ in their fields
+pub fn write<T: Serialize>(rows: &List<T>, separator: char = ',') !-> String {
+    assert(is_separator(separator), "a separator is one ASCII character, and no quote or line end")
+    let mut json = String()
+    {
+        let mut to = unsafe { DataWriter::to_string(&mut json, "csv", false) }
+        rows.serialize(&mut to)
+    }
+    let mut from = DataReader::made(json.as_str(), json.as_str(), [], .Toml, "csv")
+    let mut names = List<String>()
+    let mut lines = String()
+    let mut row = 0
+    from.begin_list() or return
+    while from.next_item() or return {
+        row += 1
+        let mut n: usize = 0
+        let start = lines.byte_len()
+        if (from.next_kind() or return) != .Object {
+            return error("row {} is one value, with no name for its column", row)
+        }
+        from.begin_object() or return
+        while from.next_key() or return {
+            if row == 1 {
+                names.push(from.key())
+            } else if n >= names.len() || !from.is_key(names[n].as_str()) {
+                return error("row {} has the field `{}`, where the first has another", row, from.key())
+            }
+            if n > 0 {
+                lines.push(separator)
+            }
+            n += 1
+            switch from.next_kind() or return {
+                case Text {
+                    let text = from.text() or return
+                    put_cell(&mut lines, text.as_str(), separator)
+                }
+                case List, Object {
+                    return error("row {}: `{}` is more than one value, and a cell holds one", row, from.key())
+                }
+                case Nothing { from.skip() or return }
+                default { lines.push_str(from.written() or return) }
+            }
+        }
+        if n != names.len() {
+            return error("row {} has {} fields, where the first has {}", row, n, names.len())
+        }
+        if lines.byte_len() == start {
+            return error("row {} has nothing in it, and a line with nothing is no row", row)
+        }
+        lines.push('\n')
+    }
+    from.end() or return
+    let mut out = String()
+    for i in 0..names.len() {
+        if i > 0 {
+            out.push(separator)
+        }
+        put_cell(&mut out, names[i].as_str(), separator)
+    }
+    if row > 0 {
+        out.push('\n')
+    }
+    out.push_str(lines.as_str())
+    return out
+}

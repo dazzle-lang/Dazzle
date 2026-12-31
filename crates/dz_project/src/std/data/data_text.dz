@@ -1,0 +1,21 @@
+/// Another format's text as JSON, and where each part of it was: what `toml::read` and `csv::read` read from.
+struct DataText {
+    pub json:  String = String()
+    pub marks: List<DataMark> = []
+
+    /// What is put next was at `of`.
+    pub fn mark(&mut self, of: usize) kills self.marks@items {
+        self.marks.push(DataMark{ at: self.json.byte_len(), of: of })
+    }
+
+    /// `json` as it is.
+    pub fn put(&mut self, json: &str) kills self.json@text {
+        self.json.push_str(json)
+    }
+
+    /// `text`, in quotes.
+    pub fn put_text(&mut self, text: &str) {
+        let mut out = unsafe { Formatter::string(&mut self.json) }
+        write_quoted(&mut out, text)
+    }
+}

@@ -1,0 +1,497 @@
+/// Reads a TOML text, 1.1 and so 1.0 too, into nodes.
+view struct Parser {
+    m_text:   &str
+    m_bytes:  &[]u8
+    tie @text = m_text, m_bytes
+    m_at:     usize = 0
+    m_nodes:  List<Node> = []
+    /// The node of each key in a table: `12 name`, the table's number first.
+    m_places: HashMap<String, usize> = HashMap<String, usize>()
+
+    /// At the start of `text`.
+    pub Parser(text: &str into @text) {
+        m_text = text
+        m_bytes = text as &[]u8
+        m_nodes.push(Node{ kind: .Table, named: true })
+        // A byte order mark, which some editors on Windows write.
+        if text.starts_with("\u{FEFF}") {
+            m_at = 3
+        }
+    }
+
+    /// The text as JSON.
+    pub fn json(&mut self) !-> DataText kills self {
+        let mut table: usize = 0
+        while m_at < m_bytes.len {
+            self.pass_space()
+            if self.take_line() {
+                continue
+            }
+            if self.peek() == '[' as u8 {
+                table = self.header() or return
+            } else if m_at < m_bytes.len && self.peek() != '#' as u8 {
+                self.pair(table) or return
+            }
+            self.end_line() or return
+        }
+        let mut out = DataText{}
+        self.write(0, &mut out)
+        return out
+    }
+
+    fn write(&self, node: usize, out: &mut DataText) kills out.marks@items, out.json@text {
+        let n = &m_nodes[node]
+        out.mark(n.at)
+        if n.kind == .Value {
+            out.put(n.text.as_str())
+            return
+        }
+        let table = n.kind == .Table
+        out.put(if table { "{" } else { "[" })
+        let mut child = n.first
+        while child != 0 {
+            let c = &m_nodes[child]
+            if child != n.first {
+                out.put(",")
+            }
+            if table {
+                out.mark(c.key_at)
+                out.put_text(c.key.as_str())
+                out.put(":")
+            }
+            self.write(child, out)
+            child = c.next
+        }
+        out.put(if table { "}" } else { "]" })
+    }
+
+    // Nodes.
+
+    /// A new last child of `parent`.
+    fn add_node(&mut self, parent: usize, key: &Key, kind: Kind) !-> usize kills self.m_nodes@items, self.m_places@items, self.m_places[*] {
+        let depth = m_nodes[parent].depth + 1
+        // As deep as a `DataReader` goes.
+        if depth > 128 {
+            return error("{}", self.error_at("nested more than 128 deep", key.at))
+        }
+        let at = m_nodes.len()
+        m_nodes.push(Node{ kind: kind, key: key.text.clone(), key_at: key.at, at: key.at, depth: depth })
+        let last = m_nodes[parent].last
+        if last == 0 {
+            m_nodes[parent].first = at
+        } else {
+            m_nodes[last].next = at
+        }
+        m_nodes[parent].last = at
+        if m_nodes[parent].kind == .Table {
+            m_places.insert(format!("{} {}", parent, key.text), at)
+        }
+        return at
+    }
+
+    /// The child of a table that `key` names, 0 where there is none.
+    fn child(&self, table: usize, key: &Key) -> usize {
+        return m_places.get(&format!("{} {}", table, key.text)) or 0
+    }
+
+    /// `[a.b]` or `[[a.b]]`: the table it names.
+    fn header(&mut self) !-> usize kills self.m_nodes@items, self.m_places@items, self.m_places[*] {
+        m_at += 1
+        let many = self.peek() == '[' as u8
+        if many {
+            m_at += 1
+        }
+        let keys = self.keys() or return
+        for _ in 0..if many { 2 } else { 1 } {
+            if self.peek() != ']' as u8 {
+                return error("{}", self.expected(if many { "`]]`" } else { "`]`" }, m_at))
+            }
+            m_at += 1
+        }
+        let mut table: usize = 0
+        for i in 0..keys.len() - 1 {
+            table = self.enter(table, &keys[i]) or return
+        }
+        let key = &keys[keys.len() - 1]
+        let found = self.child(table, key)
+        if many {
+            let list = if found == 0 { self.add_node(table, key, .Tables) or return } else { found }
+            if m_nodes[list].kind != .Tables {
+                return error("{}", self.error_at(format!("`{}` is there already, and is no `[[{}]]`", key.text, key.text).as_str(), key.at))
+            }
+            let item = self.add_node(list, key, .Table) or return
+            m_nodes[item].named = true
+            return item
+        }
+        if found == 0 {
+            let made = self.add_node(table, key, .Table) or return
+            m_nodes[made].named = true
+            return made
+        }
+        let n = &mut m_nodes[found]
+        if n.kind != .Table || n.named || n.dotted || n.closed {
+            return error("{}", self.twice(key))
+        }
+        n.named = true
+        return found
+    }
+
+    /// The table `key` in a header, before the last: of `[[a]]`, the last item.
+    fn enter(&mut self, table: usize, key: &Key) !-> usize kills self.m_nodes@items, self.m_places@items, self.m_places[*] {
+        let found = self.child(table, key)
+        if found == 0 {
+            return self.add_node(table, key, .Table) or return
+        }
+        switch m_nodes[found].kind {
+            case Tables { return m_nodes[found].last }
+            case Table {
+                if !m_nodes[found].closed {
+                    return found
+                }
+            }
+            default { }
+        }
+        return error("{}", self.whole(key))
+    }
+
+    fn twice(&self, key: &Key) -> String {
+        return self.error_at(format!("`{}` is there twice", key.text).as_str(), key.at)
+    }
+
+    fn whole(&self, key: &Key) -> String {
+        return self.error_at(format!("`{}` has its whole value already, and nothing can be put in it", key.text).as_str(), key.at)
+    }
+
+    /// `a.b = 1`, in `table`.
+    fn pair(&mut self, in_table: usize) !-> void kills self {
+        let keys = self.keys() or return
+        if self.peek() != '=' as u8 {
+            return error("{}", self.expected("`=`", m_at))
+        }
+        m_at += 1
+        self.pass_space()
+        let mut table = in_table
+        for i in 0..keys.len() - 1 {
+            let key = &keys[i]
+            let found = self.child(table, key)
+            if found == 0 {
+                table = self.add_node(table, key, .Table) or return
+            } else if m_nodes[found].kind == .Table && !m_nodes[found].named && !m_nodes[found].closed {
+                table = found
+            } else {
+                return error("{}", self.whole(key))
+            }
+            m_nodes[table].dotted = true
+        }
+        let key = &keys[keys.len() - 1]
+        if self.child(table, key) != 0 {
+            return error("{}", self.twice(key))
+        }
+        let _ = self.value(table, key) or return
+    }
+
+    /// The value that is next, a new child of `parent`.
+    fn value(&mut self, parent: usize, key: &Key) !-> usize kills self {
+        let at = m_at
+        let node = self.add_node(parent, key, .Value) or return
+        m_nodes[node].at = at
+        switch self.peek() as char {
+            case '"', '\'' {
+                let text = self.text(true) or return
+                m_nodes[node].text = quoted(text.as_str())
+            }
+            case '[' {
+                m_nodes[node].kind = .List
+                m_at += 1
+                loop {
+                    self.pass_lines() or return
+                    if self.peek() == ']' as u8 {
+                        break
+                    }
+                    let _ = self.value(node, &Key{ text: String(), at: m_at }) or return
+                    if self.item_ends("`,` or `]`", ']') or return {
+                        break
+                    }
+                }
+                m_at += 1
+            }
+            case '{' {
+                m_nodes[node].kind = .Table
+                m_at += 1
+                loop {
+                    self.pass_lines() or return
+                    if self.peek() == '}' as u8 {
+                        break
+                    }
+                    self.pair(node) or return
+                    if self.item_ends("`,` or `}`", '}') or return {
+                        break
+                    }
+                }
+                m_at += 1
+                m_nodes[node].closed = true
+            }
+            default {
+                m_nodes[node].text = self.plain() or return
+            }
+        }
+        return node
+    }
+
+    /// Past the `,` after an item, or whether `end` is next.
+    fn item_ends(&mut self, what: &str, end: char) !-> bool {
+        self.pass_lines() or return
+        if self.peek() == end as u8 {
+            return true
+        }
+        if self.peek() != ',' as u8 {
+            return error("{}", self.expected(what, m_at))
+        }
+        m_at += 1
+        return false
+    }
+
+    /// A number, a date, `true` or `false`.
+    fn plain(&mut self) !-> String {
+        let from = m_at
+        self.pass_word()
+        // `1979-05-27 07:32:00`, the one value with a space in it.
+        if m_at == from + 10 && is_date(m_text.cut_bytes(from, m_at)) && self.peek() == ' ' as u8 && self.digit(m_at + 1) {
+            m_at += 1
+            self.pass_word()
+        }
+        let word = m_text.cut_bytes(from, m_at)
+        if word == "true" || word == "false" {
+            return String(word)
+        }
+        if is_date(word) {
+            return quoted(word)
+        }
+        let json = number(word) or {
+            return error("{}", self.expected("a value", from))
+        }
+        return json
+    }
+
+    // Text.
+
+    fn keys(&mut self) !-> List<Key> {
+        let mut keys = List<Key>()
+        loop {
+            self.pass_space()
+            let at = m_at
+            let c = self.peek()
+            if c == '"' as u8 || c == '\'' as u8 {
+                keys.push(Key{ text: self.text(false) or return, at: at })
+            } else {
+                while is_bare(self.peek()) {
+                    m_at += 1
+                }
+                if m_at == at {
+                    return error("{}", self.expected("a key", at))
+                }
+                keys.push(Key{ text: String(m_text.cut_bytes(at, m_at)), at: at })
+            }
+            self.pass_space()
+            if self.peek() != '.' as u8 {
+                return keys
+            }
+            m_at += 1
+        }
+    }
+
+    /// A text in `"` or `'`, or in three of them where `long` may be.
+    fn text(&mut self, long: bool) !-> String {
+        let start = m_at
+        let quote = self.peek()
+        let three = long && self.byte(start + 1) == quote && self.byte(start + 2) == quote
+        m_at += if three { 3 } else { 1 }
+        if three {
+            let _ = self.take_line()
+        }
+        let mut out = String()
+        let mut from = m_at
+        while m_at < m_bytes.len {
+            let c = m_bytes[m_at]
+            if c == quote {
+                let mut n: usize = 1
+                while three && n < 5 && self.byte(m_at + n) == quote {
+                    n += 1
+                }
+                if !three || n >= 3 {
+                    // Two quotes may stand before the three that end it.
+                    let spare = if three { n - 3 } else { 0 }
+                    out.push_str(m_text.cut_bytes(from, m_at + spare))
+                    m_at += n
+                    return out
+                }
+                m_at += n
+            } else if c == '\\' as u8 && quote == '"' as u8 {
+                out.push_str(m_text.cut_bytes(from, m_at))
+                self.escape(&mut out, three) or return
+                from = m_at
+            } else if three && (c == '\n' as u8 || c == '\r' as u8 && self.byte(m_at + 1) == '\n' as u8) {
+                // One line end in the text on every system.
+                out.push_str(m_text.cut_bytes(from, m_at))
+                out.push('\n')
+                let _ = self.take_line()
+                from = m_at
+            } else if c == '\n' as u8 || c == '\r' as u8 && self.byte(m_at + 1) == '\n' as u8 {
+                break
+            } else if is_control(c) {
+                return error("{}", self.error_at("a control character in a text", m_at))
+            } else {
+                m_at += 1
+            }
+        }
+        return error("{}", self.error_at("a text with no end", start))
+    }
+
+    /// What `\` writes.
+    fn escape(&mut self, out: &mut String, long: bool) !-> void kills out@text {
+        let at = m_at
+        m_at += 2
+        let mut digits: usize = 0
+        switch self.byte(at + 1) as char {
+            case 'b' { out.push('\u{8}') }
+            case 't' { out.push('\t') }
+            case 'n' { out.push('\n') }
+            case 'f' { out.push('\u{c}') }
+            case 'r' { out.push('\r') }
+            case 'e' { out.push('\u{1b}') }
+            case '"' { out.push('"') }
+            case '\\' { out.push('\\') }
+            case 'x' { digits = 2 }
+            case 'u' { digits = 4 }
+            case 'U' { digits = 8 }
+            default {
+                m_at = at + 1
+                self.pass_space()
+                if !long || !self.take_line() {
+                    return error("{}", self.error_at("no character is written so after a `\\`", at))
+                }
+                // Nothing up to the next text, on whichever line.
+                self.pass_space()
+                while self.take_line() {
+                    self.pass_space()
+                }
+            }
+        }
+        if digits > 0 {
+            let mut code: u64 = 0
+            for i in m_at..m_at + digits {
+                let d = digit_of(self.byte(i)) or 16
+                if d > 15 {
+                    return error("{}", self.error_at(format!("{} hex digits go after `\\{}`", digits, self.byte(at + 1) as char).as_str(), at))
+                }
+                code = code * 16 + d
+            }
+            m_at += digits
+            out.push(char::from_u32(code as u32) or return error("{}", self.error_at("no character has this number", at)))
+        }
+    }
+
+    fn byte(&self, at: usize) -> u8 {
+        return if at < m_bytes.len { m_bytes[at] } else { 0 }
+    }
+
+    fn peek(&self) -> u8 {
+        return self.byte(m_at)
+    }
+
+    fn digit(&self, at: usize) -> bool {
+        return self.byte(at) >= '0' as u8 && self.byte(at) <= '9' as u8
+    }
+
+    fn pass_space(&mut self) {
+        while self.peek() == ' ' as u8 || self.peek() == '\t' as u8 {
+            m_at += 1
+        }
+    }
+
+    fn pass_word(&mut self) {
+        while is_bare(self.peek()) || self.peek() == '.' as u8 || self.peek() == ':' as u8 || self.peek() == '+' as u8 {
+            m_at += 1
+        }
+    }
+
+    /// Whether a line ends here, and past its end.
+    fn take_line(&mut self) -> bool {
+        if self.peek() == '\n' as u8 {
+            m_at += 1
+            return true
+        }
+        if self.peek() == '\r' as u8 && self.byte(m_at + 1) == '\n' as u8 {
+            m_at += 2
+            return true
+        }
+        return false
+    }
+
+    /// Past a comment, if one is next.
+    fn pass_comment(&mut self) !-> void {
+        if self.peek() != '#' as u8 {
+            return
+        }
+        while m_at < m_bytes.len {
+            let c = m_bytes[m_at]
+            if c == '\n' as u8 || c == '\r' as u8 && self.byte(m_at + 1) == '\n' as u8 {
+                return
+            }
+            if is_control(c) {
+                return error("{}", self.error_at("a control character in a comment", m_at))
+            }
+            m_at += 1
+        }
+    }
+
+    /// Past what may be between two items.
+    fn pass_lines(&mut self) !-> void {
+        loop {
+            self.pass_space()
+            self.pass_comment() or return
+            if !self.take_line() {
+                return
+            }
+        }
+    }
+
+    fn end_line(&mut self) !-> void {
+        self.pass_space()
+        self.pass_comment() or return
+        if m_at < m_bytes.len && !self.take_line() {
+            return error("{}", self.expected("the end of the line", m_at))
+        }
+    }
+
+    fn expected(&self, what: &str, at: usize) -> String {
+        let c = self.byte(at)
+        let found = if at >= m_bytes.len {
+            String("the end of the text")
+        } else if c == '\n' as u8 || c == '\r' as u8 && self.byte(at + 1) == '\n' as u8 {
+            String("the end of the line")
+        } else if is_control(c) {
+            String("a control character")
+        } else {
+            let mut end = at + 1
+            while end < m_bytes.len && end < at + 40 && m_bytes[end] > 32 && m_bytes[end] != ',' as u8 && m_bytes[end] != ']' as u8 && m_bytes[end] != '}' as u8 {
+                end += 1
+            }
+            while end < m_bytes.len && (m_bytes[end] & 0xC0) == 0x80 {
+                end += 1
+            }
+            format!("`{}`", m_text.cut_bytes(at, end))
+        }
+        return self.error_at(format!("expected {}, found {}", what, found).as_str(), at)
+    }
+
+    fn error_at(&self, what: &str, at: usize) -> String {
+        let mut line = 1
+        for i in 0..at.min(m_bytes.len) {
+            if m_bytes[i] == '\n' as u8 {
+                line += 1
+            }
+        }
+        return format!("line {}: {}", line, what)
+    }
+}

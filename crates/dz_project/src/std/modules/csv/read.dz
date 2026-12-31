@@ -1,0 +1,13 @@
+/// The lines of a CSV text, each a `T`, whose fields the first line names.
+/// @param text all of it
+/// @param separator what is between two cells: `';'` in what Excel writes where a comma is a decimal's
+/// @return one for each line after the first; the error says the line, and the field
+pub fn read<T: Serialize>(text: &str, separator: char = ',') !-> List<T> {
+    assert(is_separator(separator), "a separator is one ASCII character, and no quote or line end")
+    let mut reader = Reader(text, separator)
+    let made = reader.json() or return
+    let mut from = DataReader::made(made.json.as_str(), text, made.marks.as_slice(), .Csv, "csv")
+    let mut rows = List<T>()
+    rows.deserialize(&mut from) or return
+    return rows
+}

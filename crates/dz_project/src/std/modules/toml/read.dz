@@ -1,0 +1,12 @@
+/// The `T` that the TOML in `text` is: a struct, a `HashMap`, or a `json::Value` for what is not known before.
+/// @param text all of it
+/// @return the value; the error says the line, and the field
+pub fn read<T: Serialize>(text: &str) !-> T {
+    let mut parser = Parser(text)
+    let made = parser.json() or return
+    let mut from = DataReader::made(made.json.as_str(), text, made.marks.as_slice(), .Toml, "toml")
+    let mut value: T
+    value.deserialize(&mut from) or return
+    from.end() or return
+    return value
+}

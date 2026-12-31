@@ -1,0 +1,20 @@
+/// `value` as TOML: a line for each field, and a `[table]` for each that has fields of its own.
+/// @param value what is written, a struct or another with keys, of a type with an `impl Serialize`
+/// @return the text, or an error where TOML cannot hold it: a value with no keys, or a `none` in a list
+pub fn write<T: Serialize>(value: &T) !-> String {
+    let mut json = String()
+    {
+        let mut to = unsafe { DataWriter::to_string(&mut json, "toml", false) }
+        value.serialize(&mut to)
+    }
+    // A `serialize` of the program's own may write a key with no value: from here on, all is right.
+    let mut check = DataReader::made(json.as_str(), json.as_str(), [], .Toml, "toml")
+    check.skip() or return
+    check.end() or return
+    if json.as_str().byte(0) != '{' as u8 {
+        return error("TOML is made of keys and their values, and this is one value")
+    }
+    let mut writer = Writer(json.as_str())
+    writer.table(0) or return
+    return writer.out.clone()
+}

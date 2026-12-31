@@ -1,0 +1,5 @@
+/// One part of a key: `b` in `a.b`.
+struct Key {
+    pub text: String
+    pub at:   usize
+}

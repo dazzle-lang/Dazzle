@@ -69,6 +69,7 @@ compile. The primer is one page of whole programs and a table of what differs.
 | put new code in a running program | `dz dev` in one terminal, `dz dev reload` from another: it prints the errors, or what became of it |
 | read what is typed | `io::read_line() or return .Stop`, in the program's `on tick` |
 | save and load | `impl Serialize for Save {}`, one empty line for each struct, then `json::write(&save)` and `json::read<Save>(text) or return` |
+| settings, a table of rows | the same line, then `toml::read<Config>(text) or return` and `toml::write(&config) or return`; `csv::read<Unit>(text) or return` gives a `List<Unit>`, and `csv::write(&units) or return` |
 | format | `dz fmt` (every file of the project), `dz fmt src/main.dz` |
 | look something up | `dz doc search hash map`, `dz doc §9.4` |
 | copy a working program | `dz examples`, `dz examples show ecs` |

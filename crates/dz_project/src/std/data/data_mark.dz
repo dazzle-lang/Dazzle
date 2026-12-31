@@ -1,0 +1,5 @@
+/// Where a part of a text written as JSON was in the text it is made from.
+struct DataMark {
+    pub at: usize
+    pub of: usize
+}

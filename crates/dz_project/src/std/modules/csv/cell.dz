@@ -1,0 +1,26 @@
+fn is_separator(c: char) -> bool {
+    return (c as u32) < 128 && c != '"' && c != '\n' && c != '\r' && c != '\0'
+}
+
+/// `text` as a cell, in quotes where it needs them. An empty text does: with none, nothing is there.
+fn put_cell(out: &mut String, text: &str, separator: char) kills out@text {
+    let bytes = text as &[]u8
+    let mut quoted = bytes.len == 0 || bytes[0] == ' ' as u8 || bytes[bytes.len - 1] == ' ' as u8
+    for &c in bytes {
+        quoted = quoted || c == separator as u8 || c == '"' as u8 || c == '\n' as u8 || c == '\r' as u8
+    }
+    if !quoted {
+        out.push_str(text)
+        return
+    }
+    out.push('"')
+    let mut from: usize = 0
+    for i in 0..bytes.len {
+        if bytes[i] == '"' as u8 {
+            out.push_str(text.cut_bytes(from, i + 1))
+            from = i
+        }
+    }
+    out.push_str(text.cut_bytes(from, bytes.len))
+    out.push('"')
+}

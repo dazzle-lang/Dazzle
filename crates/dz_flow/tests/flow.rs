@@ -71,9 +71,12 @@ fn analyse_with(
     let mut files: HashMap<ModuleId, Vec<dz_resolve::ParsedFile>> = HashMap::new();
     for module in ws.modules() {
         let mut parsed = Vec::new();
-        for path in &module.sources {
-            let bytes = module.read_source(path).expect("fixture source");
-            let id = map.add_bytes(path, &bytes).expect("fixture is UTF-8");
+        for (n, path) in module.sources.iter().enumerate() {
+            // `std`'s files are in the map already, and by those is it known which are of `json`.
+            let id = module.embedded_files.get(n).copied().unwrap_or_else(|| {
+                let bytes = module.read_source(path).expect("fixture source");
+                map.add_bytes(path, &bytes).expect("fixture is UTF-8")
+            });
             let text = map.get(id).text().to_owned();
             let lexed = dz_lex::lex(id, &text);
             let p = dz_parse::parse(id, &text, &lexed.tokens);
