@@ -267,6 +267,10 @@ fn serve(args: &[String]) -> ExitCode {
         Ok(b) => b,
         Err(code) => return code,
     };
+    if let Some((what, help)) = not_run(&b) {
+        eprintln!("error: `dz dev` does not run {what}\n  = help: {help}");
+        return ExitCode::FAILURE;
+    }
     let dir = folder(&b.path);
     if running(&dir) {
         eprintln!(
@@ -311,6 +315,28 @@ fn serve(args: &[String]) -> ExitCode {
     let code = s.run(&events);
     let _ = std::fs::remove_file(s.dir.join("on"));
     code
+}
+
+/// What `b` asks for, where it is no program whose code can be swapped, and what does it.
+fn not_run(b: &crate::BuildArgs) -> Option<(&'static str, &'static str)> {
+    let entry = Path::new(&b.path);
+    if dz_project::build_target(entry, b.options.target) == dz_project::Target::Web {
+        return Some((
+            "a web page",
+            "`dz run --target web` does; without `--target` it is run here",
+        ));
+    }
+    if dz_project::build_output(entry) != dz_project::OutputKind::Executable {
+        return Some((
+            "a library",
+            "`dz build` makes it, for a program in another language to use",
+        ));
+    }
+    if b.options.profile {
+        return Some(("a program that is profiled", "`dz run --profile` does"));
+    }
+    b.cranelift
+        .then_some(("what Cranelift compiles yet", "without `--backend` it builds through C"))
 }
 
 /// `\\?\C:\x` as `C:\x`: what a C compiler and a program's own messages take.

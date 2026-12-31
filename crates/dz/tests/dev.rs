@@ -644,6 +644,39 @@ fn a_save_is_enough_where_it_is_asked_to_watch() {
     whole(&dev.first("v2"));
 }
 
+/// Each of these built, and then failed to link or to be found, and said so in the linker's words.
+#[test]
+fn what_cannot_be_swapped_is_refused_before_it_is_built() {
+    let dir = std::env::temp_dir().join(format!("dz_dev_refused_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/main.dz"), "on start() {\n}\n").unwrap();
+    let refused = |output: &str, flags: &[&str], what: &str| {
+        let toml = format!("[module]\nname = \"refused\"\nsources = [\"src/**/*.dz\"]\n{output}");
+        std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
+        let mut dz = Command::new(env!("CARGO_BIN_EXE_dz"));
+        dz.arg("dev").arg(&dir).args(flags).stdin(Stdio::null());
+        let mut child = dz.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+        // One that is not refused runs until it is asked to stop.
+        let since = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if since.elapsed() > PATIENCE {
+                let _ = child.kill();
+                panic!("{flags:?}: it was not refused");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let out = child.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && said.contains(what), "{flags:?}: {said}");
+        assert!(!dir.join("build").exists(), "{flags:?} built something");
+    };
+    refused("", &["--target", "web"], "does not run a web page");
+    refused("", &["--profile"], "does not run a program that is profiled");
+    refused("[build]\noutput = \"shared-lib\"\n", &[], "does not run a library");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Killed, it cannot ask the program to end, which would run on with nobody to stop it.
 #[test]
 fn a_program_ends_where_its_dz_dev_is_killed() {
