@@ -26,13 +26,13 @@ description: Dazzle 0.6 is out. What 0.7 holds so far: a bigger standard library
 
 The [backlog](tasks.md) has every open task.
 
-## New code in a running program
+## Programs made of events, and new code as they run
 
-`dz dev` runs a program and puts new code in it as it runs, its state kept.
+A program is no longer one `fn main()`: it is `on start`, which makes its state, and `on tick`, which is lent it again and again, or the events of a library such as SDL. That is the only way to write one, and `dz fix` changes an older program. It is what lets `dz dev` put new code in a program as it runs, its state kept.
 
 | What | Tasks |
 |---|---|
-| A program is `on start` and `on tick`, and `dz dev` swaps its code between two ticks | T-1580 |
+| A program is `on start` and `on tick`, with no `fn main`, and `dz dev` swaps its code between two ticks | T-1580 |
 | A library's events, such as a window's `frame` and `input` | T-1581, T-1587 |
 | What a type does after its code changed, `impl Reload` | T-1582 |
 | A state whose fields changed is kept, matched by name | T-1583 |
@@ -98,6 +98,7 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 
 ## After 0.7
 
+- **The bindings**, such as raylib's and SDL's, written as events, as soon as 0.7 is out. Those published now are for 0.6.
 - **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32, on the targets the web brings.
 - **Packages:** a command that lists newer releases of a dependency pinned by `version`.
 - **The editor:** the rest of the quick fixes.
