@@ -64,10 +64,16 @@ fn gdb(name: &str, backend: &str, program: &str, asked: &[&str]) -> String {
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
 
     let script = root.join("editors/vscode/dazzle_gdb.py").display().to_string().replace('\\', "/");
+    // In files: some `gdb.exe`s are a small program that starts another and forgets the quotes round an
+    // argument with a space in it. One for each, as a mistake, which some ask for, ends its file.
     let mut gdb = Command::new("gdb");
-    gdb.args(["-batch", "-nx", "-ex", &format!("source {script}")]);
-    for a in asked {
-        gdb.args(["-ex", a]);
+    gdb.args(["-batch", "-nx"]);
+    for (i, a) in
+        std::iter::once(&*format!("source {script}")).chain(asked.iter().copied()).enumerate()
+    {
+        let file = dir.join(format!("{i}.gdb"));
+        std::fs::write(&file, format!("{a}\n")).unwrap();
+        gdb.arg("-x").arg(file);
     }
     let out = gdb
         .arg(dir.join(format!("build/c/bin/app{}", std::env::consts::EXE_SUFFIX)))

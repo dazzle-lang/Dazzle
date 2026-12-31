@@ -96,3 +96,6 @@ arguments that nobody reads use up what is left.
 **Tried on Windows first.** Cranelift makes code for any system it knows, so a `dz` changed for the purpose wrote each program of
 `tests/run` as an object of each of the four, and LLVM's linkers made a library of each. That holds the code to Cranelift's
 verifier and the relocations to a linker, but runs nothing: CI does, on each system.
+
+**The first run on Linux** found one mistake of the backend's in 468 programs, on x86-64 and on ARM: a C struct inside a C struct has its fields only
+once something asks for them, and what chooses registers looked in it before. It saw nothing there, and took a float's register.

@@ -503,13 +503,17 @@ jobs:
       - name: Find libclang
         run: |
           if [ "${{ runner.os }}" = Windows ]; then
+            bin="/c/Program Files/LLVM/bin"
+            major=$("$bin/clang++.exe" --version | sed -n '1s/.*clang version \([0-9]*\).*/\1/p' || true)
+            [ "${major:-0}" -ge 22 ] || choco upgrade llvm --no-progress -y
             lib="C:/Program Files/LLVM/bin/libclang.dll"
           elif [ "${{ runner.os }}" = macOS ]; then
             lib=/Library/Developer/CommandLineTools/usr/lib/libclang.dylib
             [ -f "$lib" ] || { brew install llvm; lib=$(brew --prefix llvm)/lib/libclang.dylib; }
           else
             newest() {
-              ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 2>/dev/null \
+              # `ls` fails where either name is absent, and the step runs under `pipefail`.
+              { ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 2>/dev/null || true; } \
                 | sort -V | tail -n1
             }
             lib=$(newest)

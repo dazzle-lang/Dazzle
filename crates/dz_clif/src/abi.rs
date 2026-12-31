@@ -18,7 +18,7 @@ use cranelift_codegen::ir::{types, AbiParam, ArgumentPurpose, Signature, Type};
 use cranelift_codegen::isa::CallConv;
 
 use crate::program::Program;
-use crate::types::{FnTy, Kind, Ty, Types};
+use crate::types::{FnTy, Kind, Ty};
 use crate::Refused;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -126,29 +126,35 @@ struct Scalar {
     float: bool,
 }
 
-fn scalars(types: &Types, t: Ty, at: u64, out: &mut Vec<Scalar>) {
-    let (size, float) = match types.kind(t) {
+fn scalars(prog: &mut Program<'_>, t: Ty, at: u64, out: &mut Vec<Scalar>) -> Result<(), Refused> {
+    let (size, float) = match *prog.types.kind(t) {
         Kind::Struct(n) => {
-            for f in &types.structs[*n as usize].fields {
-                scalars(types, f.ty, at + f.at, out);
+            // A header's struct has its fields once something asks for them, and one in another
+            // has not been asked for by what lays out the other.
+            prog.size_align(t)?;
+            for i in 0..prog.types.structs[n as usize].fields.len() {
+                let f = &prog.types.structs[n as usize].fields[i];
+                let (ty, from) = (f.ty, f.at);
+                scalars(prog, ty, at + from, out)?;
             }
-            return;
+            return Ok(());
         }
         Kind::Array(of, n) => {
-            let size = types.size(*of);
-            for i in 0..*n {
-                scalars(types, *of, at + i * size, out);
+            let (size, _) = prog.size_align(of)?;
+            for i in 0..n {
+                scalars(prog, of, at + i * size, out)?;
             }
-            return;
+            return Ok(());
         }
-        Kind::Void | Kind::Fn(_) => return,
+        Kind::Void | Kind::Fn(_) => return Ok(()),
         Kind::F32 => (4, true),
         Kind::F64 => (8, true),
         Kind::Bool => (1, false),
-        Kind::Int(n, _) => (u64::from(*n), false),
+        Kind::Int(n, _) => (u64::from(n), false),
         Kind::Ptr(_) => (8, false),
     };
     out.push(Scalar { at, size, float });
+    Ok(())
 }
 
 /// The largest struct that is ever in registers: four `double`s on ARM.
@@ -314,7 +320,7 @@ pub fn of(prog: &mut Program<'_>, f: &FnTy, conv: Convention) -> Result<Abi, Ref
         let (size, align) = prog.size_align(t)?;
         let mut all = Vec::new();
         if size <= LARGEST {
-            scalars(&prog.types, t, 0, &mut all);
+            scalars(prog, t, 0, &mut all)?;
         }
         Ok((size, align, all))
     };
