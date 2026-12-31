@@ -50,6 +50,7 @@ The [backlog](tasks.md) has every open task.
 | After an edit, only what it changed is made again | T-1062 |
 | Linux and macOS, on x86-64 and ARM | T-1064 |
 | `dz dev` puts new code in a running program through it | T-1065 |
+| `dz dev` keeps its compiler running, so a reload checks only what an edit reaches | T-1596 |
 | Small functions inlined, and faster statics of a thread | T-1067 |
 | It is in the `dz` you download | T-1595 |
 
