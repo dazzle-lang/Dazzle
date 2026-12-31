@@ -11,7 +11,8 @@ The user's calls, 2026-12-30, on where what reads standard input goes.
    T-1565). It was first a struct with nothing in it, `stdin`, which is a type only because `std` had nowhere else to put a function.
 2. **What a value can be of stays a type of `std`**: `File`, `Directory`, `Process`, `Time`, `Random` and `Log` (the user: "a Directory is
    also a struct, that contains information about a directory… as well as Random, I may want to instantiate a custom random"). They are not
-   modules, though most are only functions today: T-0891, T-1591 and T-1592 make values of three of them.
+   modules, though most are only functions today. T-0891 makes values of one. **Settled 2026-12-31:** `Directory` stays functions alone,
+   which hold nothing (T-1592), and a generator of one's own is a type beside `Random`, `Rng` (T-1591).
 3. **It is part of `std`, and nothing is listed for it** in `dazzle.toml`: `json::read` where `std` is open, `std::json::read` where it is
    closed. A program's own name, or a dependency's key, is meant before it, as before every name of `std`.
 4. **The name is `io`**, not `stdin`: "`std::stdin` is weird", and what is written goes out by the same module. Files stay `File`'s.

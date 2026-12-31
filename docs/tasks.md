@@ -499,7 +499,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (22 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (21 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -522,7 +522,6 @@ milestones' open tasks come after.
 - **[T-1567](tasks/T-1567-official-packages.md)** Network, compression and regular expressions as packages of their own · feature, stdlib
 - **[T-1569](tasks/T-1569-unused-in-this-build-alone.md)** A name only another build reads is warned of as unused · feature, diagnostics
 - **[T-1591](tasks/T-1591-random-42-generator-one-own.md)** "`Random(42)`: a generator of one's own" · feature, stdlib
-- **[T-1592](tasks/T-1592-directory-as-value-directory-saves.md)** "`Directory` as a value: `Directory(\"saves\")`" · feature, stdlib
 
 ## M13 — Hot reload (§17.6) (3 open)
 

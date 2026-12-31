@@ -74,7 +74,6 @@ A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not bu
 | Reading what is typed, a line at a time or whole, and writing bytes: `io::read_line()` | T-1590 |
 | Running another program | T-0891 |
 | A random generator of one's own, which gives the same numbers each time: `Random(42)` | T-1591 |
-| A folder as a value | T-1592 |
 | A lock between two programs | T-1559 |
 | Dates, base64, hashes such as SHA-256, and command-line options | T-1566 |
 | Network, compression and regular expressions, as packages beside it | T-1567 |
