@@ -7,7 +7,9 @@
 //! build: by that TCC, or by the system's compiler into DLLs where TCC cannot (`dlls.rs`).
 //!
 //! In a `dz` built with the `cranelift` feature alone (D-0221). Apart from `cbuild.rs`'s build
-//! in everything: its own folder, `build/clif/`, and no stamps or records of the last build yet.
+//! in what it makes, in a folder of its own, `build/clif/`. When it is made is that build's: the
+//! stamp a build leaves, and the records that let the next lower only what an edit reaches, are
+//! the same (`cbuild::cmd_with`, `cbuild::Lowerer`).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -15,7 +17,7 @@ use std::time::Instant;
 
 use dz_project::Optimize;
 
-use crate::cbuild::{CArgs, Compilers};
+use crate::cbuild::{Backend, Built, CArgs, Compilers, Lowerer, Reusing};
 
 pub fn cmd(args: &CArgs<'_>) -> ExitCode {
     let root = crate::project_root(args.entry);
@@ -41,42 +43,19 @@ pub fn cmd(args: &CArgs<'_>) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let dir = root.join("build").join("clif");
-    let held = crate::native::TreeLock::of_build(&dir);
-    let analysis = std::mem::ManuallyDrop::new(crate::analyse_for_build(
-        args.entry,
-        args.options,
-        crate::cbuild::Compilers { cc: args.compilers.cc, cxx: args.compilers.cxx },
-    ));
-    if !analysis.diags.is_empty() {
-        dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
-    }
-    if analysis.diags.has_errors() {
-        return crate::failure(&analysis.diags);
-    }
-    let mut timings = analysis.timings.clone();
-    let built = build(&analysis, &dir, tcc, &args.compilers, &mut timings);
-    if args.timings {
-        crate::print_timings(&timings);
-    }
-    let exe = match built {
-        Ok(exe) => exe,
-        Err(code) => return code,
+    let args = CArgs { line_directives: false, program_args: args.program_args, ..*args };
+    let backend = Backend {
+        name: format!("cranelift {}", flags()),
+        build: &|analysis, dir, reusing, timings| {
+            build(analysis, dir, tcc, &args.compilers, reusing, timings)
+        },
     };
-    if let (Some((from, entries)), Some(bin)) =
-        (analysis.ws.as_ref().and_then(crate::fresh::carried), exe.parent())
-    {
-        let record = dir.join("obj").join("files.txt");
-        if let Err(e) = crate::files::carry(&from, &entries, bin, &exe, &record) {
-            eprintln!("error: {e}");
-            return ExitCode::FAILURE;
-        }
-    }
-    drop(held);
-    if args.run {
-        return crate::run_program(&exe, args.program_args);
-    }
-    println!("built {}", exe.display());
-    ExitCode::SUCCESS
+    crate::cbuild::cmd_with(&args, dir, &backend, false, false)
+}
+
+/// What `DZ_CLIF_FLAGS` asks of Cranelift.
+fn flags() -> String {
+    std::env::var("DZ_CLIF_FLAGS").unwrap_or_default()
 }
 
 fn cannot(what: &str) -> ExitCode {
@@ -92,11 +71,10 @@ fn build(
     dir: &Path,
     tcc: &Path,
     compilers: &Compilers<'_>,
+    reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
-) -> Result<PathBuf, ExitCode> {
-    let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
-        (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir, &analysis.mono)
-    else {
+) -> Result<Built, ExitCode> {
+    let Some(ws) = &analysis.ws else {
         eprintln!("error: analysis did not finish");
         return Err(ExitCode::FAILURE);
     };
@@ -104,7 +82,8 @@ fn build(
         eprintln!("error: {what}");
         ExitCode::FAILURE
     };
-    let optimize = crate::cbuild::optimize_of(analysis) != Optimize::Debug;
+    let optimized = crate::cbuild::optimize_of(analysis);
+    let optimize = optimized != Optimize::Debug;
     let root = ws.module(ws.root);
     let (obj, bin) = (dir.join("obj"), dir.join("bin"));
     for d in [&obj, &bin] {
@@ -112,35 +91,52 @@ fn build(
             .map_err(|e| failed(format!("cannot create {}: {e}", d.display())))?;
     }
     let started = Instant::now();
-    let regions = root.build.regions && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0");
-    let lowered = dz_c::lower(
-        ws,
-        res,
-        table,
-        hir,
-        mono,
-        &analysis.map,
-        &analysis.files,
-        false,
-        optimize,
-        false,
-        analysis.placements.as_ref().filter(|_| regions),
-        dz_c::Mode::Program,
-        None,
-        None,
-    );
-    if !lowered.diagnostics().is_empty() {
-        dz_diag::emit_to_stderr(&analysis.map, lowered.diagnostics());
-        if lowered.diagnostics().has_errors() {
-            return Err(crate::failure(lowered.diagnostics()));
+    let lowerer = Lowerer::new(analysis, dz_c::Mode::Program, optimized, false, None)?;
+    let (whole, _) = lowerer.run(reusing, |lowered, reusing| match reusing {
+        Some(r) => r.records.store().map(|earlier| lowered.gathered(Some(earlier))),
+        None => Some(lowered.gathered(None)),
+    });
+    if !whole.diagnostics.is_empty() {
+        dz_diag::emit_to_stderr(&analysis.map, &whole.diagnostics);
+        if whole.diagnostics.has_errors() {
+            return Err(crate::failure(&whole.diagnostics));
         }
     }
     let started = timings.lap("lower", started);
     let headers: Vec<_> =
         ws.modules().filter_map(|m| m.foreign.as_ref()).map(|f| &*f.header).collect();
-    let object =
-        dz_clif::compile(&lowered, &headers, optimize).map_err(|r| cannot(&r.to_string()))?;
+    let compile = |whole: &dz_c::Gathered, last: Option<dz_clif::Last<'_>>| {
+        dz_clif::compile(&whole.pieces, &whole.program, &headers, optimize, last)
+            .map_err(|r| cannot(&r.to_string()))
+    };
+    // The last build's machine code, for the functions an edit did not reach.
+    let code = obj.join("dz").join(if optimize { "code-optimized" } else { "code" });
+    let last = reusing.map(|_| std::fs::read(&code).unwrap_or_default());
+    let built_by = format!("{} {}", crate::fresh::identity(), flags());
+    let last = last.as_deref().map(|code| dz_clif::Last { built_by: &built_by, code });
+    let mut object = compile(&whole, last)?;
+    if reusing.is_some_and(|r| r.verify) {
+        eprintln!(
+            "note: DZ_INCREMENTAL=verify: {} of {} functions are the last build's code",
+            object.again, object.functions
+        );
+        let again = compile(&lowerer.whole().gathered(None), None)?;
+        if (&again.bytes, &again.foreign) != (&object.bytes, &object.foreign) {
+            return Err(failed(
+                "DZ_INCREMENTAL=verify: compiling only what an edit reached made code a whole \
+                 build does not"
+                    .to_owned(),
+            ));
+        }
+    }
     let started = timings.lap("cranelift", started);
+    // Written while the program is linked. One not written is a slower next build.
+    let keeping = object.kept.take().map(|kept| {
+        std::thread::spawn(move || {
+            let _ = std::fs::create_dir_all(code.parent().unwrap_or(Path::new("")));
+            let _ = crate::shared::replace(&code, &kept);
+        })
+    });
     let program = obj.join("program.o");
     std::fs::write(&program, &object.bytes)
         .map_err(|e| failed(format!("cannot write {}: {e}", program.display())))?;
@@ -193,6 +189,8 @@ fn build(
     let link = crate::toolchain::fit_line(link, &cc, &dir.join("link.rsp"))
         .map_err(|e| failed(format!("cannot write what to link: {e}")))?;
     run(link, "link the program").map_err(failed)?;
+    // What the next build looks at to know whether this one still holds.
+    let mut libs = foreign.parts;
     // Beside the program, where Windows looks first.
     for dll in linked.iter().flat_map(|l| &l.dlls) {
         let to = bin.join(dll.file_name().unwrap_or_default());
@@ -203,9 +201,21 @@ fn build(
                 to.display()
             ))
         })?;
+        libs.push(to);
     }
+    let _ = keeping.map(|k| k.join());
     timings.lap("link", started);
-    Ok(exe)
+    let (facts, reflects) = (whole.facts.clone(), whole.reflects);
+    Ok(Built {
+        exe,
+        cc: cc.into_owned(),
+        libs,
+        store: whole.store(),
+        layout: None,
+        facts,
+        reflects,
+        placements: lowerer.full.into_inner(),
+    })
 }
 
 fn no_dlls(why: &str) -> String {
@@ -221,6 +231,8 @@ struct Foreign {
     libraries: Vec<PathBuf>,
     /// Or the DLLs to make of them, and the compiler that does.
     dlls: Option<(crate::dlls::Libraries, String)>,
+    /// Every object made for them, wherever it went.
+    parts: Vec<PathBuf>,
 }
 
 fn foreign(
@@ -287,6 +299,9 @@ fn foreign(
         .map_err(&failed)?
         .unwrap_or_default();
 
+    made.parts = made.libraries.clone();
+    made.parts.extend(wrappers.iter().map(|(_, object)| object.clone()));
+
     let mut flags = vec!["-g0".to_owned()];
     if crate::cbuild::has_const_member(ws) {
         // As in `cbuild.rs`: a copy of a struct with a `const` member is no write of it.
@@ -309,7 +324,9 @@ fn foreign(
     flags.extend(cpp.defines.iter().map(|d| crate::toolchain::define(&cc, d)));
     if let Some(text) = &program.foreign {
         let text = format!("{}{text}", dz_c::prelude(ws));
-        made.object = Some(over_headers(dir, &cc, &flags, &text).map_err(failed)?);
+        let object = over_headers(dir, &cc, &flags, &text).map_err(failed)?;
+        made.parts.push(object.clone());
+        made.object = Some(object);
     }
     Ok(made)
 }

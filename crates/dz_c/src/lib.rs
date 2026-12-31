@@ -844,20 +844,18 @@ impl Lowered {
         &self.facts
     }
 
-    /// Everything lowered, by name, and what the program has around it: what a backend that
-    /// writes no C builds from (T-0343).
-    pub fn pieces(&self) -> &Pieces {
-        &self.fresh
-    }
-
-    /// See [`Lowered::pieces`].
-    pub fn program(&self) -> &ProgramText {
-        &self.program
-    }
-
-    /// Why the program cannot be built ([`Emitted::diagnostics`]).
-    pub fn diagnostics(&self) -> &dz_diag::Diagnostics {
-        &self.diagnostics
+    /// The program's pieces by name, with what `earlier`, the last build's, keeps of the modules
+    /// not lowered now, and what the program has around them: [`put_together`] with no files.
+    pub fn gathered(self, earlier: Option<Pieces>) -> Gathered {
+        Gathered {
+            pieces: merged(&self.fresh, &self.stems, earlier),
+            program: self.program,
+            diagnostics: self.diagnostics,
+            facts: self.facts,
+            reflects: self.reflects,
+            fresh: self.fresh,
+            type_readers: self.type_readers,
+        }
     }
 
     /// The program reads the type table, whose numbering is the whole program's.
@@ -945,6 +943,44 @@ impl Lowered {
     }
 }
 
+/// The pieces of the whole program: `fresh`, of the modules `stems`, and what `earlier` keeps of
+/// the others.
+fn merged(fresh: &Pieces, stems: &[String], earlier: Option<Pieces>) -> Pieces {
+    let Some(earlier) = earlier else { return fresh.clone() };
+    let only: HashSet<&str> = stems.iter().map(String::as_str).collect();
+    earlier.kept(&only).overlaid(fresh.clone())
+}
+
+/// The whole program as pieces, for a backend that writes no C (T-0343): [`Lowered::gathered`].
+pub struct Gathered {
+    pub pieces: Pieces,
+    pub program: ProgramText,
+    pub diagnostics: dz_diag::Diagnostics,
+    pub facts: Vec<(ModuleId, u64)>,
+    pub reflects: bool,
+    fresh: Pieces,
+    type_readers: HashSet<String>,
+}
+
+impl Gathered {
+    /// What the next build takes the pieces of the modules it does not lower from.
+    pub fn store(self) -> Store {
+        let rest = self.pieces.without(&self.fresh);
+        Store { rest: Some(rest), lowered: self.fresh, type_readers: self.type_readers }
+    }
+}
+
+/// The names `text` holds that may be a piece's, each as that piece is called.
+pub fn names_in(text: &str) -> impl Iterator<Item = &str> {
+    layout::names(text).map(types::written_with)
+}
+
+/// What the piece `word` names is called: [`FnPiece::words`] and [`Helper::words`] hold words as
+/// they are written.
+pub fn piece_of(word: &str) -> &str {
+    types::written_with(word)
+}
+
 /// The files put together from what `lowered` made and, when it lowered only some modules,
 /// what the last build's pieces, `earlier`, keep of the others (T-0349).
 pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -> Emitted {
@@ -967,14 +1003,10 @@ pub fn put_together(ws: &Workspace, lowered: Lowered, earlier: Option<Pieces>) -
     // They are closed under `kept` when what was lowered has the shape it had in them (the
     // same names, each naming the same pieces): `kept` then reaches what it did (T-0424).
     let mut closed = whole;
-    let merged = match earlier {
-        Some(earlier) => {
-            closed = layout::changed_texts(&earlier, &fresh, false).is_some();
-            let only: HashSet<&str> = stems.iter().map(String::as_str).collect();
-            earlier.kept(&only).overlaid(fresh.clone())
-        }
-        None => fresh.clone(),
-    };
+    if let Some(earlier) = &earlier {
+        closed = layout::changed_texts(earlier, &fresh, false).is_some();
+    }
+    let merged = merged(&fresh, &stems, earlier);
     // Where each piece lowered is in the files: what the next build splices its texts into.
     let track = fresh.names();
     let (mut files, sources, places) = pieces::assemble(ws, &order, &merged, &program, &track);

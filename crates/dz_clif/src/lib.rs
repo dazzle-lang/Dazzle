@@ -21,6 +21,7 @@ mod ast;
 mod data;
 mod emit;
 mod foreign;
+mod kept;
 mod lower;
 mod pp;
 mod program;
@@ -67,27 +68,44 @@ pub struct Object {
     pub foreign: Option<String>,
     /// The functions it calls and does not have, the wrappers over C++ among them.
     pub imports: Vec<String>,
-    /// How many functions were reached and compiled, and how much code they are.
+    /// How many functions were reached, how many of those are the last build's code, and how much
+    /// code they all are.
     pub functions: usize,
+    pub again: usize,
     pub code_bytes: usize,
+    /// The code to give the next build ([`Last`]), where one was given and this is another.
+    pub kept: Option<Vec<u8>>,
 }
 
-/// Compiles the program `lowered` is, which imports `headers`, for the machine this runs on.
+/// The code the last build left, to use again for what has not changed (`kept.rs`).
+pub struct Last<'a> {
+    /// What builds it: the code of another `dz`, or of other flags, is not used.
+    pub built_by: &'a str,
+    /// Empty where there is none.
+    pub code: &'a [u8],
+}
+
+/// Compiles the program of `pieces`, with `text` around them, which imports `headers`, for the
+/// machine this runs on.
 pub fn compile(
-    lowered: &dz_c::Lowered,
+    pieces: &dz_c::Pieces,
+    text: &dz_c::ProgramText,
     headers: &[&dz_cppimport::Header],
     optimize: bool,
+    last: Option<Last<'_>>,
 ) -> Result<Object, Refused> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err(Refused::new("a system other than Windows on x86-64"));
     }
-    let pieces = lowered.pieces();
-    let text = lowered.program();
     let header = dz_c::runtime_header();
     let work = move || -> Result<emit::Made, Refused> {
         let foreign = foreign::Foreign::new(headers);
         let prog = program::Program::new(pieces, text, header, foreign, cfg!(windows))?;
-        emit::program(prog, cfg!(windows), optimize)
+        let kept = last.map(|last| {
+            let keys = kept::Keys::new(pieces, text, &prog);
+            kept::Kept::new(format!("{} {optimize}", last.built_by), last.code, keys)
+        });
+        emit::program(prog, kept, cfg!(windows), optimize)
     };
     // Expressions are read and lowered by recursion, and one may be thousands of terms long
     // (T-0820).
@@ -104,6 +122,8 @@ pub fn compile(
         foreign: made.foreign,
         imports: made.imports,
         functions: made.functions,
+        again: made.again,
         code_bytes: made.code_bytes,
+        kept: made.kept,
     })
 }

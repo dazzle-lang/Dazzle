@@ -15,7 +15,7 @@ use cranelift_module::Module;
 use crate::abi::{self, Abi, Pass};
 use crate::ast::{Body, Expr, Init, Stmt, E};
 use crate::data::{self, Leaf};
-use crate::emit::Emit;
+use crate::emit::{Emit, Known};
 use crate::program::{Entity, Owner};
 use crate::token::{FastMap, Op, Sym};
 use crate::types::{Bits, FnTy, Kind, Ty};
@@ -345,13 +345,17 @@ impl Lower<'_, '_> {
 
     // --- calls
 
-    fn func_ref(&mut self, id: cranelift_module::FuncId) -> FuncRef {
+    fn func_ref(&mut self, known: &Known) -> FuncRef {
+        let id = known.id;
         if let Some(f) = self.funcs.get(&id.as_u32()) {
             return *f;
         }
-        let f = self.em.module.declare_func_in_func(id, self.b.func);
+        let func = &mut self.b.func;
+        let signature = func.import_signature(known.abi.signature.clone());
+        let name = ir::UserExternalName { namespace: 0, index: id.as_u32() };
+        let name = ir::ExternalName::user(func.declare_imported_user_function(name));
         // Everything is in the one program, near enough for a call to say how far.
-        self.b.func.dfg.ext_funcs[f].colocated = true;
+        let f = func.import_function(ir::ExtFuncData { name, signature, colocated: true });
         self.funcs.insert(id.as_u32(), f);
         f
     }
@@ -372,7 +376,7 @@ impl Lower<'_, '_> {
     fn call_named(&mut self, name: &str, args: &[Value]) -> R<Value> {
         let s = self.em.prog.names.sym(name);
         let f = self.em.func(s)?;
-        let r = self.func_ref(f.id);
+        let r = self.func_ref(&f);
         let i = self.b.ins().call(r, args);
         let v = self.b.inst_results(i).first().copied();
         Ok(v.unwrap_or_else(|| Value::from_u32(u32::MAX - 1)))
@@ -462,7 +466,7 @@ impl Lower<'_, '_> {
         }
         let inst = match (known.as_ref(), through) {
             (Some(k), _) => {
-                let r = self.func_ref(k.id);
+                let r = self.func_ref(k);
                 self.b.ins().call(r, &given)
             }
             (None, Some(p)) => {
@@ -941,7 +945,7 @@ impl Lower<'_, '_> {
             let made = owner == Owner::Macro;
             let place = self.em.prog.foreign_place(n, made);
             let f = self.em.func(place)?;
-            let r = self.func_ref(f.id);
+            let r = self.func_ref(&f);
             if !made {
                 let i = self.b.ins().call(r, &[]);
                 return Ok(Mem::ptr(self.b.inst_results(i)[0]));
@@ -1029,8 +1033,8 @@ impl Lower<'_, '_> {
                         let p = self.b.ins().symbol_value(types::I64, g);
                         return Ok((V::One(self.load(types::I64, Mem::ptr(p))), ty));
                     }
-                    let id = self.em.func(n)?.id;
-                    let r = self.func_ref(id);
+                    let known = self.em.func(n)?;
+                    let r = self.func_ref(&known);
                     return Ok((V::One(self.b.ins().func_addr(types::I64, r)), ty));
                 }
                 let (p, t) = self.place(e)?;

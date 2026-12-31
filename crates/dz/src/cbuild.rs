@@ -94,6 +94,46 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         eprintln!("{}", crate::web::NO_EMCC);
         return ExitCode::FAILURE;
     }
+    let backend = Backend {
+        name: "c".to_owned(),
+        build: &|analysis, c_dir, reusing, timings| {
+            build(
+                analysis,
+                c_dir,
+                dz_c::Mode::Program,
+                optimize_of(analysis),
+                args.compilers,
+                args.line_directives,
+                reusing,
+                timings,
+            )
+        },
+    };
+    cmd_with(&args, c_dir, &backend, web, is_library)
+}
+
+/// What a backend is to [`cmd_with`].
+pub(crate) struct Backend<'a> {
+    /// Its name, and whatever of its own decides what it makes.
+    pub name: String,
+    #[allow(clippy::type_complexity)]
+    pub build: &'a dyn Fn(
+        &crate::build::Analysis,
+        &Path,
+        Option<Reusing<'_>>,
+        &mut dz_driver::Timings,
+    ) -> Result<Built, ExitCode>,
+}
+
+/// `dz build` and `dz run` by `backend`, into `c_dir`: nothing at all where the last build still
+/// holds, else analysed and built, with what it leaves the next one, and then run.
+pub(crate) fn cmd_with(
+    args: &CArgs<'_>,
+    c_dir: PathBuf,
+    backend: &Backend<'_>,
+    web: bool,
+    is_library: bool,
+) -> ExitCode {
     // One `dz` at a time in the folder, from asking whether the last build still holds until
     // the program is there: a `dz run` beside an editor's build wrote the same C and the same
     // objects as it did (T-0851). Let go before the program runs, for as long as that takes.
@@ -159,8 +199,9 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let Compilers { cc, cxx } = args.compilers;
     let named = format!("{} {}", cc.unwrap_or(""), cxx.unwrap_or(""));
     let key = format!(
-        "{}backend c\n",
-        crate::fresh::key(args.entry, args.options, Some(&named), args.line_directives)
+        "{}backend {}\n",
+        crate::fresh::key(args.entry, args.options, Some(&named), args.line_directives),
+        backend.name
     );
     let started = Instant::now();
     let found = crate::fresh::check(&c_dir, &key)
@@ -219,16 +260,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let mut timings = analysis.timings.clone();
     let reusing =
         records.as_ref().map(|r| Reusing { records: r, verify: reuse_mode == Some(true) });
-    let built = build(
-        &analysis,
-        &c_dir,
-        dz_c::Mode::Program,
-        optimize_of(&analysis),
-        args.compilers,
-        args.line_directives,
-        reusing,
-        &mut timings,
-    );
+    let built = (backend.build)(&analysis, &c_dir, reusing, &mut timings);
     if let Ok(b) = &built {
         let started = Instant::now();
         let mut warnings = if analysis.diags.is_empty() {
@@ -1257,9 +1289,7 @@ pub fn write(
     reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
 ) -> Result<(dz_c::Emitted, Instant, Option<dz_flow::placement::Placements>), ExitCode> {
-    let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
-        (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir, &analysis.mono)
-    else {
+    let Some(ws) = &analysis.ws else {
         eprintln!("error: analysis did not finish");
         return Err(ExitCode::FAILURE);
     };
@@ -1280,44 +1310,7 @@ pub fn write(
         false => None,
     };
     let started = Instant::now();
-    // What the modules lowered are placed with: what analysis placed, unless it placed only
-    // some modules and one not placed is lowered too, when every body is placed (T-0291).
-    let full = std::cell::OnceCell::new();
-    let placements_for = |lower: Option<&HashSet<ModuleId>>| {
-        let placed = analysis.placements.as_ref()?;
-        match (&analysis.placed, lower) {
-            (None, _) => Some(placed),
-            (Some(only), Some(lower)) if lower.is_subset(only) && !placed.missed() => Some(placed),
-            (Some(_), _) => Some(full.get_or_init(|| dz_flow::placement::place(hir, table, res))),
-        }
-    };
-    let lower_with = |mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>| {
-        dz_c::lower(
-            ws,
-            res,
-            table,
-            hir,
-            mono,
-            &analysis.map,
-            &analysis.files,
-            line_directives,
-            optimize != Optimize::Debug,
-            // Generic instances copied into each file that calls them, as C++ templates are
-            // compiled in each: a shipping build's. A release build leaves them in their
-            // module's instances file, so an edit compiles only its own code again
-            // (`dz_c::copied_body` has the measurements).
-            optimize == Optimize::Shipping,
-            // Memory is placed as the C++ build places it: unless the root manifest says
-            // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
-            placements_for(lower).filter(|_| {
-                ws.module(ws.root).build.regions
-                    && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
-            }),
-            mode,
-            lower,
-            profile.as_deref(),
-        )
-    };
+    let lowerer = Lowerer::new(analysis, mode, optimize, line_directives, profile)?;
     // `std` is compiled into `dz` and has no files, so its `#line`s name copies in the cache,
     // which a debugger opens on stepping into `List::push` (spec §16.3); a project named by a
     // relative path has its sources named absolutely, so the C is the same however `dz` was
@@ -1349,56 +1342,14 @@ pub fn write(
         false => text.to_owned(),
     };
     let read = |name: &str| std::fs::read_to_string(c_dir.join(name)).ok();
-    // Only the modules analysis finished are lowered, around the others' recorded pieces;
-    // a kept module above one whose facts changed is lowered too, instantiated again for it,
-    // and a program that reads the type table is lowered whole (T-0349). An edit inside
-    // bodies puts only its texts into the last build's files (T-0424, `dz_c::layout`).
-    let mut lower: Option<HashSet<ModuleId>> =
-        analysis.finished.clone().filter(|_| reusing.is_some());
-    let mut again: Option<dz_mono::Mono> = None;
     // The files a splice changed, by index, renamed; in a build that verifies, what it would
     // have made, to compare with the files put together whole.
     let mut spliced: Option<Vec<(usize, String)>> = None;
     let mut check: Option<(dz_c::Emitted, Vec<(usize, String)>)> = None;
-    let mut out = loop {
-        let mono = again.as_ref().unwrap_or(mono);
-        let (Some(chosen), Some(r)) = (&lower, reusing) else {
-            break dz_c::put_together(ws, lower_with(mono, None), None);
-        };
-        let lowered = lower_with(mono, Some(chosen));
-        // Something these modules use only a kept module asks for: the same modules, with
-        // every module's instances (T-1141).
-        if mono.missed() {
-            if r.verify {
-                eprintln!("note: DZ_INCREMENTAL=verify: every module's instances were made");
-            }
-            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
-            continue;
-        }
-        // They write a body again that no change reached, and that was not placed: the same
-        // modules, with every body placed (T-1545). Once is enough, since that leaves none out.
-        if full.get().is_none() && analysis.placements.as_ref().is_some_and(|p| p.missed()) {
-            if r.verify {
-                eprintln!("note: DZ_INCREMENTAL=verify: every body was placed");
-            }
-            continue;
-        }
-        // `std`'s own pieces read none, so they are any program's (`std_pieces.rs`).
-        if lowered.reflects() && !r.records.keeps_only_std() {
-            lower = None;
-            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
-            continue;
-        }
-        let extra = r.records.facts_changed(ws, chosen, lowered.facts());
-        if !extra.is_empty() {
-            let mut more = chosen.clone();
-            more.extend(extra);
-            let mut instantiate = more.clone();
-            instantiate.insert(ws.prelude);
-            again = Some(dz_mono::monomorphize_only(res, table, hir, Some(&instantiate)));
-            lower = Some(more);
-            continue;
-        }
+    // An edit inside bodies puts only its texts into the last build's files (T-0424,
+    // `dz_c::layout`).
+    let (mut out, some) = lowerer.run(reusing, |lowered, reusing| {
+        let Some(r) = reusing else { return Some(dz_c::put_together(ws, lowered, None)) };
         if let (Some(layout), Some(earlier)) = (r.records.layout(), r.records.lowered_store()) {
             let changed_file = layout.files.iter().find(|f| !on_disk(c_dir, f));
             let attempt = match changed_file {
@@ -1412,7 +1363,7 @@ pub fn write(
             match attempt {
                 Ok((fast, changed)) if !r.verify => {
                     spliced = Some(changed);
-                    break fast;
+                    return Some(fast);
                 }
                 Ok(both) => check = Some(both),
                 // Said only where the edit corpus can read it: why the files are put together.
@@ -1423,20 +1374,14 @@ pub fn write(
             }
         }
         let Some(store) = r.records.store() else {
-            lower = None;
             check = None;
-            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
-            continue;
+            return None;
         };
-        break dz_c::put_together(ws, lowered, Some(store));
-    };
-    if let (Some(r), true, None) = (reusing, lower.is_some(), &spliced) {
+        Some(dz_c::put_together(ws, lowered, Some(store)))
+    });
+    if let (Some(r), true, None) = (reusing, some, &spliced) {
         if r.verify {
-            let whole = dz_c::put_together(
-                ws,
-                lower_with(&dz_mono::monomorphize_only(res, table, hir, None), None),
-                None,
-            );
+            let whole = dz_c::put_together(ws, lowerer.whole(), None);
             let differing: Vec<&str> = whole
                 .files
                 .iter()
@@ -1600,7 +1545,180 @@ pub fn write(
         dz_diag::emit_to_stderr(&analysis.map, &out.diagnostics);
         return Err(crate::failure(&out.diagnostics));
     }
-    Ok((out, started, full.into_inner()))
+    Ok((out, started, lowerer.full.into_inner()))
+}
+
+/// Lowers an analysed program for either backend: all of it, or with the last build's records only
+/// what an edit reaches (T-0349).
+pub(crate) struct Lowerer<'a> {
+    analysis: &'a crate::build::Analysis,
+    ws: &'a dz_project::Workspace,
+    res: &'a dz_resolve::Resolution,
+    table: &'a dz_check::TypeTable,
+    hir: &'a dz_hir::Hir,
+    mono: &'a dz_mono::Mono,
+    mode: dz_c::Mode,
+    optimize: Optimize,
+    line_directives: bool,
+    /// Where a profiled program writes its report.
+    profile: Option<String>,
+    /// Every body placed, where what analysis placed was not enough ([`Built::placements`]).
+    pub full: std::cell::OnceCell<dz_flow::placement::Placements>,
+}
+
+impl<'a> Lowerer<'a> {
+    pub fn new(
+        analysis: &'a crate::build::Analysis,
+        mode: dz_c::Mode,
+        optimize: Optimize,
+        line_directives: bool,
+        profile: Option<String>,
+    ) -> Result<Lowerer<'a>, ExitCode> {
+        let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
+            (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir, &analysis.mono)
+        else {
+            eprintln!("error: analysis did not finish");
+            return Err(ExitCode::FAILURE);
+        };
+        let full = std::cell::OnceCell::new();
+        Ok(Lowerer {
+            analysis,
+            ws,
+            res,
+            table,
+            hir,
+            mono,
+            mode,
+            optimize,
+            line_directives,
+            profile,
+            full,
+        })
+    }
+
+    /// What the modules lowered are placed with: what analysis placed, unless it placed only
+    /// some modules and one not placed is lowered too, when every body is placed (T-0291).
+    fn placements(
+        &self,
+        lower: Option<&HashSet<ModuleId>>,
+    ) -> Option<&dz_flow::placement::Placements> {
+        let placed = self.analysis.placements.as_ref()?;
+        match (&self.analysis.placed, lower) {
+            (None, _) => Some(placed),
+            (Some(only), Some(lower)) if lower.is_subset(only) && !placed.missed() => Some(placed),
+            (Some(_), _) => Some(
+                self.full.get_or_init(|| dz_flow::placement::place(self.hir, self.table, self.res)),
+            ),
+        }
+    }
+
+    fn with(&self, mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>) -> dz_c::Lowered {
+        dz_c::lower(
+            self.ws,
+            self.res,
+            self.table,
+            self.hir,
+            mono,
+            &self.analysis.map,
+            &self.analysis.files,
+            self.line_directives,
+            self.optimize != Optimize::Debug,
+            // Generic instances copied into each file that calls them, as C++ templates are
+            // compiled in each: a shipping build's. A release build leaves them in their
+            // module's instances file, so an edit compiles only its own code again
+            // (`dz_c::copied_body` has the measurements).
+            self.optimize == Optimize::Shipping,
+            // Memory is placed as the C++ build places it: unless the root manifest says
+            // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
+            self.placements(lower).filter(|_| {
+                self.ws.module(self.ws.root).build.regions
+                    && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
+            }),
+            self.mode,
+            lower,
+            self.profile.as_deref(),
+        )
+    }
+
+    fn every_instance(&self) -> dz_mono::Mono {
+        dz_mono::monomorphize_only(self.res, self.table, self.hir, None)
+    }
+
+    /// The whole program lowered, whatever analysis finished: what a build that verifies compares.
+    pub fn whole(&self) -> dz_c::Lowered {
+        self.with(&self.every_instance(), None)
+    }
+
+    /// Lowers what this build must and gives what `finish` makes of it, and whether that was only
+    /// some modules. `finish` is then given the records to take the others from, and may give
+    /// none where it cannot, when the whole program is lowered.
+    ///
+    /// Only the modules analysis finished are lowered; a kept module above one whose facts changed
+    /// is lowered too, instantiated again for it, and a program that reads the type table is
+    /// lowered whole (T-0349).
+    pub fn run<T>(
+        &self,
+        reusing: Option<Reusing<'_>>,
+        mut finish: impl FnMut(dz_c::Lowered, Option<Reusing<'_>>) -> Option<T>,
+    ) -> (T, bool) {
+        let mut lower: Option<HashSet<ModuleId>> =
+            self.analysis.finished.clone().filter(|_| reusing.is_some());
+        let mut again: Option<dz_mono::Mono> = None;
+        loop {
+            let mono = again.as_ref().unwrap_or(self.mono);
+            let (Some(chosen), Some(r)) = (&lower, reusing) else {
+                let made = finish(self.with(mono, None), None);
+                return (made.expect("a whole program needs no records"), false);
+            };
+            let lowered = self.with(mono, Some(chosen));
+            // Something these modules use only a kept module asks for: the same modules, with
+            // every module's instances (T-1141).
+            if mono.missed() {
+                if r.verify {
+                    eprintln!("note: DZ_INCREMENTAL=verify: every module's instances were made");
+                }
+                again = Some(self.every_instance());
+                continue;
+            }
+            // They write a body again that no change reached, and that was not placed: the same
+            // modules, with every body placed (T-1545). Once is enough, since that leaves none
+            // out.
+            if self.full.get().is_none()
+                && self.analysis.placements.as_ref().is_some_and(|p| p.missed())
+            {
+                if r.verify {
+                    eprintln!("note: DZ_INCREMENTAL=verify: every body was placed");
+                }
+                continue;
+            }
+            // `std`'s own pieces read none, so they are any program's (`std_pieces.rs`).
+            if lowered.reflects() && !r.records.keeps_only_std() {
+                lower = None;
+                again = Some(self.every_instance());
+                continue;
+            }
+            let extra = r.records.facts_changed(self.ws, chosen, lowered.facts());
+            if !extra.is_empty() {
+                let mut more = chosen.clone();
+                more.extend(extra);
+                let mut instantiate = more.clone();
+                instantiate.insert(self.ws.prelude);
+                again = Some(dz_mono::monomorphize_only(
+                    self.res,
+                    self.table,
+                    self.hir,
+                    Some(&instantiate),
+                ));
+                lower = Some(more);
+                continue;
+            }
+            if let Some(made) = finish(lowered, reusing) {
+                return (made, true);
+            }
+            lower = None;
+            again = Some(self.every_instance());
+        }
+    }
 }
 
 /// Whether a file is on disk as a layout recorded it, by its size and modification time.

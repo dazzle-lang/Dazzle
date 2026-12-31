@@ -1,6 +1,8 @@
 //! Everything reached from what the runtime calls, compiled into one object. Functions are
-//! lowered one after another, as each may ask for more, and compiled on the other cores.
+//! lowered one after another, as each may ask for more, and compiled on the other cores; one the
+//! last build left the code of is neither (`kept.rs`).
 
+use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -20,6 +22,7 @@ use target_lexicon::{BinaryFormat, Triple};
 use crate::abi::{self, Abi};
 use crate::ast::{Body, Expr};
 use crate::data::{self, Const, Leaf, Target};
+use crate::kept::{Ask, Asked, Code, Kept};
 use crate::lower;
 use crate::program::{Entity, Global, Program};
 use crate::read::Reader;
@@ -46,8 +49,10 @@ pub struct Emit<'p> {
     pub module: ObjectModule,
     pub conv: CallConv,
     funcs: FastMap<Sym, Known>,
+    /// The number of each function asked for, those whose types nothing has asked for too.
+    ids: FastMap<Sym, FuncId>,
     data: FastMap<Sym, DataId>,
-    texts: FastMap<u32, DataId>,
+    texts: FastMap<Rc<[u8]>, DataId>,
     /// Asked for and not yet made.
     todo: Vec<Sym>,
     todo_data: Vec<Sym>,
@@ -55,6 +60,11 @@ pub struct Emit<'p> {
     threads: FastMap<Sym, u64>,
     thread_size: u64,
     thread_order: Vec<Sym>,
+    kept: Option<Kept<'p>>,
+    /// What the function being lowered has asked for, while one that may be kept is.
+    asked: Option<Vec<Asked>>,
+    /// The functions whose code is the last build's.
+    again: Vec<Code<'p>>,
 }
 
 fn backend(e: impl std::fmt::Display) -> Refused {
@@ -90,23 +100,22 @@ fn target(optimize: bool) -> Result<OwnedTargetIsa, Refused> {
     isa.finish(settings::Flags::new(flags)).map_err(backend)
 }
 
-/// A function's code, ready for the object.
-struct Code {
-    id: FuncId,
-    align: u64,
-    bytes: Vec<u8>,
-    relocs: Vec<ModuleReloc>,
-}
-
 pub struct Made {
     pub object: Vec<u8>,
     pub foreign: Option<String>,
     pub imports: Vec<String>,
     pub functions: usize,
+    pub again: usize,
     pub code_bytes: usize,
+    pub kept: Option<Vec<u8>>,
 }
 
-pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made, Refused> {
+pub fn program<'p>(
+    prog: Program<'p>,
+    kept: Option<Kept<'p>>,
+    windows: bool,
+    optimize: bool,
+) -> Result<Made, Refused> {
     let isa = target(optimize)?;
     let builder =
         ObjectBuilder::new(isa.clone(), "dazzle", cranelift_module::default_libcall_names())
@@ -116,6 +125,7 @@ pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made,
         module: ObjectModule::new(builder),
         conv: lower::convention(windows),
         funcs: FastMap::default(),
+        ids: FastMap::default(),
         data: FastMap::default(),
         texts: FastMap::default(),
         todo: Vec::new(),
@@ -123,6 +133,9 @@ pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made,
         threads: FastMap::default(),
         thread_size: 0,
         thread_order: Vec::new(),
+        kept,
+        asked: None,
+        again: Vec::new(),
     };
     for r in ROOTS {
         let s = em.prog.names.sym(r);
@@ -138,7 +151,7 @@ pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made,
             .map(|_| {
                 let (take, isa) = (take.clone(), isa.clone());
                 scope.spawn(move || {
-                    let mut made: Vec<Result<Code, Refused>> = Vec::new();
+                    let mut made: Vec<Result<Code<'static>, Refused>> = Vec::new();
                     let mut ctx = Context::new();
                     loop {
                         let next = take.lock().map(|t| t.recv());
@@ -158,7 +171,9 @@ pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made,
         }
         lowered.map(|()| codes)
     })?;
-    let mut codes = codes.into_iter().collect::<Result<Vec<_>, _>>()?;
+    let mut codes: Vec<Code<'p>> = codes.into_iter().collect::<Result<_, _>>()?;
+    let again = em.again.len();
+    codes.append(&mut em.again);
     // The same object for the same program, whichever core was first.
     codes.sort_unstable_by_key(|c| c.id.as_u32());
     let mut code_bytes = 0;
@@ -166,6 +181,7 @@ pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made,
         code_bytes += c.bytes.len();
         em.module.define_function_bytes(c.id, c.align, &c.bytes, &c.relocs).map_err(backend)?;
     }
+    let kept = em.kept.as_ref().and_then(|k| k.write(&codes, &em.prog.names));
     let foreign = em.prog.foreign.source();
     let made = em.module.declarations().get_functions();
     let mut imports: Vec<String> = made
@@ -178,7 +194,7 @@ pub fn program(prog: Program<'_>, windows: bool, optimize: bool) -> Result<Made,
         unwinding(&mut product, &codes)?;
     }
     let object = product.emit().map_err(backend)?;
-    Ok(Made { object, foreign, imports, functions: codes.len(), code_bytes })
+    Ok(Made { object, foreign, imports, functions: codes.len(), again, code_bytes, kept })
 }
 
 /// How every function here begins, as `preserve_frame_pointers` has it: `push rbp; mov rbp, rsp`.
@@ -191,7 +207,7 @@ const UNWIND: &[u8] = &[1, 4, 2, 5, 4, 3, 1, 5 << 4];
 /// `.pdata`: Windows calls the runtime's handler of a stack overflow (T-0393) only once it has
 /// walked the stack to its end, and it walks by these. The registers a function saves are left
 /// out: nothing is ever resumed at the end of such a walk.
-fn unwinding(p: &mut ObjectProduct, codes: &[Code]) -> Result<(), Refused> {
+fn unwinding(p: &mut ObjectProduct, codes: &[Code<'_>]) -> Result<(), Refused> {
     // TCC's linker reads this one as an offset from the start of the program.
     const FROM_IMAGE: RelocationFlags = RelocationFlags::Elf { r_type: elf::R_X86_64_RELATIVE };
     let o = &mut p.object;
@@ -212,7 +228,7 @@ fn unwinding(p: &mut ObjectProduct, codes: &[Code]) -> Result<(), Refused> {
     Ok(())
 }
 
-fn compile(ctx: &mut Context, id: FuncId, isa: &OwnedTargetIsa) -> Result<Code, Refused> {
+fn compile(ctx: &mut Context, id: FuncId, isa: &OwnedTargetIsa) -> Result<Code<'static>, Refused> {
     if let Err(e) = ctx.compile(&**isa, &mut ControlPlane::default()) {
         return Err(backend(format!("{:?}", e.inner)));
     }
@@ -222,12 +238,12 @@ fn compile(ctx: &mut Context, id: FuncId, isa: &OwnedTargetIsa) -> Result<Code, 
     Ok(Code {
         id,
         align: u64::from(code.buffer.alignment),
-        bytes: code.buffer.data().to_vec(),
+        bytes: Cow::Owned(code.buffer.data().to_vec()),
         relocs: relocs.collect(),
     })
 }
 
-impl Emit<'_> {
+impl<'p> Emit<'p> {
     fn lower_all(&mut self, send: &mpsc::Sender<(FuncId, ir::Function)>) -> Result<(), Refused> {
         let mut ctx = FunctionBuilderContext::new();
         loop {
@@ -235,7 +251,9 @@ impl Emit<'_> {
                 let name = self.prog.names.name(s).clone();
                 let func = self.function(s, &mut ctx).map_err(|r| r.within(&name))?;
                 // A compiler thread that stopped says why when it is joined.
-                let _ = send.send(func);
+                if let Some(func) = func {
+                    let _ = send.send(func);
+                }
             } else if let Some(s) = self.todo_data.pop() {
                 let name = self.prog.names.name(s).clone();
                 self.define(s).map_err(|r| r.within(&name))?;
@@ -251,11 +269,54 @@ impl Emit<'_> {
         Err(Refused::new("a thread's static that starts as a function's address"))
     }
 
+    /// The last build's code for the function `s`, whose key is `key`, where that is still what
+    /// lowering it would make. What it asked for is asked for again, in its order.
+    fn last(&mut self, s: Sym, key: u64) -> Result<Option<Code<'p>>, Refused> {
+        let Some(kept) = &mut self.kept else { return Ok(None) };
+        let Some(was) = kept.has(self.prog.names.name(s), key) else { return Ok(None) };
+        let Some(asks) = kept.asked(was, &mut self.prog.names) else { return Ok(None) };
+        let mut asked = Vec::with_capacity(asks.len());
+        for a in asks {
+            asked.push(match a {
+                Ask::Func(s) => {
+                    let Ok(has_body) = self.prog.has_body(s) else { return Ok(None) };
+                    Asked::Func(s, self.declared(s, has_body)?)
+                }
+                // A static of the function's own is there only once the function is read.
+                Ask::Global(s) => match self.prog.entity(s) {
+                    Ok(Entity::Global(_)) => Asked::Global(s, self.global_of(s)?),
+                    _ => return Ok(None),
+                },
+                Ask::Text(bytes) => {
+                    let bytes: Rc<[u8]> = bytes.into();
+                    Asked::Text(bytes.clone(), self.literal(bytes)?)
+                }
+                Ask::Thread(s, at) => {
+                    let Ok(Entity::Global(g)) = self.prog.entity(s) else { return Ok(None) };
+                    if self.thread_place(s, &g)? != at {
+                        return Ok(None);
+                    }
+                    Asked::Thread(s, at)
+                }
+            });
+        }
+        let id = self.declared(s, true)?;
+        Ok(self.kept.as_mut().and_then(|k| k.code(was, (s, id, key), asked)))
+    }
+
+    /// Lowers the function `s`, unless the last build's code for it holds.
     fn function(
         &mut self,
         s: Sym,
         ctx: &mut FunctionBuilderContext,
-    ) -> Result<(FuncId, ir::Function), Refused> {
+    ) -> Result<Option<(FuncId, ir::Function)>, Refused> {
+        let key = self.kept.as_ref().and_then(|k| k.key(self.prog.names.name(s)));
+        if let Some(key) = key {
+            if let Some(code) = self.last(s, key)? {
+                self.again.push(code);
+                return Ok(None);
+            }
+        }
         let known = self.func(s)?;
         let Entity::Func(f) = self.prog.entity(s)? else { return Err(Refused::new("no body")) };
         let Some((toks, at, params)) = &f.body else { return Err(Refused::new("no body")) };
@@ -264,15 +325,56 @@ impl Emit<'_> {
             ir::UserFuncName::user(0, known.id.as_u32()),
             ir::Signature::new(self.conv),
         );
+        self.asked = key.map(|_| Vec::new());
         lower::lower(self, &mut func, ctx, &body, &f.ty)?;
+        if let (Some(kept), Some(key), Some(asked)) = (&mut self.kept, key, self.asked.take()) {
+            kept.lowered((s, known.id, key), asked);
+        }
         if std::env::var_os("DZ_CLIF_DUMP").is_some() {
             eprintln!("; {}\n{func}", self.prog.names.name(s));
         }
-        Ok((known.id, func))
+        Ok(Some((known.id, func)))
+    }
+
+    /// Notes something the function being lowered asks for, the first time it does.
+    fn ask(&mut self, a: Asked) {
+        if let Some(asked) = &mut self.asked {
+            if !asked.iter().any(|b| a.is(b)) {
+                asked.push(a);
+            }
+        }
+    }
+
+    /// The number of the function `s`, which is made if it is the program's. Its types are not
+    /// said: the module compares what each function is declared with, and what is used again was
+    /// never read.
+    fn declared(&mut self, s: Sym, has_body: bool) -> Result<FuncId, Refused> {
+        if let Some(id) = self.ids.get(&s) {
+            return Ok(*id);
+        }
+        let name = self.prog.names.name(s);
+        let linkage = match has_body {
+            false => Linkage::Import,
+            true if ROOTS.contains(&&**name) => Linkage::Export,
+            true => Linkage::Local,
+        };
+        let untold = ir::Signature::new(self.conv);
+        let id = self.module.declare_function(name, linkage, &untold).map_err(backend)?;
+        self.ids.insert(s, id);
+        if has_body {
+            self.todo.push(s);
+        }
+        Ok(id)
     }
 
     /// The function `s`, made if it is the program's.
     pub fn func(&mut self, s: Sym) -> Result<Known, Refused> {
+        let known = self.known(s)?;
+        self.ask(Asked::Func(s, known.id));
+        Ok(known)
+    }
+
+    fn known(&mut self, s: Sym) -> Result<Known, Refused> {
         if let Some(k) = self.funcs.get(&s) {
             return Ok(k.clone());
         }
@@ -281,27 +383,26 @@ impl Emit<'_> {
             return Err(Refused::new(format!("`{name}` as a function")));
         };
         let abi = Rc::new(abi::of(&mut self.prog, &f.ty, self.conv)?);
-        let linkage = match f.body {
-            None => Linkage::Import,
-            Some(_) if ROOTS.contains(&&*name) => Linkage::Export,
-            Some(_) => Linkage::Local,
-        };
-        let id = self.module.declare_function(&name, linkage, &abi.signature).map_err(backend)?;
+        let id = self.declared(s, f.body.is_some())?;
         let known = Known { id, ty: f.ty.clone(), abi, noreturn: f.noreturn };
         self.funcs.insert(s, known.clone());
-        if f.body.is_some() {
-            self.todo.push(s);
-        }
         Ok(known)
     }
 
     /// The pointer to the header's function `s` that the C file beside the program has.
     pub fn foreign(&mut self, s: Sym) -> Result<DataId, Refused> {
+        self.ask(Asked::Other);
         let name = self.prog.foreign_pointer(s);
         self.module.declare_data(&name, Linkage::Import, false, false).map_err(backend)
     }
 
     pub fn global(&mut self, s: Sym) -> Result<DataId, Refused> {
+        let id = self.global_of(s)?;
+        self.ask(Asked::Global(s, id));
+        Ok(id)
+    }
+
+    fn global_of(&mut self, s: Sym) -> Result<DataId, Refused> {
         if let Some(d) = self.data.get(&s) {
             return Ok(*d);
         }
@@ -320,21 +421,35 @@ impl Emit<'_> {
 
     /// A string literal's bytes, and the zero after them.
     pub fn text(&mut self, n: u32) -> Result<DataId, Refused> {
-        if let Some(d) = self.texts.get(&n) {
+        let text = self.prog.names.texts[n as usize].clone();
+        let id = self.literal(text.clone())?;
+        self.ask(Asked::Text(text, id));
+        Ok(id)
+    }
+
+    /// Those of `text`, once for all that are the same.
+    fn literal(&mut self, text: Rc<[u8]>) -> Result<DataId, Refused> {
+        if let Some(d) = self.texts.get(&text) {
             return Ok(*d);
         }
-        let mut bytes = self.prog.names.texts[n as usize].to_vec();
+        let mut bytes = text.to_vec();
         bytes.push(0);
         let id = self.module.declare_anonymous_data(false, false).map_err(backend)?;
         let mut d = DataDescription::new();
         d.define(bytes.into());
         self.module.define_data(id, &d).map_err(backend)?;
-        self.texts.insert(n, id);
+        self.texts.insert(text, id);
         Ok(id)
     }
 
     /// Where the static `s` of a thread's own is among the thread's.
     pub fn thread_local(&mut self, s: Sym, g: &Global) -> Result<u64, Refused> {
+        let at = self.thread_place(s, g)?;
+        self.ask(Asked::Thread(s, at));
+        Ok(at)
+    }
+
+    fn thread_place(&mut self, s: Sym, g: &Global) -> Result<u64, Refused> {
         if let Some(at) = self.threads.get(&s) {
             return Ok(*at);
         }

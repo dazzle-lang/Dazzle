@@ -56,6 +56,11 @@ impl Names {
         s
     }
 
+    /// The number of `name`, if anything has said it.
+    pub fn find(&self, name: &str) -> Option<Sym> {
+        self.numbers.get(name).copied()
+    }
+
     pub fn name(&self, s: Sym) -> &Rc<str> {
         &self.names[s as usize]
     }

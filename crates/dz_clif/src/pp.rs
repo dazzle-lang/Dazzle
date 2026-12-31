@@ -29,6 +29,10 @@ fn is(t: Option<&Token>, p: P) -> bool {
 }
 
 impl Macros {
+    pub fn has(&self, name: Sym) -> bool {
+        self.all.contains_key(&name)
+    }
+
     /// `text`'s tokens with its directives obeyed and its macros expanded.
     pub fn read(&mut self, text: &str, names: &mut Names) -> Result<Rc<[Token]>, Refused> {
         let mut toks = Vec::with_capacity(text.len() / 4);

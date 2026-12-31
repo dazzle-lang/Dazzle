@@ -68,6 +68,8 @@ pub struct Program<'p> {
     pieces: &'p Pieces,
     pub foreign: Foreign<'p>,
     pub windows: bool,
+    /// What the runtime's header and the C library declare, the same in every program.
+    runtime: FastMap<Sym, Entity>,
 }
 
 /// What the macros of the runtime's header that ask the C compiler something are here: this
@@ -139,6 +141,9 @@ void* dz_clif_thread(void);
 dz_trace_frame** dz_clif_trace(void);
 ";
 
+/// How the line before a function begins that says what a trace calls it.
+pub const SITE: &str = "static const dz_trace_site ";
+
 /// The functions of `<math.h>` the output calls, each for `double` and, with an `f`, `float`:
 /// `rt.c`'s `dz_clif_<name>`, as some C libraries define some of them only in their headers.
 pub const MATH_1: &[&str] = &[
@@ -174,6 +179,7 @@ impl<'p> Program<'p> {
             pieces,
             foreign,
             windows,
+            runtime: FastMap::default(),
         };
         let ints = [
             ("int8_t", Ty::I8),
@@ -208,10 +214,63 @@ impl<'p> Program<'p> {
             }
         }
         p.unit(&math)?;
+        p.runtime = p.entities.clone();
         for part in [&text.globals, &text.type_table, &text.tail] {
             p.unit(part)?;
         }
         Ok(p)
+    }
+
+    /// What the program's own text around the pieces defines, once that is read: a function the
+    /// runtime only declares, and calls, too.
+    pub fn own(&self) -> impl Iterator<Item = Sym> + '_ {
+        self.entities.keys().copied().filter(|s| !self.is_runtime(*s))
+    }
+
+    /// What the runtime's header and the C library declare that the program does not define.
+    pub fn runtime(&self) -> impl Iterator<Item = Sym> + '_ {
+        self.runtime.keys().copied().filter(|s| self.is_runtime(*s))
+    }
+
+    fn is_runtime(&self, s: Sym) -> bool {
+        match (self.entities.get(&s), self.runtime.get(&s)) {
+            (Some(Entity::Func(a)), Some(Entity::Func(b))) => Rc::ptr_eq(a, b),
+            (Some(Entity::Global(a)), Some(Entity::Global(b))) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// The names a C header's declarations are asked for by, once what is around the pieces is
+    /// read: what has been declared by then is never the header's, but for a constant.
+    pub fn foreign_names(&self) -> FastMap<&'p str, ()> {
+        let found = |n: &str| self.names.find(n);
+        // One that is a macro here is replaced before anything asks what it is.
+        let ours = |n: &str| found(n).is_some_and(|s| self.macros.has(s));
+        let types = self.foreign.type_names().filter(|n| {
+            found(n).is_none_or(|s| {
+                !crate::read::is_keyword(s)
+                    && !self.typedefs.contains_key(&s)
+                    && !self.tags.contains_key(&s)
+            })
+        });
+        let values = self.foreign.value_names().filter(|(n, constant)| {
+            *constant || found(n).is_none_or(|s| !self.entities.contains_key(&s))
+        });
+        types.chain(values.map(|(n, _)| n)).filter(|n| !ours(n)).map(|n| (n, ())).collect()
+    }
+
+    /// Whether the function `s` is the program's to compile, without reading one of the pieces.
+    pub fn has_body(&mut self, s: Sym) -> Result<bool, Refused> {
+        if !self.entities.contains_key(&s) {
+            let name = self.names.name(s);
+            let helper = |h: &dz_c::Helper| h.def.contains('{');
+            if self.pieces.fns.contains_key(&**name)
+                || self.pieces.helpers.get(&**name).is_some_and(helper)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(matches!(self.entity(s)?, Entity::Func(f) if f.body.is_some()))
     }
 
     /// Reads a text of declarations and definitions, keeping each by its name.
@@ -314,6 +373,13 @@ impl<'p> Program<'p> {
         self.called.get(&s).copied().unwrap_or(s)
     }
 
+    /// The line with what a trace says of the function `name`, written before it.
+    fn site(&self, name: &str) -> Option<&'p str> {
+        let p = self.pieces;
+        let def = p.fns.get(name).map(|f| &f.def).or(p.helpers.get(name).map(|h| &h.def))?;
+        def.lines().next().filter(|l| l.starts_with(SITE))
+    }
+
     /// The function or global a name is.
     pub fn entity(&mut self, s: Sym) -> Result<Entity, Refused> {
         if let Some(e) = self.entities.get(&s) {
@@ -340,6 +406,8 @@ impl<'p> Program<'p> {
             if let Some(t) = self.type_name(of)? {
                 self.complete(t)?;
             }
+        } else if let Some(site) = name.strip_prefix("dz_ts_").and_then(|of| self.site(of)) {
+            self.unit(site)?;
         } else {
             self.foreign_entity(s)?;
         }

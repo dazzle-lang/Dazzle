@@ -87,6 +87,16 @@ impl<'p> Foreign<'p> {
         }
     }
 
+    /// Every type's name.
+    pub fn type_names(&self) -> impl Iterator<Item = &'p str> + '_ {
+        self.types.keys().chain(self.bare.keys()).chain(self.casts.keys()).copied()
+    }
+
+    /// Every function's, variable's and constant's, and whether it is a constant.
+    pub fn value_names(&self) -> impl Iterator<Item = (&'p str, bool)> + '_ {
+        self.values.iter().map(|(n, d)| (*n, matches!(d.kind, DeclKind::Const { .. })))
+    }
+
     /// The C file that says where what the program uses is, to be compiled after the headers it
     /// includes. None for a program that uses nothing of C's.
     pub fn source(&self) -> Option<String> {

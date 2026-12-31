@@ -47,6 +47,10 @@ pub fn keywords(names: &mut Names) {
     }
 }
 
+pub fn is_keyword(s: Sym) -> bool {
+    s < kw::Last
+}
+
 #[derive(Clone, Copy)]
 enum Named {
     Local(u32),

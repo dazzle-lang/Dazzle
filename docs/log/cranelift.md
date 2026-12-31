@@ -56,3 +56,19 @@ imported. A name met only there is a type nothing looks inside.
 
 The programs' output matched at the first run. Images are what was compared for the rest: raylib's window and a
 seeded ray tracer, the same bytes through both backends.
+
+## An edit makes again only what it changed (T-1062; 2026-12-31)
+
+**The slow part was not the one expected.** The plan was to keep Cranelift's output; but its eight threads waited on the one
+that reads the pieces' C and lowers it, 235 ms of 254. What is kept is therefore found before a function is read, by a
+hash of its text and of what its words name.
+
+**The object stays a clean build's, byte for byte**, as each kept function asks again for what it names, in the order it
+did. That is what makes it testable: any difference is a mistake, wherever it is.
+
+**The first version was slower than none.** The list of what the function being lowered asks for was also written while
+kept ones were put in and tables were made, never emptied, and searched at each: 416 ms. Only a function being lowered has
+one now.
+
+**Two rules were too kind**, and random edits found both within minutes: a name not known to be the program's was taken for the
+runtime's. It is the other way about now. The task has the two edits.

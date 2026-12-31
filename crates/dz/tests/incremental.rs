@@ -43,6 +43,8 @@ enum Edit {
 #[derive(Clone, Copy)]
 enum Backend<'a> {
     C(&'a str),
+    #[cfg(all(feature = "cranelift", windows))]
+    Cranelift,
 }
 
 impl Backend<'_> {
@@ -50,13 +52,22 @@ impl Backend<'_> {
     fn dir(self) -> &'static str {
         match self {
             Backend::C(_) => "c",
+            #[cfg(all(feature = "cranelift", windows))]
+            Backend::Cranelift => "clif",
         }
     }
 
     fn language(self) -> &'static str {
         match self {
             Backend::C(_) => "C",
+            #[cfg(all(feature = "cranelift", windows))]
+            Backend::Cranelift => "machine code",
         }
+    }
+
+    /// Whether it writes C, where a build says which of its files an edit changed.
+    fn writes_c(self) -> bool {
+        matches!(self, Backend::C(_))
     }
 }
 
@@ -84,6 +95,20 @@ struct Scenario {
     /// Whether the build of `edit` puts only its texts into the files, as verify mode says;
     /// `None` where either is right.
     fast: Option<bool>,
+}
+
+impl Scenario {
+    fn edits(&self) -> impl Iterator<Item = &Edit> {
+        self.setup.iter().chain(self.warm).chain(self.edit)
+    }
+}
+
+impl Edit {
+    fn path(&self) -> &'static str {
+        match self {
+            Edit::Replace(path, ..) | Edit::AddModule(path) | Edit::Remove(path) => path,
+        }
+    }
 }
 
 /// One edit after a whole build, which never puts only texts in: no layout is written by a
@@ -570,6 +595,28 @@ const SCENARIOS: &[Scenario] = &[
         )],
         ..ONE_EDIT
     },
+    // One type more for the program to reflect on: its table is longer, and so is what the
+    // function that reads it allows (T-1062).
+    Scenario {
+        name: "reflected_type_added",
+        project: Run("reflect"),
+        setup: &[],
+        edit: &[Replace(
+            "src/main.dz",
+            "    pub agility:  f32 = 0 `json:\"agi\"`\n",
+            "    pub agility:  f32 = 0 `json:\"agi\"`\n    pub luck:     u16 = 2\n",
+        )],
+        ..ONE_EDIT
+    },
+    // A line added above a closure, whose function is written in the text of the one it is in
+    // (T-1062).
+    Scenario {
+        name: "line_above_a_closure",
+        project: Run("case_of_a_blocks_constant"),
+        setup: &[],
+        edit: &[Replace("src/main.dz", "fn nested(", "// moved\nfn nested(")],
+        ..ONE_EDIT
+    },
     // An edit of a program whose library keeps instances only it asks for: a field left to
     // its default, a base's, a payload's, and methods a type inherits from its trait (T-1141).
     Scenario {
@@ -698,6 +745,8 @@ fn dz_cmd(
     cmd.arg(stage).arg(project);
     match backend {
         Backend::C(cc) => cmd.args(["--backend", "c", "--cc", cc]),
+        #[cfg(all(feature = "cranelift", windows))]
+        Backend::Cranelift => cmd.args(["--backend", "cranelift"]).env_remove("DZ_CLIF_FLAGS"),
     };
     cmd.env("DZ_INCREMENTAL", incremental)
         .env_remove("DZ_CXXFLAGS")
@@ -708,8 +757,14 @@ fn dz_cmd(
 }
 
 /// The sources in `build/c`, by their paths there, with the project's own path replaced:
-/// not what its `obj` and `bin` hold.
+/// not what its `obj` and `bin` hold. Of a build that writes no C, the program's object, a
+/// character for each byte.
 fn generated(project: &Path, backend: Backend) -> BTreeMap<String, String> {
+    if !backend.writes_c() {
+        let object = project.join("build").join(backend.dir()).join("obj/program.o");
+        let Ok(bytes) = std::fs::read(object) else { return BTreeMap::new() };
+        return BTreeMap::from([("program.o".into(), bytes.into_iter().map(char::from).collect())]);
+    }
     // Every spelling a path can take in the output: as given, through links resolved
     // (macOS's temporary directory), and with forward slashes (Windows). Longest first, so
     // a shorter spelling never replaces part of a longer one.
@@ -812,7 +867,7 @@ fn verify(
     let again = dz_cmd("run", &inc, backend, "verify");
     // Verify mode says when it put only the edit's texts in, and that they agreed.
     let spliced = String::from_utf8_lossy(&again.stderr).contains("texts put into");
-    if s.fast.is_some_and(|fast| fast != spliced) {
+    if backend.writes_c() && s.fast.is_some_and(|fast| fast != spliced) {
         return Err(format!(
             "the build of the edit {} only the edit's texts into the files\n{}",
             if spliced { "put" } else { "did not put" },
@@ -842,8 +897,9 @@ fn verify(
     if !diffs.is_empty() {
         return Err(format!("the generated {lang} differs:\n  {}", diffs.join("\n  ")));
     }
-    // An edit that changes no generated code would pass however stale a build was.
-    if before == fresh_c {
+    // An edit that changes no generated code would pass however stale a build was. Some change
+    // only what C says around the code: a name, or the order of its files.
+    if backend.writes_c() && before == fresh_c {
         return Err(format!(
             "the edit changed no generated {lang}, so this scenario tests nothing"
         ));
@@ -869,6 +925,17 @@ fn an_incremental_c_build_equals_a_clean_one() {
     every_scenario(Backend::C(&cc), "c");
 }
 
+/// The same of `--backend cranelift` (T-1062), whose object must be the clean build's.
+#[test]
+#[cfg(all(feature = "cranelift", windows))]
+fn an_incremental_cranelift_build_equals_a_clean_one() {
+    if !Path::new(dz()).parent().unwrap().join("lib/tcc/tcc.exe").is_file() {
+        eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
+        return;
+    }
+    every_scenario(Backend::Cranelift, "clif");
+}
+
 fn every_scenario(backend: Backend, tag: &str) {
     // Per process: another `cargo test` on the same machine must not build in this folder.
     let root = std::env::temp_dir().join(format!("dz_incremental_{tag}_{}", std::process::id()));
@@ -889,6 +956,8 @@ fn every_scenario(backend: Backend, tag: &str) {
     let runnable: Vec<&Scenario> = SCENARIOS
         .iter()
         .filter(|s| matches!(s.project, Run(_)) || !scale.as_os_str().is_empty())
+        // One that changes a C file the last build wrote is of a build that writes them.
+        .filter(|s| backend.writes_c() || !s.edits().any(|e| e.path().starts_with("build/c/")))
         .collect();
 
     let mut failures = parallel::filter_map(&runnable, |s| {

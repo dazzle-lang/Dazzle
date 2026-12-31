@@ -14,6 +14,7 @@ undone) and those of `fuzz_mutate.py`, most of which do not compile. After each,
     cargo build --release -p dz
     python3 tools/fuzz_incremental.py target/release/dz --count 40 --jobs 6
     python3 tools/fuzz_incremental.py target/release/dz --seed 1234 --count 1 --keep   # one of them again
+    python3 tools/fuzz_incremental.py target/release/dz --backend cranelift   # its object, in place of the C
 
 `--count` projects are edited `--edits` times each. Exits 1 if two builds differ, and leaves that project in
 `--work`/findings: the folder as the last edit left it, the file that each edit wrote, in order, and what differed.
@@ -148,8 +149,13 @@ def write(path, text):
 
 
 def generated(folder):
-    root = os.path.join(folder, "build", "c")
     out = {}
+    # What Cranelift makes: the program's object.
+    made = os.path.join(folder, "build", "clif", "obj", "program.o")
+    if os.path.exists(made):
+        with open(made, "rb") as h:
+            out["program.o"] = h.read()
+    root = os.path.join(folder, "build", "c")
     if os.path.isdir(root):
         for f in os.listdir(root):
             if f.endswith((".c", ".h")):
@@ -159,10 +165,11 @@ def generated(folder):
 
 
 def binary(folder):
-    b = os.path.join(folder, "build", "c", "bin")
-    for f in sorted(os.listdir(b)) if os.path.isdir(b) else []:
-        if f.endswith(".exe") or "." not in f:
-            return os.path.join(b, f)
+    for made in ("c", "clif"):
+        b = os.path.join(folder, "build", made, "bin")
+        for f in sorted(os.listdir(b)) if os.path.isdir(b) else []:
+            if f.endswith(".exe") or "." not in f:
+                return os.path.join(b, f)
     return None
 
 
@@ -181,7 +188,7 @@ def moved(a, b):
 
 def said(out):
     """What a build said, but for how long it took and which C libraries it had to build."""
-    lines = [l for l in out.replace("\r\n", "\n").split("\n") if not re.match(r"\s*(built|up to date|compiling|wrapping)\b", l)]
+    lines = [l for l in out.replace("\r\n", "\n").split("\n") if not re.match(r"\s*(built|up to date|compiling|wrapping|linking)\b", l)]
     # The warnings of the modules an edit did not reach come after the others.
     return sorted(re.split(r"\n\n(?=\S)", "\n".join(lines).strip()))
 
@@ -207,6 +214,8 @@ def differs(a, b, one, two):
         if one.get(f) != two.get(f):
             if f not in one or f not in two:
                 return "%s is only %s" % (f, "in place" if f in one else "from nothing")
+            if f.endswith(".o"):
+                return "%s differs: %d bytes in place, %d from nothing" % (f, len(one[f]), len(two[f]))
             x, y = one[f].decode("utf-8", "replace").split("\n"), two[f].decode("utf-8", "replace").split("\n")
             i = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
             return "%s:%d differs\n  in place:     %s\n  from nothing: %s" % (
@@ -237,6 +246,7 @@ def case(a, seed, all_programs):
         folder = os.path.normpath(os.path.join(top, os.path.relpath(folders[0], common)))
     env = {k: v for k, v in os.environ.items() if not k.startswith("DZ_")}
     build = [a.dz, "build", folder] + (["--cc", a.cc] if a.cc else []) + ["--release"] * a.release
+    build += ["--backend", a.backend] if a.backend else []
     files = fm.sources(top)
     history = {f: [read(f)] for f in files}
     counts = {"edits": 0, "built": 0, "refused": 0, "ran": 0}
@@ -312,6 +322,7 @@ def main():
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--cc", default="")
+    p.add_argument("--backend", default="", help="cranelift, of a `dz` built with it")
     p.add_argument("--release", action="store_true", help="optimised builds, which take several times as long")
     p.add_argument("--keep", action="store_true", help="leave the projects where they were built")
     p.add_argument("--work", default=os.path.join(tempfile.gettempdir(), "dz_incremental"))
