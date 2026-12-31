@@ -347,11 +347,11 @@ def c_compiler(cxx):
 
 def dz_build(dz, project, cxx, mode, tcc=False, watch=False):
     """One `dz build` of `project`: its wall time, the phases `--timings` reported, and the
-    most memory it held. With `tcc`, a debug build with no compiler named, which the TCC
-    shipped beside `dz` builds, as someone working on a program builds it (T-0347); the
-    build stamp must name that TCC, or the run stops."""
+    most memory it held. With `tcc`, a debug build through C with no compiler named, which
+    the TCC shipped beside `dz` builds (T-0347); the build stamp must name that TCC, or the run
+    stops."""
     if tcc:
-        cmd = [str(dz), "build", "--debug", "--timings", str(project)]
+        cmd = [str(dz), "build", "--debug", "--backend", "c", "--timings", str(project)]
         # Nothing may name another compiler, nor give it flags meant for clang or GCC.
         env = {k: v for k, v in os.environ.items()
                if k not in ("DZ_CC", "DZ_CXX", "DZ_CFLAGS", "DZ_LDFLAGS")}
@@ -532,9 +532,8 @@ def bench(dz, program, cxx, mode, runs, args, work, measure, builds, tcc=False, 
         # Build time in `mode` and in debug: from clean, and after a one-line change.
         timings = {"build": build, "rebuild": rebuild, "debug_build": debug_build,
                    "debug_rebuild": debug_rebuild}
-        # And in debug by the TCC a release ships, which builds when no compiler is named:
-        # what someone who installed Dazzle waits on. It does not depend on `cxx`, so it is
-        # built with the first compiler only.
+        # And in debug, through C, by the TCC a release ships. It does not depend on `cxx`, so
+        # it is built with the first compiler only.
         if tcc:
             _, clean, rebuilt = build_dazzle(dz, program, cxx, "debug", work, builds, tcc=True)
             timings.update(tcc_build=build_record(clean), tcc_rebuild=build_record(rebuilt))
@@ -809,7 +808,7 @@ def report(info, results, mode, runs, rust_results=()):
     if tcc:
         lines += [
             "",
-            "Dazzle in debug with the TCC a release ships, which builds when no compiler is named:",
+            "Dazzle in debug, through C, with the TCC a release ships:",
             "",
             "| Program | From clean | One-line change | Memory, from clean |",
             "|---|---:|---:|---:|",

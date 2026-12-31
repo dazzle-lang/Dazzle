@@ -656,7 +656,7 @@ def dz_build(dz, root, cxx, mode, tcc=False, watch=False):
     memory it held. With `tcc`, a debug build with no compiler named, which the bundled TCC
     builds."""
     if tcc:
-        cmd = [str(dz), "build", "--debug", "--timings", str(root)]
+        cmd = [str(dz), "build", "--debug", "--backend", "c", "--timings", str(root)]
         env = {k: v for k, v in os.environ.items()
                if k not in ("DZ_CC", "DZ_CXX", "DZ_CFLAGS", "DZ_LDFLAGS")}
     else:
