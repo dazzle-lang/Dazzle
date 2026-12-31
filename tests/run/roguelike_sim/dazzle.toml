@@ -6,5 +6,9 @@ sources = ["src/**/*.dz"]
 std   = { open = true }
 rogue = { path = "../../../examples/roguelike/game", open = true, flags = ["WIZARD"] }
 
+# `std` has one too, and both are opened (spec §3.2).
+[names]
+Rng = "rogue"
+
 [build]
 output = "executable"

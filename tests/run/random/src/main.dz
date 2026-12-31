@@ -83,10 +83,34 @@ fn integers_are_numbers<T: Integer>(x: &T) -> f64 {
     return x.to_f64()
 }
 
+/// One of a program's own gives what the thread's would from the same seed, and neither moves the
+/// other on.
+fn of_ones_own() {
+    Random::seed(42)
+    let mut a = Rng(42)
+    let mut b = Rng(42)
+    let mut same = a.next_u32() == Random::next_u32()
+    same = same && a.next_u64() == Random::next_u64()
+    same = same && a.range(1, 7) == Random::range(1, 7)
+    same = same && a.next_f32() == Random::next_f32() && a.next_f64() == Random::next_f64()
+    same = same && a.chance(0.5) == Random::chance(0.5)
+    let (v, w) = (a.unit_vec2(), Random::unit_vec2())
+    same = same && v.x == w.x && v.y == w.y
+    let (p, q) = (a.unit_vec3(), Random::unit_vec3())
+    same = same && p.x == q.x && p.y == q.y && p.z == q.z
+    println!("as the thread's: {}", same)
+
+    // `b` has not moved, whatever the others drew.
+    let first = b.next_u32()
+    println!("on its own: {} {}", first, first == Rng(42).next_u32())
+    println!("dice: {} {} {}", b.range(1, 7), b.range(1, 7), b.range(1, 7))
+}
+
 on start() {
     seeded()
     ranges()
     floats_and_chances()
     directions()
+    of_ones_own()
     println!("to_f64: {} {} {}", number_bound(&3), number_bound(&2.5), integers_are_numbers(&7u8))
 }

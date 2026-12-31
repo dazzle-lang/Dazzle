@@ -43301,6 +43301,154 @@ body static RANDOM -> void
     struct-lit RandomState: RandomState
       #0 (default)
       #1 (default)
+body ctor Rng#0 -> void
+  param _0 self: Rng
+  param _1 seed: u64
+  block
+    assign =
+      field #0: u64
+        local _0 self: Rng
+      local _1 seed: u64
+body method Rng::next_u64 -> u64
+  param _0 self: Rng
+  block
+    assign =
+      field #0: u64
+        local _0 self: Rng
+      call-method Integer::wrapping_add: u64
+        field #0: u64
+          local _0 self: Rng
+        int 11400714819323198485: u64
+    let _1 z: u64
+      field #0: u64
+        local _0 self: Rng
+    assign =
+      local _1 z: u64
+      call-method Integer::wrapping_mul: u64
+        binary ^^: u64
+          local _1 z: u64
+          binary >>: u64
+            local _1 z: u64
+            int 30: u64
+        int 13787848793156543929: u64
+    assign =
+      local _1 z: u64
+      call-method Integer::wrapping_mul: u64
+        binary ^^: u64
+          local _1 z: u64
+          binary >>: u64
+            local _1 z: u64
+            int 27: u64
+        int 10723151780598845931: u64
+    return: !
+      binary ^^: u64
+        local _1 z: u64
+        binary >>: u64
+          local _1 z: u64
+          int 31: u64
+body method Rng::next_u32 -> u32
+  param _0 self: Rng
+  block
+    return: !
+      cast: u32
+        binary >>: u64
+          call-method Rng::next_u64: u64
+            local _0 self: Rng
+          int 32: u64
+body method Rng::next_f32 -> f32
+  param _0 self: Rng
+  block
+    return: !
+      binary /: f32
+        cast: f32
+          binary >>: u64
+            call-method Rng::next_u64: u64
+              local _0 self: Rng
+            int 40: u64
+        float 16777216: f32
+body method Rng::next_f64 -> f64
+  param _0 self: Rng
+  block
+    return: !
+      binary /: f64
+        cast: f64
+          binary >>: u64
+            call-method Rng::next_u64: u64
+              local _0 self: Rng
+            int 11: u64
+        float 9007199254740992: f64
+body method Rng::range -> T
+  param _0 self: Rng
+  param _1 lo: T
+  param _2 hi: T
+  block
+    return: !
+      call-method Number::uniform: T
+        local _1 lo: T
+        move: T
+          local _2 hi: T
+        call-method Rng::next_u64: u64
+          local _0 self: Rng
+body method Rng::chance -> bool
+  param _0 self: Rng
+  param _1 p: f32
+  block
+    return: !
+      binary <: bool
+        call-method Rng::next_f32: f32
+          local _0 self: Rng
+        local _1 p: f32
+body method Rng::unit_vec2 -> Vec2
+  param _0 self: Rng
+  block
+    let _1 angle: f32
+      binary *: f32
+        call-method Rng::next_f32: f32
+          local _0 self: Rng
+        const TAU: f32
+    return: !
+      struct-lit Vec2: Vec2
+        #0
+          call-method Float::cos: f32
+            local _1 angle: f32
+        #1
+          call-method Float::sin: f32
+            local _1 angle: f32
+body method Rng::unit_vec3 -> Vec3
+  param _0 self: Rng
+  block
+    let _1 z: f32
+      call-method Rng::range<f32>: f32
+        local _0 self: Rng
+        unary -: f32
+          float 1: f32
+        float 1: f32
+    let _2 angle: f32
+      binary *: f32
+        call-method Rng::next_f32: f32
+          local _0 self: Rng
+        const TAU: f32
+    let _3 r: f32
+      call-method Float::sqrt: f32
+        binary -: f32
+          float 1: f32
+          binary *: f32
+            local _1 z: f32
+            local _1 z: f32
+    return: !
+      struct-lit Vec3: Vec3
+        #0
+          binary *: f32
+            local _3 r: f32
+            call-method Float::cos: f32
+              local _2 angle: f32
+        #1
+          binary *: f32
+            local _3 r: f32
+            call-method Float::sin: f32
+              local _2 angle: f32
+        #2
+          local _1 z: f32
 body method FieldInfo::name -> const &str
   param _0 self: FieldInfo
   block

@@ -2781,6 +2781,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/memory/weak.dz", include_str!("std/memory/weak.dz")),
     ("<std>/random/random.dz", include_str!("std/random/random.dz")),
     ("<std>/random/random_state.dz", include_str!("std/random/random_state.dz")),
+    ("<std>/random/rng.dz", include_str!("std/random/rng.dz")),
     ("<std>/reflect/field_info.dz", include_str!("std/reflect/field_info.dz")),
     ("<std>/reflect/type.dz", include_str!("std/reflect/type.dz")),
     ("<std>/reflect/type_kind.dz", include_str!("std/reflect/type_kind.dz")),

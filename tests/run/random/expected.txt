@@ -13,4 +13,7 @@ unit floats: true
 chance near a quarter: true
 never and always: false true
 unit vectors: true
+as the thread's: true
+on its own: 3184996902 true
+dice: 1 2 3
 to_f64: 3 2.5 7

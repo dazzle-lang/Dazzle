@@ -687,6 +687,12 @@ their bytes, which for UTF-8 is code-point order, not a language's alphabetical 
 runs differ; `Random::seed(n)` makes this thread's numbers repeat exactly. The generator is
 SplitMix64: fast and well distributed, and not for cryptography. (D-0067)
 
+**`Rng`** is a generator of the program's own, `let mut rng = Rng(42)`, with the same
+functions as methods: `rng.range(1, 7)`, `rng.chance(p)`, `rng.next_f32()`. Its numbers are
+those the thread's generator gives after `Random::seed` with that seed, and drawing from one
+moves no other on. It is one `u64`, so a copy of it gives again what the first will: pass it
+as `&mut Rng`. (D-0283)
+
 **Text is UTF-8.** A `&str` views UTF-8 bytes and a `String` owns them; a character outside
 ASCII takes two to four bytes, so every length and position says its unit (§5.3):
 `byte_len` and `len()`, `byte(i)` and `char(n)`, `cut_bytes(a, b)` and `cut_chars(a, b)`,
