@@ -20,7 +20,7 @@ With `--big` the programs are the benchmarks' and the examples' instead, some of
 thousands of lines, and what changes is in any file of theirs (T-1533). Those with `unsafe` in them
 are not held to the sanitizer.
 """
-import argparse, collections, os, random, re, shutil, subprocess, sys
+import argparse, collections, os, random, re, shutil, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -109,16 +109,46 @@ def mutate(text, r):
     return how, text[:a.start(1)] + wrap.format(a.group(1)) + text[a.end(1):]
 
 
+# What is kept of what a program prints. One with a line in an endless loop printed 4.6 GB in its ten
+# seconds, and CI's machine has 16 in all (T-1603).
+MOST = 64 << 20
+
+
 def run(cmd, env, seconds, cwd=None):
-    try:
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                           env=env, timeout=seconds, cwd=cwd)
-        # Windows may refuse a program its start when it is busy: 0xC0000142.
-        if p.returncode & 0xFFFFFFFF == 0xC0000142:
-            return run(cmd, env, seconds, cwd)
-        return p.returncode, p.stdout.decode("utf-8", "replace")
-    except subprocess.TimeoutExpired as e:
-        return "time", (e.stdout or b"").decode("utf-8", "replace")
+    """What a command ended with and what it said, or "time" of one that did not end or would not stop talking."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
+                         cwd=cwd)
+    said, until = bytearray(), time.monotonic() + seconds
+
+    def read():
+        while len(said) < MOST:
+            some = p.stdout.read1(1 << 16)
+            if not some:
+                return
+            said.extend(some)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(seconds)
+    ended = not reader.is_alive() and len(said) < MOST
+    if ended:
+        try:
+            p.wait(max(0.1, until - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            ended = False
+    if not ended:
+        p.kill()
+        p.wait()
+        reader.join(5)
+    if not reader.is_alive():
+        p.stdout.close()
+    out = bytes(said).decode("utf-8", "replace")
+    if not ended:
+        return "time", out
+    # Windows may refuse a program its start when it is busy: 0xC0000142.
+    if p.returncode & 0xFFFFFFFF == 0xC0000142:
+        return run(cmd, env, seconds, cwd)
+    return p.returncode, out
 
 
 def with_dependencies(folder, seen, c=False):
