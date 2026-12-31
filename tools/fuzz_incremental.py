@@ -173,6 +173,22 @@ def binary(folder):
     return None
 
 
+def threaded(top):
+    """Whether a program has threads of its own, whose lines come in any order."""
+    for home, _, names in os.walk(top):
+        for n in names:
+            if n.endswith((".dz", ".c", ".cpp")):
+                with open(os.path.join(home, n), encoding="utf-8", errors="replace") as f:
+                    if re.search(r"\bCreateThread\b|\bpthread_create\b|\bparallel\b|\bthread::", f.read()):
+                        return True
+    return False
+
+
+def lines_of(ran, any_order):
+    lines = re.sub(r"\d+ MiB", "MiB", ran[1]).splitlines()
+    return ran[0], sorted(lines) if any_order else lines
+
+
 def moved(a, b):
     """Renames a folder, again for a moment where Windows says something in it is still open."""
     for _ in range(100):
@@ -250,7 +266,7 @@ def case(a, seed, all_programs):
     files = fm.sources(top)
     history = {f: [read(f)] for f in files}
     counts = {"edits": 0, "built": 0, "refused": 0, "ran": 0}
-    out = fm.run(build, env, a.seconds)
+    out = fm.run(build, env, max(a.seconds, 60))  # which makes its C++ libraries too
     if out[0] != 0:
         return counts, "%d %s: the program as it is does not build\n%s" % (seed, name, out[1][-600:])
     build_dir = os.path.join(folder, "build")
@@ -289,6 +305,10 @@ def case(a, seed, all_programs):
             ran2 = fm.run([binary(folder)], env, a.seconds, folder)
             # A program whose threads print says its lines in no order: it is asked again first.
             again = ran1 != ran2 and [fm.run([binary(folder)], env, a.seconds, folder) for _ in range(5)]
+            # Six runs may still agree on an order that the seventh does not: then the lines alone are asked.
+            # Nor is what a process holds, which `region_stack` prints, the same each time.
+            if again and lines_of(ran1, threaded(top)) == lines_of(ran2, threaded(top)):
+                again = None
             if again and all(x == ran2 for x in again) and "time" not in (ran1[0], ran2[0]):
                 why = "the programs differ: %s %r, %s %r" % (ran1[0], ran1[1][-200:], ran2[0], ran2[1][-200:])
         shutil.rmtree(build_dir, ignore_errors=True)
