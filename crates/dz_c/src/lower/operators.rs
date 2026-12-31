@@ -344,6 +344,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             (a, b) if views(a) && views(b) => v,
             // Out of range saturates and NaN is 0, where C leaves it undefined (spec §11).
             (Ty::Float(_), Ty::Int(i)) => Expr::call(format!("dz_f2i_{}", i.name()), vec![v]),
+            // One of 2^63 or more, which TCC rounds twice (T-1598). A literal it converts itself.
+            (Ty::Int(IntTy::U64 | IntTy::Usize), Ty::Float(f)) if !is_constant(&v) => {
+                Expr::call(if *f == FloatTy::F32 { "dz_u2f_f32" } else { "dz_u2f_f64" }, vec![v])
+            }
             // A function to or from a data pointer (T-0094), through an integer: C leaves
             // the direct conversion out of the standard, and MSVC warns of it at `/W4`.
             (Ty::Fn { .. } | Ty::Optional(_), Ty::Ptr { .. })

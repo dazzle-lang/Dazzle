@@ -569,6 +569,22 @@ DZ_FLOAT_TO_INT(u32, uint32_t, 0, UINT32_MAX)
 DZ_FLOAT_TO_INT(u64, uint64_t, 0, UINT64_MAX)
 DZ_FLOAT_TO_INT(usize, size_t, 0, SIZE_MAX)
 
+/// A `u64` or a `usize` as a float. TCC's own helper takes one of 2^63 or more as negative and adds
+/// 2^64, which rounds twice where its `long double` is a `double`, on Windows: the last bit could be
+/// wrong (T-1598). Half of it is not negative, with the bit that falls off kept in the last one, so
+/// it rounds as the whole would, once.
+#if defined(__TINYC__) && defined(_WIN32)
+static inline double dz_u2f_f64(uint64_t v) {
+    return (int64_t)v >= 0 ? (double)(int64_t)v : (double)(int64_t)(v >> 1 | (v & 1)) * 2.0;
+}
+static inline float dz_u2f_f32(uint64_t v) {
+    return (int64_t)v >= 0 ? (float)(int64_t)v : (float)(int64_t)(v >> 1 | (v & 1)) * 2.0f;
+}
+#else
+#define dz_u2f_f64(v) ((double)(v))
+#define dz_u2f_f32(v) ((float)(v))
+#endif
+
 /* The checking build (T-0370): memory the program gave up is never handed out again, and
    memory given up without a free is poisoned for AddressSanitizer, so a read of released
    memory draws a report where it would otherwise read whatever was there. On by itself under

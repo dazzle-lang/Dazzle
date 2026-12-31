@@ -1,0 +1,42 @@
+// A `u64` or a `usize` as a float is the nearest one there is, rounded once (spec §10.6, T-1598): TCC rounds
+// one of 2^63 or more twice on Windows. The bits are what every compiler must print.
+
+struct Pair {
+    pub wide: f64
+    pub less: f32
+}
+
+fn pair(n: u64) -> Pair {
+    return Pair{ wide: n as f64, less: n as f32 }
+}
+
+fn sum(ns: &[]u64) -> f64 {
+    let mut all = 0.0
+    for n in ns {
+        all += n as f64
+    }
+    return all
+}
+
+on start() {
+    let ns: [11]u64 = [
+        9223372036854775807,
+        9223372036854775808,
+        9223372036854776832,
+        9223372036854776833,
+        14751169043836806359,
+        18446744073709550591,
+        18446744073709550592,
+        18446744073709551615,
+        9223372586610589696,
+        9223372586610589697,
+        15868638345958522881,
+    ]
+    for n in ns {
+        let p = pair(n)
+        let size = n as usize
+        println!("{} {} {}", n, p.wide.to_bits(), p.less.to_bits())
+        println!("  {} {}", size as f64 == p.wide, size as f32 == p.less)
+    }
+    println!("{}", sum(&ns).to_bits())
+}
