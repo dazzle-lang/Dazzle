@@ -1291,9 +1291,14 @@ fn written_as(want: &Ty, have: &Ty) -> bool {
 }
 
 /// Whether what a value holds as a `have` can become a `want` with it. A slice is made of an array
-/// that is somewhere, and one inside another value is not made into one that refers to it (T-1530).
+/// that is somewhere, and one inside another value is not made into one that refers to it (T-1530),
+/// nor into an optional of one (T-1601).
 fn held_as(want: &Ty, have: &Ty) -> bool {
-    !matches!((want, have), (Ty::Slice { .. }, Ty::Array { .. })) && assignable(want, have)
+    let mut made = want;
+    while let (Ty::Optional(inner), false) = (made, matches!(have, Ty::Optional(_))) {
+        made = inner;
+    }
+    !matches!((made, have), (Ty::Slice { .. }, Ty::Array { .. })) && assignable(want, have)
 }
 
 /// Can a value of type `actual` be used where `expected` is required?
