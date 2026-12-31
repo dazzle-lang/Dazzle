@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// How many optionals a type is, one in the other: 2 of a `T??`.
+fn optionals(t: &Ty) -> usize {
+    match t {
+        Ty::Optional(inner) => 1 + optionals(inner),
+        _ => 0,
+    }
+}
+
 impl<'g, 'a> Lower<'g, 'a> {
     /// A closure (spec §7.8): its body a C function of its own, written before this one, and
     /// its value that function with the address of an array of its captures' addresses.
@@ -244,10 +252,12 @@ impl<'g, 'a> Lower<'g, 'a> {
             {
                 v.deref()
             }
-            // `T` into `T?`, including where `T` is itself optional: `List<String?>::pop`.
+            // `T` into `T?`, including where `T` is itself optional: `List<String?>::pop`. How many
+            // there are says so, not the name of what is in them: a `(&mut T)?` goes into a
+            // `(&T)??` too (T-1600).
             Ty::Optional(inner)
                 if !matches!(from, Ty::Optional(_) | Ty::Never | Ty::Error)
-                    || self.g.mangle(from) == self.g.mangle(inner) =>
+                    || matches!(from, Ty::Optional(_)) && optionals(from) <= optionals(inner) =>
             {
                 let v = self.coerce(v, from, inner);
                 // A function pointer is its own optional (T-0381), and so is a reference

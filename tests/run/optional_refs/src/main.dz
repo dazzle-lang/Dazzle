@@ -33,7 +33,9 @@ fn strongest(units: &mut List<Unit>) -> (&mut Unit)? in units@items {
 fn reflected(o: &(&Unit)?) -> bool {
     let t = typeof<(&Unit)?>()
     let p: ^(&Unit)? = o
-    return t.kind() == TypeKind::Optional && unsafe { t.has_value(p as ^u8) }
+    return t.kind() == TypeKind::Optional && unsafe {
+        t.has_value(p as ^u8)
+    }
 }
 
 fn hp_of(u: (&Unit)?) -> i32 {
@@ -41,6 +43,18 @@ fn hp_of(u: (&Unit)?) -> i32 {
         return x.hp
     }
     return -1
+}
+
+// An optional `&mut` in an optional of an optional `&` (T-1600).
+fn in_another(units: &mut List<Unit>) {
+    let a: (&mut Unit)? = strongest(units)
+    let b: ((&Unit)?)? = a
+    if let c = b {
+        println!("in another {}", hp_of(c))
+    }
+    let none_yet: (&mut Unit)? = none
+    let d: ((&Unit)?)? = none_yet
+    println!("a none in one is none itself {}", d == none)
 }
 
 on start() {
@@ -67,4 +81,5 @@ on start() {
     for s in slots {
         println!("slot {}", hp_of(s))
     }
+    in_another(&mut units)
 }
