@@ -8,20 +8,25 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
+use cranelift_codegen::binemit::Reloc;
 use cranelift_codegen::control::ControlPlane;
 use cranelift_codegen::ir;
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_codegen::Context;
 use cranelift_frontend::FunctionBuilderContext;
-use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, ModuleReloc};
-use cranelift_object::object::write::{MachOBuildVersion, Relocation};
-use cranelift_object::object::{elf, macho, RelocationFlags, SectionKind, SymbolFlags};
+use cranelift_module::{
+    DataDescription, DataId, FuncId, Linkage, Module, ModuleReloc, ModuleRelocTarget,
+};
+use cranelift_object::object::write::{MachOBuildVersion, Relocation, Symbol, SymbolSection};
+use cranelift_object::object::{
+    elf, macho, RelocationFlags, SectionKind, SymbolFlags, SymbolKind, SymbolScope,
+};
 use cranelift_object::{ObjectBuilder, ObjectModule, ObjectProduct};
 use target_lexicon::{BinaryFormat, Triple};
 
 use crate::abi::{self, Abi, Convention};
-use crate::ast::{Body, Expr};
+use crate::ast::{Body, Expr, Stmt};
 use crate::data::{self, Const, Leaf, Target};
 use crate::debug::{self, Info, Notes};
 use crate::kept::{Ask, Asked, Code, Kept, Layouts};
@@ -63,6 +68,8 @@ pub struct Emit<'p> {
     ids: FastMap<Sym, FuncId>,
     data: FastMap<Sym, DataId>,
     texts: FastMap<Rc<[u8]>, DataId>,
+    /// Which functions called do no more than give a number.
+    numbers: FastMap<Sym, Option<(Const, Ty)>>,
     /// Asked for and not yet made.
     todo: Vec<Sym>,
     todo_data: Vec<(Sym, Option<Plain<'p>>)>,
@@ -78,6 +85,9 @@ pub struct Emit<'p> {
     /// Whether a debugger is told of the program, and what of the function being lowered.
     told: bool,
     pub notes: Option<Notes>,
+    /// Whether code finds a thread's variable of the runtime's by itself: not in a library that
+    /// `dz dev` swaps, whose runtime is another library's, nor yet on Linux or macOS.
+    pub reaches_threads: bool,
 }
 
 /// A function lowered, on its way to be compiled.
@@ -106,6 +116,7 @@ fn target(optimize: bool) -> Result<OwnedTargetIsa, Refused> {
         ("is_pic", if cfg!(windows) { "false" } else { "true" }),
         ("unwind_info", "false"),
         ("preserve_frame_pointers", "true"),
+        ("tls_model", if cfg!(windows) { "coff" } else { "none" }),
     ] {
         flags.set(name, value).map_err(backend)?;
     }
@@ -149,6 +160,7 @@ pub fn program<'p>(
         ids: FastMap::default(),
         data: FastMap::default(),
         texts: FastMap::default(),
+        numbers: FastMap::default(),
         todo: Vec::new(),
         todo_data: Vec::new(),
         threads: FastMap::default(),
@@ -159,6 +171,7 @@ pub fn program<'p>(
         again: Vec::new(),
         told: files.is_some(),
         notes: None,
+        reaches_threads: windows && !hot,
     };
     for r in if hot { &[HOT_ROOT][..] } else { ROOTS } {
         let s = em.prog.names.sym(r);
@@ -200,9 +213,12 @@ pub fn program<'p>(
     // The same object for the same program, whichever core was first.
     codes.sort_unstable_by_key(|c| c.id.as_u32());
     let mut code_bytes = 0;
+    let mut relocs = Vec::new();
     for c in &codes {
         code_bytes += c.bytes.len();
-        em.module.define_function_bytes(c.id, c.align, &c.bytes, &c.relocs).map_err(backend)?;
+        relocs.clear();
+        relocs.extend(c.relocs.iter().filter(|r| !of_thread(r)).cloned());
+        em.module.define_function_bytes(c.id, c.align, &c.bytes, &relocs).map_err(backend)?;
     }
     let foreign = em.prog.foreign.source();
     let made = em.module.declarations().get_functions();
@@ -219,6 +235,7 @@ pub fn program<'p>(
         product.object.symbol_mut(symbol).flags = SymbolFlags::Elf { st_info, st_other: EXPORTED };
     }
     if windows {
+        reach_threads(&mut product, &codes)?;
         unwinding(&mut product, &codes)?;
     }
     if cfg!(target_os = "macos") {
@@ -236,6 +253,50 @@ pub fn program<'p>(
     let kept = em.kept.as_ref().and_then(|k| k.write(&codes, &em.prog.names, &layouts));
     let object = product.emit().map_err(backend)?;
     Ok(Made { object, foreign, imports, functions: codes.len(), again, code_bytes, kept })
+}
+
+/// Whether `r` is one of the two in the code that finds a thread's variable on Windows.
+fn of_thread(r: &ModuleReloc) -> bool {
+    r.kind == Reloc::X86SecRel || matches!(r.name, ModuleRelocTarget::KnownSymbol(_))
+}
+
+/// Those two, as TCC's linker reads them, where `cranelift-object` writes them as Microsoft's does:
+/// the number of the program's block among a thread's, and where in the block the variable is.
+fn reach_threads(p: &mut ObjectProduct, codes: &[Code<'_>]) -> Result<(), Refused> {
+    const NUMBER: RelocationFlags = RelocationFlags::Elf { r_type: elf::R_X86_64_PC32 };
+    const PLACE: RelocationFlags = RelocationFlags::Elf { r_type: elf::R_X86_64_TPOFF32 };
+    let mut number = None;
+    for c in codes {
+        for r in c.relocs.iter().filter(|r| of_thread(r)) {
+            let f = p.functions[c.id].ok_or_else(|| Refused::new("a function with no symbol"))?.0;
+            let o = &mut p.object;
+            let (symbol, flags) = match r.name {
+                ModuleRelocTarget::User { index, .. } => {
+                    let of = p.data_objects[DataId::from_u32(index)];
+                    (of.ok_or_else(|| Refused::new("a thread's variable with no symbol"))?.0, PLACE)
+                }
+                _ => {
+                    let named = || Symbol {
+                        name: b"__tls_index".to_vec(),
+                        value: 0,
+                        size: 0,
+                        kind: SymbolKind::Data,
+                        scope: SymbolScope::Unknown,
+                        weak: false,
+                        section: SymbolSection::Undefined,
+                        flags: SymbolFlags::None,
+                    };
+                    (*number.get_or_insert_with(|| o.add_symbol(named())), NUMBER)
+                }
+            };
+            let (text, from) = (o.symbol(f).section.id(), o.symbol(f).value);
+            let text = text.ok_or_else(|| Refused::new("a function in no section"))?;
+            let offset = from + u64::from(r.offset);
+            let r = Relocation { offset, symbol, addend: r.addend, flags };
+            o.add_relocation(text, r).map_err(backend)?;
+        }
+    }
+    Ok(())
 }
 
 /// How every function here begins, as `preserve_frame_pointers` has it: `push rbp; mov rbp, rsp`.
@@ -457,6 +518,33 @@ impl<'p> Emit<'p> {
         Ok(Some((known.id, func, self.notes.take())))
     }
 
+    /// The number that the function `s` gives, and its type, where that is all it does.
+    pub fn number(&mut self, s: Sym) -> Option<(Const, Ty)> {
+        if let Some(known) = self.numbers.get(&s) {
+            return *known;
+        }
+        let number = self.read_number(s);
+        self.numbers.insert(s, number);
+        number
+    }
+
+    fn read_number(&mut self, s: Sym) -> Option<(Const, Ty)> {
+        if !self.prog.gives_a_number(s) {
+            return None;
+        }
+        let Entity::Func(f) = self.prog.entity(s).ok()? else { return None };
+        let (toks, at, params) = f.body.as_ref()?;
+        let body =
+            Reader::new(&mut self.prog, toks.clone(), *at).function(s, &f.ty, params).ok()?;
+        let given = body.stmts.iter().find_map(|s| match s {
+            Stmt::Return(e) => *e,
+            _ => None,
+        })?;
+        let (number, of) = data::constant(&mut self.prog, &body, given).ok()?;
+        let number = data::cast(&self.prog, number, of, f.ty.ret).ok()?;
+        (!matches!(number, Const::Addr(..))).then_some((number, f.ty.ret))
+    }
+
     /// Notes something the function being lowered asks for, the first time it does.
     fn ask(&mut self, a: Asked) {
         if let Some(asked) = &mut self.asked {
@@ -539,7 +627,8 @@ impl<'p> Emit<'p> {
             return Err(Refused::new(format!("`{name}` as a global")));
         };
         let linkage = if g.external { Linkage::Import } else { Linkage::Local };
-        let id = self.module.declare_data(&name, linkage, g.writable, false).map_err(backend)?;
+        let made = self.module.declare_data(&name, linkage, g.writable, g.thread_local);
+        let id = made.map_err(backend)?;
         self.data.insert(s, id);
         if !g.external {
             self.todo_data.push((s, None));

@@ -387,6 +387,12 @@ impl<'p> Program<'p> {
         plain::of(self.pieces, self.names.name(s))
     }
 
+    /// Whether all the function `s` does is give a number ([`plain::number`]).
+    pub fn gives_a_number(&self, s: Sym) -> bool {
+        let f = self.pieces.fns.get(&**self.names.name(s));
+        f.is_some_and(|f| plain::number(&f.def).is_some())
+    }
+
     /// What a trace calls the function `name`, `game::Player::hit`, where that is written as it is.
     pub fn traced(&self, name: &str) -> Option<&'p str> {
         let said = plain::site_line(self.pieces, name)?.split_once("= {\"")?.1.split_once('"')?.0;

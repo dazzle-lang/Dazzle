@@ -7,7 +7,7 @@
 
 use dz_c::{Pieces, OUT_SUFFIX};
 
-use crate::program::SITE;
+use crate::program::{LINE, SITE};
 
 #[derive(Debug, PartialEq)]
 pub enum Plain<'p> {
@@ -55,6 +55,28 @@ pub fn site(line: &str) -> Option<[&[u8]; 2]> {
     Some([quoted(name)?, quoted(file)?])
 }
 
+/// What the function `def` gives, where all it does is give a number written in it, as one of a
+/// `const` or of a field's default does: `return UINT64_C(0);`. A function that calls it has the number
+/// itself, so what this says of `def` is in that function's key (`kept.rs`).
+pub fn number(def: &str) -> Option<&str> {
+    let mut lines = def.lines().filter(|l| !l.starts_with(LINE));
+    lines.next()?.strip_suffix("(void) {")?;
+    let number = lines.next()?.trim_start().strip_prefix("return ")?.strip_suffix(';')?;
+    let known = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_digit())
+            || matches!(
+                w,
+                "UINT64_C" | "INT64_C" | "true" | "false" | "float" | "double" | "size_t"
+            )
+            || w.strip_prefix('u').unwrap_or(w).starts_with("int") && w.ends_with("_t")
+    };
+    let of_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let plain = |c: char| of_name(c) || matches!(c, '(' | ')' | '-' | '+' | '.' | ' ');
+    let words = || number.split(|c| !of_name(c)).filter(|w| !w.is_empty());
+    let ends = lines.next() == Some("}") && lines.all(str::is_empty);
+    (ends && number.chars().all(plain) && words().all(known)).then_some(number)
+}
+
 /// The constant `name`, where it is one of those.
 pub fn of<'p>(pieces: &'p Pieces, name: &str) -> Option<Plain<'p>> {
     if name.starts_with("dz_s_") {
@@ -96,6 +118,23 @@ mod tests {
         assert_eq!(name("g").unwrap(), "m::g");
         assert_eq!(name("g__o").unwrap(), "m::g");
         assert_eq!(name("h"), None);
+    }
+
+    #[test]
+    fn a_function_that_gives_a_number_is_one_and_nothing_else_is() {
+        let of = |head: &str, gives: &str| {
+            let def = format!("#line 4 \"m.dz\"\n{head} {{\n#line 4\n    return {gives};\n}}\n");
+            number(&def).map(str::to_owned)
+        };
+        for n in ["0.01f", "UINT64_C(0)", "-5", "true", "(uint8_t)(3)", "1e-3", "0x1.8p+1f"] {
+            assert_eq!(of("float m__A(void)", n).as_deref(), Some(n));
+        }
+        for other in ["m__B()", "(m__T){0}", "dz_x", "'a'", "\"a\"", "&m__s", "a.b"] {
+            assert_eq!(of("float m__A(void)", other), None, "{other}");
+        }
+        assert_eq!(of("int32_t m__f(int32_t a)", "1"), None);
+        assert_eq!(number("int32_t m__f(void) {\n    m__g();\n    return 1;\n}\n"), None);
+        assert_eq!(number("int32_t m__f(void) {\n    return 1;\n    m__g();\n}\n"), None);
     }
 
     #[test]

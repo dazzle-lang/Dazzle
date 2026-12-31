@@ -102,3 +102,38 @@ fn every_program_runs() {
     let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+/// A function that can only fail where it calls something links its trace frame there, and one that
+/// calls nothing links none (T-1067): a panic's trace is the one C's prints all the same, whatever
+/// failed and wherever in the function.
+#[test]
+fn a_panic_s_trace_is_the_one_of_c() {
+    if tcc::no_linker() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("dz_failing_{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let manifest = "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    std::fs::write(dir.join("dazzle.toml"), manifest).unwrap();
+    std::fs::write(dir.join("src/main.dz"), include_str!("failing.dz")).unwrap();
+    let said = |backend: &str| -> Vec<String> {
+        let run = |way: usize| {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_dz"));
+            cmd.arg("run").arg(&dir).args(["--backend", backend, "--", &way.to_string()]);
+            let out = cmd.env("DZ_CLIF_FLAGS", "enable_verifier=true").output().unwrap();
+            let text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
+            format!("{}{}", text(&out.stdout), text(&out.stderr))
+        };
+        (0..=12).map(run).collect()
+    };
+    let (c, cranelift) = (said("c"), said("cranelift"));
+    assert!(
+        c[10].contains("stack, innermost first:\n  failing::until at src/main.dz:"),
+        "{}",
+        c[10]
+    );
+    for (way, (c, cranelift)) in c.iter().zip(&cranelift).enumerate() {
+        assert_eq!(c, cranelift, "way {way} (what C's prints, what Cranelift's does)");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

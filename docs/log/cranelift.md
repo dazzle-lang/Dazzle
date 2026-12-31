@@ -115,3 +115,14 @@ to run and nobody building it should need to know. A release's smoke test asks f
 A reload of 50 modules went from about 400 to about 350 ms, by not doing again what the last one did: the compiler that stays has the last
 build's pieces in memory, walks what is kept once, asks who reaches a moved instance from that instance back, and makes the 15 thousand texts, places and trace names of
 such a program without reading them as C. Two guesses about where the time went were wrong, and timers in each step showed where it did go.
+
+## Debug builds that run faster (T-1067; 2026-12-31)
+
+A sampler of where programs spend their time said what to do, and it was not what the task had guessed. The runtime's small functions, which were
+to be inlined, were 5% of it. What a debug build does to say where a panic was, linking a frame in each function, was far more: the call that finds
+the thread's top frame alone was 8 to 15%. On Windows it is now four instructions, and a function whose frame nothing could read links none, which is every
+one that calls nothing, or calls only where it fails. A constant that C has as a function is the number it gives.
+
+Together, `astar`, `json` and `nbody` take four fifths of the time they took, and `game_frames` half. **Inlining was tried and left out**: 11% on its own, for functions made
+again wherever a small one is used, which is what makes a reload slow. Its first try crashed, by a mistake in Cranelift's own inliner that the
+task describes.

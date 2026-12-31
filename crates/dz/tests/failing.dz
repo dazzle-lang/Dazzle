@@ -1,0 +1,126 @@
+const LIMIT: i32 = 3
+
+struct Pair {
+    pub a: i32
+    pub b: i32 = 7
+
+    pub fn sum(&self) -> i32 {
+        return self.a + self.b
+    }
+
+    pub fn at(&self, i: i32) -> i32 {
+        if i == 0 {
+            return self.a
+        }
+        if i > LIMIT {
+            panic!("no field {}", i)
+        }
+        return self.b
+    }
+}
+
+fn twice(x: i32) -> i32 {
+    return x * 2
+}
+
+fn checked(x: i32) -> i32 {
+    if x > LIMIT {
+        panic!("too large: {}", twice(x))
+    }
+    return x
+}
+
+fn third(xs: &[]i32, i: usize) -> i32 {
+    let mut sum = 0
+    for &x in xs {
+        sum += x
+    }
+    return xs[i] + sum
+}
+
+fn set(xs: &mut List<i32>, i: usize) {
+    xs[i] = 4
+}
+
+fn of(xs: &[4]i32, i: usize) -> i32 {
+    return xs[i]
+}
+
+fn over(a: i32, b: i32) -> i32 {
+    return a / b
+}
+
+fn narrow(x: i64) -> i32 {
+    assert(x < 1000)
+    return x as i32
+}
+
+fn held(x: i32?) -> i32 {
+    return x or panic!("nothing is held")
+}
+
+fn until(n: i32) -> i32 {
+    let mut i = 0
+    loop {
+        i += 1
+        if i > n {
+            panic!("past {}", n)
+        }
+    }
+}
+
+on start() {
+    let args = Process::args()
+    let mut way: i32 = 0
+    if args.len() > 1 {
+        way = args[1].parse_i32() or 0
+    }
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.push(2)
+    let four: [4]i32 = [1, 2, 3, 4]
+    let i = way as usize + 1
+    let mut r = 0
+    switch way {
+        case 1 {
+            r = xs[i]
+        }
+        case 2 {
+            r = third(xs.as_slice(), i)
+        }
+        case 3 {
+            set(&mut xs, i)
+        }
+        case 4 {
+            r = of(&four, i)
+        }
+        case 5 {
+            r = checked(way)
+        }
+        case 6 {
+            r = Pair{ a: 1 }.at(way)
+        }
+        case 7 {
+            r = over(way, r)
+        }
+        case 8 {
+            r = narrow(way as i64 * 1000)
+        }
+        case 9 {
+            r = held(none)
+        }
+        case 10 {
+            r = until(way)
+        }
+        case 11 {
+            r = twice(2000000000)
+        }
+        case 12 {
+            r = Pair{ a: 2147483647 }.sum()
+        }
+        default {
+            r = twice(way) + Pair{ a: 1 }.sum()
+        }
+    }
+    println!("{}", r)
+}

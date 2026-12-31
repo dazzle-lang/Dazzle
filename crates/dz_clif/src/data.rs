@@ -41,7 +41,7 @@ fn unknown() -> Refused {
     Refused::new("a constant it cannot work out")
 }
 
-fn cast(prog: &Program<'_>, c: Const, from: Ty, to: Ty) -> Result<Const, Refused> {
+pub fn cast(prog: &Program<'_>, c: Const, from: Ty, to: Ty) -> Result<Const, Refused> {
     let signed = prog.types.is_signed(from);
     Ok(match (c, prog.types.kind(to)) {
         (Const::Addr(..), Kind::Ptr(_) | Kind::Int(8, _)) => c,

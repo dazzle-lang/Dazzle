@@ -12,10 +12,11 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Switch, Variab
 use cranelift_module::Module;
 
 use crate::abi::{self, Abi, Part, Pass};
-use crate::ast::{Body, Expr, Init, Stmt, E};
-use crate::data::{self, Leaf};
+use crate::ast::{Body, Expr, Init, Local, Stmt, E};
+use crate::data::{self, Const, Leaf};
 use crate::debug;
 use crate::emit::{Emit, Known};
+use crate::frames;
 use crate::program::{Entity, Owner};
 use crate::token::{FastMap, Op, Sym};
 use crate::types::{Bits, FnTy, Kind, Ty};
@@ -148,12 +149,27 @@ pub fn lower(
         homes: FastMap::default(),
     };
     l.function()?;
+    let frame = l.trace_frame();
     l.b.seal_all_blocks();
     l.b.finalize();
+    if let Some(slot) = frame {
+        frames::lighten(func, slot);
+    }
     Ok(())
 }
 
 impl Lower<'_, '_> {
+    /// Where the function's trace frame is, if it has one.
+    fn trace_frame(&self) -> Option<StackSlot> {
+        let names = &self.em.prog.names;
+        let is = |l: &Local| l.name.is_some_and(|n| &**names.name(n) == "dz_tf");
+        let i = self.body.locals.iter().position(is)?;
+        match self.locals[i] {
+            Some(Place::In(Mem { base: Base::Slot(s), at: 0 })) => Some(s),
+            _ => None,
+        }
+    }
+
     fn function(&mut self) -> R<()> {
         let entry = self.b.create_block();
         self.b.append_block_params_for_function_params(entry);
@@ -215,7 +231,14 @@ impl Lower<'_, '_> {
             self.thread = Some(self.call_named("dz_clif_thread", &[])?);
         }
         if trace {
-            self.trace = Some(self.call_named("dz_clif_trace", &[])?);
+            self.trace = Some(if self.em.reaches_threads {
+                let top = self.em.prog.names.sym("dz_trace_top");
+                let id = self.em.global(top)?;
+                let r = self.data_ref(id);
+                self.b.ins().tls_value(types::I64, r)
+            } else {
+                self.call_named("dz_clif_trace", &[])?
+            });
         }
         let body = self.body;
         self.stmts(&body.stmts)?;
@@ -495,6 +518,16 @@ impl Lower<'_, '_> {
         if let Expr::Name(n) = *body.expr(f) {
             if let Some(v) = self.special(n, args)? {
                 return Ok(v);
+            }
+            if let Some((number, t)) = self.em.number(n).filter(|_| args.is_empty()) {
+                let r = abi::register(&self.em.prog, t)?;
+                let v = match number {
+                    Const::Int(v) => self.b.ins().iconst(r, narrow(v, r)),
+                    Const::F32(v) => self.b.ins().f32const(v),
+                    Const::F64(v) => self.b.ins().f64const(v),
+                    Const::Addr(..) => return Err(Refused::new("a number that is an address")),
+                };
+                return Ok((V::One(v), t));
             }
             if let Entity::Func(f) = self.em.prog.entity(n)? {
                 if !f.foreign {

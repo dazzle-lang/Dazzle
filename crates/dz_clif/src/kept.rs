@@ -19,9 +19,11 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use cranelift_codegen::binemit::Reloc;
+use cranelift_codegen::ir::KnownSymbol;
 use cranelift_module::{DataId, FuncId, ModuleReloc, ModuleRelocTarget};
 use dz_c::{Pieces, ProgramText};
 
+use crate::plain;
 use crate::program::{Program, LINE, SITE};
 use crate::token::{FastMap, Names, Sym};
 
@@ -185,8 +187,10 @@ impl<'p> Keys<'p> {
         };
 
         let fns: Vec<_> = pieces.fns.iter().collect();
+        // One that gives a number is that number in what calls it.
         let of_fns = over(&fns, |(_, f)| {
-            Some(hash((declared(&f.proto)?, declared(head(siteless(&f.def), '{'))?)))
+            let number = plain::number(&f.def);
+            Some(hash((declared(&f.proto)?, declared(head(siteless(&f.def), '{'))?, number)))
         });
         let helpers: Vec<_> = pieces.helpers.iter().collect();
         // One may be more than a function.
@@ -301,10 +305,10 @@ pub struct Was<'k> {
 }
 
 /// How the file begins, before what it was built by.
-const FORMAT: &str = "dz code 2";
+const FORMAT: &str = "dz code 3";
 
 /// The relocations a function's code has, by their place here.
-const RELOCS: [Reloc; 9] = [
+const RELOCS: [Reloc; 10] = [
     Reloc::Abs8,
     Reloc::X86PCRel4,
     Reloc::X86CallPCRel4,
@@ -314,6 +318,7 @@ const RELOCS: [Reloc; 9] = [
     Reloc::Arm64Call,
     Reloc::Aarch64AdrGotPage21,
     Reloc::Aarch64Ld64GotLo12Nc,
+    Reloc::X86SecRel,
 ];
 
 const FUNC: u8 = 0;
@@ -483,6 +488,7 @@ impl<'k> Kept<'k> {
                     let (namespace, index) = asked.get(to as usize)?.number()?;
                     ModuleRelocTarget::User { namespace, index }
                 }
+                2 => ModuleRelocTarget::KnownSymbol(KnownSymbol::CoffTlsIndex),
                 _ => ModuleRelocTarget::FunctionOffset(id, to),
             };
             let addend = b.u64()? as i64;
@@ -591,6 +597,7 @@ fn put_relocs(out: &mut Vec<u8>, c: &Code<'_>, asked: &[Asked]) -> Option<()> {
         let (own, to) = match r.name {
             ModuleRelocTarget::User { namespace, index } => (0, *places.get(&(namespace, index))?),
             ModuleRelocTarget::FunctionOffset(id, at) if id == c.id => (1, at),
+            ModuleRelocTarget::KnownSymbol(KnownSymbol::CoffTlsIndex) => (2, 0),
             _ => return None,
         };
         out.extend(r.offset.to_le_bytes());
