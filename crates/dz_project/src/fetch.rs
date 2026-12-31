@@ -594,12 +594,13 @@ fn lock_files(dir: &Path) {
 }
 
 fn install_checkout(tmp: &Path, dir: &Path) -> std::io::Result<()> {
-    // A scanner can briefly hold a freshly checked-out file open on Windows.
+    // A scanner can briefly hold a freshly checked-out file open on Windows, which then refuses
+    // the folder a new name: as shared (32) or, for a file further in, as denied (5).
     // Retry the atomic rename without fetching the entire checkout again.
     #[cfg(windows)]
     for delay in [25, 50, 100, 200, 400, 800, 1600] {
         match std::fs::rename(tmp, dir) {
-            Err(e) if e.raw_os_error() == Some(32) && !dir.is_dir() => {
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32)) && !dir.is_dir() => {
                 std::thread::sleep(std::time::Duration::from_millis(delay));
             }
             result => return result,
@@ -623,6 +624,26 @@ mod tests {
         assert!(is_commit(&"a".repeat(40)));
         assert!(!is_commit("abc123"));
         assert!(!is_commit(&"g".repeat(40)));
+    }
+
+    /// As a virus scanner does with what was just written (T-1597).
+    #[test]
+    fn a_checkout_is_put_in_place_once_a_file_in_it_is_let_go() {
+        let root = std::env::temp_dir().join(format!("dz_held_checkout_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (tmp, dir) = (root.join(".new"), root.join("greet"));
+        std::fs::create_dir_all(tmp.join("src")).unwrap();
+        std::fs::write(tmp.join("src/lib.dz"), "pub fn hi() {}\n").unwrap();
+        let held = std::fs::File::open(tmp.join("src/lib.dz")).unwrap();
+        let scanner = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            drop(held);
+        });
+        let put = install_checkout(&tmp, &dir);
+        scanner.join().unwrap();
+        assert!(put.is_ok(), "{put:?}");
+        assert!(dir.join("src/lib.dz").is_file());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
