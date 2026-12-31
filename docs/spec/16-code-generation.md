@@ -274,6 +274,8 @@ rather than quietly using another one. A compiler that is named builds all of th
 
 TCC keeps the stack aligned to 16 bytes, so where nothing names it, a program with a type of a C
 library's aligned further than that is built by the first of the others there is, with a note.
+So is one on x86-64 Linux that calls a library built elsewhere, one its recipe gives no `sources` for, where a function
+takes or gives by value a small struct that TCC does not pass by the system's rules, such as `{ bool; double; }`.
 
 **TCC cannot build every library**: not one built with CMake, one with C++ sources or compiled
 as Objective-C, nor link macOS frameworks, nor on Windows one that is only a C++ header, since

@@ -26,6 +26,7 @@ mod builtin;
 mod clang;
 #[cfg(not(target_family = "wasm"))]
 mod disk;
+mod passing;
 
 #[cfg(target_family = "wasm")]
 pub use builtin::import;

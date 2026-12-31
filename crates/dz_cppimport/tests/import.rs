@@ -1422,6 +1422,49 @@ struct Points { Pinned* p; Plain* q; void (*f)(Virt*); int n; };
     }
 }
 
+/// T-1612: TCC on x86-64 Linux takes a struct as all integers or all floats, an array as integers,
+/// and the system each half on its own, or in memory where a field is off its alignment.
+#[test]
+fn a_struct_tcc_passes_by_rules_of_its_own_is_known() {
+    let otherwise = |name: &str, types: &str, function: &str| {
+        let header = format!("#include <stdbool.h>\n{types}\n{function};\n");
+        let h = import_text(&format!("t1612_{name}"), "probe.h", &header)?;
+        Some(h.passed_otherwise_by_tcc().map(|(f, s)| (f.to_owned(), s.to_owned())))
+    };
+    let found = "typedef struct { bool has; double value; } Found;";
+    let Some(first) = otherwise("mixed", found, "Found find(int n)") else { return };
+    assert_eq!(first, Some(("find".to_owned(), "Found".to_owned())));
+    let wrong = [
+        ("param", found, "void put(Found f)"),
+        ("alias", "struct F { int a, b; float c, d; };\ntypedef struct F G;", "void put(G f)"),
+        ("later", "struct F { float a, b; int c; };", "struct F make(void)"),
+        ("nested", "struct P { float x, y; };\nstruct F { struct P at; int c; };", "void f(struct F f)"),
+        ("array", "struct F { float at[3]; int n; };", "void f(struct F f)"),
+        ("only floats", "struct F { float at[4]; };", "void f(struct F f)"),
+        ("one float", "struct P { float at[1]; };\nstruct F { struct P p; };", "void f(struct F f)"),
+        ("called", found, "void each(void (*what)(Found f))"),
+        ("kept", "typedef struct { bool has; double v; } Found;\nstruct Calls { void (*got)(Found f); };", "int n(void)"),
+        ("packed", "#pragma pack(push, 1)\nstruct F { char a; int b; };\n#pragma pack(pop)", "void f(struct F f)"),
+    ];
+    for (name, types, function) in wrong {
+        assert!(matches!(otherwise(name, types, function), Some(Some(_))), "{name}");
+    }
+    let right = [
+        ("pointer", found, "void put(const Found *f)"),
+        ("floats", "struct F { float x, y, z, w; };", "struct F f(struct F f)"),
+        ("integers", "struct F { void *p; int n; };", "struct F f(struct F f)"),
+        ("bytes", "struct F { char of[12]; };", "struct F f(struct F f)"),
+        ("one half", "struct F { int n; float x; };", "struct F f(struct F f)"),
+        ("both mixed", "struct F { int n; float x; float y; int m; };", "struct F f(struct F f)"),
+        ("large", "struct F { bool has; double x, y; };", "struct F f(struct F f)"),
+        ("bits", "struct F { unsigned a : 3; unsigned b : 7; int c; };", "struct F f(struct F f)"),
+        ("not passed", found, "int n(void)"),
+    ];
+    for (name, types, function) in right {
+        assert_eq!(otherwise(name, types, function), Some(None), "{name}");
+    }
+}
+
 #[test]
 fn members_and_layouts_say_what_c_must_respect() {
     // T-0376, T-0383, T-0384, T-0382, T-0368 — what the import reads of a class beyond its

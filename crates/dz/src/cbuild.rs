@@ -2217,6 +2217,9 @@ fn c_compiler(
         return alone(web_c_compiler(chosen));
     }
     if let Some(cc) = named_c_compiler(chosen, ws) {
+        if let Some(why) = misread_by_tcc(ws).filter(|_| crate::hot::is_tcc(&cc)) {
+            eprintln!("warning: {why}, and `{cc}` by its own: the values may be wrong");
+        }
         return alone(cc);
     }
     let tcc = crate::toolchain::bundled_tcc().filter(|_| !ws.hot || crate::hot::BY_TCC);
@@ -2227,6 +2230,10 @@ fn c_compiler(
         } else {
             beyond_tcc(ws)
         };
+        let why =
+            why.map(|why| format!("{why}, which the TCC shipped with dz cannot build")).or_else(
+                || Some(format!("{}, as the TCC shipped with dz does not", misread_by_tcc(ws)?)),
+            );
         let Some(why) = why else {
             return alone(tcc.to_string_lossy().into_owned());
         };
@@ -2246,7 +2253,7 @@ fn c_compiler(
             );
             return alone(cc);
         }
-        eprintln!("note: {why}, which the TCC shipped with dz cannot build, so `{cc}` builds it");
+        eprintln!("note: {why}, so `{cc}` builds it");
         return alone(cc);
     }
     alone(system_c_compiler(ws))
@@ -2292,6 +2299,22 @@ pub(crate) fn has_const_member(ws: &dz_project::Workspace) -> bool {
             DeclKind::Struct { fields, .. } => fields.iter().any(|x| x.read_only),
             _ => false,
         })
+    })
+}
+
+/// Why TCC would call a library of the program's wrongly, if it would: on x86-64 Linux, one that is
+/// there already, built by another compiler, and takes a struct that TCC does not pass by the
+/// system's rules (T-1612). One built from its sources is TCC's too, and agrees with it.
+fn misread_by_tcc(ws: &dz_project::Workspace) -> Option<String> {
+    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        return None;
+    }
+    let built = |f: &dz_project::Foreign| {
+        ws.cpp_libs().iter().any(|(_, lib)| lib.name == f.trust.recipe && !lib.sources.is_empty())
+    };
+    ws.modules().filter_map(|m| m.foreign.as_ref()).filter(|f| !built(f)).find_map(|f| {
+        let (function, of) = f.header.passed_otherwise_by_tcc()?;
+        Some(format!("`{function}` passes a `{of}` by the system's rules"))
     })
 }
 

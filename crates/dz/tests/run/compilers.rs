@@ -178,6 +178,73 @@ fn the_bundled_tcc_builds_every_c_program() {
     });
 }
 
+/// A library that is there already, built by the system's compiler, takes `{ bool, double }` in one
+/// register of each kind, and TCC on x86-64 Linux would hand it two of one (T-1612). So the system's
+/// compiler builds that program, and a pointer to one leaves it to TCC.
+#[test]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn the_bundled_tcc_leaves_what_it_would_pass_wrongly_to_the_system() {
+    let (Some(tcc), Some(cc)) = (bundled_tcc(), c_compiler()) else {
+        eprintln!("skipping: no TCC beside dz, or no compiler for the library");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("dz_tcc_passing_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let types = "#include <stdbool.h>\ntypedef struct { bool has; double value; } Found;\n";
+    let by_value = format!("{types}Found twice(Found f);\n");
+    let by_pointer = format!("{types}void twice(const Found *f, Found *to);\n");
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"passing\"\nsources = [\"src/**/*.dz\"]\n\n\
+         [dependencies]\nstd = { open = true }\nfound = { cpp = \"found\" }\n\n\
+         [cpp.libs.found]\nroot = \".\"\ninclude_dirs = [\".\"]\nlib_dirs = [\".\"]\n\
+         link_libs = [\"found\"]\nimport = [\"found.h\"]\nkeeps = []\n",
+    )
+    .unwrap();
+    let run = |header: &str, body: &str, main: &str| {
+        std::fs::write(dir.join("found.h"), header).unwrap();
+        std::fs::write(dir.join("found.c"), format!("#include \"found.h\"\n{body}")).unwrap();
+        std::fs::write(dir.join("src/main.dz"), main).unwrap();
+        let mut make = Command::new(&cc);
+        make.current_dir(&dir).args(["-c", "found.c", "-o", "found.o"]);
+        assert!(make.status().unwrap().success());
+        let mut pack = Command::new("ar");
+        assert!(pack
+            .current_dir(&dir)
+            .args(["rcs", "libfound.a", "found.o"])
+            .status()
+            .unwrap()
+            .success());
+        let out = Command::new(dz())
+            .args(["run", dir.to_str().unwrap(), "--backend", "c"])
+            .env_remove("DZ_CC")
+            .env_remove("DZ_CXX")
+            .output()
+            .expect("failed to run dz");
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "true 5\n", "{stderr}");
+        (built_by(&dir, &tcc).0, stderr)
+    };
+    let (by_tcc, said) = run(
+        &by_value,
+        "Found twice(Found f) { f.value *= 2; return f; }\n",
+        "on start() {\n    let f = found::twice(found::Found{ has: true, value: 2.5 })\n    \
+         println!(\"{} {}\", f.has, f.value)\n}\n",
+    );
+    assert!(!by_tcc && said.contains("`twice` passes a `Found` by the system's rules"), "{said}");
+    let (by_tcc, said) = run(
+        &by_pointer,
+        "void twice(const Found *f, Found *to) { *to = *f; to->value *= 2; }\n",
+        "on start() {\n    let f = found::Found{ has: true, value: 2.5 }\n    \
+         let mut to = found::Found{ has: false, value: 0 }\n    \
+         unsafe {\n        found::twice(&f, &mut to)\n    }\n    \
+         println!(\"{} {}\", to.has, to.value)\n}\n",
+    );
+    assert!(by_tcc, "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// On Windows, a library TCC cannot build is a DLL of its own beside the program (T-0779). It
 /// is linked again only when it changes or the program needs more of it, comes back when it was
 /// deleted, and is gone from beside a program that does not use it.

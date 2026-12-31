@@ -126,3 +126,9 @@ one that calls nothing, or calls only where it fails. A constant that C has as a
 Together, `astar`, `json` and `nbody` take four fifths of the time they took, and `game_frames` half. **Inlining was tried and left out**: 11% on its own, for functions made
 again wherever a small one is used, which is what makes a reload slow. Its first try crashed, by a mistake in Cranelift's own inliner that the
 task describes.
+
+## What the TCC on Linux would pass wrongly (T-1612; 2026-12-31)
+
+CI's Cranelift job on Linux had found that TCC there hands `{ bool, double }` to a function by rules of its own, which 0.6.0 has too. A program calling
+a library that another compiler built got wrong values, and nothing said so. The importer knows each struct's layout, so `dz` now knows such a function when it
+sees one and takes the system's compiler for that program.

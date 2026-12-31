@@ -71,7 +71,7 @@ pub fn link(l: &Link<'_>) -> Result<Files, ExitCode> {
 /// its own, which in a library are another's.
 pub const BY_TCC: bool = cfg!(windows);
 
-fn is_tcc(cc: &str) -> bool {
+pub fn is_tcc(cc: &str) -> bool {
     Path::new(cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"))
 }
 

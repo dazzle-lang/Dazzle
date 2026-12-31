@@ -27,6 +27,7 @@ use dz_project::Optimize;
 
 use crate::cbuild::{Backend, Built, CArgs, Compilers, Lowerer, Reusing};
 use crate::dev::THROUGH_C_NOTE;
+use crate::hot::is_tcc;
 
 /// Whether a build that names no backend is made with this one: a debug build of a program for this
 /// machine, where nobody named a C compiler or said anything to one.
@@ -435,10 +436,6 @@ fn linker(ws: &dz_project::Workspace, named: Option<&str>) -> String {
     }
     crate::cbuild::named_c_compiler(named, ws)
         .unwrap_or_else(|| crate::cbuild::system_c_compiler(ws))
-}
-
-fn is_tcc(cc: &str) -> bool {
-    Path::new(cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"))
 }
 
 /// `mold` or `lld`, where the driver `cc` links with one.
