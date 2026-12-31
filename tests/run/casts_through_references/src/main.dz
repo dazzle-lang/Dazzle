@@ -1,7 +1,7 @@
 // `as` on an element of a container of references reads what the reference refers to, not where it
 // is kept (spec §10.6, T-1527). A pointer to a trait's object casts to another pointer, or to its
 // address, as the object it refers to, and C's own text in an optional a generic made is apart from
-// a `&cstr`'s (T-1529).
+// a `&cstr`'s (T-1529). An element of a list that may not change is read as one that may (T-1599).
 
 enum Kind : i32 {
     Zero = 0
@@ -20,6 +20,23 @@ impl Named for Unit {
     fn number(&self) -> i32 {
         return hp
     }
+}
+
+fn of_a_list_that_stays(a: &i32, b: &i32, k: &Kind, c: &cstr) {
+    let mut ns = List<&i32>()
+    ns.push(a)
+    ns.push(b)
+    let mut ks = List<&Kind>()
+    ks.push(k)
+    let mut cs = List<&cstr>()
+    cs.push(c)
+    let mut nested = List<List<&i32>>()
+    nested.push(ns.clone())
+    let (still, kinds, texts, deep) = (ns, ks, cs, nested)
+    println!("{} {} {}", still[0] as i32, still[1] as i64, still[0] as u8)
+    println!("{} {} {}", still[0] == still[1], still[0] < still[1], still[1] == 70001)
+    println!("{} {} {}", kinds[0] as i32, kinds[0] == Kind::One, texts[0] as &str)
+    println!("{} {}", deep[0][1] as f64, deep[0][0] == deep[0][1])
 }
 
 fn half(n: i32) -> i32 {
@@ -94,4 +111,6 @@ on start() {
     let mut calls = List<&mut fn(i32) -> i32>()
     calls.push(&mut call)
     println!("{}", calls[0](8))
+    let same = 70001
+    of_a_list_that_stays(&n, &same, &k, text.as_cstr())
 }

@@ -573,8 +573,20 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// A value of `t` as what it refers to, when `t` is a reference held as a pointer: a
     /// view and a trait object are held by value already.
     pub(super) fn referred(&mut self, v: Expr, t: Ty) -> (Expr, Ty) {
-        match &t {
-            Ty::Ref { inner, .. } if !lends_view(&t) && self.g.trait_object(&t).is_none() => {
+        if lends_view(&t) {
+            return (v, t);
+        }
+        // A reference to a reference is one pointer in C, so what it is read as is what the last of
+        // them refers to (`ref_to_ref`, T-1599).
+        let mut of = &t;
+        while let Ty::Ref { inner, .. } = of {
+            if !self.g.ref_to_ref(of) {
+                break;
+            }
+            of = inner;
+        }
+        match of {
+            Ty::Ref { inner, .. } if self.g.trait_object(of).is_none() => {
                 (v.deref(), (**inner).clone())
             }
             _ => (v, t),
