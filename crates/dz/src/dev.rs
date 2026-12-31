@@ -484,6 +484,10 @@ impl Session {
     /// What became of the code the program was given: nothing yet, or whether that is good news and
     /// what to say of it.
     fn answer(&mut self) -> Option<(bool, String)> {
+        // Asked before the answer is read: a program that says `again` ends right after, and one
+        // seen to have ended once nothing was read would be taken for one that said nothing
+        // (T-1602).
+        let gone = self.child.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
         let waits = self.waits.as_ref()?;
         let text = std::fs::read_to_string(self.dir.join("answer")).unwrap_or_default();
         let mut lines = text.lines();
@@ -508,7 +512,11 @@ impl Session {
                 _ => (false, format!("the new code was not taken: {why}")),
             });
         }
-        Some((false, self.ended()?))
+        if gone {
+            Some((false, self.ended()?))
+        } else {
+            None
+        }
     }
 
     fn files(&self) -> crate::hot::Files {
