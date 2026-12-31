@@ -47,6 +47,31 @@ fn it_is_reached_by_its_name_and_through_std_where_that_is_closed() {
     checks(&program("named", "std = {}", &[("src/main.dz", named)]));
 }
 
+/// A build carries the parts of `std` its program names, and what those need (T-1614): each of them
+/// stands without the others.
+#[test]
+fn a_build_is_without_the_parts_the_program_does_not_name() {
+    let without = |name: &str, body: &str| {
+        let main = format!("on start() !-> void {{\n{body}}}\n");
+        let dir = program(name, OPEN, &[("src/main.dz", &main)]);
+        let options = dz_driver::BuildOptions { trim_std: true, ..Default::default() };
+        let a = dz_driver::analyse_for(&dir, &|_| None, dz_driver::Mode::Build, &options);
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(a.diags.is_empty(), "{}", dz_diag::render_to_string(&a.map, &a.diags));
+        a.ws.unwrap().std_unused
+    };
+    // A longer name has another's letters in it, and is not it, nor is a name of the program's own.
+    let none = "    let audio_io_jsons = 1\n    let json = 2\n    println!(\"json {}\", audio_io_jsons + json)\n";
+    assert_eq!(without("none", none), ["csv", "io", "json", "toml", "data"]);
+    assert_eq!(without("io", "    io::flush()\n"), ["csv", "json", "toml", "data"]);
+    let read = |of: &str| format!("    let _ = {of}::read<i32>(\"\") or return\n");
+    assert_eq!(without("json", &read("json")), ["csv", "io", "toml"]);
+    assert_eq!(without("toml", &read("toml")), ["csv", "io", "json"]);
+    assert_eq!(without("csv", &read("csv")), ["io", "json", "toml"]);
+    let kind = "    let k = DataKind::Text\n    println!(\"{}\", k == .Text)\n";
+    assert_eq!(without("data", kind), ["csv", "io", "json", "toml"]);
+}
+
 /// A type, a dependency's key and a local, each of the program's own.
 #[test]
 fn the_programs_own_name_is_meant_before_it() {

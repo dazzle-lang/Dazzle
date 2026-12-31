@@ -1,0 +1,21 @@
+// Each version names other parts of `std` than the one before, so `std` itself is new (T-1614).
+
+struct Game {
+    pub n:    i32
+    pub name: String
+}
+
+fn said(game: &Game) -> String {
+    return game.name.clone()
+}
+
+on start() -> Game {
+    return Game{ n: 0, name: String("Ana") }
+}
+
+on tick(game: &mut Game) -> Flow {
+    game.n += 1
+    println!("v1 n={} {}", game.n, said(game))
+    Time::sleep(Duration::from_millis(5))
+    return .Continue
+}

@@ -339,8 +339,16 @@ pub fn analyse_selecting(
     // An imported header has no Dazzle source, and a module with an entry here is one
     // codegen writes files for: an empty `raylib.cpp` for the header would overwrite the
     // one generated for a module itself called `raylib` (spec §15.1).
-    for module in ws.modules().filter(|m| m.foreign.is_none()) {
+    //
+    // `std` comes last: which parts of it the program names is known once the rest is read.
+    let own = ws.modules().filter(|m| m.foreign.is_none() && !m.is_prelude());
+    let mut std_unused = Vec::new();
+    for module in own.chain([ws.module(ws.prelude)]) {
         let mut parsed = Vec::new();
+        if options.trim_std && module.is_prelude() {
+            let texts = files.values().flatten().map(|f| map.get(f.file).text());
+            std_unused = dz_project::std_parts_unused(texts);
+        }
         for (n, path) in module.sources.iter().enumerate() {
             // The standard library's text never changes within a process, so its tree is
             // parsed once and shared by each analysis — the editor analyses on every
@@ -348,6 +356,9 @@ pub fn analyse_selecting(
             // Its files are already in the map, put there first by `dz_project::load`.
             if let Some(&id) = module.embedded_files.get(n) {
                 let key = path.to_string_lossy().replace('\\', "/");
+                if dz_project::std_part(&key).is_some_and(|p| std_unused.contains(&p)) {
+                    continue;
+                }
                 let ast = std_trees.remove(key.as_str()).unwrap_or_else(|| {
                     let text = map.get(id).text().to_owned();
                     let lexed = dz_lex::lex(id, &text);
@@ -394,6 +405,7 @@ pub fn analyse_selecting(
         }
         files.insert(module.id, parsed);
     }
+    ws.std_unused = std_unused;
     lap = timings.lap("lex and parse", lap);
 
     // Only the active branch of each `#if` goes on to resolution (spec §12.10). Skipped

@@ -755,6 +755,41 @@ fn a_file_the_program_reads_is_read_again_with_the_same_code() {
     dev.wait("the file of the new colour", |l| l.contains("grass=yellow"));
 }
 
+/// A program has the parts of `std` that it names (T-1614), so one named for the first time in new
+/// code is new itself, and one no longer named is gone.
+#[test]
+fn new_code_may_name_another_part_of_std() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("parts", "parts", &[]);
+    let body = |code: &str| format!("fn said(game: &Game) -> String {{\n    {code}\n}}");
+    let plain = body("return game.name.clone()");
+    let toml = "return toml::write(game) or String(\"none\")";
+    let toml = format!("{}\n\nimpl Serialize for Game {{}}", body(toml));
+    let json = toml.replace("toml::write(game) or String(\"none\")", "json::write(game)");
+    let mut last = 0;
+    let versions = [
+        ("v1", &plain, "Ana"),
+        ("v2", &toml, "n = "),
+        ("v3", &json, "\"name\":\"Ana\"}"),
+        ("v4", &plain, "Ana"),
+        ("v5", &toml, "n = "),
+    ];
+    for (i, (version, code, shown)) in versions.iter().enumerate() {
+        if i > 0 {
+            let (was, before, _) = versions[i - 1];
+            dev.edit(&[(before, code), (was, version)]);
+            dev.swap();
+        }
+        let line = dev.wait(version, |l| l.starts_with(version));
+        assert!(line.contains(shown), "{version}: {line}");
+        let n: i32 = line.split(['=', ' ']).nth(2).unwrap().parse().unwrap();
+        assert!(n > last, "the state stays: {n} after {last}");
+        last = n;
+    }
+}
+
 /// Killed, it cannot ask the program to end, which would run on with nobody to stop it.
 #[test]
 fn a_program_ends_where_its_dz_dev_is_killed() {

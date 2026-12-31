@@ -46,6 +46,27 @@ fn each_listed_file_holds_its_own_text() {
     }
 }
 
+/// A build is without a part of `std` that the program does not name (T-1614), so nothing of `std`
+/// outside it may name it either.
+#[test]
+fn every_submodule_is_a_part_that_only_its_users_name() {
+    for (pseudo, text) in dz_project::STD_SOURCES {
+        let part = dz_project::std_part(pseudo);
+        assert!(!pseudo.starts_with("<std>/modules/") || part.is_some(), "{pseudo} is in no part");
+        let code: String =
+            text.lines().map(|l| l.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n");
+        for (name, words, _) in dz_project::STD_PARTS {
+            let needs = dz_project::STD_PARTS
+                .iter()
+                .any(|(p, _, needs)| Some(*p) == part && (p == name || needs.contains(name)));
+            let path = format!("{name}::");
+            let named =
+                code.contains(&path) || *name == "data" && words.iter().any(|w| code.contains(w));
+            assert!(needs || !named, "{pseudo} names something of `{name}`");
+        }
+    }
+}
+
 /// The editor shows it where the function is used, and `std` is where a name is met first (T-0892).
 #[test]
 fn every_public_function_says_what_it_does() {

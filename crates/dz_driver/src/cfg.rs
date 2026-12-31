@@ -40,6 +40,9 @@ pub struct BuildOptions {
     pub keep_expanded: bool,
     /// `dz dev`: a build whose code another may take the place of (`Workspace::hot`).
     pub hot: bool,
+    /// Leave out the parts of `std` that the program does not name (T-1614): for what makes a
+    /// program, and not for what answers questions about `std`.
+    pub trim_std: bool,
 }
 
 /// The least a program's log says (spec §12.9).
@@ -176,6 +179,11 @@ pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostic
     }
     if root.build.type_info != TypeInfo::None {
         on.entry(ws.prelude).or_default().insert(STD_TYPE_INFO_FLAG.to_owned());
+    }
+    // No `#if` can name one. Whatever is kept of `std` from one build to the next, or shared by
+    // two programs, goes by its flags, and what it is made of is one.
+    for part in &ws.std_unused {
+        on.entry(ws.prelude).or_default().insert(format!("without {part}"));
     }
     Flags { on }
 }

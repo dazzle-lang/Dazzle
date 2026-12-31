@@ -110,6 +110,24 @@ fn a_program_takes_std_from_the_one_before_it() {
     assert_eq!(bench.kept().len(), 1);
 }
 
+/// A program is built without the parts of `std` it does not name (T-1614), and what is said of a
+/// name that is near one of theirs is the same.
+#[test]
+fn a_misspelt_name_of_a_part_left_out_has_its_hint() {
+    let bench = Bench::new("hint");
+    let program = bench.program("argorder");
+    let main = program.join("src/main.dz");
+    let text = std::fs::read_to_string(&main).unwrap();
+    std::fs::write(
+        &main,
+        format!("{text}\nstruct Kept {{ n: i32 }}\n\nimpl Serialise for Kept {{}}\n"),
+    )
+    .unwrap();
+    let out = bench.dz(&["build"], &program, &[]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && said.contains("`Serialize`"), "{said}");
+}
+
 /// Its types are numbered as it names them, and none of `std`'s own functions names one.
 #[test]
 fn a_program_that_reads_the_type_table_leaves_and_takes_std_too() {

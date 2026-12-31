@@ -1604,14 +1604,30 @@ fn analyse_selecting_for_build(
     compilers: cbuild::Compilers<'_>,
     select: &dyn dz_driver::Selector,
 ) -> build::Analysis {
-    let mut analysis = dz_driver::analyse_selecting(
-        Path::new(entry),
-        &|_| None,
-        dz_driver::Mode::Build,
-        options,
-        &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),
-        select,
-    );
+    let analyse = |options: &dz_driver::BuildOptions| {
+        dz_driver::analyse_selecting(
+            Path::new(entry),
+            &|_| None,
+            dz_driver::Mode::Build,
+            options,
+            &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),
+            select,
+        )
+    };
+    let mut analysis = analyse(&dz_driver::BuildOptions { trim_std: true, ..options.clone() });
+    // A misspelt name may be one of a part of `std` that was left out for want of it, and the help
+    // of the error says which it is near.
+    let trimmed = analysis.ws.as_ref().is_some_and(|ws| !ws.std_unused.is_empty());
+    let unknown = |d: &dz_diag::Diagnostic| {
+        d.severity == dz_diag::Severity::Error && d.code.is_some_and(|c| c.starts_with("DZ03"))
+    };
+    if trimmed && analysis.diags.iter().any(unknown) {
+        let lock = analysis.ws.and_then(|ws| ws.lockfile_written);
+        analysis = analyse(options);
+        if let Some(ws) = &mut analysis.ws {
+            ws.lockfile_written = ws.lockfile_written.take().or(lock);
+        }
+    }
     if let Some(ws) = &analysis.ws {
         if let Some(lock) = &ws.lockfile_written {
             let name = lock.file_name().unwrap_or_default().to_string_lossy();

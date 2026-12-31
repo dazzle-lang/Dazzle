@@ -1236,6 +1236,9 @@ pub struct Workspace {
     /// Built so that its code can be swapped while it runs (`dz dev`, T-1580): `dz_c`'s
     /// `hot.rs` says what that changes in the C.
     pub hot: bool,
+    /// The parts of `std` ([`STD_PARTS`]) that this build is without, since the program names none
+    /// of them (T-1614).
+    pub std_unused: Vec<&'static str>,
     /// Every source pattern loading expanded, from where `dz` ran, with what it matched:
     /// what a build stamp expands again to see a file added or removed (`dz build`).
     globs: Vec<(String, Vec<PathBuf>)>,
@@ -1434,6 +1437,7 @@ pub fn load_for(
         target,
         load_times: LoadTimes::default(),
         hot: false,
+        std_unused: Vec::new(),
         globs: Vec::new(),
         lockfile_written: None,
     };
@@ -1532,6 +1536,7 @@ pub fn load_for(
         modules.iter().map(|m| m.id).filter(|id| id.0 >= prelude_layer).collect();
     let mut ws = Workspace {
         hot: false,
+        std_unused: Vec::new(),
         modules,
         root,
         prelude,
@@ -2826,6 +2831,59 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
 /// One of `std`'s flags for the least level its log says (spec §12.9).
 fn log_flag(name: &str, doc: &str) -> FlagDecl {
     FlagDecl { name: name.to_owned(), span: Span::DUMMY, default: false, doc: Some(doc.to_owned()) }
+}
+
+/// The parts of `std` that a program may be built without (T-1614): each with the names by which a
+/// program reaches it, and the parts it needs itself. A part is a submodule, or the folder `data`.
+///
+/// Every function of `std` that is not generic is checked, placed and lowered in every build, so
+/// one that most programs never call is paid for by all of them. Nothing outside a part may name
+/// it, `std` included, but for the parts listed as needing it.
+pub const STD_PARTS: &[(&str, &[&str], &[&str])] = &[
+    ("csv", &["csv"], &["data"]),
+    ("io", &["io"], &[]),
+    ("json", &["json"], &["data"]),
+    ("toml", &["toml"], &["data"]),
+    ("data", &["Serialize", "DataReader", "DataWriter", "DataKind"], &[]),
+];
+
+/// The part of `std` ([`STD_PARTS`]) that a source file is in, if it is in one.
+pub fn std_part(pseudo: &str) -> Option<&'static str> {
+    let data = || pseudo.starts_with("<std>/data/").then_some("data");
+    let folder = std_submodule(pseudo).or_else(data)?;
+    STD_PARTS.iter().map(|(part, ..)| *part).find(|p| *p == folder)
+}
+
+/// The parts of `std` that a program of `texts` is built without: those none of them names. A
+/// submodule is named by a path (`json::read`, `import std::json`), so a program's own `json` that
+/// is a field or a file is not it. One in a comment or a text counts, which costs only the time.
+pub fn std_parts_unused<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<&'static str> {
+    let mut used = [false; STD_PARTS.len()];
+    for text in texts {
+        for (n, (part, names, _)) in STD_PARTS.iter().enumerate() {
+            let path = *part != "data";
+            used[n] = used[n] || names.iter().any(|name| names_word(text, name, path));
+        }
+    }
+    for (n, (.., needs)) in STD_PARTS.iter().enumerate() {
+        if used[n] {
+            for (m, (part, ..)) in STD_PARTS.iter().enumerate() {
+                used[m] |= needs.contains(part);
+            }
+        }
+    }
+    STD_PARTS.iter().zip(used).filter(|(_, used)| !used).map(|((part, ..), _)| *part).collect()
+}
+
+/// Whether `text` has `word`, not as a part of a longer one, and, with `path`, beside a `::`.
+fn names_word(text: &str, word: &str, path: bool) -> bool {
+    let part = |b: Option<&u8>| b.is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+    text.match_indices(word).any(|(at, _)| {
+        let (before, after) = (&text[..at], &text[at + word.len()..]);
+        !part(before.as_bytes().last())
+            && !part(after.as_bytes().first())
+            && (!path || before.ends_with("::") || after.starts_with("::"))
+    })
 }
 
 /// The submodule of `std` a source file is in: `io` for `<std>/modules/io/read_line.dz`. The other
