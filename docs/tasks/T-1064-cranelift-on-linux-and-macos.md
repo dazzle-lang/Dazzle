@@ -2,7 +2,7 @@
 id: T-1064
 title: Cranelift backend on Linux and macOS, x86-64 and aarch64
 milestone: none
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -10,7 +10,7 @@ area: codegen
 A stage of [T-0343](T-0343-cranelift-backend-faster-builds-inside-dz.md), whose plan says how the
 stages follow each other.
 
-Refused by name until now, but on Windows (`dz_clif::compile`).
+Refused by name until 2026-12-30, but on Windows (`dz_clif::compile`). Done 2026-12-31: `tests/run`, `dz dev` and what a debug build does by default pass in CI on Linux and macOS as on Windows, on x86-64 Linux, ARM Linux and an ARM Mac. An x86-64 Mac is built for and has not been tried. gdb reads such a program on Windows; the tests of that passed over themselves on Linux, whose machines in CI had no gdb, and it is put there now.
 
 ## Where the code is
 

@@ -472,13 +472,11 @@ jobs:
 
   # The Cranelift backend on every system (T-1064): every program of
   # `tests/run`, what a debug build does by default, and `dz dev`. The TCC a release ships is there
-  # too, which links on Windows and is one of the compilers a build may name on Linux. Until every
-  # one of these has passed, a failure here is no failure of the run.
+  # too, which links on Windows and is one of the compilers a build may name on Linux.
   cranelift:
     name: cranelift (${{ matrix.name }})
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -521,6 +519,11 @@ jobs:
           fi
           [ -f "$lib" ] || { echo "::error::no libclang at $lib"; exit 1; }
           echo "LIBCLANG_PATH=$(dirname "$lib")" >> "$GITHUB_ENV"
+
+      # With no gdb, the test of what a debugger reads passes over itself.
+      - name: Install gdb
+        if: runner.os == 'Linux'
+        run: command -v gdb || { sudo apt-get update; sudo apt-get install -y gdb; }
 
       - name: Build
         run: cargo build -p dz --all-targets
