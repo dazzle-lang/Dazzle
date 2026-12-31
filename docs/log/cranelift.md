@@ -72,3 +72,17 @@ one now.
 
 **Two rules were too kind**, and random edits found both within minutes: a name not known to be the program's was taken for the
 runtime's. It is the other way about now. The task has the two edits.
+
+## A debugger sees the program (T-1063; 2026-12-31)
+
+**The task said `gimli`, and value labels.** Four small sections were less to write than a dependency is to carry, and TCC's own debug
+information showed which relocations its linker takes. Value labels say where Cranelift has a value from one instruction to the
+next, which is a list for each variable to keep, move and write. A variable is written to the frame each time it is set in its
+place: it is always there, and no list is needed.
+
+**What it says is better than C's in two ways.** It has the names the program has: a second `v` is `v` and not `v__1`, and a caller is
+`game::Player::hit`. And the compiler's temporaries are not among the variables. A second `count` was at first taken for one, its C name being `count_1`,
+and so was a program's own `t_1`. In the C these are `count__1` and `t_1__0` now, which no temporary is called.
+
+**A breakpoint on a function** stops where the second row of its lines begins, so there is one where its parameters are where a debugger
+looks for them, though it be on the line of the first.

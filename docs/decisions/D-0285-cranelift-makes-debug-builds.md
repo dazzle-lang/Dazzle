@@ -17,6 +17,6 @@ What follows from it:
 - **What Cranelift cannot build is built through C**, and a note says why, once. It is an error only where `--backend cranelift` asked for it.
 - **The program is in `build/c/bin/`** whichever made it, so that a script or a debugger's settings that name it go on working.
 - Web pages, libraries for other languages, `dz test`, `dz bench` and profiled programs are C's.
-- A debugger shows no lines of a program that Cranelift made until T-1063: `--backend c` until then.
+- A debugger shows its lines and variables as those of a build through C (T-1063).
 
 It holds in a `dz` that has Cranelift in it, which a released one has with T-1595.

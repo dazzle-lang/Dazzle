@@ -57,7 +57,7 @@ mod types;
 mod wrap;
 
 pub use layout::Layout;
-pub use names::foreign_field;
+pub use names::{foreign_field, is_temporary};
 pub use pieces::prelude;
 use pieces::Program;
 pub use pieces::{FnPiece, Helper, Pieces, Program as ProgramText};

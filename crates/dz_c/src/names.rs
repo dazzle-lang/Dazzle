@@ -321,6 +321,21 @@ fn is_reserved(s: &str) -> bool {
         )
 }
 
+/// What the C of a body names its temporaries by, each with `_` and a number (`Lower::fresh`).
+pub const TEMPORARIES: &[&str] = &[
+    "a", "base", "cap", "conv", "count", "e", "elems", "go", "guard", "held", "i", "it", "job",
+    "jobs", "lit", "loop", "made", "n", "p", "r", "recv", "skip", "t", "taken", "tie", "v", "va",
+];
+
+/// Whether a local called `name` is a temporary: none of the program's is called so, as
+/// `local_names` sees to.
+pub fn is_temporary(name: &str) -> bool {
+    name.starts_with("dz_")
+        || name.rsplit_once('_').is_some_and(|(word, n)| {
+            !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && TEMPORARIES.contains(&word)
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -111,21 +111,27 @@ fn last_used(dir: &Path) -> Option<std::time::SystemTime> {
 /// (spec §16.3). Keyed by every source's
 /// text, so a `dz` with another `std` writes its own; written once, then only read.
 pub fn c_std_sources(build: &Path) -> std::collections::HashMap<String, String> {
+    // Once for all the builds of a process, as it reads all of `std`.
+    static HASH: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let sources = dz_project::embedded_sources();
-    let mut hash = String::new();
-    for (pseudo, text) in &sources {
-        hash.push_str(pseudo);
-        hash.push('\0');
-        hash.push_str(text);
-        hash.push('\0');
-    }
-    let dir = c_object_dir(build, &format!("src-{:016x}", fnv1a(hash.as_bytes())));
+    let hash = HASH.get_or_init(|| {
+        let mut hash = String::new();
+        for (pseudo, text) in &sources {
+            hash.push_str(pseudo);
+            hash.push('\0');
+            hash.push_str(text);
+            hash.push('\0');
+        }
+        fnv1a(hash.as_bytes())
+    });
+    let dir = c_object_dir(build, &format!("src-{hash:016x}"));
     let complete = dir.join("complete");
+    let made = complete.exists();
     let mut renames = std::collections::HashMap::new();
     for (pseudo, text) in &sources {
         // `<std>/math/vec3.dz` → `…/std-src-<hash>/std/math/vec3.dz`.
         let copy = dir.join(pseudo.replace(['<', '>'], ""));
-        if !complete.exists() {
+        if !made {
             if let Some(parent) = copy.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
@@ -133,7 +139,9 @@ pub fn c_std_sources(build: &Path) -> std::collections::HashMap<String, String> 
         }
         renames.insert(pseudo.to_string(), copy.display().to_string().replace('\\', "/"));
     }
-    let _ = std::fs::write(complete, b"");
+    if !made {
+        let _ = std::fs::write(complete, b"");
+    }
     renames
 }
 

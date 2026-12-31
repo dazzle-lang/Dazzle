@@ -42,6 +42,9 @@ pub struct Names {
     names: Vec<Rc<str>>,
     /// The string literals read, by number ([`Tok::Str`]).
     pub texts: Vec<Rc<[u8]>>,
+    /// The files `#line`s name, and each line one says, by [`Token::line`] less 1: its file and it.
+    files: Vec<Rc<str>>,
+    lines: Vec<(u32, u32)>,
 }
 
 impl Names {
@@ -63,6 +66,32 @@ impl Names {
 
     pub fn name(&self, s: Sym) -> &Rc<str> {
         &self.names[s as usize]
+    }
+
+    /// The number of the line a `#line` says, `said` being what is after the word, and `last` that of
+    /// the one before it, whose file it is of where it names none (C11 6.10.4).
+    fn line(&mut self, said: &str, last: u32) -> u32 {
+        let (line, file) = said.split_once(' ').unwrap_or((said, ""));
+        let Ok(line) = line.trim().parse() else { return last };
+        let file = match file.trim().strip_prefix('"').and_then(|f| f.strip_suffix('"')) {
+            Some(f) => self.files.iter().rposition(|had| **had == *f).unwrap_or_else(|| {
+                self.files.push(f.into());
+                self.files.len() - 1
+            }) as u32,
+            None if last == 0 => return last,
+            None => self.lines[last as usize - 1].0,
+        };
+        if last == 0 || self.lines[last as usize - 1] != (file, line) {
+            self.lines.push((file, line));
+            return self.lines.len() as u32;
+        }
+        last
+    }
+
+    /// The file and the line that a [`Token::line`] is.
+    pub fn place(&self, line: u32) -> Option<(Rc<str>, u32)> {
+        let (file, line) = *self.lines.get(line.checked_sub(1)? as usize)?;
+        Some((self.files[file as usize].clone(), line))
     }
 }
 
@@ -141,14 +170,18 @@ pub struct Token {
     pub tok: Tok,
     /// The first of its line, which a directive's `#` is.
     pub first: bool,
+    /// Which line of the program's own it is of, by its number in [`Names`]; 0 is none.
+    pub line: u32,
 }
 
-/// Every token of `text`, its comments and joined lines gone. `#line` directives are skipped.
+/// Every token of `text`, its comments and joined lines gone. One is of the line that the last
+/// `#line` before it says, however many of the C's there are under that.
 pub fn lex(text: &str, names: &mut Names, out: &mut Vec<Token>) -> Result<(), Refused> {
     let b = text.as_bytes();
     let at = |i: usize| b.get(i).copied().unwrap_or(0);
     let mut i = 0;
     let mut first = true;
+    let mut line = 0;
     while i < b.len() {
         let c = b[i];
         let start = i;
@@ -188,6 +221,7 @@ pub fn lex(text: &str, names: &mut Names, out: &mut Vec<Token>) -> Result<(), Re
                 while i < b.len() && b[i] != b'\n' {
                     i += 1;
                 }
+                line = names.line(text[start + "#line ".len()..i].trim_end(), line);
                 continue;
             }
             b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
@@ -212,7 +246,7 @@ pub fn lex(text: &str, names: &mut Names, out: &mut Vec<Token>) -> Result<(), Re
             }
             _ => Tok::P(mark(b, &mut i)?),
         };
-        out.push(Token { tok, first });
+        out.push(Token { tok, first, line });
         first = false;
     }
     Ok(())

@@ -700,9 +700,11 @@ fn profile_name(g: &Gen<'_>, owner: &BodyOwner) -> Option<String> {
     })
 }
 
-/// One C name per local: its own name, or for one that shadows another, the first of `v_1`,
-/// `v_2`, … that no local of the body is written as: given a program's own `v_1`, a second `v`
-/// hid it, and its reads read the wrong variable (T-0789).
+/// One C name per local: its own name, or for one that shadows another, the first of `v__1`,
+/// `v__2`, … that no local of the body is written as: given a program's own of that name, a second
+/// `v` hid it, and its reads read the wrong variable (T-0789). One the program calls `t_1`, as a
+/// temporary is called, is `t_1__0`. So what a debugger is told of is `v` and `t_1` again, and of a
+/// temporary nothing (`dz_clif`'s `debug.rs`, T-1063).
 ///
 /// `library` is what the body's C calls by a C library's own name, which a local would hide.
 fn local_names(body: &Body, library: &HashSet<&str>) -> Vec<String> {
@@ -721,12 +723,12 @@ fn local_names(body: &Body, library: &HashSet<&str>) -> Vec<String> {
         .iter()
         .map(|base| {
             let n = given.entry(base).or_insert(0);
-            if *n == 0 {
+            if *n == 0 && !names::is_temporary(base) {
                 *n = 1;
                 return base.clone();
             }
             loop {
-                let name = format!("{base}_{n}");
+                let name = format!("{base}__{n}");
                 *n += 1;
                 if !all.contains(name.as_str()) {
                     return name;
@@ -862,11 +864,14 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
-    /// A temporary's name, never a local's: `local_names` calls a body's second `t` `t_1`, the
-    /// name the first temporary would take, and a local declared in a block would hide a
-    /// temporary of the block around it, or meet it in the same block. `cl.exe` warned of the
+    /// A temporary's name, never a local's: a program may call a variable `t_1`, the name the first
+    /// temporary would take, and a local declared in a block would hide a temporary of the block around it, or meet it in the same block. `cl.exe` warned of the
     /// hiding (C4456), the one compiler that looks (T-0345).
     fn fresh(&mut self, prefix: &str) -> String {
+        debug_assert!(
+            names::TEMPORARIES.contains(&prefix) || prefix.starts_with("dz_"),
+            "{prefix}"
+        );
         loop {
             self.temp += 1;
             let name = format!("{prefix}_{}", self.temp);

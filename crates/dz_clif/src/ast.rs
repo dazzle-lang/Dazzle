@@ -58,6 +58,8 @@ pub enum Place {
 
 #[derive(Clone, Debug)]
 pub enum Stmt {
+    /// What follows is of this line (`Token::line`).
+    At(u32),
     Decl(u32, Option<Init>),
     Expr(E),
     If(E, Vec<Stmt>, Vec<Stmt>),
@@ -81,6 +83,7 @@ pub enum Stmt {
 
 #[derive(Clone, Debug)]
 pub struct Local {
+    pub name: Option<Sym>,
     pub ty: Ty,
     /// Its address is taken, so it is kept in memory.
     pub addressed: bool,
@@ -94,6 +97,8 @@ pub struct Body {
     pub locals: Vec<Local>,
     /// How many of the locals are the parameters.
     pub params: usize,
+    /// The line its head is on, or 0.
+    pub line: u32,
     pub stmts: Vec<Stmt>,
 }
 

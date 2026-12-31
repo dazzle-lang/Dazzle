@@ -141,6 +141,9 @@ void* dz_clif_thread(void);
 dz_trace_frame** dz_clif_trace(void);
 ";
 
+/// How a line begins that says which of the program's own the next is of.
+pub const LINE: &str = "#line ";
+
 /// How the line before a function begins that says what a trace calls it.
 pub const SITE: &str = "static const dz_trace_site ";
 
@@ -382,7 +385,31 @@ impl<'p> Program<'p> {
     fn site(&self, name: &str) -> Option<&'p str> {
         let p = self.pieces;
         let def = p.fns.get(name).map(|f| &f.def).or(p.helpers.get(name).map(|h| &h.def))?;
-        def.lines().next().filter(|l| l.starts_with(SITE))
+        def.lines().find(|l| !l.starts_with(LINE)).filter(|l| l.starts_with(SITE))
+    }
+
+    /// What a trace calls the function `name`, `game::Player::hit`, where that is written as it is.
+    pub fn traced(&self, name: &str) -> Option<&'p str> {
+        let said = self.site(name)?.split_once("= {\"")?.1.split_once('"')?.0;
+        (!said.contains('\\')).then_some(said)
+    }
+
+    /// How the struct `name` is laid out, for a debugger, once all that is compiled is lowered. One a C
+    /// header has is said only where the program looked in it: to look now asks the C file beside
+    /// the program to hold it to the header's own.
+    pub fn layout(&mut self, name: &str) -> Option<Rc<[u8]>> {
+        self.foreign.frozen = true;
+        let s = self.names.sym(name);
+        let t = match self.tags.get(&s) {
+            Some(t) => Some(*t),
+            None => self.type_name(s).ok().flatten(),
+        };
+        let whole = t.is_some_and(|t| self.complete(t).is_ok());
+        // What stopped in the middle of a type is not still reading it.
+        self.reading.clear();
+        let Kind::Struct(n) = self.types.kind(t.filter(|_| whole)?) else { return None };
+        let s = &self.types.structs[*n as usize];
+        s.defined.then(|| crate::debug::layout_text(&self.types, &self.names, s).into())
     }
 
     /// The function or global a name is.

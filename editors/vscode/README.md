@@ -59,10 +59,10 @@ C compiler writes already talks about Dazzle source. A `dazzle` launch configura
 | The build used | Debugger | Needs |
 |---|---|---|
 | clang or MSVC on Windows (writes a `.pdb`) | Visual Studio debugger (`cppvsdbg`) | C/C++ extension |
-| the TCC shipped with `dz`, or GCC | gdb (`cppdbg`) | C/C++ extension, `gdb` on `PATH` |
+| Cranelift, the TCC shipped with `dz`, or GCC | gdb (`cppdbg`) | C/C++ extension, `gdb` on `PATH` |
 | anything else | CodeLLDB | CodeLLDB extension |
 
-A debug build uses the TCC shipped with `dz` when no compiler is named, which writes DWARF:
+A debug build that names no compiler is made with none but what `dz` has inside, which writes DWARF:
 for the Visual Studio debugger on Windows, name clang in `DZ_CC`.
 
 With no `launch.json`, F5 in a `.dz` file debugs that file's project. To customise, add a
@@ -81,9 +81,11 @@ slice shows as its `ptr` and `len`, and `T?` as `has` and `value`.
 
 What still shows through:
 
-- Variables named `t_4`, `recv_1`, `a_11` and similar are temporaries the compiler
-  introduced; they are not in your code. A name C keeps for itself has a `_` after it:
-  `short_`.
+- A name C keeps for itself has a `_` after it: `short_`.
+- In a build through C (`--backend c`), variables named `t_4`, `recv_1`, `a_11` and similar
+  are temporaries the compiler introduced, and not in your code; a second `v` of a function
+  is `v__1`; and a function is `game__Player__hit`. In one by Cranelift the temporaries are
+  left out, and the names are yours: `v`, `game::Player::hit`.
 - Types appear under their C names: `game_Player`, `std_List_1_i32` for `List<i32>`,
   `opt_i32` for `i32?`. Outside gdb, a `List`'s elements are behind `m_data`, with `m_len`
   of them.

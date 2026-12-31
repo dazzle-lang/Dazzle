@@ -15,6 +15,7 @@ use cranelift_module::Module;
 use crate::abi::{self, Abi, Pass};
 use crate::ast::{Body, Expr, Init, Stmt, E};
 use crate::data::{self, Leaf};
+use crate::debug;
 use crate::emit::{Emit, Known};
 use crate::program::{Entity, Owner};
 use crate::token::{FastMap, Op, Sym};
@@ -99,6 +100,10 @@ pub struct Lower<'a, 'p> {
     held: Vec<Room>,
     blocks: Vec<Vec<Room>>,
     free: Vec<Room>,
+    /// The line what is lowered now is of, by its number in `Names`.
+    line: u32,
+    /// Where in the frame a debugger finds each variable it is told of, by its number.
+    homes: FastMap<u32, StackSlot>,
 }
 
 type R<T> = Result<T, Refused>;
@@ -133,6 +138,8 @@ pub fn lower(
         held: Vec::new(),
         blocks: Vec::new(),
         free: Vec::new(),
+        line: 0,
+        homes: FastMap::default(),
     };
     l.function()?;
     l.b.seal_all_blocks();
@@ -145,6 +152,7 @@ impl Lower<'_, '_> {
         let entry = self.b.create_block();
         self.b.append_block_params_for_function_params(entry);
         self.b.switch_to_block(entry);
+        self.at(self.body.line);
         // The parameters' own block, which lasts the whole function.
         self.blocks.push(Vec::new());
         let mut given = self.b.block_params(entry).to_vec().into_iter();
@@ -170,7 +178,12 @@ impl Lower<'_, '_> {
             };
             debug_assert!(*p != Pass::Nothing, "{ty:?}");
             self.locals[i] = Some(place);
+            self.show(i as u32, true, true)?;
         }
+        if let Some(notes) = &mut self.em.notes {
+            notes.begin();
+        }
+        self.at(self.body.line);
         // Asked for once, here, where every use can see it: a function runs on one thread.
         let (mut thread, mut trace) = (false, false);
         for e in &self.body.exprs {
@@ -199,6 +212,72 @@ impl Lower<'_, '_> {
             self.b.ins().trap(NEVER);
         }
         Ok(())
+    }
+
+    // --- what a debugger is told
+
+    /// What is lowered next is of the line `line`, if that is one.
+    fn at(&mut self, line: u32) {
+        self.line = line;
+        if let Some(notes) = &mut self.em.notes {
+            if let Some((file, n)) = self.em.prog.names.place(line) {
+                self.b.set_srcloc(notes.place(&file, n));
+            }
+        }
+    }
+
+    /// Tells of the local `n`, which has its value from here on, if it `is_set`.
+    fn show(&mut self, n: u32, is_param: bool, is_set: bool) -> R<()> {
+        let l = &self.body.locals[n as usize];
+        let (Some(name), Some(place)) = (l.name, self.locals[n as usize]) else { return Ok(()) };
+        if self.em.notes.is_none() || self.line == 0 {
+            return Ok(());
+        }
+        let name = self.em.prog.names.name(name).clone();
+        let Some(name) = debug::shown(&name) else { return Ok(()) };
+        let (slot, through) = match place {
+            Place::In(Mem { base: Base::Slot(s), at: 0 }) => (s, false),
+            Place::In(m) => {
+                let (at, home) = (self.addr(m), self.home()?);
+                self.b.ins().stack_store(at, home, 0);
+                (home, true)
+            }
+            Place::Var(var) => {
+                let home = self.home()?;
+                if is_set {
+                    let v = self.b.use_var(var);
+                    self.b.ins().stack_store(v, home, 0);
+                }
+                self.homes.insert(var.as_u32(), home);
+                (home, false)
+            }
+            Place::Bits(..) => return Ok(()),
+        };
+        let ty = debug::type_text(&self.em.prog.types, l.ty);
+        if let Some(notes) = &mut self.em.notes {
+            if !is_param {
+                notes.open();
+            }
+            notes.var(name, ty, slot, through, is_param);
+        }
+        self.at(self.line);
+        Ok(())
+    }
+
+    /// Eight bytes of the frame, for as long as the block open now.
+    fn home(&mut self) -> R<StackSlot> {
+        let mark = self.held.len();
+        self.room(8, 8)?;
+        let slot = self.held[mark].slot;
+        self.keep(mark);
+        Ok(slot)
+    }
+
+    fn set_var(&mut self, var: Variable, v: Value) {
+        self.b.def_var(var, v);
+        if let Some(home) = self.homes.get(&var.as_u32()) {
+            self.b.ins().stack_store(v, *home, 0);
+        }
     }
 
     // --- the frame
@@ -997,7 +1076,7 @@ impl Lower<'_, '_> {
 
     fn write(&mut self, p: Place, v: Value) {
         match p {
-            Place::Var(var) => self.b.def_var(var, v),
+            Place::Var(var) => self.set_var(var, v),
             Place::In(m) => self.store(m, v),
             Place::Bits(m, bits, r, _) => {
                 let mask = u64::MAX >> (64 - bits.count) << bits.from;
@@ -1273,7 +1352,12 @@ impl Lower<'_, '_> {
 
     fn stmts(&mut self, stmts: &[Stmt]) -> R<()> {
         self.blocks.push(Vec::new());
+        let scope = self.em.notes.as_ref().map_or(0, |n| n.scope());
         for s in stmts {
+            if let Stmt::At(line) = s {
+                self.at(*line);
+                continue;
+            }
             // What nothing reaches is left out, unless a jump comes to a place inside it.
             if !self.live && !has_label(s) {
                 // One a jump goes past is still there, with nothing in it yet.
@@ -1287,7 +1371,16 @@ impl Lower<'_, '_> {
         }
         let done = self.blocks.pop().unwrap_or_default();
         self.free.extend(done);
+        self.back_to(scope);
         Ok(())
+    }
+
+    /// Out of the scopes begun since `scope` was the one open.
+    fn back_to(&mut self, scope: u32) {
+        if let Some(notes) = &mut self.em.notes {
+            notes.back_to(scope);
+        }
+        self.at(self.line);
     }
 
     fn label(&mut self, l: Sym) -> Block {
@@ -1337,6 +1430,7 @@ impl Lower<'_, '_> {
                         _ => return Err(Refused::new("a list for one value")),
                     },
                 }
+                self.show(*l, false, init.is_some())?;
             }
             Stmt::Expr(e) => {
                 self.value(*e)?;
@@ -1375,6 +1469,7 @@ impl Lower<'_, '_> {
                 self.live = true;
                 self.breaks.push(after);
                 self.continues.push(next);
+                let line = self.line;
                 self.stmts(body)?;
                 self.breaks.pop();
                 self.continues.pop();
@@ -1382,8 +1477,11 @@ impl Lower<'_, '_> {
                 if let Some(s) = step {
                     self.b.switch_to_block(next);
                     self.live = true;
+                    let after = std::mem::replace(&mut self.line, line);
+                    self.at(self.line);
                     self.value(*s)?;
                     self.b.ins().jump(top, &[]);
+                    self.at(after);
                 }
                 self.b.switch_to_block(after);
                 self.live = true;
@@ -1421,6 +1519,7 @@ impl Lower<'_, '_> {
             Stmt::Return(v) => self.ret(*v)?,
             Stmt::Block(b) => self.stmts(b)?,
             Stmt::Switch(e, body) => self.switch(*e, body)?,
+            Stmt::At(line) => self.at(*line),
             Stmt::Case(_) | Stmt::Default => {
                 return Err(Refused::new("a `case` not directly in its `switch`"));
             }
@@ -1494,8 +1593,11 @@ impl Lower<'_, '_> {
         self.live = false;
         self.breaks.push(after);
         self.blocks.push(Vec::new());
+        let scope = self.em.notes.as_ref().map_or(0, |n| n.scope());
         for (s, start) in body.iter().zip(starts) {
-            if let Some(block) = start {
+            if let Stmt::At(line) = s {
+                self.at(*line);
+            } else if let Some(block) = start {
                 self.arrive(block);
             } else if self.live || has_label(s) {
                 self.stmt(s)?;
@@ -1504,6 +1606,7 @@ impl Lower<'_, '_> {
         }
         let done = self.blocks.pop().unwrap_or_default();
         self.free.extend(done);
+        self.back_to(scope);
         self.breaks.pop();
         self.arrive(after);
         Ok(())

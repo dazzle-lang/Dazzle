@@ -24,6 +24,13 @@ pub struct Macros {
 
 type Out = Vec<Token>;
 
+/// What a macro wrote is of the line it is named on.
+fn of_line(toks: &mut [Token], line: u32) {
+    for t in toks.iter_mut().filter(|t| t.line == 0) {
+        t.line = line;
+    }
+}
+
 fn is(t: Option<&Token>, p: P) -> bool {
     t.is_some_and(|t| t.tok == Tok::P(p))
 }
@@ -103,8 +110,8 @@ impl Macros {
                         && matches!(rest.first(), Some(t) if t.tok == Tok::Name(names.sym("pack"))) =>
                 {
                     let most = rest.iter().find(|t| matches!(t.tok, Tok::Int(..)));
-                    let none = Token { tok: Tok::Int(0, IntKind::Int), first: false };
-                    out.push(Token { tok: Tok::Name(names.sym("#pack")), first: false });
+                    let none = Token { tok: Tok::Int(0, IntKind::Int), first: false, line: 0 };
+                    out.push(Token { tok: Tok::Name(names.sym("#pack")), first: false, line: 0 });
                     out.push(*most.unwrap_or(&none));
                 }
                 "define" | "undef" | "include" | "pragma" => {}
@@ -177,9 +184,11 @@ impl Macros {
             };
             let Some(params) = &m.params else {
                 self.active.push(n);
+                let from = out.len();
                 let done = self.expand(&m.body, names, out);
                 self.active.pop();
                 done?;
+                of_line(&mut out[from..], t.line);
                 continue;
             };
             if !is(toks.get(i), P::LParen) {
@@ -251,9 +260,11 @@ impl Macros {
                 }
             }
             self.active.push(n);
+            let from = out.len();
             let done = self.expand(&put, names, out);
             self.active.pop();
             done?;
+            of_line(&mut out[from..], t.line);
         }
         Ok(())
     }
@@ -267,7 +278,11 @@ impl Macros {
             if line[i].tok == Tok::Name(word) {
                 let bracket = is(line.get(i + 1), P::LParen);
                 let on = self.defined(line.get(i + 1 + usize::from(bracket)));
-                toks.push(Token { tok: Tok::Int(u64::from(on), IntKind::Int), first: false });
+                toks.push(Token {
+                    tok: Tok::Int(u64::from(on), IntKind::Int),
+                    first: false,
+                    line: 0,
+                });
                 i += if bracket { 4 } else { 2 };
             } else {
                 toks.push(line[i]);

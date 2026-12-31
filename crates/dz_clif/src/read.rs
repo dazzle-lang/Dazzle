@@ -88,6 +88,8 @@ pub struct Reader<'a, 'p> {
     within: Option<Sym>,
     /// The most a field is aligned to, by the last `#pragma pack`.
     pack: u64,
+    /// The line the last [`Stmt::At`] of the block being read says.
+    line: u32,
 }
 
 impl<'a, 'p> Reader<'a, 'p> {
@@ -101,6 +103,7 @@ impl<'a, 'p> Reader<'a, 'p> {
             undo: Vec::new(),
             within: None,
             pack: u64::MAX,
+            line: 0,
         }
     }
 
@@ -588,19 +591,20 @@ impl<'a, 'p> Reader<'a, 'p> {
         self.within = Some(name);
         for (i, t) in ty.params.iter().enumerate() {
             let name = params.get(i).copied().flatten();
-            let n = self.local(*t, 0);
+            let n = self.local(name, *t, 0);
             if let Some(name) = name {
                 self.bind(name, Named::Local(n));
             }
         }
         self.body.params = ty.params.len();
+        self.body.line = self.toks.get(self.at).map_or(0, |t| t.line);
         self.want(P::LBrace)?;
         self.body.stmts = self.block()?;
         Ok(self.body)
     }
 
-    fn local(&mut self, ty: Ty, align: u64) -> u32 {
-        self.body.locals.push(Local { ty, addressed: false, align });
+    fn local(&mut self, name: Option<Sym>, ty: Ty, align: u64) -> u32 {
+        self.body.locals.push(Local { name, ty, addressed: false, align });
         self.body.locals.len() as u32 - 1
     }
 
@@ -625,6 +629,7 @@ impl<'a, 'p> Reader<'a, 'p> {
             self.statement(&mut out)?;
         }
         self.unbind(mark);
+        self.line = 0;
         Ok(out)
     }
 
@@ -637,10 +642,17 @@ impl<'a, 'p> Reader<'a, 'p> {
         let mut out = Vec::new();
         self.statement(&mut out)?;
         self.unbind(mark);
+        self.line = 0;
         Ok(out)
     }
 
     fn statement(&mut self, out: &mut Vec<Stmt>) -> Result<(), Refused> {
+        // Said again after a block: what is in one may never be reached, and so not be read.
+        let line = self.toks.get(self.at).map_or(0, |t| t.line);
+        if line != 0 && line != self.line {
+            out.push(Stmt::At(line));
+            self.line = line;
+        }
         let word = match self.peek() {
             Some(Tok::P(P::Semi)) => {
                 self.at += 1;
@@ -772,7 +784,7 @@ impl<'a, 'p> Reader<'a, 'p> {
                     ty = self.prog.types.of(Kind::Array(of, n));
                 }
                 self.prog.complete(ty)?;
-                let l = self.local(ty, s.align);
+                let l = self.local(Some(name), ty, s.align);
                 // Its name is its own from here on, its initialiser included.
                 self.bind(name, Named::Local(l));
                 let init = if self.eat(P::Assign) { Some(self.init()?) } else { None };

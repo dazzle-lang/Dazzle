@@ -19,6 +19,7 @@
 mod abi;
 mod ast;
 mod data;
+mod debug;
 mod emit;
 mod foreign;
 mod kept;
@@ -28,6 +29,8 @@ mod program;
 mod read;
 mod token;
 mod types;
+
+use std::collections::HashMap;
 
 /// What the runtime has for this backend alone, to be compiled beside `dz_rt.c`.
 pub const RUNTIME_C: &str = include_str!("rt.c");
@@ -90,13 +93,16 @@ pub const HERE: bool = cfg!(all(windows, target_arch = "x86_64"));
 
 /// Compiles the program of `pieces`, with `text` around them, which imports `headers`, for the
 /// machine this runs on. One whose code can be swapped, `hot`, is a library, whose one function
-/// that others name is the one the runtime asks for (`dz_c`'s `hot.rs`).
+/// that others name is the one the runtime asks for (`dz_c`'s `hot.rs`). With `files`, a debugger is
+/// told of it (`debug.rs`): what each file the `#line`s name is called on disk, where that is another
+/// name.
 pub fn compile(
     pieces: &dz_c::Pieces,
     text: &dz_c::ProgramText,
     headers: &[&dz_cppimport::Header],
     optimize: bool,
     hot: bool,
+    files: Option<&HashMap<String, String>>,
     last: Option<Last<'_>>,
 ) -> Result<Object, Refused> {
     if !HERE {
@@ -108,9 +114,11 @@ pub fn compile(
         let prog = program::Program::new(pieces, text, header, foreign, cfg!(windows), hot)?;
         let kept = last.map(|last| {
             let keys = kept::Keys::new(pieces, text, &prog);
-            kept::Kept::new(format!("{} {optimize} {hot}", last.built_by), last.code, keys)
+            let told = files.is_some();
+            let built_by = format!("{} {optimize} {hot} {told}", last.built_by);
+            kept::Kept::new(built_by, last.code, keys)
         });
-        emit::program(prog, kept, cfg!(windows), optimize, hot)
+        emit::program(prog, kept, cfg!(windows), optimize, hot, files)
     };
     // Expressions are read and lowered by recursion, and one may be thousands of terms long
     // (T-0820).

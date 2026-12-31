@@ -151,7 +151,7 @@ fn damaged_pieces_are_made_again() {
 #[test]
 fn the_tests_of_a_program_take_std_from_its_build() {
     let bench = Bench::new("tests");
-    assert!(!bench.takes("tests", &["--backend", "c"], &[]));
+    assert!(!bench.takes("tests", &[], &[]));
     let program = bench.program("tests");
     let out = bench.dz(&["test"], &program, &[]);
     let said = String::from_utf8_lossy(&out.stderr);

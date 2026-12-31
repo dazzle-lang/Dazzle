@@ -40,6 +40,8 @@ pub struct Foreign<'p> {
     structs: FastMap<u32, &'p str>,
     /// What the program uses, for [`Foreign::source`]: a line for each.
     asked: BTreeSet<String>,
+    /// Nothing more is asked of the headers.
+    pub frozen: bool,
 }
 
 fn path(cpp: &str) -> &str {
@@ -195,6 +197,9 @@ impl<'p> Program<'p> {
     /// Lays out the struct numbered `n`, if a header defines it.
     pub fn foreign_layout(&mut self, n: u32) -> Result<bool, Refused> {
         let Some(&name) = self.foreign.structs.get(&n) else { return Ok(false) };
+        if self.foreign.frozen {
+            return Err(Refused::new(format!("the C struct `{name}`, which nothing looked in")));
+        }
         let (h, d) = self.foreign.types[name];
         let DeclKind::Struct { fields, opaque: false, is_union, .. } = &d.kind else {
             return Ok(false);

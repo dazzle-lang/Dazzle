@@ -133,16 +133,15 @@ fn cmd_of(args: &CArgs<'_>, root: PathBuf, refusals: &Refusals) -> ExitCode {
         false => root.join("build"),
     };
     let (dir, place) = (builds.join("clif"), builds.join("c"));
-    let args = CArgs { line_directives: false, program_args: args.program_args, ..*args };
     let backend = Backend {
         name: format!("cranelift {}", flags()),
         place: place.clone(),
         build: &|analysis, dir, reusing, timings| {
             let to = Places { dir, place: &place, tcc };
-            build(analysis, to, &args.compilers, refusals, reusing, timings)
+            build(analysis, to, args, refusals, reusing, timings)
         },
     };
-    crate::cbuild::cmd_with(&args, dir, &backend, false, false)
+    crate::cbuild::cmd_with(args, dir, &backend, false, false)
 }
 
 /// What `DZ_CLIF_FLAGS` asks of Cranelift.
@@ -171,7 +170,7 @@ struct Places<'a> {
 fn build(
     analysis: &crate::build::Analysis,
     to: Places<'_>,
-    compilers: &Compilers<'_>,
+    args: &CArgs<'_>,
     refusals: &Refusals,
     reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
@@ -192,7 +191,8 @@ fn build(
             .map_err(|e| failed(format!("cannot create {}: {e}", d.display())))?;
     }
     let started = Instant::now();
-    let lowerer = Lowerer::new(analysis, dz_c::Mode::Program, optimized, false, None)?;
+    let lines = args.line_directives;
+    let lowerer = Lowerer::new(analysis, dz_c::Mode::Program, optimized, lines, None)?;
     let (whole, _) = lowerer.run(reusing, |lowered, reusing| match reusing {
         Some(r) => r.records.store().map(|earlier| lowered.gathered(Some(earlier))),
         None => Some(lowered.gathered(None)),
@@ -206,10 +206,13 @@ fn build(
     let started = timings.lap("lower", started);
     let headers: Vec<_> =
         ws.modules().filter_map(|m| m.foreign.as_ref()).map(|f| &*f.header).collect();
+    // What optimized code does is no longer in the order of its lines, nor its variables anywhere.
+    let files = (lines && !optimize).then(|| crate::cbuild::names_on_disk(analysis, place));
     let compile = |whole: &dz_c::Gathered, last: Option<dz_clif::Last<'_>>| {
         // A crash in it says so by itself, and is no reason to have no program.
         let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            dz_clif::compile(&whole.pieces, &whole.program, &headers, optimize, ws.hot, last)
+            let (pieces, program, files) = (&whole.pieces, &whole.program, files.as_ref());
+            dz_clif::compile(pieces, program, &headers, optimize, ws.hot, files, last)
         }));
         match made {
             Ok(made) => made.map_err(|r| refusals.cannot(&r.to_string())),
@@ -251,7 +254,7 @@ fn build(
         .map_err(|e| failed(format!("cannot write {}: {e}", program.display())))?;
     let runtime = runtime(dir, tcc, ws.hot).map_err(failed)?;
     let started = timings.lap("runtime", started);
-    let foreign = foreign(analysis, to, compilers, &object, refusals)?;
+    let foreign = foreign(analysis, to, &args.compilers, &object, refusals)?;
     let mut objects = vec![program];
     objects.extend(foreign.object.iter().cloned());
     objects.extend(runtime);
@@ -291,6 +294,10 @@ fn build(
     let cc = tcc.to_string_lossy();
     let mut link = crate::toolchain::command(&cc);
     link.arg("-o").arg(&exe).args(&objects);
+    if files.is_some() {
+        // Without it TCC leaves out what the object says to a debugger.
+        link.arg("-gdwarf");
+    }
     match &linked {
         Some(linked) => {
             link.arg(&linked.glue).args(&linked.defs);

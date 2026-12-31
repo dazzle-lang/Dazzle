@@ -22,7 +22,7 @@ use cranelift_codegen::binemit::Reloc;
 use cranelift_module::{DataId, FuncId, ModuleReloc, ModuleRelocTarget};
 use dz_c::{Pieces, ProgramText};
 
-use crate::program::{Program, SITE};
+use crate::program::{Program, LINE, SITE};
 use crate::token::{FastMap, Names, Sym};
 
 /// The hash of what a name is, or none for one whose changes are not seen here.
@@ -100,6 +100,8 @@ pub struct Keys<'p> {
     /// The runtime's own functions, the same in every program of one `dz`, which the file says it
     /// is of.
     runtime: FastMap<String, ()>,
+    /// The hash of all that each type is made of.
+    types: FastMap<&'p str, Sign>,
 }
 
 /// What a declaration says is the same whatever it is set to.
@@ -107,12 +109,24 @@ fn head(text: &str, end: char) -> &str {
     text.split_once(end).map_or(text, |(head, _)| head)
 }
 
-/// A function without the line before it.
-fn siteless(def: &str) -> &str {
-    match def.split_once('\n') {
-        Some((line, rest)) if line.starts_with(SITE) => rest,
-        _ => def,
+/// A function without the lines before it: which of the program's it is on, and what a trace says.
+fn siteless(mut def: &str) -> &str {
+    while let Some((line, rest)) = def.split_once('\n') {
+        if !line.starts_with(LINE) && !line.starts_with(SITE) {
+            break;
+        }
+        def = rest;
     }
+    def
+}
+
+/// A declaration's text without its `#line`s: where it is says nothing of what it is.
+fn lineless(text: &str) -> Cow<'_, str> {
+    if !text.contains(LINE) {
+        return Cow::Borrowed(text);
+    }
+    let kept = text.split_inclusive('\n').filter(|l| !l.trim_start().starts_with(LINE));
+    Cow::Owned(kept.collect())
 }
 
 impl<'p> Keys<'p> {
@@ -130,14 +144,14 @@ impl<'p> Keys<'p> {
         let read = over(&types, |(_, t)| {
             let mut names = Vec::new();
             let mut whole = true;
-            for w in dz_c::names_in(&t.def).chain(t.forward.iter().flat_map(|f| dz_c::names_in(f)))
-            {
+            let def = lineless(&t.def);
+            for w in dz_c::names_in(&def).chain(t.forward.iter().flat_map(|f| dz_c::names_in(f))) {
                 names.extend(place.get(w));
                 whole &= !foreign(w);
             }
             names.sort_unstable();
             names.dedup();
-            (whole.then(|| hash((&t.def, &t.forward))), names)
+            (whole.then(|| hash((&def, &t.forward))), names)
         });
         let n = types.len();
         let mut graph = Types {
@@ -157,6 +171,7 @@ impl<'p> Keys<'p> {
             types.iter().zip(&graph.deep).map(|((n, _), d)| (n.as_str(), d.flatten())).collect();
         // A declaration: its text, and the types it names.
         let declared = |text: &str| -> Sign {
+            let text = &*lineless(text);
             let mut h = DefaultHasher::new();
             text.hash(&mut h);
             for w in dz_c::names_in(text) {
@@ -220,7 +235,7 @@ impl<'p> Keys<'p> {
             of.remove(n.as_str());
         }
         let runtime = prog.runtime().map(|s| (prog.names.name(s).to_string(), ())).collect();
-        Keys { of, runtime }
+        Keys { of, runtime, types: deep }
     }
 
     /// The key of the function `name`; none where that is not known, as of a closure's, which is
@@ -270,6 +285,8 @@ pub struct Code<'k> {
     pub align: u64,
     pub bytes: Cow<'k, [u8]>,
     pub relocs: Vec<ModuleReloc>,
+    /// What a debugger is told of it (`debug.rs`), or nothing.
+    pub told: Cow<'k, [u8]>,
 }
 
 /// A function of the last build's.
@@ -280,10 +297,11 @@ pub struct Was<'k> {
     code: &'k [u8],
     asked: &'k [u8],
     relocs: &'k [u8],
+    told: &'k [u8],
 }
 
 /// How the file begins, before what it was built by.
-const FORMAT: &str = "dz code 1";
+const FORMAT: &str = "dz code 2";
 
 /// The relocations a function's code has, by their place here.
 const RELOCS: [Reloc; 6] = [
@@ -301,7 +319,7 @@ const TEXT: u8 = 2;
 const THREAD: u8 = 3;
 
 /// What is left of the file to read; nothing is given past its end.
-struct Bytes<'k>(&'k [u8]);
+pub struct Bytes<'k>(pub &'k [u8]);
 
 impl<'k> Bytes<'k> {
     fn take(&mut self, n: usize) -> Option<&'k [u8]> {
@@ -314,7 +332,7 @@ impl<'k> Bytes<'k> {
         self.take(N)?.try_into().ok()
     }
 
-    fn u32(&mut self) -> Option<u32> {
+    pub fn u32(&mut self) -> Option<u32> {
         self.number().map(u32::from_le_bytes)
     }
 
@@ -322,7 +340,7 @@ impl<'k> Bytes<'k> {
         self.number().map(u64::from_le_bytes)
     }
 
-    fn sized(&mut self) -> Option<&'k [u8]> {
+    pub fn sized(&mut self) -> Option<&'k [u8]> {
         let n = self.u32()?;
         self.take(n as usize)
     }
@@ -333,6 +351,9 @@ fn put_sized(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend(bytes);
 }
 
+/// Structs by name, with the hash of what each is made of and how it is laid out.
+pub type Layouts = Vec<(String, u64, Rc<[u8]>)>;
+
 /// The last build's functions, and this one's as they are made.
 pub struct Kept<'k> {
     built_by: String,
@@ -341,6 +362,8 @@ pub struct Kept<'k> {
     /// The numbers of those names in this build, once asked for.
     syms: Vec<Option<Sym>>,
     was: FastMap<&'k str, Was<'k>>,
+    /// How each struct that a debugger was told of was laid out, and the hash of what it was made of.
+    layouts: FastMap<&'k str, (u64, &'k [u8])>,
     /// Every function that may be kept, by its number.
     now: FastMap<u32, Now<'k>>,
 }
@@ -364,33 +387,46 @@ impl<'k> Kept<'k> {
             names: Vec::new(),
             syms: Vec::new(),
             was: FastMap::default(),
+            layouts: FastMap::default(),
             now: FastMap::default(),
         };
-        if let Some((names, was)) = kept.read(last) {
-            kept.syms = vec![None; names.len()];
-            (kept.names, kept.was) = (names, was);
+        if kept.read(last).is_none() {
+            (kept.names, kept.was) = (Vec::new(), FastMap::default());
+            kept.layouts = FastMap::default();
         }
+        kept.syms = vec![None; kept.names.len()];
         kept
     }
 
-    #[allow(clippy::type_complexity)]
-    fn read(&self, last: &'k [u8]) -> Option<(Vec<&'k str>, FastMap<&'k str, Was<'k>>)> {
+    fn read(&mut self, last: &'k [u8]) -> Option<()> {
         let mut b = Bytes(last);
         if b.sized()? != self.built_by.as_bytes() {
             return None;
         }
-        let mut names = Vec::new();
         for _ in 0..b.u32()? {
-            names.push(std::str::from_utf8(b.sized()?).ok()?);
+            self.names.push(std::str::from_utf8(b.sized()?).ok()?);
         }
-        let mut was = FastMap::default();
         for _ in 0..b.u32()? {
-            let name = *names.get(b.u32()? as usize)?;
+            let name = *self.names.get(b.u32()? as usize)?;
             let (key, align) = (b.u64()?, b.u32()?);
-            let (code, asked, relocs) = (b.sized()?, b.sized()?, b.sized()?);
-            was.insert(name, Was { key, align, code, asked, relocs });
+            let (code, asked, relocs, told) = (b.sized()?, b.sized()?, b.sized()?, b.sized()?);
+            self.was.insert(name, Was { key, align, code, asked, relocs, told });
         }
-        Some((names, was))
+        for _ in 0..b.u32()? {
+            let name = std::str::from_utf8(b.sized()?).ok()?;
+            self.layouts.insert(name, (b.u64()?, b.sized()?));
+        }
+        Some(())
+    }
+
+    /// The hash of what the type `name` is made of, if that is all the program's own.
+    pub fn type_sign(&self, name: &str) -> Option<u64> {
+        self.keys.types.get(name).copied().flatten()
+    }
+
+    /// How the struct `name` was laid out, where it is still made of what `sign` is of.
+    pub fn layout(&self, name: &str, sign: u64) -> Option<&'k [u8]> {
+        self.layouts.get(name).filter(|(s, _)| *s == sign).map(|(_, l)| *l)
     }
 
     pub fn key(&self, name: &str) -> Option<u64> {
@@ -450,7 +486,13 @@ impl<'k> Kept<'k> {
             relocs.push(ModuleReloc { offset, kind: *RELOCS.get(kind as usize)?, name, addend });
         }
         self.now.insert(id.as_u32(), Now { name, key, asked, last: Some(was.relocs) });
-        Some(Code { id, align: u64::from(was.align), bytes: Cow::Borrowed(was.code), relocs })
+        Some(Code {
+            id,
+            align: u64::from(was.align),
+            bytes: Cow::Borrowed(was.code),
+            relocs,
+            told: Cow::Borrowed(was.told),
+        })
     }
 
     /// The function `id` was lowered, and its code asks for `asked`.
@@ -460,9 +502,9 @@ impl<'k> Kept<'k> {
         }
     }
 
-    /// The file for the next build, of the functions of `codes`; none where it is the one there
-    /// is already.
-    pub fn write(&self, codes: &[Code<'_>], names: &Names) -> Option<Vec<u8>> {
+    /// The file for the next build, of the functions of `codes` and how each struct in `layouts` is
+    /// laid out; none where it is the one there is already.
+    pub fn write(&self, codes: &[Code<'_>], names: &Names, layouts: &Layouts) -> Option<Vec<u8>> {
         let again = self.now.values().filter(|n| n.last.is_some()).count();
         if again == self.now.len() && again == self.was.len() {
             return None;
@@ -517,6 +559,7 @@ impl<'k> Kept<'k> {
             put_sized(&mut fns, &c.bytes);
             put_sized(&mut fns, &asks);
             put_sized(&mut fns, &relocs);
+            put_sized(&mut fns, &c.told);
         }
         let mut out = Vec::with_capacity(fns.len() + used.len() * 48);
         put_sized(&mut out, self.built_by.as_bytes());
@@ -526,6 +569,12 @@ impl<'k> Kept<'k> {
         }
         out.extend(count.to_le_bytes());
         out.extend(fns);
+        out.extend((layouts.len() as u32).to_le_bytes());
+        for (name, sign, layout) in layouts {
+            put_sized(&mut out, name.as_bytes());
+            out.extend(sign.to_le_bytes());
+            put_sized(&mut out, layout);
+        }
         Some(out)
     }
 }

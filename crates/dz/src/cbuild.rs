@@ -1374,6 +1374,28 @@ pub fn profile_path(ws: &dz_project::Workspace) -> PathBuf {
     dir.join("build").join("profile").join(format!("{}.json", root.name.replace("::", "_")))
 }
 
+/// What a debugger is to open for each file a `#line` names, where that is another name. `std` is
+/// compiled into `dz` and has no files, so its are copies in the cache, which one opens on stepping
+/// into `List::push` (spec §16.3); a project named by a relative path has its sources named
+/// absolutely, so the C is the same however `dz` was run and a debugger started elsewhere finds
+/// them. Only the directives change: a panic still says `<std>/collections/list.dz`.
+pub fn names_on_disk(
+    analysis: &crate::build::Analysis,
+    c_dir: &Path,
+) -> std::collections::HashMap<String, String> {
+    let mut names = crate::shared::c_std_sources(c_dir);
+    if let Ok(cwd) = std::env::current_dir() {
+        for file in analysis.map.iter() {
+            let name = file.name().replace('\\', "/");
+            if !name.starts_with('<') && Path::new(&name).is_relative() {
+                let absolute = cwd.join(file.path()).display().to_string().replace('\\', "/");
+                names.insert(name, absolute);
+            }
+        }
+    }
+    names
+}
+
 pub fn write(
     analysis: &crate::build::Analysis,
     c_dir: &Path,
@@ -1405,24 +1427,10 @@ pub fn write(
     };
     let started = Instant::now();
     let lowerer = Lowerer::new(analysis, mode, optimize, line_directives, profile)?;
-    // `std` is compiled into `dz` and has no files, so its `#line`s name copies in the cache,
-    // which a debugger opens on stepping into `List::push` (spec §16.3); a project named by a
-    // relative path has its sources named absolutely, so the C is the same however `dz` was
-    // run and a debugger started elsewhere finds them. Only the directives change: a panic
-    // still says `<std>/collections/list.dz`.
-    let mut renames = HashMap::new();
-    if line_directives {
-        renames = crate::shared::c_std_sources(c_dir);
-        if let Ok(cwd) = std::env::current_dir() {
-            for file in analysis.map.iter() {
-                let name = file.name().replace('\\', "/");
-                if !name.starts_with('<') && Path::new(&name).is_relative() {
-                    let absolute = cwd.join(file.path()).display().to_string().replace('\\', "/");
-                    renames.insert(name, absolute);
-                }
-            }
-        }
-    }
+    let renames = match line_directives {
+        true => names_on_disk(analysis, c_dir),
+        false => HashMap::new(),
+    };
     let renamed = {
         let mut pairs: Vec<(&String, &String)> = renames.iter().collect();
         pairs.sort();

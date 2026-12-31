@@ -3,6 +3,7 @@
 //! last build left the code of is neither (`kept.rs`).
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -22,12 +23,13 @@ use target_lexicon::{BinaryFormat, Triple};
 use crate::abi::{self, Abi};
 use crate::ast::{Body, Expr};
 use crate::data::{self, Const, Leaf, Target};
-use crate::kept::{Ask, Asked, Code, Kept};
+use crate::debug::{self, Info, Notes};
+use crate::kept::{Ask, Asked, Code, Kept, Layouts};
 use crate::lower;
-use crate::program::{Entity, Global, Program};
+use crate::program::{Entity, Global, Owner, Program};
 use crate::read::Reader;
 use crate::token::{FastMap, Sym};
-use crate::types::{FnTy, Kind};
+use crate::types::{FnTy, Kind, Ty};
 use crate::Refused;
 
 /// What the runtime calls by name, and `WinMain`, by which a program with no console starts.
@@ -72,7 +74,13 @@ pub struct Emit<'p> {
     asked: Option<Vec<Asked>>,
     /// The functions whose code is the last build's.
     again: Vec<Code<'p>>,
+    /// Whether a debugger is told of the program, and what of the function being lowered.
+    told: bool,
+    pub notes: Option<Notes>,
 }
+
+/// A function lowered, on its way to be compiled.
+type Lowered = (FuncId, ir::Function, Option<Notes>);
 
 fn backend(e: impl std::fmt::Display) -> Refused {
     Refused::new(format!("Cranelift says: {e}"))
@@ -123,6 +131,7 @@ pub fn program<'p>(
     windows: bool,
     optimize: bool,
     hot: bool,
+    files: Option<&HashMap<String, String>>,
 ) -> Result<Made, Refused> {
     let isa = target(optimize)?;
     let builder =
@@ -144,6 +153,8 @@ pub fn program<'p>(
         kept,
         asked: None,
         again: Vec::new(),
+        told: files.is_some(),
+        notes: None,
     };
     for r in if hot { &[HOT_ROOT][..] } else { ROOTS } {
         let s = em.prog.names.sym(r);
@@ -152,7 +163,7 @@ pub fn program<'p>(
         }
     }
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
-    let (send, take) = mpsc::channel::<(FuncId, ir::Function)>();
+    let (send, take) = mpsc::channel::<Lowered>();
     let take = Arc::new(Mutex::new(take));
     let codes = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -163,10 +174,10 @@ pub fn program<'p>(
                     let mut ctx = Context::new();
                     loop {
                         let next = take.lock().map(|t| t.recv());
-                        let Ok(Ok((id, func))) = next else { return made };
+                        let Ok(Ok((id, func, notes))) = next else { return made };
                         ctx.clear();
                         ctx.func = func;
-                        made.push(compile(&mut ctx, id, &isa));
+                        made.push(compile(&mut ctx, id, &isa, notes.as_ref()));
                     }
                 })
             })
@@ -189,7 +200,6 @@ pub fn program<'p>(
         code_bytes += c.bytes.len();
         em.module.define_function_bytes(c.id, c.align, &c.bytes, &c.relocs).map_err(backend)?;
     }
-    let kept = em.kept.as_ref().and_then(|k| k.write(&codes, &em.prog.names));
     let foreign = em.prog.foreign.source();
     let made = em.module.declarations().get_functions();
     let mut imports: Vec<String> = made
@@ -207,6 +217,13 @@ pub fn program<'p>(
     if windows {
         unwinding(&mut product, &codes)?;
     }
+    let mut layouts = Layouts::new();
+    if let Some(files) = files {
+        let mut data: Vec<(DataId, Sym)> = em.data.iter().map(|(s, d)| (*d, *s)).collect();
+        data.sort_unstable_by_key(|(d, _)| d.as_u32());
+        layouts = tell(&mut product, &codes, files, &mut em.prog, em.kept.as_ref(), &data)?;
+    }
+    let kept = em.kept.as_ref().and_then(|k| k.write(&codes, &em.prog.names, &layouts));
     let object = product.emit().map_err(backend)?;
     Ok(Made { object, foreign, imports, functions: codes.len(), again, code_bytes, kept })
 }
@@ -242,7 +259,65 @@ fn unwinding(p: &mut ObjectProduct, codes: &[Code<'_>]) -> Result<(), Refused> {
     Ok(())
 }
 
-fn compile(ctx: &mut Context, id: FuncId, isa: &OwnedTargetIsa) -> Result<Code<'static>, Refused> {
+/// What a debugger is told of the program: its functions, its statics, and the types of both. Gives
+/// how each struct is laid out, for the next build.
+fn tell<'p>(
+    p: &mut ObjectProduct,
+    codes: &[Code<'_>],
+    files: &HashMap<String, String>,
+    prog: &mut Program<'p>,
+    kept: Option<&Kept<'p>>,
+    data: &[(DataId, Sym)],
+) -> Result<Layouts, Refused> {
+    let mut at = Vec::with_capacity(codes.len());
+    let (mut text, mut size) = (None, 0);
+    for c in codes {
+        let f = p.functions[c.id].ok_or_else(|| Refused::new("a function with no symbol"))?.0;
+        let Some((section, from)) = p.object.symbol_section_and_offset(f) else { continue };
+        text = Some(section);
+        size = size.max(from + c.bytes.len() as u64);
+        at.push((from, &c.told));
+    }
+    let Some(text) = text else { return Ok(Layouts::new()) };
+    at.sort_unstable_by_key(|(from, _)| *from);
+    let mut info = Info::new(files, size);
+    for (from, told) in at {
+        info.function(from, told).ok_or_else(|| Refused::new("what a function told of itself"))?;
+    }
+    for (d, s) in data {
+        let name = prog.names.name(*s).clone();
+        let Some(Entity::Global(g)) = prog.entities.get(s) else { continue };
+        let own = !g.external && g.owner == Owner::Program && !g.thread_local;
+        if !own || debug::shown(&name).is_none() || name.contains('.') {
+            continue;
+        }
+        if let Some((symbol, _)) = p.data_objects[*d] {
+            info.global(&name, &debug::type_text(&prog.types, g.ty), symbol);
+        }
+    }
+    let mut layouts = Layouts::new();
+    let mut layout = |name: &str| -> Option<Rc<[u8]>> {
+        let sign = kept.and_then(|k| k.type_sign(name));
+        let had = sign.and_then(|s| kept?.layout(name, s));
+        let layout = match had {
+            Some(l) => l.into(),
+            None => prog.layout(name)?,
+        };
+        if let Some(sign) = sign {
+            layouts.push((name.to_owned(), sign, layout.clone()));
+        }
+        Some(layout)
+    };
+    info.finish(&mut p.object, text, &mut layout).map_err(backend)?;
+    Ok(layouts)
+}
+
+fn compile(
+    ctx: &mut Context,
+    id: FuncId,
+    isa: &OwnedTargetIsa,
+    notes: Option<&Notes>,
+) -> Result<Code<'static>, Refused> {
     if let Err(e) = ctx.compile(&**isa, &mut ControlPlane::default()) {
         return Err(backend(format!("{:?}", e.inner)));
     }
@@ -254,11 +329,12 @@ fn compile(ctx: &mut Context, id: FuncId, isa: &OwnedTargetIsa) -> Result<Code<'
         align: u64::from(code.buffer.alignment),
         bytes: Cow::Owned(code.buffer.data().to_vec()),
         relocs: relocs.collect(),
+        told: Cow::Owned(notes.map_or(Vec::new(), |n| n.told(code))),
     })
 }
 
 impl<'p> Emit<'p> {
-    fn lower_all(&mut self, send: &mpsc::Sender<(FuncId, ir::Function)>) -> Result<(), Refused> {
+    fn lower_all(&mut self, send: &mpsc::Sender<Lowered>) -> Result<(), Refused> {
         let mut ctx = FunctionBuilderContext::new();
         loop {
             if let Some(s) = self.todo.pop() {
@@ -323,7 +399,7 @@ impl<'p> Emit<'p> {
         &mut self,
         s: Sym,
         ctx: &mut FunctionBuilderContext,
-    ) -> Result<Option<(FuncId, ir::Function)>, Refused> {
+    ) -> Result<Option<Lowered>, Refused> {
         let key = self.kept.as_ref().and_then(|k| k.key(self.prog.names.name(s)));
         if let Some(key) = key {
             if let Some(code) = self.last(s, key)? {
@@ -340,6 +416,14 @@ impl<'p> Emit<'p> {
             ir::Signature::new(self.conv),
         );
         self.asked = key.map(|_| Vec::new());
+        self.notes = self.told.then(|| {
+            let c = self.prog.names.name(s).clone();
+            let mut notes = Notes::new(self.prog.traced(&c).unwrap_or(&c));
+            if f.ty.ret != Ty::VOID {
+                notes.result(debug::type_text(&self.prog.types, f.ty.ret));
+            }
+            notes
+        });
         lower::lower(self, &mut func, ctx, &body, &f.ty)?;
         if let (Some(kept), Some(key), Some(asked)) = (&mut self.kept, key, self.asked.take()) {
             kept.lowered((s, known.id, key), asked);
@@ -347,7 +431,7 @@ impl<'p> Emit<'p> {
         if std::env::var_os("DZ_CLIF_DUMP").is_some() {
             eprintln!("; {}\n{func}", self.prog.names.name(s));
         }
-        Ok(Some((known.id, func)))
+        Ok(Some((known.id, func, self.notes.take())))
     }
 
     /// Notes something the function being lowered asks for, the first time it does.
