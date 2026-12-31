@@ -1,26 +1,112 @@
-//! `dz build --backend cranelift` and `dz run --backend cranelift`: the program's machine code
-//! from Cranelift (T-0343, `dz_clif`), linked with the runtime by the TCC shipped with `dz`, so
-//! no compiler is run on the program and none need be installed.
+//! The program's machine code from Cranelift (T-0343, `dz_clif`), linked with the runtime by the
+//! TCC shipped with `dz`, so no compiler is run on the program and none need be installed. It is
+//! what makes a debug build where it can (`suits`, T-1606), with C for what it cannot, and what
+//! `--backend cranelift` asks for.
 //!
 //! A C library's code is reached through a small C file over its headers (`dz_clif::foreign`),
 //! which the same TCC compiles. The library itself is built as the C backend builds it in a debug
 //! build: by that TCC, or by the system's compiler into DLLs where TCC cannot (`dlls.rs`).
 //!
 //! In a `dz` built with the `cranelift` feature alone (D-0221). Apart from `cbuild.rs`'s build
-//! in what it makes, in a folder of its own, `build/clif/`. When it is made is that build's: the
+//! in what it makes, in a folder of its own, `build/clif/`, but for the program, which is where
+//! that build puts it, in `build/c/bin/`. When it is made is that build's: the
 //! stamp a build leaves, and the records that let the next lower only what an edit reaches, are
 //! the same (`cbuild::cmd_with`, `cbuild::Lowerer`).
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use dz_project::Optimize;
 
 use crate::cbuild::{Backend, Built, CArgs, Compilers, Lowerer, Reusing};
+use crate::dev::THROUGH_C_NOTE;
 
-pub fn cmd(args: &CArgs<'_>) -> ExitCode {
+/// Whether a build that names no backend is made with this one: a debug build of a program for this
+/// machine, where nobody named a C compiler or said anything to one.
+pub fn suits(args: &CArgs<'_>) -> bool {
+    let entry = Path::new(args.entry);
+    let unsaid = |v: &&str| std::env::var_os(v).is_none_or(|v| v.is_empty());
+    dz_clif::HERE
+        && !args.emit_only
+        && !args.options.profile
+        && args.line_directives
+        && args.compilers.cc.is_none()
+        && ["DZ_CC", "DZ_CFLAGS", "DZ_LDFLAGS"].iter().all(unsaid)
+        && crate::toolchain::bundled_tcc().is_some()
+        && dz_project::build_optimize(entry, args.options.optimize) == Optimize::Debug
+        && dz_project::build_target(entry, args.options.target) != dz_project::Target::Web
+        && dz_project::build_output(entry) == dz_project::OutputKind::Executable
+        && !dz_project::names_c_compiler(entry)
+}
+
+/// What stopped a build that is not for a mistake in the program.
+struct Refusals {
+    /// Whether this backend was asked for by name: an error then, where otherwise C builds it.
+    asked: bool,
+    why: RefCell<Option<String>>,
+}
+
+impl Refusals {
+    /// The program is one this backend does not build.
+    fn cannot(&self, what: &str) -> ExitCode {
+        if self.asked {
+            return cannot(what);
+        }
+        self.failed(what.to_owned())
+    }
+
+    fn failed(&self, what: String) -> ExitCode {
+        if self.asked {
+            eprintln!("error: {what}");
+        } else {
+            *self.why.borrow_mut() = Some(what);
+        }
+        ExitCode::FAILURE
+    }
+}
+
+/// Once a program that `dz dev` runs is built through C, its next builds are: code from the other
+/// backend would start it again.
+static THROUGH_C: AtomicBool = AtomicBool::new(false);
+
+/// C is to build it instead; and whether what the analysis warns of has been said.
+pub struct ThroughC {
+    pub warned: bool,
+}
+
+/// Builds, and runs, what `args` say, or gives it to C, which is never so where this backend was
+/// `asked` for.
+pub fn cmd(args: &CArgs<'_>, asked: bool) -> Result<ExitCode, ThroughC> {
     let root = crate::project_root(args.entry);
+    // Why it could not, the last time.
+    let note = root.join("build").join("clif").join("refused.txt");
+    let before = std::fs::read_to_string(&note).ok();
+    if !asked {
+        let hot = args.options.hot && THROUGH_C.load(Ordering::Relaxed);
+        if hot || (before.is_some() && crate::cbuild::holds(args)) {
+            return Err(ThroughC { warned: false });
+        }
+    }
+    let refusals = Refusals { asked, why: RefCell::default() };
+    let code = cmd_of(args, root, &refusals);
+    let Some(why) = refusals.why.into_inner() else {
+        if before.is_some() && code == ExitCode::SUCCESS {
+            let _ = std::fs::remove_file(&note);
+        }
+        return Ok(code);
+    };
+    if before.as_deref() != Some(&*why) {
+        eprintln!("{THROUGH_C_NOTE}, as Cranelift cannot build this program yet: {why}");
+        let _ = std::fs::write(&note, why);
+    }
+    THROUGH_C.store(true, Ordering::Relaxed);
+    Err(ThroughC { warned: true })
+}
+
+fn cmd_of(args: &CArgs<'_>, root: PathBuf, refusals: &Refusals) -> ExitCode {
     let target = dz_project::build_target(Path::new(args.entry), args.options.target);
     let library = dz_project::build_output(Path::new(args.entry));
     let refused = if target == dz_project::Target::Web {
@@ -33,7 +119,7 @@ pub fn cmd(args: &CArgs<'_>) -> ExitCode {
         None
     };
     if let Some(what) = refused {
-        return cannot(what);
+        return refusals.cannot(what);
     }
     let Some(tcc) = crate::toolchain::bundled_tcc() else {
         eprintln!(
@@ -42,15 +128,18 @@ pub fn cmd(args: &CArgs<'_>) -> ExitCode {
         );
         return ExitCode::FAILURE;
     };
-    let dir = match args.options.hot {
-        true => root.join("build").join("dev").join("clif"),
-        false => root.join("build").join("clif"),
+    let builds = match args.options.hot {
+        true => root.join("build").join("dev"),
+        false => root.join("build"),
     };
+    let (dir, place) = (builds.join("clif"), builds.join("c"));
     let args = CArgs { line_directives: false, program_args: args.program_args, ..*args };
     let backend = Backend {
         name: format!("cranelift {}", flags()),
+        place: place.clone(),
         build: &|analysis, dir, reusing, timings| {
-            build(analysis, dir, tcc, &args.compilers, reusing, timings)
+            let to = Places { dir, place: &place, tcc };
+            build(analysis, to, &args.compilers, refusals, reusing, timings)
         },
     };
     crate::cbuild::cmd_with(&args, dir, &backend, false, false)
@@ -69,11 +158,21 @@ fn cannot(what: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Where a build works, and the TCC that links it. `place` is where the program goes, in its `bin/`, and
+/// where the C and C++ libraries are compiled: the C backend's folder, so that what `dz fetch`, `dz
+/// check` or a build through C made of them is there (T-1606).
+#[derive(Clone, Copy)]
+struct Places<'a> {
+    dir: &'a Path,
+    place: &'a Path,
+    tcc: &'a Path,
+}
+
 fn build(
     analysis: &crate::build::Analysis,
-    dir: &Path,
-    tcc: &Path,
+    to: Places<'_>,
     compilers: &Compilers<'_>,
+    refusals: &Refusals,
     reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
 ) -> Result<Built, ExitCode> {
@@ -81,15 +180,14 @@ fn build(
         eprintln!("error: analysis did not finish");
         return Err(ExitCode::FAILURE);
     };
-    let failed = |what: String| {
-        eprintln!("error: {what}");
-        ExitCode::FAILURE
-    };
+    let Places { dir, place, tcc } = to;
+    let bin = &*place.join("bin");
+    let failed = |what: String| refusals.failed(what);
     let optimized = crate::cbuild::optimize_of(analysis);
     let optimize = optimized != Optimize::Debug;
     let root = ws.module(ws.root);
-    let (obj, bin) = (dir.join("obj"), dir.join("bin"));
-    for d in [&obj, &bin] {
+    let obj = dir.join("obj");
+    for d in [&*obj, bin] {
         std::fs::create_dir_all(d)
             .map_err(|e| failed(format!("cannot create {}: {e}", d.display())))?;
     }
@@ -109,8 +207,14 @@ fn build(
     let headers: Vec<_> =
         ws.modules().filter_map(|m| m.foreign.as_ref()).map(|f| &*f.header).collect();
     let compile = |whole: &dz_c::Gathered, last: Option<dz_clif::Last<'_>>| {
-        dz_clif::compile(&whole.pieces, &whole.program, &headers, optimize, ws.hot, last)
-            .map_err(|r| cannot(&r.to_string()))
+        // A crash in it says so by itself, and is no reason to have no program.
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            dz_clif::compile(&whole.pieces, &whole.program, &headers, optimize, ws.hot, last)
+        }));
+        match made {
+            Ok(made) => made.map_err(|r| refusals.cannot(&r.to_string())),
+            Err(_) => Err(refusals.failed("the compiler crashed, a bug in dz".to_owned())),
+        }
     };
     // The last build's machine code, for the functions an edit did not reach.
     let code = obj.join("dz").join(if optimize { "code-optimized" } else { "code" });
@@ -118,7 +222,8 @@ fn build(
     let built_by = format!("{} {}", crate::fresh::identity(), flags());
     let last = last.as_deref().map(|code| dz_clif::Last { built_by: &built_by, code });
     let mut object = compile(&whole, last)?;
-    if reusing.is_some_and(|r| r.verify) {
+    if let Some(r) = reusing.filter(|r| r.verify) {
+        r.say_whose_std();
         eprintln!(
             "note: DZ_INCREMENTAL=verify: {} of {} functions are the last build's code",
             object.again, object.functions
@@ -146,13 +251,13 @@ fn build(
         .map_err(|e| failed(format!("cannot write {}: {e}", program.display())))?;
     let runtime = runtime(dir, tcc, ws.hot).map_err(failed)?;
     let started = timings.lap("runtime", started);
-    let foreign = foreign(analysis, dir, tcc, compilers, &object)?;
+    let foreign = foreign(analysis, to, compilers, &object, refusals)?;
     let mut objects = vec![program];
     objects.extend(foreign.object.iter().cloned());
     objects.extend(runtime);
     let started = timings.lap("C libraries", started);
     if ws.hot {
-        let code = swapped(ws, dir, tcc, &foreign, objects)?;
+        let code = swapped(ws, to, &foreign, objects)?;
         let _ = keeping.map(|k| k.join());
         timings.lap("link", started);
         let (facts, reflects) = (whole.facts.clone(), whole.reflects);
@@ -169,13 +274,16 @@ fn build(
     }
     let mut linked = None;
     if let Some((libraries, cxx)) = &foreign.dlls {
-        let made = libraries.link(dir, &objects, cxx).map_err(|why| cannot(&no_dlls(&why)))?;
+        let made =
+            libraries.link(dir, &objects, cxx).map_err(|why| refusals.cannot(&no_dlls(&why)))?;
         linked = Some(made);
     }
     let started = timings.lap("library DLLs", started);
     if cfg!(windows) {
         let used = linked.as_ref().map_or(&[][..], |l| &l.dlls);
-        crate::dlls::take_away(dir, &bin, used);
+        crate::dlls::take_away(dir, bin, used);
+        // And those of a build through C.
+        crate::dlls::take_away(&dir.with_file_name("c"), bin, used);
     }
     let name = root.name.replace("::", "_");
     let exe = bin.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
@@ -243,8 +351,7 @@ fn build(
 /// own, in that order.
 fn swapped(
     ws: &dz_project::Workspace,
-    dir: &Path,
-    tcc: &Path,
+    Places { dir, place, tcc }: Places<'_>,
     foreign: &Foreign,
     mut objects: Vec<PathBuf>,
 ) -> Result<PathBuf, ExitCode> {
@@ -268,7 +375,7 @@ fn swapped(
         lib_objects: &foreign.libraries,
         libraries: foreign.dlls.as_ref().map(|(libraries, _)| libraries),
         c_dir: dir,
-        bin_dir: &dir.join("bin"),
+        bin_dir: &place.join("bin"),
     })?;
     Ok(made.code)
 }
@@ -295,18 +402,15 @@ struct Foreign {
 
 fn foreign(
     analysis: &crate::build::Analysis,
-    dir: &Path,
-    tcc: &Path,
+    Places { dir, place, tcc }: Places<'_>,
     compilers: &Compilers<'_>,
     program: &dz_clif::Object,
+    refusals: &Refusals,
 ) -> Result<Foreign, ExitCode> {
     use crate::cbuild::{cxx_of, library_flags, optimisation_flags};
     let ws = analysis.ws.as_ref().expect("lowered, so analysed");
     let res = analysis.resolution.as_ref().expect("lowered, so analysed");
-    let failed = |what: String| {
-        eprintln!("error: {what}");
-        ExitCode::FAILURE
-    };
+    let failed = |what: String| refusals.failed(what);
     let cc = tcc.to_string_lossy().into_owned();
     let mut made = Foreign { cc: cc.clone(), cxx: cc.clone(), ..Foreign::default() };
     let imports = ws.modules().any(|m| m.foreign.is_some());
@@ -327,9 +431,8 @@ fn foreign(
         (None, Some(why)) => {
             let system = crate::cbuild::system_c_compiler(ws);
             if !suits(&system) {
-                return Err(cannot(&format!(
-                    "{why}, which the TCC shipped with dz cannot link here"
-                )));
+                return Err(refusals
+                    .cannot(&format!("{why}, which the TCC shipped with dz cannot link here")));
             }
             if let Some(asked) = asked {
                 eprintln!("note: `{asked}` cannot make the DLLs TCC links, so `{system}` does");
@@ -346,14 +449,14 @@ fn foreign(
         crate::native::Tool { compiler, opt }
     };
     let (c_tool, cpp_tool) = (with(&native_cc), with(&cxx));
-    let built = crate::native::build_libraries(ws, &c_tool, &cpp_tool, dir, &standard);
+    let built = crate::native::build_libraries(ws, &c_tool, &cpp_tool, place, &standard);
     made.libraries = built.map_err(|diags| {
         dz_diag::emit_to_stderr(&analysis.map, &diags);
         crate::failure(&diags)
     })?;
     // The wrappers over C++ are made for the ones the program's object calls.
     let called = [program.imports.join("\n")];
-    let wrappers = crate::wrap::build(ws, res, &cxx, dir, &cpp_tool.opt, &standard, &called)
+    let wrappers = crate::wrap::build(ws, res, &cxx, place, &cpp_tool.opt, &standard, &called)
         .map_err(&failed)?
         .unwrap_or_default();
 
@@ -370,7 +473,7 @@ fn foreign(
     }
     if native.is_some() || ws.hot {
         let read = crate::dlls::Libraries::read(&made.libraries, &wrappers, &ws.link_inputs());
-        let libraries = read.map_err(|why| cannot(&no_dlls(&why)))?;
+        let libraries = read.map_err(|why| refusals.cannot(&no_dlls(&why)))?;
         let (extra, _) = libraries
             .write_header(dir, &crate::cbuild::foreign_variables(ws), native.is_some())
             .map_err(|e| failed(format!("cannot write the header of their variables: {e}")))?;

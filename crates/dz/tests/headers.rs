@@ -29,6 +29,12 @@ impl Project {
         self.dz(Command::new(env!("CARGO_BIN_EXE_dz")).arg("run").current_dir(&self.dir))
     }
 
+    /// The same through C, for a test of the objects the program's C is compiled into.
+    fn run_c(&self) -> Result<String, String> {
+        let mut dz = Command::new(env!("CARGO_BIN_EXE_dz"));
+        self.dz(dz.args(["run", "--backend", "c"]).current_dir(&self.dir))
+    }
+
     fn dz(&self, command: &mut Command) -> Result<String, String> {
         let out = command.output().expect("failed to run dz");
         match out.status.success() {
@@ -81,7 +87,7 @@ fn the_programs_c_is_compiled_again_when_a_c_header_changes() {
         "static inline int lib_step(int n) { return n + 1; }\n",
     )
     .unwrap();
-    assert_eq!(project.run().unwrap(), "7 2");
+    assert_eq!(project.run_c().unwrap(), "7 2");
 
     // Nothing changed for an object when only the program's text did, in another file.
     let objects = project.dir.join("build/c/obj");
@@ -91,13 +97,13 @@ fn the_programs_c_is_compiled_again_when_a_c_header_changes() {
     let main = project.dir.join("src/main.dz");
     let text = std::fs::read_to_string(&main).unwrap();
     std::fs::write(&main, text.replace("lib_step(1)", "lib_step(4)")).unwrap();
-    assert_eq!(project.run().unwrap(), "7 5");
+    assert_eq!(project.run_c().unwrap(), "7 5");
     assert_eq!(modified(runtime), compiled, "a file nothing changed for was compiled again");
 
     project.edit("lib.h", "LIB_VERSION 7", "LIB_VERSION 8");
-    assert_eq!(project.run().unwrap(), "8 5", "a macro's value");
+    assert_eq!(project.run_c().unwrap(), "8 5", "a macro's value");
     project.edit("inner.h", "n + 1", "n + 9");
-    assert_eq!(project.run().unwrap(), "8 13", "an inline function's body");
+    assert_eq!(project.run_c().unwrap(), "8 13", "an inline function's body");
     project.remove();
 }
 

@@ -40,6 +40,9 @@ pub struct CArgs<'a> {
     /// Of a build in a process that will make another: called once what was asked for is there,
     /// before what the next build is to find is written, which nobody waits for (T-1596).
     pub ready: Option<&'a dyn Fn()>,
+    /// Whether what the analysis warns of has been said: by a build through Cranelift that this one
+    /// takes the place of (T-1606).
+    pub warned: bool,
 }
 
 /// An analysis, never freed where its process ends with the build (T-0187), and freed where that
@@ -76,7 +79,8 @@ fn lock(entry: &str, c_dir: &Path) -> Option<crate::native::TreeLock> {
     project.then(|| crate::native::TreeLock::of_build(c_dir)).flatten()
 }
 
-pub fn cmd(args: CArgs<'_>) -> ExitCode {
+/// Where the C backend builds what `args` say.
+fn folder(args: &CArgs<'_>) -> PathBuf {
     let mut c_dir = crate::project_root(args.entry).join("build").join("c");
     // A build for another target has a folder of its own, the same shape again, as `dz
     // test`'s does, so it never overwrites the host's (spec §16.1).
@@ -94,6 +98,26 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     if args.options.hot {
         c_dir = crate::project_root(args.entry).join("build").join("dev").join("c");
     }
+    c_dir
+}
+
+/// Whether what the C backend built of `args` last still holds.
+#[cfg(feature = "cranelift")]
+pub(crate) fn holds(args: &CArgs<'_>) -> bool {
+    !args.options.hot && crate::fresh::check(&folder(args), &key(args, "c")).is_some()
+}
+
+/// What decides what `backend` makes of `args`, for the stamp a build leaves.
+fn key(args: &CArgs<'_>, backend: &str) -> String {
+    // Both compilers named: either changes what is built.
+    let Compilers { cc, cxx } = args.compilers;
+    let named = format!("{} {}", cc.unwrap_or(""), cxx.unwrap_or(""));
+    let key = crate::fresh::key(args.entry, args.options, Some(&named), args.line_directives);
+    format!("{key}backend {backend}\n")
+}
+
+pub fn cmd(args: CArgs<'_>) -> ExitCode {
+    let c_dir = folder(&args);
     if args.emit_only {
         let _held = lock(args.entry, &c_dir);
         return emit_only(&args, &c_dir);
@@ -126,6 +150,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     }
     let backend = Backend {
         name: "c".to_owned(),
+        place: c_dir.clone(),
         build: &|analysis, c_dir, reusing, timings| {
             build(
                 analysis,
@@ -146,6 +171,9 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
 pub(crate) struct Backend<'a> {
     /// Its name, and whatever of its own decides what it makes.
     pub name: String,
+    /// The folder whose `bin/` the program is put in, which one build at a time has: the C
+    /// backend's, whichever of the two makes it, so that a program is where it was (T-1606).
+    pub place: PathBuf,
     #[allow(clippy::type_complexity)]
     pub build: &'a dyn Fn(
         &crate::build::Analysis,
@@ -167,11 +195,11 @@ pub(crate) fn cmd_with(
     // One `dz` at a time in the folder, from asking whether the last build still holds until
     // the program is there: a `dz run` beside an editor's build wrote the same C and the same
     // objects as it did (T-0851). Let go before the program runs, for as long as that takes.
-    let held = std::cell::Cell::new(lock(args.entry, &c_dir));
+    let held = std::cell::Cell::new(lock(args.entry, &backend.place));
     // What goes beside the program, copied before it runs (T-0716).
     let carry = |exe: &Path, carried: Option<(PathBuf, Vec<String>)>| {
         if let (Some((from, entries)), Some(bin)) = (carried, exe.parent()) {
-            let record = c_dir.join("obj").join("dz").join("files.txt");
+            let record = backend.place.join("obj").join("dz").join("files.txt");
             if let Err(e) = crate::files::carry(&from, &entries, bin, exe, &record) {
                 eprintln!("error: {e}");
                 return false;
@@ -231,14 +259,7 @@ pub(crate) fn cmd_with(
 
     // Nothing changed since the last build like this one: say so, with what it warned about,
     // and run what it made, without analysing anything, as the C++ build does (T-0192).
-    // Both compilers named: either changes what is built.
-    let Compilers { cc, cxx } = args.compilers;
-    let named = format!("{} {}", cc.unwrap_or(""), cxx.unwrap_or(""));
-    let key = format!(
-        "{}backend {}\n",
-        crate::fresh::key(args.entry, args.options, Some(&named), args.line_directives),
-        backend.name
-    );
+    let key = key(args, &backend.name);
     let started = Instant::now();
     // `dz dev` asks for a build when there is something new, so one looks for no stamp and leaves none:
     // to write it took 60 ms of the 820 a reload of 50 modules did (T-1596).
@@ -248,11 +269,17 @@ pub(crate) fn cmd_with(
         .and_then(|()| crate::fresh::check(&c_dir, &key))
         .filter(|f| !is_library || crate::library::complete(&f.exe));
     if let Some(mut found) = found {
-        // Named as the build that made it named it: it is not under `c_dir`.
-        if let (true, Some(name)) = (is_library, found.exe.file_name()) {
-            found.exe = crate::project_root(args.entry).join("build").join(name);
+        // Named as the build that made it named it, where it is not under `c_dir`.
+        if let Some(name) = found.exe.file_name() {
+            if is_library {
+                found.exe = crate::project_root(args.entry).join("build").join(name);
+            } else if backend.place != c_dir {
+                found.exe = backend.place.join("bin").join(name);
+            }
         }
-        eprint!("{}", found.warnings);
+        if !args.warned {
+            eprint!("{}", found.warnings);
+        }
         if args.timings {
             let mut timings = dz_driver::Timings::default();
             timings.lap("up to date", started);
@@ -295,10 +322,12 @@ pub(crate) fn cmd_with(
         (Some(r), Some(ws)) => r.kept_warnings(ws, analysis.finished.as_ref()),
         _ => String::new(),
     };
-    if !analysis.diags.is_empty() {
-        dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
+    if !args.warned || analysis.diags.has_errors() {
+        if !analysis.diags.is_empty() {
+            dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
+        }
+        eprint!("{replayed}");
     }
-    eprint!("{replayed}");
     if analysis.diags.has_errors() {
         return crate::failure(&analysis.diags);
     }
@@ -436,6 +465,15 @@ pub struct Built {
 pub struct Reusing<'a> {
     pub records: &'a crate::reuse::Records,
     pub verify: bool,
+}
+
+impl Reusing<'_> {
+    /// Says, to a build that verifies, that `std` came from the cache.
+    pub(crate) fn say_whose_std(&self) {
+        if self.records.keeps_only_std() {
+            eprintln!("note: DZ_INCREMENTAL=verify: `std`'s C was another program's");
+        }
+    }
 }
 
 /// Writes the C of an analysed program into `c_dir`, compiles it there and links it into
@@ -981,6 +1019,8 @@ pub fn build(
     if cfg!(windows) && !web {
         let used = linked.as_ref().map_or(&[][..], |l| &l.dlls);
         crate::dlls::take_away(c_dir, &bin_dir, used);
+        // And those of a build through Cranelift, which puts its program there too.
+        crate::dlls::take_away(&c_dir.with_file_name("clif"), &bin_dir, used);
     }
 
     let name = ws.module(ws.root).name.replace("::", "_");
@@ -1450,9 +1490,7 @@ pub fn write(
                         .map(|(n, _)| n.as_str()),
                 )
                 .collect();
-            if r.records.keeps_only_std() {
-                eprintln!("note: DZ_INCREMENTAL=verify: `std`'s C was another program's");
-            }
+            r.say_whose_std();
             if !differing.is_empty() {
                 eprintln!(
                     "error: DZ_INCREMENTAL=verify: lowering only some modules wrote files a whole build does not: {}",

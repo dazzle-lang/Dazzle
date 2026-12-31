@@ -290,7 +290,7 @@ fn timings_name_every_phase_on_standard_error() {
     }
     let dir = copy_fixture("hello", "dz_timings");
     let out = Command::new(dz())
-        .args(["run", "--timings", dir.to_str().unwrap()])
+        .args(["run", "--timings", "--backend", "c", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));

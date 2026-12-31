@@ -85,6 +85,9 @@ pub struct Last<'a> {
     pub code: &'a [u8],
 }
 
+/// Whether it makes programs for the machine it runs on (T-1064).
+pub const HERE: bool = cfg!(all(windows, target_arch = "x86_64"));
+
 /// Compiles the program of `pieces`, with `text` around them, which imports `headers`, for the
 /// machine this runs on. One whose code can be swapped, `hot`, is a library, whose one function
 /// that others name is the one the runtime asks for (`dz_c`'s `hot.rs`).
@@ -96,7 +99,7 @@ pub fn compile(
     hot: bool,
     last: Option<Last<'_>>,
 ) -> Result<Object, Refused> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
+    if !HERE {
         return Err(Refused::new("a system other than Windows on x86-64"));
     }
     let header = dz_c::runtime_header();

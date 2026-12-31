@@ -1,12 +1,14 @@
 # 16. Code generation
 
-> Dazzle has two backends, C and Cranelift (D-0145). The C backend is the one there is: it
+> Dazzle has two backends, C and Cranelift (D-0145). The C backend builds every program: it
 > emits standard C11, which any C compiler builds (clang, GCC, MSVC or TCC), a fast one such
 > as TCC for a debug build and an optimising one for a release build. C++ headers are reached
 > through `extern "C"` wrappers `dz` writes and compiles (§15.6, D-0146), so the program
-> itself is C throughout. The Cranelift backend is planned beside it: code generated inside
-> `dz`, for faster builds and a JIT for hot reload. Both lower from the same checked and
-> instantiated program, so neither changes what a program means.
+> itself is C throughout. The Cranelift backend makes the machine code inside `dz`, with no C
+> compiler run on the program. **A debug build is made by Cranelift** where `dz` has it and it can
+> build the program, and through C otherwise, which a note says; a release build, and any that names a C
+> compiler or `--backend c`, is made through C (D-0285). Both lower from the same checked and
+> instantiated program, so neither changes what a program means, and both put it in `build/c/bin/`.
 
 This section describes the C backend: which files it writes (§16.1), what the C looks like
 (§16.2), how it maps back to Dazzle source (§16.3), the runtime it links (§16.4), how it is

@@ -121,7 +121,7 @@ fn the_bundled_tcc_builds_every_c_program() {
         // system's C compiler and its own C++ driver build it. CI's Windows row names
         // `clang++`, which targets MSVC's runtime, and a MinGW `cc` beside it does not link.
         let out = Command::new(dz())
-            .args(["run", copy.to_str().unwrap()])
+            .args(["run", copy.to_str().unwrap(), "--backend", "c"])
             .env_remove("DZ_CC")
             .env_remove("DZ_CXX")
             .output()
@@ -277,7 +277,7 @@ fn the_bundled_tcc_builds_every_c_example() {
         let expected = std::fs::read_to_string(dir.join("expected.txt")).ok();
         let verb = if expected.is_some() { "run" } else { "build" };
         let out = Command::new(dz())
-            .args([verb, copy.to_str().unwrap()])
+            .args([verb, copy.to_str().unwrap(), "--backend", "c"])
             .env_remove("DZ_CC")
             .env_remove("DZ_CXX")
             .output()

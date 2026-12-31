@@ -5341,3 +5341,9 @@ The fourteenth asked for a reload with nothing changed, and was told of a swap: 
 
 `Reload` was thought of as what follows new code, so a reload without any did nothing. The user asked what became of a texture. The file a value was read from is not known to `dz dev`,
 so all of them run, and whoever asked decides when.
+
+## Cranelift by default for debug builds (T-1606; 2026-12-31)
+
+The user's call (D-0285). A default has to build everything, so what Cranelift refuses goes through C. That is a second build from the
+start rather than C for the parts it refuses: the two do not lay out a thread's statics alike, and an object of each in one program was
+never tried. The program went to `build/clif/bin/`, and which backend made it would have decided where it is, so both put it in `build/c/bin/` now.

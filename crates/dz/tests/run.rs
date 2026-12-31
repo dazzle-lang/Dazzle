@@ -344,7 +344,7 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode, "--backend", "c"])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
@@ -388,7 +388,7 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode, "--backend", "c"])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
@@ -465,7 +465,7 @@ fn arithmetic_c_leaves_undefined_is_defined() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode, "--backend", "c"])
             .output()
             .expect("failed to run dz");
         let stderr = String::from_utf8_lossy(&out.stderr);

@@ -22,6 +22,9 @@ use std::process::{Child, ChildStderr, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
 
+/// How a build says that Cranelift left the program to C, whose code cannot go in one of Cranelift's.
+pub const THROUGH_C_NOTE: &str = "note: built through C";
+
 /// What a program ends with to be started again (`runtime/hot.c`).
 const AGAIN: i32 = 86;
 /// How long a program may take to come round to its next tick before `dz dev` says it waits.
@@ -94,12 +97,9 @@ fn build_code(args: &[String], ready: Option<&dyn Fn()>) -> ExitCode {
         emit_only: false,
         program_args: &[],
         ready,
+        warned: false,
     };
-    #[cfg(feature = "cranelift")]
-    if b.cranelift {
-        return crate::clif::cmd(&args);
-    }
-    crate::cbuild::cmd(args)
+    crate::build_by(b.backend, args)
 }
 
 /// The process that makes `dz dev`'s builds.
@@ -254,8 +254,6 @@ struct Session {
     /// What a build is given: the project and the flags.
     build: Vec<String>,
     compiler: Option<Compiler>,
-    /// Where in `dir` the build's folder is.
-    of: &'static str,
     program_args: Vec<String>,
     child: Option<Child>,
     /// How many libraries have been given out, each under a name of its own.
@@ -303,7 +301,6 @@ fn serve(args: &[String]) -> ExitCode {
         root: root.clone(),
         build: flags,
         compiler: None,
-        of: if b.cranelift { "clif" } else { "c" },
         program_args: b.program_args.clone(),
         child: None,
         given: 0,
@@ -580,7 +577,10 @@ impl Session {
         if base != self.base {
             self.end_child("again");
             let (good, said) = self.start(&files);
-            let why = "a C library or `dz` itself has changed";
+            let why = match warned.contains(THROUGH_C_NOTE) {
+                true => "it is built through C from here on",
+                false => "a C library or `dz` itself has changed",
+            };
             return (good, format!("{warned}{said} again: {why}"));
         }
         let name = match self.give(&files.code) {
@@ -660,7 +660,7 @@ impl Session {
     }
 
     fn files(&self) -> crate::hot::Files {
-        crate::hot::files_in(&self.dir.join(self.of).join("bin"))
+        crate::hot::files_in(&self.dir.join("c").join("bin"))
     }
 
     /// The program from its beginning, with the code as it is.

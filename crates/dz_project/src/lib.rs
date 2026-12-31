@@ -549,6 +549,23 @@ pub fn build_output(entry: &Path) -> OutputKind {
     }
 }
 
+/// How the project at `entry` is optimised: `named` by the command, else as its manifest says.
+pub fn build_optimize(entry: &Path, named: Option<Optimize>) -> Optimize {
+    let manifest = if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() };
+    named.unwrap_or_else(|| match manifest_build(&manifest, "optimize").as_deref() {
+        Some("release") => Optimize::Release,
+        Some("shipping") => Optimize::Shipping,
+        _ => Optimize::Debug,
+    })
+}
+
+/// Whether the manifest of the project at `entry` names the C compiler it is built with here.
+pub fn names_c_compiler(entry: &Path) -> bool {
+    let manifest = if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() };
+    let here = format!("build.target.{}", host_target());
+    ["build", &here].iter().any(|t| manifest_key(&manifest, t, "cc", |_| Some(())).is_some())
+}
+
 /// The files and folders that go with the program of the project at `entry`, `[build] files`, as
 /// its manifest names them.
 pub fn build_files(entry: &Path) -> Vec<String> {
@@ -573,11 +590,20 @@ fn manifest_build_key<T>(
     key: &str,
     read: impl Fn(&toml::Value) -> Option<T>,
 ) -> Option<T> {
+    manifest_key(manifest, "build", key, read)
+}
+
+fn manifest_key<T>(
+    manifest: &Path,
+    table: &str,
+    key: &str,
+    read: impl Fn(&toml::Value) -> Option<T>,
+) -> Option<T> {
     let text = std::fs::read_to_string(manifest).ok()?;
     let mut map = SourceMap::new();
     let id = map.add(manifest.to_owned(), text.clone());
     let doc = toml::parse(id, &text, &mut Diagnostics::new());
-    doc.table("build").and_then(|t| t.get(key)).and_then(read)
+    doc.table(table).and_then(|t| t.get(key)).and_then(read)
 }
 
 /// What a build of the project at `entry` (a `dazzle.toml`, or a folder holding one) is for:

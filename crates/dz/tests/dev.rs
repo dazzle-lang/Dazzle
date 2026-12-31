@@ -63,24 +63,30 @@ fn no_compiler() -> bool {
 
 impl Dev {
     fn new(project: &str, name: &str, flags: &[&str]) -> Dev {
-        Dev::start(project, name, flags, Stdio::null())
+        Dev::start(project, name, &[Dev::backend(), flags].concat(), Stdio::null())
+    }
+
+    fn backend() -> &'static [&'static str] {
+        if cranelift() {
+            &["--backend", "cranelift"]
+        } else {
+            &["--backend", "c"]
+        }
     }
 
     /// One whose keyboard is the test's.
     fn reading(project: &str, name: &str) -> Dev {
-        Dev::start(project, name, &[], Stdio::piped())
+        Dev::start(project, name, Dev::backend(), Stdio::piped())
     }
 
     fn start(project: &str, name: &str, flags: &[&str], typed: Stdio) -> Dev {
         // A letter that is not English's: a user's own folder may have any.
         let dir = std::env::temp_dir().join(format!("dz_dév_{name}_{}", std::process::id()));
-        let backend: &[&str] = if cranelift() { &["--backend", "cranelift"] } else { &[] };
         let _ = std::fs::remove_dir_all(&dir);
         copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/dev").join(project), &dir);
         let mut child = Command::new(env!("CARGO_BIN_EXE_dz"))
             .arg("dev")
             .arg(&dir)
-            .args(backend)
             .args(flags)
             .stdin(typed)
             .stdout(Stdio::piped())
@@ -246,6 +252,33 @@ fn new_code_takes_the_place_of_the_old_and_the_state_stays() {
     let (good, said) = dev.ask("stop");
     assert!(good && said.contains("stopped"), "{said}");
     dev.wait("the state's drop", |l| l == "dropped");
+}
+
+/// With no backend named it is Cranelift's, until the program is one that Cranelift cannot build: C
+/// builds it from then on, and what runs goes on (T-1606).
+#[test]
+fn code_cranelift_refuses_is_built_through_c() {
+    if !cranelift() || no_compiler() {
+        return;
+    }
+    let dev = Dev::start("swap", "refused", &[], Stdio::null());
+    whole(&dev.first("v1"));
+    assert!(dev.dir.join("build/dev/clif").is_dir(), "built by Cranelift");
+    // More than there is room for among a thread's own statics.
+    let many = format!("#[thread_local]\nstatic MANY: [1200]i64 = [{}]\n\n", "0, ".repeat(1200));
+    dev.edit(&[
+        ("v1 n=", "v2 n="),
+        ("static TICKS: i32 = 0", &format!("{many}static TICKS: i32 = 0")),
+        ("    TICKS += 1", "    MANY[1199] = 7\n    TICKS += 1"),
+    ]);
+    let (good, said) = dev.ask("reload");
+    assert!(good, "{said}\n{}", dev.all());
+    assert_eq!(said.matches("note: built through C").count(), 1, "{said}");
+    assert!(said.contains("started again: it is built through C from here on"), "{said}");
+    whole(&dev.first("v2"));
+    dev.edit(&[("v2 n=", "v3 n=")]);
+    dev.swap();
+    whole(&dev.first("v3"));
 }
 
 #[test]

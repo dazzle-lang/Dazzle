@@ -26,7 +26,7 @@ fn a_map_just_made_is_read_right_by_cl_in_a_release_build() {
     let manifest = "[module]\nname = \"lost\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
     let dir = scratch("dz_cl_lost_pointer", manifest, LOST_POINTER);
     let out = Command::new(dz())
-        .args(["run", dir.to_str().unwrap(), "--release", "--cc", "cl"])
+        .args(["run", "--backend", "c", dir.to_str().unwrap(), "--release", "--cc", "cl"])
         .env("DZ_CFLAGS", "/WX")
         .output()
         .unwrap();
@@ -93,7 +93,7 @@ fn an_open_range_panics_past_its_largest_value() {
         let dir = scratch(&format!("dz_open_range_{ty}"), manifest, &source);
         for mode in [None, Some("--release")] {
             let mut cmd = Command::new(dz());
-            cmd.args(["run", dir.to_str().unwrap()]);
+            cmd.args(["run", "--backend", "c", dir.to_str().unwrap()]);
             cmd.args(mode);
             let out = cmd.output().expect("failed to run dz");
             let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
@@ -128,8 +128,10 @@ fn formatting_dispatches_statically_and_keeps_temporaries() {
         "[module]\nname = \"statics\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Loud {\n    pub label: String\n\n    pub fn text(&self) -> &str in self.label@text {\n        return self.label.as_str()\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", self.label)\n    }\n}\n\nfn make(s: &str) -> Loud {\n    return Loud{ label: String(s) }\n}\n\non start() {\n    let n = 7\n    let p: ^i32 = &n\n    println!(\"{} {} {}\", make(\"a\").text(), make(\"b\").text(), p)\n}\n",
     );
-    let out =
-        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "c", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     // Which temporary C++ drops first is its business; that both outlive the line is not.
@@ -303,7 +305,7 @@ fn a_map_iterator_reads_no_slot_without_an_entry() {
             );
             for mode in ["--debug", "--release"] {
                 let out = Command::new(dz())
-                    .args(["run", dir.to_str().unwrap(), mode])
+                    .args(["run", "--backend", "c", dir.to_str().unwrap(), mode])
                     .output()
                     .expect("failed to run dz");
                 let stderr = String::from_utf8_lossy(&out.stderr);
@@ -335,7 +337,7 @@ fn a_viewed_list_is_still_bounds_checked() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", "--backend", "c", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
@@ -369,7 +371,7 @@ fn a_field_of_a_temporary_is_hoisted_as_a_value() {
         "on start() {\n    let x = Vec3{ x: 1, y: 0, z: 0 }\n    let y = Vec3{ x: 0, y: 1, z: 0 }\n    println!(\"{} {} {}\", x.distance(y) * x.distance(y), x.lerp(y, 0.5).x, x == y)\n}\n",
     );
     let out = Command::new(dz())
-        .args(["run", "--release", dir.to_str().unwrap()])
+        .args(["run", "--backend", "c", "--release", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -408,7 +410,10 @@ fn a_module_may_share_a_name_with_the_runtime() {
         "pub fn index(n: i32) -> i32 {\n    return n * 2\n}\n",
     )
     .unwrap();
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "c", dir.to_str().unwrap()])
+        .output()
+        .expect("run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "8");
     let _ = std::fs::remove_dir_all(&dir);
@@ -430,7 +435,8 @@ fn a_union_switch_ends_in_else() {
         "[module]\nname = \"switching\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "union Shape {\n    Circle { r: f32 }\n    Square { side: f32 }\n    Tri { b: f32, h: f32 }\n}\n\nenum Dir {\n    Left\n    Right\n}\n\nfn area(s: &Shape) -> f32 {\n    switch s {\n        case Circle(&c) {\n            return c.r * c.r * 3\n        }\n        case Square(&q) {\n            return q.side * q.side\n        }\n        case Tri(&t) {\n            return t.b * t.h / 2\n        }\n    }\n}\n\nfn sign(d: Dir) -> i32 {\n    switch d {\n        case Left {\n            return -1\n        }\n        case Right {\n            return 1\n        }\n    }\n}\n\non start() {\n    println!(\"{} {} {}\", area(&Shape::Tri{ b: 2, h: 3 }), area(&Shape::Square{ side: 2 }), sign(Dir::Right))\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--backend", "c", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(stdout.trim(), "3 4 1");
@@ -468,7 +474,8 @@ fn a_checks_location_is_a_constant_of_its_function() {
         "[module]\nname = \"located\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn pick(xs: &[]i32, i: usize, d: i32) -> i32 {\n    return xs[i] / d + xs[i + 1] / d\n}\n\non start() {\n    let xs: [3]i32 = [10, 20, 30]\n    println!(\"{}\", pick(&xs, 0, 5))\n    println!(\"{}\", pick(&xs, 2, 5))\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--backend", "c", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "the second pick reads past the end");
@@ -541,7 +548,7 @@ fn inline_forces_every_call_in_an_optimised_build() {
     for cc in compilers {
         for mode in ["--release", "--debug"] {
             let out = Command::new(dz())
-                .args(["run", mode, "--cc", cc, dir.to_str().unwrap()])
+                .args(["run", "--backend", "c", mode, "--cc", cc, dir.to_str().unwrap()])
                 .env_remove("DZ_CFLAGS")
                 .output()
                 .unwrap();
@@ -571,7 +578,7 @@ fn inline_forces_every_call_in_an_optimised_build() {
         .filter(|c| Path::new(c).file_stem().is_some_and(|s| s.eq_ignore_ascii_case("cl")))
     {
         let out = Command::new(dz())
-            .args(["run", "--release", dir.to_str().unwrap()])
+            .args(["run", "--backend", "c", "--release", dir.to_str().unwrap()])
             .env("DZ_CFLAGS", "/WX")
             .output()
             .unwrap();
@@ -616,7 +623,8 @@ fn a_function_that_never_returns_is_noreturn() {
         "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn fail(i: usize) {\n    panic!(\"bad {}\", i)\n}\n\nfn spin() {\n    loop {\n        fail(1)\n    }\n}\n\nfn maybe(i: usize) {\n    if i > 5 {\n        return\n    }\n    panic!(\"small {}\", i)\n}\n\nfn checks(i: usize) -> usize {\n    if i > 3 {\n        fail(i)\n    }\n    return i\n}\n\nfn none_yet() -> i32 {\n    panic!(\"not yet\")\n}\n\non start() {\n    maybe(9)\n    println!(\"{}\", checks(2))\n    if checks(2) == 5 {\n        println!(\"{}\", none_yet())\n    }\n    if checks(3) == 4 {\n        spin()\n    }\n    fail(7)\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--backend", "c", dir.to_str().unwrap()]).output().unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "`fail(7)` panics");
@@ -659,8 +667,10 @@ fn a_moved_out_value_leaves_no_husk_to_destroy() {
         "[module]\nname = \"husks\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         HUSKS_SRC,
     );
-    let out =
-        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "c", "--track-memory", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
@@ -839,7 +849,10 @@ fn a_branch_a_compile_time_query_rules_out_is_not_emitted() {
         return;
     }
     let copy = copy_fixture("folded_branches", "dz_folded_branches");
-    let out = Command::new(dz()).args(["build", copy.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["build", "--backend", "c", copy.to_str().unwrap()])
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let c: String = std::fs::read_dir(copy.join("build/c"))
         .unwrap()
@@ -886,7 +899,10 @@ fn rc_counts_are_atomic_only_for_what_parallel_code_reaches() {
     };
     let run = |name: &str, source: &str, expected: &str| -> PathBuf {
         let dir = scratch(&format!("dz_{name}"), &manifest(name), source);
-        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+        let out = Command::new(dz())
+            .args(["run", "--backend", "c", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{name}: {stderr}");
         assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), expected, "{name}");
@@ -921,8 +937,10 @@ fn a_parameter_moved_on_is_used_in_place() {
         "[module]\nname = \"shelving\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Loud {\n    pub id:  i32\n    m_owned: own ^mut i32 = null\n\n    pub Loud(id: i32) {\n        self.id = id\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nfn shelve(name: String, shelf: &mut List<String>) kills shelf@items sends name to shelf {\n    shelf.push(name)\n}\n\nfn shelve_loud(l: Loud, shelf: &mut List<Loud>) kills shelf@items sends l to shelf {\n    shelf.push(l)\n}\n\nfn measure(name: String) -> usize {\n    return name.byte_len()\n}\n\nfn shelve_some(name: String, shelf: &mut List<String>, keep: bool) kills shelf@items sends name to shelf {\n    if keep {\n        shelf.push(name)\n    }\n}\n\non start() {\n    let mut shelf = List<String>()\n    shelve(String(\"a name long enough to be on the heap\"), &mut shelf)\n    shelve_some(String(\"another that is on the heap as well\"), &mut shelf, true)\n    shelve_some(String(\"and one dropped where it was passed\"), &mut shelf, false)\n    println!(\"{} {} {}\", shelf.len(), shelf[1], measure(String(\"four\")))\n    let mut loud = List<Loud>()\n    shelve_loud(Loud(7), &mut loud)\n    println!(\"shelved\")\n}\n",
     );
-    let out =
-        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "c", "--track-memory", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
@@ -977,7 +995,8 @@ fn the_release_smoke_program_compiles() {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("dazzle.toml"), constant("HELLO_TOML")).unwrap();
     std::fs::write(dir.join("src/main.dz"), constant("HELLO_DZ")).unwrap();
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--backend", "c", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success() && stdout.contains("hello from Dazzle"),
@@ -1098,8 +1117,10 @@ fn a_build_takes_away_c_left_behind_by_a_module_that_is_gone() {
     std::fs::write(&stale, "#error this module no longer exists\n").unwrap();
     let notes = c.join("notes.txt");
     std::fs::write(&notes, "mine\n").unwrap();
-    let out =
-        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "c", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "Hello, world!");
     assert!(!stale.exists(), "the C of a module that is gone was left");
@@ -1155,7 +1176,10 @@ on start() {
     assert!(!instances.contains("unused("), "nor defined\n{instances}");
 
     if c_compiler().is_some() {
-        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+        let out = Command::new(dz())
+            .args(["run", "--backend", "c", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "5");
     }
@@ -1223,7 +1247,7 @@ on start() {
     // Two objects, one program.
     if c_compiler().is_some() {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap()])
+            .args(["run", "--backend", "c", dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -1308,10 +1332,14 @@ fn a_type_knows_its_generic_and_a_default_one_names_none() {
     {
         return;
     }
-    let out = Command::new(dz()).args(["run", own.to_str().unwrap()]).output().unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--backend", "c", own.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "false true");
-    let out = Command::new(dz()).args(["run", unset.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "c", unset.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && stderr.contains("names no type"), "{stderr}");
     let _ = std::fs::remove_dir_all(&own);
