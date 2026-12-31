@@ -42,7 +42,10 @@ pub fn cmd(args: &CArgs<'_>) -> ExitCode {
         );
         return ExitCode::FAILURE;
     };
-    let dir = root.join("build").join("clif");
+    let dir = match args.options.hot {
+        true => root.join("build").join("dev").join("clif"),
+        false => root.join("build").join("clif"),
+    };
     let args = CArgs { line_directives: false, program_args: args.program_args, ..*args };
     let backend = Backend {
         name: format!("cranelift {}", flags()),
@@ -106,7 +109,7 @@ fn build(
     let headers: Vec<_> =
         ws.modules().filter_map(|m| m.foreign.as_ref()).map(|f| &*f.header).collect();
     let compile = |whole: &dz_c::Gathered, last: Option<dz_clif::Last<'_>>| {
-        dz_clif::compile(&whole.pieces, &whole.program, &headers, optimize, last)
+        dz_clif::compile(&whole.pieces, &whole.program, &headers, optimize, ws.hot, last)
             .map_err(|r| cannot(&r.to_string()))
     };
     // The last build's machine code, for the functions an edit did not reach.
@@ -138,15 +141,32 @@ fn build(
         })
     });
     let program = obj.join("program.o");
-    std::fs::write(&program, &object.bytes)
+    // Not again where it is the same, so that nothing is linked either.
+    crate::shared::write(&program, &object.bytes)
         .map_err(|e| failed(format!("cannot write {}: {e}", program.display())))?;
-    let runtime = runtime(dir, tcc).map_err(failed)?;
+    let runtime = runtime(dir, tcc, ws.hot).map_err(failed)?;
     let started = timings.lap("runtime", started);
     let foreign = foreign(analysis, dir, tcc, compilers, &object)?;
     let mut objects = vec![program];
     objects.extend(foreign.object.iter().cloned());
     objects.extend(runtime);
     let started = timings.lap("C libraries", started);
+    if ws.hot {
+        let code = swapped(ws, dir, tcc, &foreign, objects)?;
+        let _ = keeping.map(|k| k.join());
+        timings.lap("link", started);
+        let (facts, reflects) = (whole.facts.clone(), whole.reflects);
+        return Ok(Built {
+            exe: code,
+            cc: tcc.to_string_lossy().into_owned(),
+            libs: foreign.parts,
+            store: whole.store(),
+            layout: None,
+            facts,
+            reflects,
+            placements: lowerer.full.into_inner(),
+        });
+    }
     let mut linked = None;
     if let Some((libraries, cxx)) = &foreign.dlls {
         let made = libraries.link(dir, &objects, cxx).map_err(|why| cannot(&no_dlls(&why)))?;
@@ -218,6 +238,41 @@ fn build(
     })
 }
 
+/// Links a program whose code can be swapped, as the C backend's is (`hot.rs`): its library.
+/// `objects` are the program's, the runtime's `dz_rt.o` and what of the runtime is each version's
+/// own, in that order.
+fn swapped(
+    ws: &dz_project::Workspace,
+    dir: &Path,
+    tcc: &Path,
+    foreign: &Foreign,
+    mut objects: Vec<PathBuf>,
+) -> Result<PathBuf, ExitCode> {
+    let of_runtime = objects.len() - 2;
+    objects[..=of_runtime].rotate_right(1);
+    // The libraries' compiler makes a runtime of its own from these, where it is not TCC.
+    for (name, text) in [("dz_rt.h", dz_c::runtime_header()), ("dz_rt.c", dz_c::runtime_source())] {
+        crate::shared::write(&dir.join(name), text.as_bytes()).map_err(|e| {
+            eprintln!("error: cannot write in {}: {e}", dir.display());
+            ExitCode::FAILURE
+        })?;
+    }
+    let cc = tcc.to_string_lossy();
+    let made = crate::hot::link(&crate::hot::Link {
+        ws,
+        cc: &cc,
+        native_cc: &foreign.cc,
+        native_cxx: &foreign.cxx,
+        flags: &[],
+        objects: &objects,
+        lib_objects: &foreign.libraries,
+        libraries: foreign.dlls.as_ref().map(|(libraries, _)| libraries),
+        c_dir: dir,
+        bin_dir: &dir.join("bin"),
+    })?;
+    Ok(made.code)
+}
+
 fn no_dlls(why: &str) -> String {
     format!("its libraries cannot be DLLs, as TCC links them: {}", why.trim_end())
 }
@@ -233,6 +288,9 @@ struct Foreign {
     dlls: Option<(crate::dlls::Libraries, String)>,
     /// Every object made for them, wherever it went.
     parts: Vec<PathBuf>,
+    /// What compiled them, and what links them, which is C++'s where there is any.
+    cc: String,
+    cxx: String,
 }
 
 fn foreign(
@@ -249,12 +307,12 @@ fn foreign(
         eprintln!("error: {what}");
         ExitCode::FAILURE
     };
-    let mut made = Foreign::default();
+    let cc = tcc.to_string_lossy().into_owned();
+    let mut made = Foreign { cc: cc.clone(), cxx: cc.clone(), ..Foreign::default() };
     let imports = ws.modules().any(|m| m.foreign.is_some());
     if !imports && ws.cpp_libs().is_empty() {
         return Ok(made);
     }
-    let cc = tcc.to_string_lossy().into_owned();
     // MinGW's C runtime may be either of Windows' two, so its DLLs may not share the heap.
     let suits = |c: &String| {
         let tcc =
@@ -299,6 +357,9 @@ fn foreign(
         .map_err(&failed)?
         .unwrap_or_default();
 
+    let has_cpp = !wrappers.is_empty() || crate::cbuild::has_cpp_sources(ws);
+    made.cxx = if has_cpp { cxx.clone() } else { native_cc.clone() };
+    made.cc = native_cc.clone();
     made.parts = made.libraries.clone();
     made.parts.extend(wrappers.iter().map(|(_, object)| object.clone()));
 
@@ -307,17 +368,20 @@ fn foreign(
         // As in `cbuild.rs`: a copy of a struct with a `const` member is no write of it.
         flags.push("-w".into());
     }
-    if native.is_some() {
+    if native.is_some() || ws.hot {
         let read = crate::dlls::Libraries::read(&made.libraries, &wrappers, &ws.link_inputs());
         let libraries = read.map_err(|why| cannot(&no_dlls(&why)))?;
-        let (extra, _) =
-            libraries
-                .write_header(dir, &crate::cbuild::foreign_variables(ws), true)
-                .map_err(|e| failed(format!("cannot write the header of their variables: {e}")))?;
+        let (extra, _) = libraries
+            .write_header(dir, &crate::cbuild::foreign_variables(ws), native.is_some())
+            .map_err(|e| failed(format!("cannot write the header of their variables: {e}")))?;
         flags.extend(extra);
         made.dlls = Some((libraries, cxx));
-    } else {
+    }
+    if native.is_none() || ws.hot {
         made.libraries.extend(wrappers.into_iter().map(|(_, object)| object));
+    }
+    if ws.hot {
+        flags.push(crate::toolchain::define(&cc, "DZ_SWAP"));
     }
     let cpp = ws.cpp_flags(ws.root);
     flags.extend(cpp.include_dirs.iter().map(|d| crate::toolchain::include_dir(&cc, d)));
@@ -374,8 +438,9 @@ fn run(mut command: std::process::Command, what: &str) -> Result<(), String> {
 }
 
 /// The runtime's objects, compiled once for every project (`shared::c_object_dir`): the C
-/// backend's `dz_rt.c`, and what this backend asks of a C compiler beside it.
-fn runtime(dir: &Path, tcc: &Path) -> Result<Vec<PathBuf>, String> {
+/// backend's `dz_rt.c`, and what this backend asks of a C compiler beside it. `hot` is for a
+/// program whose code can be swapped.
+fn runtime(dir: &Path, tcc: &Path, hot: bool) -> Result<Vec<PathBuf>, String> {
     use std::hash::{Hash, Hasher};
     let files = [
         ("dz_rt.h", dz_c::runtime_header()),
@@ -383,7 +448,7 @@ fn runtime(dir: &Path, tcc: &Path) -> Result<Vec<PathBuf>, String> {
         ("dz_clif.c", dz_clif::RUNTIME_C),
     ];
     let mut h = std::hash::DefaultHasher::new();
-    "cranelift 1".hash(&mut h);
+    ("cranelift 1", hot).hash(&mut h);
     files.hash(&mut h);
     tcc.hash(&mut h);
     std::fs::metadata(tcc).ok().and_then(|m| m.modified().ok()).hash(&mut h);
@@ -400,6 +465,9 @@ fn runtime(dir: &Path, tcc: &Path) -> Result<Vec<PathBuf>, String> {
             let temp = crate::shared::temp_of(&object);
             let mut c = crate::toolchain::command(&tcc.to_string_lossy());
             c.arg("-c").arg(shared.join(source)).arg("-o").arg(&temp);
+            if hot {
+                c.arg("-DDZ_SWAP");
+            }
             run(c, "compile the runtime")?;
             crate::shared::place(&temp, &object).map_err(bad)?;
         }

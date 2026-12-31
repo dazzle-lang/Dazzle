@@ -86,12 +86,14 @@ pub struct Last<'a> {
 }
 
 /// Compiles the program of `pieces`, with `text` around them, which imports `headers`, for the
-/// machine this runs on.
+/// machine this runs on. One whose code can be swapped, `hot`, is a library, whose one function
+/// that others name is the one the runtime asks for (`dz_c`'s `hot.rs`).
 pub fn compile(
     pieces: &dz_c::Pieces,
     text: &dz_c::ProgramText,
     headers: &[&dz_cppimport::Header],
     optimize: bool,
+    hot: bool,
     last: Option<Last<'_>>,
 ) -> Result<Object, Refused> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
@@ -100,12 +102,12 @@ pub fn compile(
     let header = dz_c::runtime_header();
     let work = move || -> Result<emit::Made, Refused> {
         let foreign = foreign::Foreign::new(headers);
-        let prog = program::Program::new(pieces, text, header, foreign, cfg!(windows))?;
+        let prog = program::Program::new(pieces, text, header, foreign, cfg!(windows), hot)?;
         let kept = last.map(|last| {
             let keys = kept::Keys::new(pieces, text, &prog);
-            kept::Kept::new(format!("{} {optimize}", last.built_by), last.code, keys)
+            kept::Kept::new(format!("{} {optimize} {hot}", last.built_by), last.code, keys)
         });
-        emit::program(prog, kept, cfg!(windows), optimize)
+        emit::program(prog, kept, cfg!(windows), optimize, hot)
     };
     // Expressions are read and lowered by recursion, and one may be thousands of terms long
     // (T-0820).

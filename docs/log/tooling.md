@@ -5329,3 +5329,10 @@ The rest is one process for all the builds of a `dz dev`. It is not `dz dev` its
 gained 3%, and was left out.
 
 A process that builds twice does what no `dz` did before, and it showed: to load libclang sets a variable of the environment, and a build's key holds that variable. The second build took itself for one with other settings.
+
+## `dz dev` with Cranelift (T-1065; 2026-12-31)
+
+The task was a JIT. What a swap needs is a library: Windows walks a stack by the tables of the module it is in, a C library's calls
+come in through an address that must stay, and all that was built already for C's. So Cranelift's object takes the place of TCC's in the same link, and 13 of `dz dev`'s 14 tests passed the first time it ran.
+
+The fourteenth asked for a reload with nothing changed, and was told of a swap: the object was written each time, so its library was linked again.

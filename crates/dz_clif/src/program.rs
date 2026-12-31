@@ -159,6 +159,7 @@ impl<'p> Program<'p> {
         header: &str,
         foreign: Foreign<'p>,
         windows: bool,
+        hot: bool,
     ) -> Result<Program<'p>, Refused> {
         let mut names = Names::default();
         crate::read::keywords(&mut names);
@@ -166,6 +167,10 @@ impl<'p> Program<'p> {
         macros.ours(OURS, &mut names)?;
         if windows {
             macros.ours("_WIN32 1", &mut names)?;
+        }
+        if hot {
+            // What it exports, the object says itself (`emit.rs`).
+            macros.ours("DZ_SWAP 1\nDZ_HOT_EXPORT", &mut names)?;
         }
         let mut p = Program {
             names,

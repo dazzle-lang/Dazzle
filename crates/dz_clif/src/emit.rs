@@ -15,7 +15,7 @@ use cranelift_codegen::Context;
 use cranelift_frontend::FunctionBuilderContext;
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, ModuleReloc};
 use cranelift_object::object::write::Relocation;
-use cranelift_object::object::{elf, RelocationFlags, SectionKind};
+use cranelift_object::object::{elf, RelocationFlags, SectionKind, SymbolFlags};
 use cranelift_object::{ObjectBuilder, ObjectModule, ObjectProduct};
 use target_lexicon::{BinaryFormat, Triple};
 
@@ -32,6 +32,13 @@ use crate::Refused;
 
 /// What the runtime calls by name, and `WinMain`, by which a program with no console starts.
 const ROOTS: &[&str] = &["main", "dz_thread_statics_drop", "dz_reflect_entry", "WinMain"];
+
+/// The same of a program whose code can be swapped, which is a library: the runtime finds it there.
+const HOT_ROOT: &str = "dz_hot_code_here";
+
+/// TCC's mark on a symbol that a DLL exports, `ST_PE_EXPORT`, in what an ELF symbol has of its
+/// `st_other` beyond its visibility.
+const EXPORTED: u8 = 0x10;
 
 /// How many bytes of statics a thread has (`rt.c`).
 const THREAD_BYTES: u64 = 8192;
@@ -115,6 +122,7 @@ pub fn program<'p>(
     kept: Option<Kept<'p>>,
     windows: bool,
     optimize: bool,
+    hot: bool,
 ) -> Result<Made, Refused> {
     let isa = target(optimize)?;
     let builder =
@@ -137,7 +145,7 @@ pub fn program<'p>(
         asked: None,
         again: Vec::new(),
     };
-    for r in ROOTS {
+    for r in if hot { &[HOT_ROOT][..] } else { ROOTS } {
         let s = em.prog.names.sym(r);
         if *r != "WinMain" || em.prog.entities.contains_key(&s) {
             em.func(s)?;
@@ -189,7 +197,13 @@ pub fn program<'p>(
         .filter_map(|(_, f)| f.name.clone())
         .collect();
     imports.sort_unstable();
+    let root = em.prog.names.sym(HOT_ROOT);
+    let root = em.ids.get(&root).copied();
     let mut product = em.module.finish();
+    if let Some((symbol, _)) = root.and_then(|id| product.functions[id]) {
+        let st_info = elf::STB_GLOBAL << 4 | elf::STT_FUNC;
+        product.object.symbol_mut(symbol).flags = SymbolFlags::Elf { st_info, st_other: EXPORTED };
+    }
     if windows {
         unwinding(&mut product, &codes)?;
     }
@@ -355,7 +369,7 @@ impl<'p> Emit<'p> {
         let name = self.prog.names.name(s);
         let linkage = match has_body {
             false => Linkage::Import,
-            true if ROOTS.contains(&&**name) => Linkage::Export,
+            true if ROOTS.contains(&&**name) || &**name == HOT_ROOT => Linkage::Export,
             true => Linkage::Local,
         };
         let untold = ir::Signature::new(self.conv);

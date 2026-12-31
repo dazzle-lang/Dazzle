@@ -2299,7 +2299,7 @@ pub(crate) fn cxx_of(cc: &str, ws: &dz_project::Workspace, chosen: Option<&str>)
 }
 
 /// Whether a library the workspace builds has C++ sources (spec §15.1).
-fn has_cpp_sources(ws: &dz_project::Workspace) -> bool {
+pub(crate) fn has_cpp_sources(ws: &dz_project::Workspace) -> bool {
     ws.cpp_libs().into_iter().any(|(_, lib)| {
         lib.sources
             .iter()

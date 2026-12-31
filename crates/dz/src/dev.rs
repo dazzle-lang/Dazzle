@@ -84,7 +84,7 @@ fn build_code(args: &[String], ready: Option<&dyn Fn()>) -> ExitCode {
     };
     b.options.hot = true;
     // What it says it built, on standard output, nobody reads.
-    crate::cbuild::cmd(crate::cbuild::CArgs {
+    let args = crate::cbuild::CArgs {
         entry: &b.path,
         options: &b.options,
         compilers: b.compilers(),
@@ -94,7 +94,12 @@ fn build_code(args: &[String], ready: Option<&dyn Fn()>) -> ExitCode {
         emit_only: false,
         program_args: &[],
         ready,
-    })
+    };
+    #[cfg(feature = "cranelift")]
+    if b.cranelift {
+        return crate::clif::cmd(&args);
+    }
+    crate::cbuild::cmd(args)
 }
 
 /// The process that makes `dz dev`'s builds.
@@ -249,6 +254,8 @@ struct Session {
     /// What a build is given: the project and the flags.
     build: Vec<String>,
     compiler: Option<Compiler>,
+    /// Where in `dir` the build's folder is.
+    of: &'static str,
     program_args: Vec<String>,
     child: Option<Child>,
     /// How many libraries have been given out, each under a name of its own.
@@ -296,6 +303,7 @@ fn serve(args: &[String]) -> ExitCode {
         root: root.clone(),
         build: flags,
         compiler: None,
+        of: if b.cranelift { "clif" } else { "c" },
         program_args: b.program_args.clone(),
         child: None,
         given: 0,
@@ -332,11 +340,8 @@ fn not_run(b: &crate::BuildArgs) -> Option<(&'static str, &'static str)> {
             "`dz build` makes it, for a program in another language to use",
         ));
     }
-    if b.options.profile {
-        return Some(("a program that is profiled", "`dz run --profile` does"));
-    }
-    b.cranelift
-        .then_some(("what Cranelift compiles yet", "without `--backend` it builds through C"))
+    let profiled = ("a program that is profiled", "`dz run --profile` does");
+    b.options.profile.then_some(profiled)
 }
 
 /// `\\?\C:\x` as `C:\x`: what a C compiler and a program's own messages take.
@@ -624,7 +629,7 @@ impl Session {
     }
 
     fn files(&self) -> crate::hot::Files {
-        crate::hot::files_in(&self.dir.join("c").join("bin"))
+        crate::hot::files_in(&self.dir.join(self.of).join("bin"))
     }
 
     /// The program from its beginning, with the code as it is.

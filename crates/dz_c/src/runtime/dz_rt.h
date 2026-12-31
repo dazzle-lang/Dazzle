@@ -83,19 +83,6 @@ typedef struct dz_SourceLocation { const char* file; const char* function; uint3
 // call that passed one on, `index`'s to the panic it may make, wrote all of them out on
 // every pass of a loop with g++, though the panic is never taken (T-0625).
 typedef const dz_SourceLocation* dz_loc;
-// A `SourceLocation` no `#location` made: a field's or a literal's default, which safe
-// code may read, so it points at a location that names nothing rather than at null.
-#if defined(DZ_SWAP)
-/* The runtime is a library of its own then (`hot.c`), and Windows has a variable of one library
-   named in another only through a pointer: each has its own of these two. */
-#if defined(_MSC_VER) && !defined(__clang__)
-static const dz_SourceLocation dz_loc_none = { "", "", 0, 0 };
-#else
-static const dz_SourceLocation dz_loc_none __attribute__((unused)) = { "", "", 0, 0 };
-#endif
-#else
-extern const dz_SourceLocation dz_loc_none;
-#endif
 // The head of every polymorphic struct's table (`poly.rs`): what the type it was made as
 // is, for `dyn_sizeof`, and how to drop it.
 typedef struct dz_ptable_head { size_t dz_size; size_t dz_align; void (*dz_drop)(void* self); } dz_ptable_head;
@@ -223,6 +210,15 @@ static inline dz_str dz_cstr_as_str(const char* s) {
 #define DZ_UNUSED __attribute__((unused))
 #else
 #define DZ_UNUSED
+#endif
+// A `SourceLocation` no `#location` made: a field's or a literal's default, which safe
+// code may read, so it points at a location that names nothing rather than at null.
+#if defined(DZ_SWAP)
+/* The runtime is a library of its own then (`hot.c`), and Windows has a variable of one library
+   named in another only through a pointer: each has its own of these two. */
+static const dz_SourceLocation dz_loc_none DZ_UNUSED = { "", "", 0, 0 };
+#else
+extern const dz_SourceLocation dz_loc_none;
 #endif
 /* Around the headers a program imports: what a compiler warns of in a library's header is not
    the project's to fix (spec §15.1, T-1187), and `-Wall -Wextra` and `/W4` are for the C this

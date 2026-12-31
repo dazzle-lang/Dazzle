@@ -40,7 +40,19 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// Whether these are `dev_cranelift.rs`'s, which has this file as a module of that name.
+fn cranelift() -> bool {
+    module_path!().ends_with("::cranelift")
+}
+
 fn no_compiler() -> bool {
+    if cranelift() {
+        let tcc = Path::new(env!("CARGO_BIN_EXE_dz")).parent().unwrap().join("lib/tcc/tcc.exe");
+        if !tcc.is_file() {
+            eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
+        }
+        return !tcc.is_file();
+    }
     let runs = |cc: &str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
     let none = !["cc", "clang", "gcc"].into_iter().any(runs) && std::env::var_os("DZ_CC").is_none();
     if none {
@@ -62,11 +74,13 @@ impl Dev {
     fn start(project: &str, name: &str, flags: &[&str], typed: Stdio) -> Dev {
         // A letter that is not English's: a user's own folder may have any.
         let dir = std::env::temp_dir().join(format!("dz_dév_{name}_{}", std::process::id()));
+        let backend: &[&str] = if cranelift() { &["--backend", "cranelift"] } else { &[] };
         let _ = std::fs::remove_dir_all(&dir);
         copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/dev").join(project), &dir);
         let mut child = Command::new(env!("CARGO_BIN_EXE_dz"))
             .arg("dev")
             .arg(&dir)
+            .args(backend)
             .args(flags)
             .stdin(typed)
             .stdout(Stdio::piped())
