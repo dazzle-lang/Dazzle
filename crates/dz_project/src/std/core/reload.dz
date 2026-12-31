@@ -1,5 +1,5 @@
-/// What a type does when new code has taken the place of its program's, which `dz dev` runs (spec §17.6):
-/// opens a device again, or builds again what it made from numbers that are written in the code.
+/// What a type does at each reload that `dz dev` is asked for, with new code or the same (spec §17.6):
+/// reads a file again, a texture's, or makes again what it made from numbers written in the code.
 ///
 /// It runs once for each, between two ticks: for a value's fields, top to bottom, and then for the
 /// value, so that what it holds is ready. `drop` goes the other way. Most types need none, as the

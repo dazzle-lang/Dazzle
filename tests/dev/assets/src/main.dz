@@ -1,0 +1,35 @@
+// A file that is no source, read again by the `reload` of what was made of it, though the code is the
+// same (spec §17.6, T-1605). `crates/dz/tests/dev.rs` writes the file while this runs.
+
+const GRASS: const &str = "art/grass.txt"
+
+struct Texture {
+    pub path:   const &str
+    pub pixels: String
+}
+
+fn load(path: const &str) -> String {
+    return File::read_text(&Path(path)) or String("missing")
+}
+
+impl Reload for Texture {
+    fn reload(&mut self) {
+        self.pixels = load(self.path)
+    }
+}
+
+struct Game {
+    pub grass: Texture
+    pub n:     i32 = 0
+}
+
+on start() -> Game {
+    return Game{ grass: Texture{ path: GRASS, pixels: load(GRASS) } }
+}
+
+on tick(game: &mut Game) -> Flow {
+    game.n += 1
+    println!("v1 n={} grass={}", game.n, game.grass.pixels)
+    Time::sleep(Duration::from_millis(10))
+    return .Continue
+}

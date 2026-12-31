@@ -2,7 +2,7 @@
 //!
 //! The process stays. It builds the program as `hot.rs` says, starts it, and waits to be asked
 //! for the new code: by `dz dev reload` from another terminal, which is how an agent asks and which
-//! gives back what the build said, or, with `--watch`, by a source file saved. What is typed in its
+//! gives back what the build said, or, with `--watch`, by a source file or one of `[build] files` saved. What is typed in its
 //! own window is the program's, all of it: a word kept for `dz dev` is one the program never gets.
 //! Each time it builds, and tells the program, which takes the new code between two ticks, or,
 //! where its types have changed, ends and is started again.
@@ -314,7 +314,7 @@ fn serve(args: &[String]) -> ExitCode {
     let (send, events) = mpsc::channel();
     listen(&s.dir, send.clone());
     if watch {
-        watch_sources(root, send);
+        watch_files(root, PathBuf::from(&b.path), send);
     }
     let how = if watch { "each save" } else { "`dz dev reload` in another terminal" };
     eprintln!("{how} puts your changes in the program as it runs; `dz dev stop` ends it");
@@ -383,21 +383,24 @@ fn listen(dir: &Path, send: mpsc::Sender<Event>) {
     });
 }
 
-/// Tells of a source file or a manifest written under `root`, once writing has stopped for a
-/// moment: an editor saves several at once, and a formatter writes one twice.
-fn watch_sources(root: PathBuf, send: mpsc::Sender<Event>) {
-    fn newest(dir: &Path, best: &mut Option<(SystemTime, PathBuf)>, count: &mut usize) {
+/// Tells of a source file or a manifest written under `root`, or of any file that goes with the
+/// program of the project at `entry` (`[build] files`), once writing has stopped for a moment: an
+/// editor saves several at once, and a formatter writes one twice.
+fn watch_files(root: PathBuf, entry: PathBuf, send: mpsc::Sender<Event>) {
+    /// The last written of the files in `dir`, and how many there are: of the sources, or of `all`.
+    fn newest(dir: &Path, all: bool, best: &mut Option<(SystemTime, PathBuf)>, count: &mut usize) {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();
             let name = entry.file_name();
             let Ok(kind) = entry.file_type() else { continue };
             if kind.is_dir() {
                 if name != "build" && !name.to_string_lossy().starts_with('.') {
-                    newest(&path, best, count);
+                    newest(&path, all, best, count);
                 }
                 continue;
             }
-            let source = path.extension().is_some_and(|e| e == "dz") || name == "dazzle.toml";
+            let source =
+                all || path.extension().is_some_and(|e| e == "dz") || name == "dazzle.toml";
             let Some(time) =
                 entry.metadata().ok().filter(|_| source).and_then(|m| m.modified().ok())
             else {
@@ -411,7 +414,22 @@ fn watch_sources(root: PathBuf, send: mpsc::Sender<Event>) {
     }
     let look = move || {
         let (mut best, mut count) = (None, 0);
-        newest(&root, &mut best, &mut count);
+        newest(&root, false, &mut best, &mut count);
+        for named in dz_project::build_files(&entry) {
+            let path = root.join(named);
+            match std::fs::metadata(&path) {
+                Ok(m) if m.is_dir() => newest(&path, true, &mut best, &mut count),
+                Ok(m) => {
+                    count += 1;
+                    if let Ok(time) = m.modified() {
+                        if best.as_ref().is_none_or(|(t, _)| time > *t) {
+                            best = Some((time, path));
+                        }
+                    }
+                }
+                Err(_) => {}
+            }
+        }
         (best, count)
     };
     std::thread::spawn(move || {
@@ -548,7 +566,16 @@ impl Session {
             return (good, format!("{warned}{said}"));
         }
         if code == self.code && base == self.base {
-            return (true, format!("{warned}nothing has changed"));
+            // Of the code, that is: a file the program reads may have, which a `reload` reads
+            // again (T-1605).
+            self.given += 1;
+            let name = format!("reload-{}", self.given);
+            if let Err(e) = put(&self.dir.join("next"), &name) {
+                return (false, format!("error: cannot write in {}: {e}", self.dir.display()));
+            }
+            self.waits = Some(Given { name, code, since: started, starts: false });
+            let (good, said) = self.wait_answer();
+            return (good, format!("{warned}{said}"));
         }
         if base != self.base {
             self.end_child("again");
@@ -613,6 +640,10 @@ impl Session {
                     let kept = if why.is_empty() { String::new() } else { format!(": {why}") };
                     (true, format!("swapped in {took:.2} s{kept}"))
                 }
+                "reloaded" => {
+                    (true, "the code has not changed; every `reload` has run again".to_owned())
+                }
+                "nothing" => (true, "nothing has changed".to_owned()),
                 "again" => {
                     self.wait_child();
                     let (good, said) = self.start(&self.files());

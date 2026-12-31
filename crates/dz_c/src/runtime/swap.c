@@ -241,6 +241,14 @@ static void dz_hot_parts(void) {
     dz_program_is(parts);
 }
 
+// `reload` for all that the statics and the state hold (`reload.rs`). Whether any has one.
+static bool dz_hot_reload(void) {
+    if (dz_hot_now->reload == NULL) { return false; }
+    dz_hot_met_count = 0;
+    dz_hot_now->reload(dz_hot_state);
+    return true;
+}
+
 // What happens between two ticks: new code goes in where there is some, and the program is told to end
 // where `dz dev` says so, or has gone. Whether it goes on.
 static bool dz_hot_between(void) {
@@ -268,6 +276,12 @@ static bool dz_hot_between(void) {
     if (dz_hot_same(path, "again")) {
         dz_hot_ended = DZ_HOT_AGAIN;
         return false;
+    }
+    // Asked for new code where there is none: a file that the program reads may be another, a texture,
+    // which its type's `reload` reads again (T-1605). Numbered, as each is answered.
+    if (strncmp(path, "reload-", 7) == 0) {
+        dz_hot_say(folder, dz_hot_reload() ? "reloaded" : "nothing", path, "");
+        return true;
     }
     const dz_hot_code* new = dz_hot_open(path, why, sizeof why);
     if (new == NULL) {
@@ -300,8 +314,7 @@ static bool dz_hot_between(void) {
     dz_hot_move_end(&move);
     dz_hot_now = new;
     dz_hot_parts();
-    dz_hot_met_count = 0;
-    new->reload(dz_hot_state);
+    dz_hot_reload();
     dz_hot_say(folder, "swapped", path, why);
     return true;
 }

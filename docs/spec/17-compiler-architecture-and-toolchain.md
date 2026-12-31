@@ -224,8 +224,8 @@ Every rule in this document should end up with at least one test.
 
 **`dz dev` runs a program and puts new code in it as it runs, its state kept.** (D-0282, D-0012) It builds the
 program, runs it, and stays. A reload is asked for by `dz dev reload` from another terminal,
-which waits and prints the build's errors or what became of it, so a script or an agent can ask too, or by a
-save, with `--watch`. `dz dev restart`, `stop` and `status` do as they say. What is typed in the window of `dz dev` is the
+which waits and prints the build's errors or what became of it, so a script or an agent can ask too, or, with `--watch`, by a
+save of a source file, of `dazzle.toml` or of anything in the program's `files` (§3.1). `dz dev restart`, `stop` and `status` do as they say. What is typed in the window of `dz dev` is the
 program's, all of it. `dz run`, `dz build` and
 a release build have none of it.
 
@@ -265,8 +265,10 @@ not known of**: a `Box`, a `List`, an `Rc` or a static has its values in other m
 Limits: a tick that takes long keeps the new code waiting; a static's changed first value waits for a start; and
 code that was replaced stays loaded, some hundred KiB for each reload.
 
-**`impl Reload for T` is what a `T` does once new code is in**, before the next tick (D-0282). Most types need none, as the
-program keeps all it had: it is for one that made something from what is written in the code, as a shader from its text.
+**`impl Reload for T` is what a `T` does at each reload**, before the next tick (D-0282). Most types need none, as the
+program keeps all it had: it is for one that made something from what is written in the code, as a shader from its text, or
+from a file, as a texture. So it runs once new code is in, and also where a reload is asked for and the code is the same
+(T-1605): the file may be another, which `dz dev` does not know of.
 
 ```dz
 struct Tone {

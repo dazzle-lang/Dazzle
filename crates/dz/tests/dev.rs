@@ -691,6 +691,36 @@ fn what_cannot_be_swapped_is_refused_before_it_is_built() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A texture is no source, so a new one is no new code: its type's `reload` reads it again all the
+/// same, where a reload is asked for, and with `--watch` where one of the project's `files` is saved
+/// (T-1605).
+#[test]
+fn a_file_the_program_reads_is_read_again_with_the_same_code() {
+    if no_compiler() {
+        return;
+    }
+    let tick = |line: String| -> i64 {
+        let n = line.split(' ').find_map(|w| w.strip_prefix("n="));
+        n.expect("a tick").parse().unwrap()
+    };
+    let dev = Dev::new("assets", "assets", &[]);
+    let mut last = tick(dev.wait("the first", |l| l.contains("grass=green")));
+    for colour in ["blue", "red"] {
+        std::fs::write(dev.dir.join("art/grass.txt"), colour).unwrap();
+        let (good, said) = dev.ask("reload");
+        assert!(good && said.contains("every `reload` has run again"), "{said}");
+        let now = tick(dev.wait(colour, |l| l.contains(&format!("grass={colour}"))));
+        assert!(now > last, "it went on where it was: {now} after {last}");
+        last = now;
+    }
+    drop(dev);
+
+    let dev = Dev::new("assets", "watched", &["--watch"]);
+    dev.wait("the first", |l| l.contains("grass=green"));
+    std::fs::write(dev.dir.join("art/grass.txt"), "yellow").unwrap();
+    dev.wait("the file of the new colour", |l| l.contains("grass=yellow"));
+}
+
 /// Killed, it cannot ask the program to end, which would run on with nobody to stop it.
 #[test]
 fn a_program_ends_where_its_dz_dev_is_killed() {

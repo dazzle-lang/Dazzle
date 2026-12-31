@@ -549,14 +549,35 @@ pub fn build_output(entry: &Path) -> OutputKind {
     }
 }
 
+/// The files and folders that go with the program of the project at `entry`, `[build] files`, as
+/// its manifest names them.
+pub fn build_files(entry: &Path) -> Vec<String> {
+    let manifest = if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() };
+    let files = manifest_build_key(&manifest, "files", |v| match v {
+        toml::Value::Array(all, _) => {
+            Some(all.iter().filter_map(as_str).map(str::to_owned).collect())
+        }
+        _ => None,
+    });
+    files.unwrap_or_default()
+}
+
 /// A text under a manifest's `[build]`, with nothing said of a manifest that is wrong: loading
 /// it says that.
 fn manifest_build(manifest: &Path, key: &str) -> Option<String> {
+    manifest_build_key(manifest, key, |v| as_str(v).map(str::to_owned))
+}
+
+fn manifest_build_key<T>(
+    manifest: &Path,
+    key: &str,
+    read: impl Fn(&toml::Value) -> Option<T>,
+) -> Option<T> {
     let text = std::fs::read_to_string(manifest).ok()?;
     let mut map = SourceMap::new();
     let id = map.add(manifest.to_owned(), text.clone());
     let doc = toml::parse(id, &text, &mut Diagnostics::new());
-    doc.table("build").and_then(|t| t.get(key)).and_then(as_str).map(str::to_owned)
+    doc.table("build").and_then(|t| t.get(key)).and_then(read)
 }
 
 /// What a build of the project at `entry` (a `dazzle.toml`, or a folder holding one) is for:

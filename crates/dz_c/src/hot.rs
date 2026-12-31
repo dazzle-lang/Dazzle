@@ -158,14 +158,20 @@ impl<'a> Gen<'a> {
         let Events { text, state, c, tick, run, drop } = events;
         let mut out = text.clone();
         // The statics first, which the state's may use.
-        let reload = match self.reload_glue(state) {
-            Some(g) => format!("{g}(({c}*)state);"),
-            None => "(void)state;".to_owned(),
-        };
-        let _ = write!(
-            out,
-            "\nstatic void dz_on_reload(void* state) {{\n    dz_statics_reload();\n    {reload}\n}}\n"
-        );
+        let mut reload = String::new();
+        if !self.static_reloads.is_empty() {
+            reload.push_str("\n    dz_statics_reload();");
+        }
+        match self.reload_glue(state) {
+            Some(g) => reload.push_str(&format!("\n    {g}(({c}*)state);")),
+            None if reload.is_empty() => {}
+            None => reload.push_str("\n    (void)state;"),
+        }
+        // None where nothing has a `reload`, so that the runtime can say that nothing was done.
+        let on_reload = if reload.is_empty() { "NULL" } else { "dz_on_reload" };
+        if !reload.is_empty() {
+            let _ = write!(out, "\nstatic void dz_on_reload(void* state) {{{reload}\n}}\n");
+        }
         let types = self.hot_types(state);
         let held = shapes.statics.clone();
         // By name: a build that keeps some from the last one meets them in another order.
@@ -233,7 +239,7 @@ impl<'a> Gen<'a> {
              static const dz_hot_code code = {{\n        \"{}\", sizeof({c}), _Alignof({c}),\n        \
              {types},\n        {statics},\n        {fns},\n        {tables},\n        {shapes},\n        \
              dz_statics_init, dz_statics_drop, dz_thread_statics_drop,\n        \
-             dz_on_start, {tick}, {run}, {drop}, dz_on_reload, dz_tt_row\n    }};\n    return &code;\n}}\n",
+             dz_on_start, {tick}, {run}, {drop}, {on_reload}, dz_tt_row\n    }};\n    return &code;\n}}\n",
             q(c),
         );
         out

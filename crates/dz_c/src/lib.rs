@@ -714,7 +714,9 @@ pub fn lower(
         let mut reloads = g.static_reloads.clone();
         reloads.sort_by_key(|(sym, _)| rank.get(sym).copied().unwrap_or(usize::MAX));
         let reloads: String = reloads.iter().map(|(_, r)| format!("    {r}\n")).collect();
-        let _ = write!(tail, "\nstatic void dz_statics_reload(void) {{\n{reloads}}}\n");
+        if !reloads.is_empty() {
+            let _ = write!(tail, "\nstatic void dz_statics_reload(void) {{\n{reloads}}}\n");
+        }
         tail.push_str(&hot);
     } else if library {
         let text = g.library_tail(entry.as_deref());

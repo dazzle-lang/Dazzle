@@ -1,0 +1,9 @@
+[module]
+name    = "assets"
+sources = ["src/**/*.dz"]
+
+[build]
+files = ["art"]
+
+[dependencies]
+std = { open = true }

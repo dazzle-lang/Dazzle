@@ -12,7 +12,9 @@ The user's calls, 2026-12-30, after several shapes were turned down.
    between two of them, one with no window too. `on start` alone is a program that runs once.
 2. **Each event has one handler.** Several for one, called in some order, was turned down: the order is not in the code.
 3. **No `on stop` and no `on reload`**: `impl Drop` is the end, and what a type does after a reload is a trait, `impl Reload for
-   Device { fn reload(&mut self) { … } }`, run for the state's fields top to bottom and then for their owner (T-1582).
+   Device { fn reload(&mut self) { … } }`, run for the state's fields top to bottom and then for their owner (T-1582). It is run at
+   each reload, whether or not the code has changed: a texture is no source, and its type reads it again (the user, 2026-12-31: "what if
+   we have impl Reload for Texture, which will load the files again? The textures are not src code", T-1605).
 4. **A library declares events, and a program is on those or on its own, never on both** (the user, 2026-12-30: "It should only be
    one. We either use start and tick, or we use directly the framework's events"). `pub events<T> { init() !-> T  frame(state:
    &mut T) -> Flow }`, `T` being the program's state, which one of them makes; and the `on start<T>` and `on tick<T>` that call them. A

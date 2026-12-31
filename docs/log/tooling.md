@@ -5336,3 +5336,8 @@ The task was a JIT. What a swap needs is a library: Windows walks a stack by the
 come in through an address that must stay, and all that was built already for C's. So Cranelift's object takes the place of TCC's in the same link, and 13 of `dz dev`'s 14 tests passed the first time it ran.
 
 The fourteenth asked for a reload with nothing changed, and was told of a swap: the object was written each time, so its library was linked again.
+
+## `Reload` with the same code (T-1605; 2026-12-31)
+
+`Reload` was thought of as what follows new code, so a reload without any did nothing. The user asked what became of a texture. The file a value was read from is not known to `dz dev`,
+so all of them run, and whoever asked decides when.
