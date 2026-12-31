@@ -864,11 +864,11 @@ impl Lowered {
 
     /// The program's pieces by name, with what `earlier`, the last build's, keeps of the modules
     /// not lowered now, and what the program has around them: [`put_together`] with no files.
-    /// `kept` where that is all that `earlier` has ([`Pieces::kept`]).
-    pub fn gathered(self, earlier: Option<Pieces>, kept: bool) -> Gathered {
+    /// `earlier` has no more than that ([`Pieces::kept`]).
+    pub fn gathered(self, earlier: Option<Pieces>) -> Gathered {
         let pieces = match earlier {
-            Some(earlier) if kept => earlier.overlaid(self.fresh.clone()),
-            earlier => merged(&self.fresh, &self.stems, earlier),
+            Some(earlier) => earlier.overlaid(self.fresh.clone()),
+            None => self.fresh.clone(),
         };
         Gathered {
             pieces,
@@ -879,6 +879,11 @@ impl Lowered {
             fresh: self.fresh,
             type_readers: self.type_readers,
         }
+    }
+
+    /// The modules lowered, as their files' stems, sorted.
+    pub fn stems(&self) -> &[String] {
+        &self.stems
     }
 
     /// The program reads the type table, whose numbering is the whole program's.
@@ -996,6 +1001,17 @@ impl Gathered {
     pub fn store(self) -> Store {
         let rest = self.pieces.without(&self.fresh);
         Store { rest: Some(rest), lowered: self.fresh, type_readers: self.type_readers }
+    }
+
+    /// What [`Gathered::store`] has for the pieces not lowered, as text: for a build that writes it
+    /// while it makes the program.
+    pub fn rest_text(&self) -> String {
+        self.pieces.to_text_without(&self.fresh)
+    }
+
+    /// [`Gathered::store`] of a build that has written the rest.
+    pub fn lowered_store(self) -> Store {
+        Store { rest: None, lowered: self.fresh, type_readers: self.type_readers }
     }
 }
 

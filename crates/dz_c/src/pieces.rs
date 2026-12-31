@@ -346,6 +346,11 @@ impl Pieces {
     /// As text, for the store: each piece a line of its kind, name and field count,
     /// then each field as its length in bytes on a line and its text.
     pub fn to_text(&self) -> String {
+        self.to_text_without(&Pieces::default())
+    }
+
+    /// The same of these pieces but those of `other`'s kinds and names.
+    pub fn to_text_without(&self, other: &Pieces) -> String {
         fn field(out: &mut String, s: &str) {
             let _ = write!(out, "{}\n{s}\n", s.len());
         }
@@ -356,21 +361,21 @@ impl Pieces {
                 field(out, f);
             }
         };
-        for (n, f) in &self.fns {
+        for (n, f) in self.fns.iter().filter(|(n, _)| !other.fns.contains_key(*n)) {
             let flags = format!("{}{}", u8::from(f.instance), f.inline);
             piece(&mut out, "fn", n, &[&f.module, &flags, &f.proto, &f.def, &f.words]);
         }
-        for (n, h) in &self.helpers {
+        for (n, h) in self.helpers.iter().filter(|(n, _)| !other.helpers.contains_key(*n)) {
             let copied = if h.copied { "1" } else { "0" };
             piece(&mut out, "helper", n, &[copied, &h.proto, &h.def, &h.words]);
         }
-        for (n, t) in &self.tables {
+        for (n, t) in self.tables.iter().filter(|(n, _)| !other.tables.contains_key(*n)) {
             piece(&mut out, "table", n, &[t]);
         }
-        for (n, p) in &self.natives {
+        for (n, p) in self.natives.iter().filter(|(n, _)| !other.natives.contains_key(*n)) {
             piece(&mut out, "native", n, &[p]);
         }
-        for (n, t) in &self.types {
+        for (n, t) in self.types.iter().filter(|(n, _)| !other.types.contains_key(*n)) {
             let flags = format!(
                 "{}{}{}",
                 u8::from(t.forward.is_some()),
@@ -381,13 +386,13 @@ impl Pieces {
             let forward = t.forward.as_deref().unwrap_or("");
             piece(&mut out, "type", n, &[&flags, forward, &t.def, &holds]);
         }
-        for (n, s) in &self.strings {
+        for (n, s) in self.strings.iter().filter(|(n, _)| !other.strings.contains_key(*n)) {
             piece(&mut out, "string", n, &[s]);
         }
-        for (n, l) in &self.locations {
+        for (n, l) in self.locations.iter().filter(|(n, _)| !other.locations.contains_key(*n)) {
             piece(&mut out, "location", n, &[l]);
         }
-        for (n, h) in &self.hot {
+        for (n, h) in self.hot.iter().filter(|(n, _)| !other.hot.contains_key(*n)) {
             piece(&mut out, "hot", n, &[h]);
         }
         out

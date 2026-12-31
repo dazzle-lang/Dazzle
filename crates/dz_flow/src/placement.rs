@@ -1833,10 +1833,15 @@ fn place_inner(
     proposer: Proposer,
     partly: Option<&Partly<'_>>,
 ) -> Placements {
-    let results = result_functions(hir, table, res);
-    let mut staying = staying_params(hir, table, res, proposer);
-    staying.stored = crate::storing::storing_params(hir, table, res, &staying);
-    let arenas = crate::arenas::owner_arenas(hir, table, res);
+    // None of the three reads another, and the first is most of what placing one module takes.
+    let staying = || {
+        let mut staying = staying_params(hir, table, res, proposer);
+        staying.stored = crate::storing::storing_params(hir, table, res, &staying);
+        staying
+    };
+    let others =
+        || (result_functions(hir, table, res), crate::arenas::owner_arenas(hir, table, res));
+    let (staying, (results, arenas)) = dz_span::share::both(staying, others);
     let mut out = Placements::default();
     let bodies: Vec<&Body> = (hir.bodies().map(|(_, body)| body))
         .filter(|body| partly.is_none_or(|p| (p.places)(body)))

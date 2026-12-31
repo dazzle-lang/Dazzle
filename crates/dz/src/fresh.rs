@@ -215,7 +215,7 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
     Some(Fresh { exe, warnings: warnings.to_owned(), carried })
 }
 
-/// Write the stamp of a build that has just made `exe` with `cc`, from `analysis`.
+/// Write the stamp of a build that has just made `exe` with `cc`, from what analysis read.
 /// `warnings` is what it printed. `parts` are its libraries' objects, each with a stamp of
 /// what it was compiled from (`native::write_stamp`). Its own objects are left out: their C
 /// is made from what analysis read, which the stamp holds already, and from the runtime
@@ -224,25 +224,24 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
 pub fn write(
     build_root: &Path,
     key: &str,
-    analysis: &crate::build::Analysis,
+    (ws, map): (&dz_project::Workspace, &dz_span::SourceMap),
     cc: &str,
     exe: &Path,
     parts: &[PathBuf],
     warnings: &str,
 ) {
-    let _ = try_write(build_root, key, analysis, cc, exe, parts, warnings);
+    let _ = try_write(build_root, key, (ws, map), cc, exe, parts, warnings);
 }
 
 fn try_write(
     build_root: &Path,
     key: &str,
-    analysis: &crate::build::Analysis,
+    (ws, map): (&dz_project::Workspace, &dz_span::SourceMap),
     cxx: &str,
     exe: &Path,
     parts: &[PathBuf],
     warnings: &str,
 ) -> Option<()> {
-    let ws = analysis.ws.as_ref()?;
     let cwd = std::env::current_dir().ok()?;
     let mut inputs: BTreeMap<PathBuf, Input> = BTreeMap::new();
     // What the last stamp of this build said of each file: one whose size and settled time
@@ -297,7 +296,7 @@ fn try_write(
     }
     // Last, so they win: the files analysis read, hashed as they were read. A file that has
     // changed since is recorded with no time, so the next check reads it and builds again.
-    for file in analysis.map.iter() {
+    for file in map.iter() {
         if file.name().starts_with('<') {
             continue;
         }
@@ -311,7 +310,7 @@ fn try_write(
         inputs.insert(path, input);
     }
     // And what each `#load` read, the same way (spec §12.7).
-    for l in analysis.map.all_loaded() {
+    for l in map.all_loaded() {
         let path = cwd.join(&l.path);
         let read = fnv1a(l.bytes.as_deref().ok()?);
         let mut input = Input::of(&path)?;

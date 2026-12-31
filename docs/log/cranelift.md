@@ -132,3 +132,12 @@ task describes.
 CI's Cranelift job on Linux had found that TCC there hands `{ bool, double }` to a function by rules of its own, which 0.6.0 has too. A program calling
 a library that another compiler built got wrong values, and nothing said so. The importer knows each struct's layout, so `dz` now knows such a function when it
 sees one and takes the system's compiler for that program.
+
+## An edit writes what it changed (T-1616; 2026-12-31)
+
+A line changed in one of 100 modules took 802 ms to build and takes 555; a reload of it took 562 and takes 435. Cranelift's part was never the reason it was no faster than TCC:
+`dz` wrote all it keeps for the next build again each time, 46 MB, and read it back on the one core that was also analysing. Both are now done beside the work, and what did not
+change is not written. A sampler of `dz` itself found what the timers of its steps hid, such as 14 ms of every build spent looking for a C++ compiler nothing would use.
+
+**A build stopped part-way** is what makes this delicate. The records of what changed are removed before the store is, and the store is two files, so the second is removed before
+the first is replaced: a build that finds one without the other lowers every module.

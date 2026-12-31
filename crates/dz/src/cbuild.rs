@@ -151,6 +151,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let backend = Backend {
         name: "c".to_owned(),
         place: c_dir.clone(),
+        reads_store: false,
         build: &|analysis, c_dir, reusing, timings| {
             build(
                 analysis,
@@ -174,6 +175,9 @@ pub(crate) struct Backend<'a> {
     /// The folder whose `bin/` the program is put in, which one build at a time has: the C
     /// backend's, whichever of the two makes it, so that a program is where it was (T-1606).
     pub place: PathBuf,
+    /// Whether an edit's build reads all that the last one kept, where C's mostly puts its new texts
+    /// in the files that are there (T-0424).
+    pub reads_store: bool,
     #[allow(clippy::type_complexity)]
     pub build: &'a dyn Fn(
         &crate::build::Analysis,
@@ -298,7 +302,11 @@ pub(crate) fn cmd_with(
             let (lines, options) = (args.line_directives, args.options);
             crate::std_pieces::StdPieces::new(&c_dir, lines, options.profile, options.hot)
         };
-        crate::reuse::Records::load(&c_dir, &key, std)
+        let records = crate::reuse::Records::load(&c_dir, &key, std);
+        if backend.reads_store {
+            records.read_ahead();
+        }
+        records
     });
     let select: &dyn dz_driver::Selector = match &records {
         Some(r) => r,
@@ -344,29 +352,44 @@ pub(crate) fn cmd_with(
     }
     if let Ok(b) = &mut built {
         let started = Instant::now();
-        if stamps {
-            let mut warnings = if analysis.diags.is_empty() {
-                String::new()
-            } else {
-                dz_diag::render_to_string(&analysis.map, &analysis.diags)
-            };
-            warnings.push_str(&replayed);
-            crate::fresh::write(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
-        }
-        if let Some(r) = &records {
-            // What the modules lowered were placed with, and which modules that placed.
-            let (placements, placed) = match (&b.placements, &analysis.placements) {
-                (Some(all), _) => (Some(all), None),
-                (None, p) => (p.as_ref(), analysis.placed.as_ref()),
-            };
-            if let Some(placements) = placements {
-                let store = (&b.store, b.layout.as_ref());
-                let written = r.write(&analysis, placements, placed, store, &b.facts, b.reflects);
-                if written.is_some() && args.ready.is_some() {
-                    r.remember(std::mem::take(&mut b.store));
+        // The stamp and the records are of different files, so they are written at once (T-1616).
+        std::thread::scope(|scope| {
+            if stamps {
+                let mut warnings = if analysis.diags.is_empty() {
+                    String::new()
+                } else {
+                    dz_diag::render_to_string(&analysis.map, &analysis.diags)
+                };
+                warnings.push_str(&replayed);
+                let (c_dir, key, map) = (&c_dir, &key, &analysis.map);
+                let (cc, exe, libs) = (b.cc.clone(), b.exe.clone(), b.libs.clone());
+                if let Some(ws) = &analysis.ws {
+                    let write = move || {
+                        crate::fresh::write(c_dir, key, (ws, map), &cc, &exe, &libs, &warnings)
+                    };
+                    // One not written is a next build that does not know nothing changed.
+                    let _ = std::thread::Builder::new().spawn_scoped(scope, write);
                 }
             }
-        }
+            if let Some(r) = &records {
+                // What the modules lowered were placed with, and which modules that placed.
+                let (placements, placed) = match (&b.placements, &analysis.placements) {
+                    (Some(all), _) => {
+                        r.forget_facts();
+                        (Some(all), None)
+                    }
+                    (None, p) => (p.as_ref(), analysis.placed.as_ref()),
+                };
+                if let Some(placements) = placements {
+                    let store = (&b.store, b.layout.as_ref());
+                    let written =
+                        r.write(&analysis, placements, placed, store, &b.facts, b.reflects);
+                    if written.is_some() && args.ready.is_some() {
+                        r.remember(std::mem::take(&mut b.store));
+                    }
+                }
+            }
+        });
         timings.lap("build stamp", started);
     }
     if args.timings {
@@ -742,7 +765,10 @@ pub fn build(
     // driver into `build/c/obj/` (spec §15.1); a program with C++ among them links through
     // the C++ driver (T-0351).
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    let cxx = cxx_of(&native_cc, ws, compilers.cxx);
+    let cxx = match may_use_cxx(ws) {
+        true => cxx_of(&native_cc, ws, compilers.cxx),
+        false => native_cc.clone(),
+    };
     let with = |compiler| {
         let mut opt = library_flags(&optimisation_flags(compiler, optimize), web);
         opt.extend(placed.iter().flat_map(|k| crate::library::object_flags(*k, compiler)));
@@ -2377,6 +2403,13 @@ pub(crate) fn cxx_of(cc: &str, ws: &dz_project::Workspace, chosen: Option<&str>)
         .unwrap_or_else(|| cc.to_owned())
 }
 
+/// Whether a C++ compiler may be asked for anything: a program with no library but
+/// `std`'s C, and no C++ header, has nothing for it, and to look for one took 13 ms of every build on Windows (T-1616).
+pub(crate) fn may_use_cxx(ws: &dz_project::Workspace) -> bool {
+    ws.cpp_libs().iter().any(|(_, lib)| lib.name != dz_project::STD_LIBC)
+        || ws.modules().any(|m| m.foreign.as_ref().is_some_and(|f| f.header.cpp))
+}
+
 /// Whether a library the workspace builds has C++ sources (spec §15.1).
 pub(crate) fn has_cpp_sources(ws: &dz_project::Workspace) -> bool {
     ws.cpp_libs().into_iter().any(|(_, lib)| {
@@ -2440,6 +2473,7 @@ pub(crate) fn system_c_compiler(ws: &dz_project::Workspace) -> String {
 }
 
 /// Whether there is one on the path.
+#[cfg_attr(not(all(feature = "cranelift", not(target_family = "wasm"))), allow(dead_code))]
 pub(crate) fn has_c_compiler() -> bool {
     C_COMPILERS.into_iter().any(|c| crate::build::version_of(c).is_some())
 }

@@ -343,6 +343,10 @@ pub fn analyse_selecting(
     // `std` comes last: which parts of it the program names is known once the rest is read.
     let own = ws.modules().filter(|m| m.foreign.is_none() && !m.is_prelude());
     let mut std_unused = Vec::new();
+    // Each file's text says nothing of another's tree, so a build parses them all at once when every
+    // one is read (T-1616).
+    let at_once = mode != Mode::Editor && !again();
+    let mut unparsed: Vec<(ModuleId, usize, FileId)> = Vec::new();
     for module in own.chain([ws.module(ws.prelude)]) {
         let mut parsed = Vec::new();
         if options.trim_std && module.is_prelude() {
@@ -396,14 +400,19 @@ pub fn analyse_selecting(
                     continue;
                 }
             };
-            let ast = if mode == Mode::Editor || again() {
-                parsed_kept(path, map.get(id).text(), id, &mut diags)
+            let ast = if at_once {
+                unparsed.push((module.id, parsed.len(), id));
+                Default::default()
             } else {
-                parse(map.get(id).text(), id, &mut diags).0.into()
+                parsed_kept(path, map.get(id).text(), id, &mut diags)
             };
             parsed.push(ParsedFile { file: id, ast });
         }
         files.insert(module.id, parsed);
+    }
+    for (&(module, at, _), (ast, said)) in unparsed.iter().zip(parse_all(&map, &unparsed)) {
+        diags.extend(said);
+        files.get_mut(&module).expect("a module read")[at].ast = ast.into();
     }
     ws.std_unused = std_unused;
     lap = timings.lap("lex and parse", lap);
@@ -1261,6 +1270,27 @@ fn std_trees() -> HashMap<&'static str, std::sync::Arc<dz_ast::SourceFileAst>> {
     TREES.get_or_init(parse_all).clone()
 }
 
+/// The tree of each file, with what is wrong in it: on every core, where there is text enough to be
+/// worth the threads.
+fn parse_all(
+    map: &SourceMap,
+    files: &[(ModuleId, usize, FileId)],
+) -> Vec<(dz_ast::SourceFileAst, Diagnostics)> {
+    let one = |id: FileId| {
+        let mut diags = Diagnostics::new();
+        let ast = parse(map.get(id).text(), id, &mut diags).0;
+        (ast, diags)
+    };
+    let size: usize = files.iter().map(|(_, _, id)| map.get(*id).text().len()).sum();
+    if files.len() < 2 || size < 100_000 {
+        return files.iter().map(|(_, _, id)| one(*id)).collect();
+    }
+    let ids: Vec<(usize, FileId)> = files.iter().map(|(_, _, id)| *id).enumerate().collect();
+    let mut made = on_every_core(&ids, |(n, id)| Some((*n, one(*id))));
+    made.sort_unstable_by_key(|(n, _)| *n);
+    made.into_iter().map(|(_, m)| m).collect()
+}
+
 /// `text` lexed and parsed, its mistakes added to `diags`; and whether it had none.
 fn parse(text: &str, id: FileId, diags: &mut Diagnostics) -> (dz_ast::SourceFileAst, bool) {
     let lexed = dz_lex::lex(id, text);
@@ -1412,7 +1442,8 @@ fn on_every_core<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Option<R> + Sy
         parts
             .into_iter()
             .flat_map(|p| match p {
-                Ok(thread) => thread.join().unwrap_or_default(),
+                // A file that stopped its parser is not one the project does without.
+                Ok(thread) => thread.join().unwrap_or_else(|p| std::panic::resume_unwind(p)),
                 Err(done) => done,
             })
             .collect()

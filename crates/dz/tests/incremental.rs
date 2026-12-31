@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
+use std::sync::{Condvar, Mutex};
 
 #[path = "../../dz_driver/tests/parallel/mod.rs"]
 mod parallel;
@@ -1013,6 +1014,30 @@ fn an_incremental_cranelift_build_equals_a_clean_one() {
     every_scenario(Backend::Cranelift, "clif");
 }
 
+/// One of as many scenarios as the machine has cores, whichever test it is of. The three tests run at
+/// once, and with a scenario on each core for each of them, 55 `dz` and 200 of the C compiler's
+/// processes took the 21 GB a machine of 32 had left.
+struct Turn;
+
+static TAKEN: Mutex<usize> = Mutex::new(0);
+static GIVEN_BACK: Condvar = Condvar::new();
+
+impl Turn {
+    fn take() -> Turn {
+        let most = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let taken = TAKEN.lock().unwrap();
+        *GIVEN_BACK.wait_while(taken, |taken| *taken >= most).unwrap() += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *TAKEN.lock().unwrap() -= 1;
+        GIVEN_BACK.notify_one();
+    }
+}
+
 fn every_scenario(backend: Backend, tag: &str) {
     // Per process: another `cargo test` on the same machine must not build in this folder.
     let root = std::env::temp_dir().join(format!("dz_incremental_{tag}_{}", std::process::id()));
@@ -1038,6 +1063,7 @@ fn every_scenario(backend: Backend, tag: &str) {
         .collect();
 
     let mut failures = parallel::filter_map(&runnable, |s| {
+        let _turn = Turn::take();
         verify(s, &root, &scale, &scale11, backend).err().map(|e| format!("{}: {e}", s.name))
     });
     failures.sort();

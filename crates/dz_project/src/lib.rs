@@ -2980,12 +2980,114 @@ pub fn glob_entries(pattern: &str) -> Result<Vec<PathBuf>, glob::PatternError> {
         let path = PathBuf::from(base);
         return Ok(if path.exists() { vec![path] } else { Vec::new() });
     }
-    let mut out: Vec<PathBuf> = glob::glob(pattern)?
-        .flatten()
-        .filter(|path| !fetch::glob_entered_checkout(&base, path))
-        .collect();
+    let mut out: Vec<PathBuf> = match files_below(pattern) {
+        Some(found) => found,
+        None => glob::glob(pattern)?.flatten().collect(),
+    };
+    out.retain(|path| !fetch::glob_entered_checkout(&base, path));
     out.sort();
     Ok(out)
+}
+
+/// What `glob` finds for `folder/**/*.dz`, as nearly every manifest writes its `sources`, each path
+/// spelled as it spells it; `None` for any other pattern. `glob` asks for each folder above that one,
+/// from the drive's root, and an edit's build of 100 modules looks for each one's files three times:
+/// 110 of its 790 ms on Windows (T-1616).
+fn files_below(pattern: &str) -> Option<Vec<PathBuf>> {
+    let special = |s: &str| s.contains(['*', '?', '[', '\\']);
+    let (folder, last) = pattern.split_once("/**/*")?;
+    if special(folder) || special(last) || last.contains('/') {
+        return None;
+    }
+    let root = match folder.as_bytes() {
+        [b'/', ..] if !cfg!(windows) => 1,
+        [_, b':', b'/', ..] if cfg!(windows) => 3,
+        _ if Path::new(folder).is_absolute() || folder.starts_with('/') || folder.contains(':') => {
+            return None
+        }
+        _ => 0,
+    };
+    let mut base = PathBuf::from(&folder[..root]);
+    for part in folder[root..].split('/') {
+        if matches!(part, "" | "." | "..") {
+            return None;
+        }
+        base.push(part);
+    }
+    let mut out = Vec::new();
+    let mut folders = vec![base];
+    while let Some(folder) = folders.pop() {
+        // One that cannot be read whole has nothing, as `glob` has it.
+        let entries = std::fs::read_dir(&folder).and_then(|d| d.collect::<Result<Vec<_>, _>>());
+        for entry in entries.into_iter().flatten() {
+            let path = entry.path();
+            let is_folder = match entry.file_type() {
+                Ok(t) if !t.is_symlink() => t.is_dir(),
+                _ => path.is_dir(),
+            };
+            if entry.file_name().to_str().is_some_and(|n| n.ends_with(last)) {
+                out.push(path.clone());
+            }
+            if is_folder {
+                folders.push(path);
+            }
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod files_below_tests {
+    use super::*;
+
+    fn by_glob(pattern: &str) -> Vec<String> {
+        let mut found: Vec<PathBuf> = glob::glob(pattern).unwrap().flatten().collect();
+        found.sort();
+        found.iter().map(|p| p.display().to_string()).collect()
+    }
+
+    /// What is found, and how each path is spelled, is what `glob` says (T-1616): a build's stamp
+    /// keeps a hash of the text.
+    #[test]
+    fn what_is_below_a_folder_is_what_glob_finds() {
+        let root = std::env::temp_dir().join(format!("dz-files-below-{}", std::process::id()));
+        for file in ["a.dz", ".dz", "b.dzz", "in/c.dz", "in/.d/e.dz", "in/dir.dz/f.dz", "g.DZ"] {
+            let file = root.join("src").join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "").unwrap();
+        }
+        let root_text = root.to_string_lossy().replace('\\', "/");
+        let mut patterns = vec!["src/std/**/*.dz".to_owned(), "src/**/*.rs".to_owned()];
+        for rest in ["src/**/*.dz", "src/**/*", "none/**/*.dz", "src/a.dz/**/*.dz", "**/*.dz"] {
+            patterns.push(format!("{root_text}/{rest}"));
+        }
+        for pattern in patterns {
+            let mut found = files_below(&pattern).unwrap_or_else(|| panic!("{pattern}"));
+            found.sort();
+            let found: Vec<String> = found.iter().map(|p| p.display().to_string()).collect();
+            assert_eq!(found, by_glob(&pattern), "{pattern}");
+            assert_eq!(found.is_empty(), pattern.contains("/none/") || pattern.contains("/a.dz/"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn any_other_pattern_is_globs() {
+        for pattern in [
+            "**/*.dz",
+            "./src/**/*.dz",
+            "a/../b/**/*.dz",
+            "a*/**/*.dz",
+            "a/*.dz",
+            "a/**/b.dz",
+            "a/**/*/b.dz",
+            "a/**/*.d?",
+            "a//b/**/*.dz",
+            "//host/a/**/*.dz",
+        ] {
+            assert!(files_below(pattern).is_none(), "{pattern}");
+        }
+    }
 }
 
 /// Where `dz` keeps what outlives one process and one project: the runtime and `std`,

@@ -151,6 +151,7 @@ fn cmd_of(args: &CArgs<'_>, root: PathBuf, refusals: &Refusals) -> ExitCode {
     let backend = Backend {
         name: format!("cranelift {}", flags()),
         place: place.clone(),
+        reads_store: true,
         build: &|analysis, dir, reusing, timings| {
             let cc = analysis.ws.as_ref().map(|ws| linker(ws, args.compilers.cc));
             if let Some(tcc) = cc.as_ref().filter(|cc| !cfg!(windows) && is_tcc(cc)) {
@@ -219,16 +220,26 @@ fn build(
     lowerer.writes_c = false;
     let (whole, _) = lowerer.run(reusing, |lowered, reusing| match reusing {
         Some(r) => {
-            let earlier = r.records.store();
-            earlier.map(|earlier| lowered.gathered(Some(earlier), r.records.only_kept()))
+            let stems = lowered.stems().iter().map(String::as_str).collect();
+            let earlier = match r.records.only_kept() {
+                true => r.records.store(),
+                false => r.records.kept(&stems),
+            };
+            earlier.map(|earlier| lowered.gathered(Some(earlier)))
         }
-        None => Some(lowered.gathered(None, false)),
+        None => Some(lowered.gathered(None)),
     });
     if !whole.diagnostics.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &whole.diagnostics);
         if whole.diagnostics.has_errors() {
             return Err(crate::failure(&whole.diagnostics));
         }
+    }
+    // Written for the next build while this one goes on, but by `dz dev`, which keeps it in memory.
+    let whole = std::sync::Arc::new(whole);
+    let ahead = reusing.map(|r| r.records).filter(|_| !ws.hot);
+    if let Some(records) = ahead {
+        records.write_ahead(&whole);
     }
     let started = timings.lap("lower", started);
     let headers: Vec<_> =
@@ -258,7 +269,7 @@ fn build(
             "note: DZ_INCREMENTAL=verify: {} of {} functions are the last build's code",
             object.again, object.functions
         );
-        let again = compile(&lowerer.whole().gathered(None, false), None)?;
+        let again = compile(&lowerer.whole().gathered(None), None)?;
         if (&again.bytes, &again.foreign) != (&object.bytes, &object.foreign) {
             return Err(failed(
                 "DZ_INCREMENTAL=verify: compiling only what an edit reached made code a whole \
@@ -295,7 +306,7 @@ fn build(
             exe: code,
             cc: cc.to_owned(),
             libs: foreign.parts,
-            store: whole.store(),
+            store: std::sync::Arc::into_inner(whole).map(|w| w.store()).unwrap_or_default(),
             layout: None,
             facts,
             reflects,
@@ -378,13 +389,17 @@ fn build(
         libs.push(to);
     }
     let _ = keeping.map(|k| k.join());
+    let written = ahead.is_some_and(|records| records.written_ahead());
     timings.lap("link", started);
     let (facts, reflects) = (whole.facts.clone(), whole.reflects);
+    let whole = std::sync::Arc::into_inner(whole);
     Ok(Built {
         exe,
         cc: cc.to_owned(),
         libs,
-        store: whole.store(),
+        store: whole
+            .map(|w| if written { w.lowered_store() } else { w.store() })
+            .unwrap_or_default(),
         layout: None,
         facts,
         reflects,
@@ -501,7 +516,10 @@ fn foreign(
     };
     let optimize = crate::cbuild::optimize_of(analysis);
     let native_cc = native.clone().unwrap_or_else(|| cc.to_owned());
-    let cxx = cxx_of(&native_cc, ws, compilers.cxx);
+    let cxx = match crate::cbuild::may_use_cxx(ws) {
+        true => cxx_of(&native_cc, ws, compilers.cxx),
+        false => native_cc.clone(),
+    };
     let standard = ws.module(ws.root).build.cpp_standard.clone();
     let with = |compiler| {
         let mut opt = library_flags(&optimisation_flags(compiler, optimize), false);

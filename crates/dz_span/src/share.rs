@@ -15,6 +15,27 @@ const WORTH_A_THREAD: usize = if cfg!(debug_assertions) { 1 } else { 2_000 };
 /// committed only as it is touched.
 const STACK: usize = 256 << 20;
 
+/// What `here` and `beside` give, `beside` on another core where there is one.
+pub fn both<A, B: Send>(here: impl FnOnce() -> A, beside: impl FnOnce() -> B + Send) -> (A, B) {
+    // Without threads, as on the web, it is done after.
+    if std::thread::available_parallelism().map_or(1, |n| n.get()) < 2 {
+        return (here(), beside());
+    }
+    let beside = std::sync::Mutex::new(Some(beside));
+    let run = || beside.lock().ok().and_then(|mut b| b.take()).map(|b| b());
+    std::thread::scope(|scope| {
+        let other = std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, run);
+        let a = here();
+        let b = match other.map(|o| o.join()) {
+            Ok(Ok(b)) => b,
+            Ok(Err(panic)) => std::panic::resume_unwind(panic),
+            // No thread to be had.
+            Err(_) => run(),
+        };
+        (a, b.expect("done once"))
+    })
+}
+
 /// `work` of each of `items`, in their order. `size` is how large one is, in expressions.
 pub fn on_each<T: Sync, R: Send>(
     items: &[T],
@@ -74,7 +95,15 @@ fn threads(size: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::on_each;
+    use super::{both, on_each};
+
+    #[test]
+    fn both_are_done_and_a_panic_beside_is_not_lost() {
+        let word = String::from("beside");
+        assert_eq!(both(|| 1, || word.len()), (1, 6));
+        let lost = std::panic::catch_unwind(|| both(|| 1, || -> i32 { panic!("said") }));
+        assert_eq!(lost.unwrap_err().downcast_ref::<&str>(), Some(&"said"));
+    }
 
     #[test]
     fn each_is_done_once_and_told_in_order() {

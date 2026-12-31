@@ -366,6 +366,7 @@ dependencies = [
  "cranelift-object",
  "dz_c",
  "dz_cppimport",
+ "dz_span",
  "target-lexicon",
 ]
 

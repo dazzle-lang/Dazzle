@@ -250,8 +250,12 @@ pub fn program<'p>(
         data.sort_unstable_by_key(|(d, _)| d.as_u32());
         layouts = tell(&mut product, &codes, files, &mut em.prog, em.kept.as_ref(), &data)?;
     }
-    let kept = em.kept.as_ref().and_then(|k| k.write(&codes, &em.prog.names, &layouts));
-    let object = product.emit().map_err(backend)?;
+    // Two files, neither of which is made from the other.
+    let (kept, object) = dz_span::share::both(
+        || em.kept.as_ref().and_then(|k| k.write(&codes, &em.prog.names, &layouts)),
+        || product.emit().map_err(backend),
+    );
+    let object = object?;
     Ok(Made { object, foreign, imports, functions: codes.len(), again, code_bytes, kept })
 }
 

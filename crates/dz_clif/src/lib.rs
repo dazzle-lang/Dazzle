@@ -131,7 +131,10 @@ pub fn compile(
     // Expressions are read and lowered by recursion, and one may be thousands of terms long
     // (T-0820).
     let made = std::thread::scope(|scope| {
-        let thread = std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(scope, work);
+        let thread = std::thread::Builder::new()
+            .name("cranelift".to_owned())
+            .stack_size(256 << 20)
+            .spawn_scoped(scope, work);
         match thread.map(|t| t.join()) {
             Ok(Ok(made)) => made,
             Ok(Err(_)) => Err(Refused::new("something this backend stopped at")),

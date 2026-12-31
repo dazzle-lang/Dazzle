@@ -71,7 +71,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::SystemTime;
 
 use dz_project::{ModuleId, Workspace};
@@ -124,6 +125,21 @@ pub struct Records {
     stored: std::cell::RefCell<Option<dz_c::Pieces>>,
     /// Whether [`Records::kept_hot`] left in `stored` only what is kept.
     only_kept: std::cell::Cell<bool>,
+    /// The store, being read while the program is analysed ([`Records::read_ahead`]).
+    reading: std::cell::RefCell<Option<JoinHandle<Option<dz_c::Pieces>>>>,
+    /// What is kept of it for the modules chosen, being found while they are checked and lowered
+    /// ([`Records::keep_ahead`]), for a backend that reads it at every build.
+    keeping: std::cell::RefCell<Option<Keeping>>,
+    keeps_ahead: std::cell::Cell<bool>,
+    /// What choosing the modules read, for the records of the same placements.
+    facts: std::cell::RefCell<Option<Facts>>,
+    /// [`source_hash`]'s answers.
+    sources: std::cell::RefCell<HashMap<ModuleId, u64>>,
+    /// The next store's pieces that this build did not lower, being written while it makes the
+    /// program ([`Records::write_ahead`]): whether they are other than the last one's.
+    writing: std::cell::RefCell<Option<JoinHandle<std::io::Result<bool>>>>,
+    /// Whether that is written, and still beside the store.
+    ahead: std::cell::Cell<bool>,
     /// `std`'s pieces, for a build that would lower every module (T-1578).
     std: crate::std_pieces::StdPieces,
 }
@@ -138,6 +154,30 @@ struct Remembered {
 }
 
 static REMEMBERED: Mutex<Option<Remembered>> = Mutex::new(None);
+
+/// The store, but what of it is kept when the modules `stems` are lowered again.
+struct Keeping {
+    stems: HashSet<String>,
+    thread: JoinHandle<Option<dz_c::Pieces>>,
+}
+
+fn read_pieces(path: &Path) -> Option<dz_c::Pieces> {
+    dz_c::Pieces::from_text(&std::fs::read_to_string(path).ok()?)
+}
+
+fn read_store(rest: &Path, lowered: &Path) -> Option<dz_c::Pieces> {
+    Some(read_pieces(rest)?.overlaid(read_pieces(lowered)?))
+}
+
+/// A build that failed leaves nothing of what it was writing for the next.
+impl Drop for Records {
+    fn drop(&mut self) {
+        self.written_ahead();
+        if self.ahead.get() {
+            let _ = std::fs::remove_file(crate::shared::temp_of(&self.store_path()));
+        }
+    }
+}
 
 /// Whether this build may reuse, and whether it also checks itself.
 pub fn mode() -> Option<bool> {
@@ -155,12 +195,25 @@ impl Records {
             c_dir.join("obj").join("dz").join(format!("modules-{:016x}", fnv1a(key.as_bytes())));
         let mut by_name = HashMap::new();
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            // Beside them is the store, tens of megabytes, and what a build that was stopped had
+            // of the next one: no other is at work here (`cbuild::lock`).
+            let path = entry.path();
+            match path.extension().and_then(|e| e.to_str()) {
+                Some("rec") => {}
+                Some("tmp") => {
+                    let _ = std::fs::remove_file(&path);
+                    continue;
+                }
+                _ => continue,
+            }
             let Ok(text) = std::fs::read_to_string(entry.path()) else { continue };
             if let Some((name, record)) = parse(&text) {
                 by_name.insert(name, record);
             }
         }
-        Records { dir, by_name, ..Records::of_std(std) }
+        let mut records = Records::of_std(std);
+        (records.dir, records.by_name) = (dir, by_name);
+        records
     }
 
     /// No records, only `std`'s pieces: for the harness of `dz test` and `dz bench`, whose
@@ -175,8 +228,99 @@ impl Records {
             following: Default::default(),
             stored: Default::default(),
             only_kept: Default::default(),
+            reading: Default::default(),
+            keeping: Default::default(),
+            keeps_ahead: Default::default(),
+            facts: Default::default(),
+            sources: Default::default(),
+            writing: Default::default(),
+            ahead: Default::default(),
             std,
         }
+    }
+
+    /// Starts reading the store, on another core, for a backend that reads it at every build that
+    /// keeps anything: 30 of the 790 ms an edit of 100 modules took (T-1616).
+    #[cfg_attr(not(all(feature = "cranelift", not(target_family = "wasm"))), allow(dead_code))]
+    pub fn read_ahead(&self) {
+        self.keeps_ahead.set(true);
+        let last = REMEMBERED.lock().unwrap_or_else(|e| e.into_inner());
+        let remembered = last.as_ref().is_some_and(|r| r.path == self.store_path());
+        if remembered || self.by_name.is_empty() || self.by_name.values().any(|r| r.reflects) {
+            return;
+        }
+        let paths = (self.store_path(), self.lowered_path());
+        let thread = std::thread::Builder::new().spawn(move || read_store(&paths.0, &paths.1));
+        *self.reading.borrow_mut() = thread.ok();
+    }
+
+    /// Starts finding what is kept of the store when `chosen` are lowered again, on another core:
+    /// 45 of the 600 ms an edit of 100 modules took (T-1616).
+    fn keep_ahead(&self, ws: &Workspace, chosen: &HashSet<ModuleId>) {
+        if !self.keeps_ahead.get() || self.keeps_only_std() {
+            return;
+        }
+        let stems: HashSet<String> =
+            chosen.iter().map(|m| dz_c::module_stem(&ws.module(*m).name)).collect();
+        // Chosen again, with every body placed: what fewer modules keep holds what more do.
+        let before = self.keeping.take().filter(|k| k.stems.is_subset(&stems)).map(|k| k.thread);
+        let ready = match before {
+            Some(_) => None,
+            None => self.stored.take().or_else(|| self.remembered()),
+        };
+        let reading = before.or_else(|| self.reading.take());
+        let paths = (self.store_path(), self.lowered_path());
+        let lowered = stems.clone();
+        let keep = move || {
+            let store = match (ready, reading) {
+                (Some(store), _) => store,
+                (None, Some(reading)) => reading.join().ok()??,
+                (None, None) => read_store(&paths.0, &paths.1)?,
+            };
+            Some(store.kept(&lowered.iter().map(String::as_str).collect()))
+        };
+        let thread = std::thread::Builder::new().spawn(keep).ok();
+        *self.keeping.borrow_mut() = thread.map(|thread| Keeping { stems, thread });
+    }
+
+    /// What the store keeps of the modules not in `lowered`; `None` if it cannot be read.
+    pub fn kept(&self, lowered: &HashSet<&str>) -> Option<dz_c::Pieces> {
+        let ahead = self.keeping.take();
+        if let Some(k) = ahead.filter(|k| k.stems.iter().all(|s| lowered.contains(s.as_str()))) {
+            if let Ok(Some(kept)) = k.thread.join() {
+                return Some(if k.stems.len() == lowered.len() {
+                    kept
+                } else {
+                    kept.kept(lowered)
+                });
+            }
+        }
+        Some(self.store()?.kept(lowered))
+    }
+
+    /// Starts writing what of `whole` this build did not lower, on another core, beside the store it
+    /// takes the place of in [`Records::write`].
+    #[cfg_attr(not(all(feature = "cranelift", not(target_family = "wasm"))), allow(dead_code))]
+    pub fn write_ahead(&self, whole: &Arc<dz_c::Gathered>) {
+        let (whole, path) = (whole.clone(), self.store_path());
+        let write = move || {
+            let text = whole.rest_text();
+            drop(whole);
+            if std::fs::read(&path).is_ok_and(|old| old == text.as_bytes()) {
+                return Ok(false);
+            }
+            std::fs::create_dir_all(path.parent().unwrap_or(Path::new("")))?;
+            std::fs::write(crate::shared::temp_of(&path), text).map(|()| true)
+        };
+        *self.writing.borrow_mut() = std::thread::Builder::new().spawn(write).ok();
+    }
+
+    /// Waits for what [`Records::write_ahead`] writes, after which nothing else holds `whole`, and
+    /// says whether it is there: where not, the store is still to be written.
+    pub fn written_ahead(&self) -> bool {
+        let made = self.writing.take().and_then(|w| w.join().ok()?.ok());
+        self.ahead.set(self.ahead.get() || made == Some(true));
+        made.is_some()
     }
 
     /// Module `m`'s interface, and its declarations, worked out the first time they are asked
@@ -216,7 +360,7 @@ impl Records {
             if record.interface.declared != self.interface(ws, map, files, m.id).declared {
                 return None;
             }
-            if m.foreign.is_none() && record.source != source_hash(ws, map, files, m.id) {
+            if m.foreign.is_none() && record.source != self.source_hash(ws, map, files, m.id) {
                 modules.insert(m.id);
             }
         }
@@ -303,6 +447,9 @@ impl Records {
     pub fn select(&self, c: &dz_driver::Checked<'_>) -> Option<HashSet<ModuleId>> {
         self.std.forget();
         let affected = self.affected(c);
+        if let Some(chosen) = &affected {
+            self.keep_ahead(c.ws, chosen);
+        }
         // With only some modules placed, `None` places them all, and this is asked again.
         if affected.is_some() || c.placed.is_some() || !self.std.find(c) {
             return affected;
@@ -319,6 +466,7 @@ impl Records {
     /// The modules an edit can affect, or `None` for every module.
     fn affected(&self, c: &dz_driver::Checked<'_>) -> Option<HashSet<ModuleId>> {
         let (ws, map, files) = (c.ws, c.map, c.files);
+        self.forget_facts();
         if self.by_name.is_empty() || self.by_name.values().any(|r| r.reflects) {
             return None;
         }
@@ -349,7 +497,7 @@ impl Records {
                 || (self.store_path().is_file() && self.lowered_path().is_file());
             // A module not placed was placed as it was last time.
             let placed = c.placed.is_none_or(|p| p.contains(&m.id));
-            if record.source != source_hash(ws, map, files, m.id)
+            if record.source != self.source_hash(ws, map, files, m.id)
                 || !pieces_hold
                 || (placed && record.placement != facts.placement_of(m.id))
                 || record.templates != facts.templates
@@ -363,7 +511,23 @@ impl Records {
         let mut affected = self.following(ws, map, files);
         affected.extend(changed.into_iter().filter(|m| ws.module(*m).foreign.is_none()));
         let all = ws.modules().filter(|m| m.foreign.is_none()).count();
+        *self.facts.borrow_mut() = Some(facts);
         (affected.len() < all).then_some(affected)
+    }
+
+    /// What choosing the modules read is not of the placements they were lowered with.
+    pub fn forget_facts(&self) {
+        self.facts.take();
+    }
+
+    fn source_hash(
+        &self,
+        ws: &Workspace,
+        map: &SourceMap,
+        files: &HashMap<ModuleId, Vec<ParsedFile>>,
+        m: ModuleId,
+    ) -> u64 {
+        *self.sources.borrow_mut().entry(m).or_insert_with(|| source_hash(ws, map, files, m))
     }
 
     /// `DZ_INCREMENTAL=verify` (T-0291): every body placed as well, and each module not
@@ -430,7 +594,8 @@ impl Records {
         let ws = analysis.ws.as_ref()?;
         let (res, hir, table) =
             (analysis.resolution.as_ref()?, analysis.hir.as_ref()?, analysis.table.as_ref()?);
-        let facts = Facts::of(&analysis.files, res, hir, table, placements);
+        let facts = (self.facts.take())
+            .unwrap_or_else(|| Facts::of(&analysis.files, res, hir, table, placements));
         let mut written: HashMap<ModuleId, Option<u64>> =
             lowered.iter().map(|(m, f)| (*m, Some(*f))).collect();
         if placed.is_none() {
@@ -441,27 +606,11 @@ impl Records {
         let answered: HashSet<ModuleId> = written.keys().copied().collect();
         let answers = Answers::of(&analysis.files, res, hir, table, placements, &answered);
         std::fs::create_dir_all(&self.dir).ok()?;
-        // The records of the modules whose pieces are about to change go before the store does.
-        // A build stopped in between would leave the new pieces under the old records, and an
-        // edit undone then finds its module unchanged and takes the edit's C (T-0850).
-        for m in written.keys() {
-            let _ = std::fs::remove_file(self.record_path(&ws.module(*m).name));
-        }
-        // The layout goes first and comes back last: one beside a store it does not describe
-        // would be taken for it.
-        let _ = std::fs::remove_file(self.layout_path());
-        if let Some(rest) = &store.rest {
-            crate::shared::write(&self.store_path(), rest.to_text().as_bytes()).ok()?;
-        }
-        crate::shared::write(&self.lowered_path(), store.lowered.to_text().as_bytes()).ok()?;
-        if let Some(layout) = layout {
-            crate::shared::write(&self.layout_path(), layout.to_text().as_bytes()).ok()?;
-        }
+        let mut records = Vec::new();
         for m in ws.modules().filter(|m| m.foreign.is_some()) {
             let text = self.head(analysis, &facts, &answers, m.id, false);
-            self.finish(analysis, m.id, text)?;
+            records.push(self.finish(analysis, m.id, text)?);
         }
-        self.keep_std(ws, store, lowered);
         for (m, c_facts) in written {
             // A module not lowered keeps the facts its last lowering gave, or `std`'s in the
             // cache.
@@ -474,7 +623,41 @@ impl Records {
             };
             let mut text = self.head(analysis, &facts, &answers, m, reflects);
             text.push_str(&format!("facts {c_facts:016x}\n"));
-            self.finish(analysis, m, text)?;
+            records.push(self.finish(analysis, m, text)?);
+        }
+        // Most say what they did, and are left (T-1616).
+        records
+            .retain(|(path, text)| std::fs::read(path).map_or(true, |old| old != text.as_bytes()));
+        // The records of the modules whose pieces are about to change go before the store does.
+        // A build stopped in between would leave the new pieces under the old records, and an
+        // edit undone then finds its module unchanged and takes the edit's C (T-0850).
+        for (path, _) in &records {
+            let _ = std::fs::remove_file(path);
+        }
+        // The layout goes first and comes back last: one beside a store it does not describe
+        // would be taken for it.
+        let _ = std::fs::remove_file(self.layout_path());
+        // One not read to its end would hold it open.
+        let _ = self.reading.take().map(|r| r.join());
+        let _ = self.keeping.take().map(|k| k.thread.join());
+        // Nor is the store, of two files, ever a new one beside an old: without both there is none.
+        if self.ahead.get() || store.rest.is_some() {
+            let _ = std::fs::remove_file(self.lowered_path());
+        }
+        if self.ahead.take() {
+            let (new, path) = (crate::shared::temp_of(&self.store_path()), self.store_path());
+            crate::shared::rename(&new, &path).ok()?;
+        }
+        if let Some(rest) = &store.rest {
+            crate::shared::write(&self.store_path(), rest.to_text().as_bytes()).ok()?;
+        }
+        crate::shared::write(&self.lowered_path(), store.lowered.to_text().as_bytes()).ok()?;
+        if let Some(layout) = layout {
+            crate::shared::write(&self.layout_path(), layout.to_text().as_bytes()).ok()?;
+        }
+        self.keep_std(ws, store, lowered);
+        for (path, text) in &records {
+            crate::shared::replace(path, text.as_bytes()).ok()?;
         }
         Some(())
     }
@@ -499,7 +682,7 @@ impl Records {
         let (ws, map, files) =
             (analysis.ws.as_ref().expect("a workspace"), &analysis.map, &analysis.files);
         let mut text = format!("{FORMAT}\nname {}\n", ws.module(m).name);
-        text.push_str(&format!("source {:016x}\n", source_hash(ws, map, files, m)));
+        text.push_str(&format!("source {:016x}\n", self.source_hash(ws, map, files, m)));
         let interface = self.interface(ws, map, files, m);
         text.push_str(&format!("declared {:016x}\n", interface.declared));
         text.push_str(&format!("positioned {:016x}\n", interface.positioned));
@@ -516,13 +699,13 @@ impl Records {
         text
     }
 
-    /// Ends a record with the module's ownership warnings, and writes it.
+    /// Ends a record with the module's ownership warnings: where it goes, and its text.
     fn finish(
         &self,
         analysis: &crate::build::Analysis,
         m: ModuleId,
         mut text: String,
-    ) -> Option<()> {
+    ) -> Option<(PathBuf, String)> {
         let ws = analysis.ws.as_ref()?;
         let name = &ws.module(m).name;
         text.push_str("warnings\n");
@@ -545,7 +728,7 @@ impl Records {
         } else if let Some(old) = self.by_name.get(name) {
             text.push_str(&old.warnings);
         }
-        crate::shared::write(&self.record_path(name), text.as_bytes()).ok()
+        Some((self.record_path(name), text))
     }
 
     fn record_path(&self, module: &str) -> PathBuf {
@@ -565,8 +748,10 @@ impl Records {
         if let Some(pieces) = self.remembered() {
             return Some(pieces);
         }
-        let rest = dz_c::Pieces::from_text(&std::fs::read_to_string(self.store_path()).ok()?)?;
-        Some(rest.overlaid(self.lowered_store()?))
+        if let Some(read) = self.reading.take().and_then(|r| r.join().ok()) {
+            return read;
+        }
+        read_store(&self.store_path(), &self.lowered_path())
     }
 
     /// Keeps `store`, which this build has written, in memory for the next.
@@ -603,27 +788,29 @@ impl Records {
         lowered: &HashSet<&str>,
         only_kept: bool,
     ) -> Option<BTreeMap<String, String>> {
-        let mut store = self.store()?;
-        let hot = if only_kept {
+        let (store, hot);
+        if only_kept {
             // One asked for again is of more modules, whose kept pieces are among those of fewer.
-            store = store.kept(lowered);
-            store.hot.clone()
+            store = self.kept(lowered)?;
+            hot = store.hot.clone();
         } else {
-            store.kept_hot(lowered)
-        };
+            store = self.store()?;
+            hot = store.kept_hot(lowered);
+        }
         *self.stored.borrow_mut() = Some(store);
         self.only_kept.set(only_kept);
         Some(hot)
     }
 
     /// Whether [`Records::store`] is only what is kept of the modules not lowered.
+    #[cfg_attr(not(all(feature = "cranelift", not(target_family = "wasm"))), allow(dead_code))]
     pub fn only_kept(&self) -> bool {
         self.only_kept.get()
     }
 
     /// The pieces the last build lowered, which a splice compares this build's with.
     pub fn lowered_store(&self) -> Option<dz_c::Pieces> {
-        dz_c::Pieces::from_text(&std::fs::read_to_string(self.lowered_path()).ok()?)
+        read_pieces(&self.lowered_path())
     }
 
     /// Where the last build put the pieces it lowered, if it could say. Not asked of a build

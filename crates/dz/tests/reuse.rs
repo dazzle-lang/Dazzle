@@ -9,6 +9,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[cfg(feature = "cranelift")]
+mod tcc;
+
 fn project(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("dz_reuse_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -45,8 +48,12 @@ fn write_main(dir: &Path, n: i32) {
 }
 
 fn dz(dir: &Path, incremental: Option<&str>) -> Output {
+    dz_by("c", dir, incremental)
+}
+
+fn dz_by(backend: &str, dir: &Path, incremental: Option<&str>) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_dz"));
-    cmd.args(["run", "--backend", "c"]).current_dir(dir);
+    cmd.args(["run", "--backend", backend]).current_dir(dir);
     for name in ["DZ_INCREMENTAL", "DZ_REGIONS", "DZ_CFLAGS", "DZ_STAMP_IDENTITY"] {
         cmd.env_remove(name);
     }
@@ -149,5 +156,40 @@ fn an_edit_undone_after_a_stopped_build_is_lowered_again() {
     assert_eq!(ran(), "5");
     std::fs::write(&lib, &before).unwrap();
     assert_eq!(ran(), "2", "the edit's C was taken for what it was before");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Cranelift's build writes the next store beside the last one while it links (T-1616). One stopped
+/// before it was in place leaves it there, and one stopped between the store's two files leaves one
+/// of them: the next build takes the first away and lowers every module for the second.
+#[cfg(feature = "cranelift")]
+#[test]
+fn a_store_half_written_is_not_read() {
+    if tcc::no_linker() {
+        return;
+    }
+    let dir = project("half");
+    let ran = |incremental| {
+        let out = dz_by("cranelift", &dir, incremental);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    assert_eq!(ran(None), "2");
+    let store = std::fs::read_dir(dir.join("build/clif/obj/dz"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.join("pieces").is_file())
+        .expect("the store of pieces");
+    let left = store.join("pieces.1.tmp");
+    std::fs::write(&left, "half of a store").unwrap();
+    write_main(&dir, 2);
+    assert_eq!(ran(Some("verify")), "4");
+    assert!(!left.exists(), "what the stopped build left is taken away");
+
+    std::fs::remove_file(store.join("pieces.lowered")).unwrap();
+    write_main(&dir, 3);
+    assert_eq!(ran(Some("verify")), "6");
+    assert!(store.join("pieces.lowered").is_file(), "both of the store's files are there again");
     let _ = std::fs::remove_dir_all(&dir);
 }
