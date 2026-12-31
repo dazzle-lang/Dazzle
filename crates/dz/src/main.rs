@@ -1086,7 +1086,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     // `std`'s C, as a program's build before it may have left it (T-1578).
     let reuse_mode = reuse::mode();
     let records = reuse_mode.map(|_| {
-        let std = std_pieces::StdPieces::new(&c_dir, line_directives, build_flags.profile);
+        let std = std_pieces::StdPieces::new(&c_dir, line_directives, build_flags.profile, false);
         reuse::Records::of_std(std)
     });
     let select: &dyn dz_driver::Selector = match &records {
@@ -1530,6 +1530,7 @@ fn with_mode(args: &[String], stage: Stage) -> ExitCode {
                 timings: b.timings,
                 emit_only: stage == Stage::C,
                 program_args: &b.program_args,
+                ready: None,
             };
             #[cfg(feature = "cranelift")]
             if b.cranelift {

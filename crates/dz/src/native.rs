@@ -233,6 +233,7 @@ fn run_jobs(jobs: Vec<Job<'_>>, diags: &mut Diagnostics) {
             let spawned = crate::toolchain::command(cxx)
                 .args(&job.args)
                 .args(one)
+                .stdin(Stdio::null())
                 .stdout(stdout)
                 .stderr(Stdio::piped())
                 .spawn();
@@ -819,6 +820,7 @@ pub fn build_cmake_libraries(
         }
         let ok = crate::toolchain::cmake_command(&env, tool)
             .arg("--version")
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()

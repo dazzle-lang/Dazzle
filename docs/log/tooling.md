@@ -5319,3 +5319,13 @@ A gone field was dropped as its struct was written anew. With values shared, its
 everything as the old code left it, and once to write.
 
 A static has no handles. What has its address is code, and the code from before still has the old one. It is only moved where none of that code can run any more, which is asked of what may be kept of it: a function's address, a table of methods, a drop.
+
+## `dz dev` keeps its compiler (T-1596; 2026-12-31)
+
+The plan was to keep in memory what each build reads again. Measured, that was the smaller half. A reload lowered the whole program every time, since the runtime is given a table of every function, and only a whole
+lowering knew them all. Each module's part of that table is kept with its C now, so an edit lowers what it reaches, and a program of 50 modules went from 1,070 ms to 410.
+
+The rest is one process for all the builds of a `dz dev`. It is not `dz dev` itself, so that a build that crashes ends nothing. What it keeps is the editor's: trees and checked bodies. Keeping the lowered C in memory as well
+gained 3%, and was left out.
+
+A process that builds twice does what no `dz` did before, and it showed: to load libclang sets a variable of the environment, and a build's key holds that variable. The second build took itself for one with other settings.

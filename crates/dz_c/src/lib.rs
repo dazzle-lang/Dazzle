@@ -44,6 +44,7 @@ mod layout;
 mod lower;
 mod moved;
 mod names;
+mod notes;
 mod num;
 mod pieces;
 mod poly;
@@ -442,7 +443,8 @@ impl<'a> Gen<'a> {
 }
 
 /// Lowers the modules `lower_only` holds, or every module, to pieces (T-0349); the files
-/// are put together from them by [`put_together`] or [`Lowered::spliced`].
+/// are put together from them by [`put_together`] or [`Lowered::spliced`]. `kept_hot` is
+/// [`Pieces::kept_hot`] of the modules it does not hold.
 #[allow(clippy::too_many_arguments)]
 pub fn lower(
     ws: &Workspace,
@@ -459,6 +461,7 @@ pub fn lower(
     mode: Mode,
     lower_only: Option<&HashSet<ModuleId>>,
     profile: Option<&str>,
+    kept_hot: &BTreeMap<String, String>,
 ) -> Lowered {
     // Those of the project's own modules: a library's run in its own project (spec §17.3).
     let harnessed: Vec<SymbolId> = match mode {
@@ -577,6 +580,14 @@ pub fn lower(
             g.define_pending();
         }
     }
+    let mut hot_notes: BTreeMap<String, String> = BTreeMap::new();
+    for (f, ty) in &g.hot_fns {
+        hot_notes.insert(hot::slot_of(f), g.note_of_fn(f, ty));
+    }
+    for t in &g.hot_tables {
+        hot_notes.insert(t.name.clone(), g.note_of_table(t));
+    }
+    let noted = g.read_notes(kept_hot);
     // What the runtime asks a library whose code can be swapped for names more of the program.
     let hot = events
         .as_ref()
@@ -589,7 +600,7 @@ pub fn lower(
     g.define_pending();
 
     // What lowering made, by name (`pieces.rs`): the files are put together from it alone.
-    let mut fresh = Pieces::default();
+    let mut fresh = Pieces { hot: hot_notes, ..Pieces::default() };
     let defs = std::mem::take(&mut g.defs);
     // Finding a text's words is most of making its piece, so the threads share it (T-1505): a
     // few bytes of C are about what an expression is.
@@ -800,6 +811,7 @@ pub fn lower(
         diagnostics,
         facts: records,
         reflects,
+        noted,
         type_readers,
         whole: lower_only.is_none(),
         stems,
@@ -823,6 +835,8 @@ pub struct Lowered {
     diagnostics: dz_diag::Diagnostics,
     facts: Vec<(ModuleId, u64)>,
     reflects: bool,
+    /// Whether every note the last build kept could be read (`notes.rs`).
+    noted: bool,
     /// [`Store::type_readers`].
     type_readers: HashSet<String>,
     /// Every module was lowered.
@@ -861,6 +875,12 @@ impl Lowered {
     /// The program reads the type table, whose numbering is the whole program's.
     pub fn reflects(&self) -> bool {
         self.reflects
+    }
+
+    /// Whether what the runtime is told of the modules not lowered is known: if not, the whole
+    /// program is to be lowered.
+    pub fn noted(&self) -> bool {
+        self.noted
     }
 
     /// The runtime's header, with the profiler's settings in a profiled program (T-0510).

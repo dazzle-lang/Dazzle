@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use dz_project::{ModuleId, Optimize};
 
@@ -37,6 +37,32 @@ pub struct CArgs<'a> {
     pub emit_only: bool,
     /// What `dz run` gives the program, after `--`.
     pub program_args: &'a [String],
+    /// Of a build in a process that will make another: called once what was asked for is there,
+    /// before what the next build is to find is written, which nobody waits for (T-1596).
+    pub ready: Option<&'a dyn Fn()>,
+}
+
+/// An analysis, never freed where its process ends with the build (T-0187), and freed where that
+/// makes another.
+struct Analysed {
+    analysis: std::mem::ManuallyDrop<crate::build::Analysis>,
+    again: bool,
+}
+
+impl std::ops::Deref for Analysed {
+    type Target = crate::build::Analysis;
+    fn deref(&self) -> &crate::build::Analysis {
+        &self.analysis
+    }
+}
+
+impl Drop for Analysed {
+    fn drop(&mut self) {
+        if self.again {
+            // SAFETY: dropped here and nowhere else, and not read again.
+            unsafe { std::mem::ManuallyDrop::drop(&mut self.analysis) }
+        }
+    }
 }
 
 /// The lock of a build of `entry` into `c_dir`, where `entry` is a project. What is not one is
@@ -63,6 +89,10 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // may stand in for an unprofiled build's, nor the other way about (T-0510).
     if args.options.profile {
         c_dir = c_dir.join("profile");
+    }
+    // Nor one whose code `dz dev` swaps, which is a library (`hot.rs`).
+    if args.options.hot {
+        c_dir = crate::project_root(args.entry).join("build").join("dev").join("c");
     }
     if args.emit_only {
         let _held = lock(args.entry, &c_dir);
@@ -138,14 +168,20 @@ pub(crate) fn cmd_with(
     // the program is there: a `dz run` beside an editor's build wrote the same C and the same
     // objects as it did (T-0851). Let go before the program runs, for as long as that takes.
     let held = std::cell::Cell::new(lock(args.entry, &c_dir));
-    let done = |exe: &Path, carried: Option<(PathBuf, Vec<String>)>| {
-        // What goes beside the program, copied before it runs (T-0716).
+    // What goes beside the program, copied before it runs (T-0716).
+    let carry = |exe: &Path, carried: Option<(PathBuf, Vec<String>)>| {
         if let (Some((from, entries)), Some(bin)) = (carried, exe.parent()) {
             let record = c_dir.join("obj").join("dz").join("files.txt");
             if let Err(e) = crate::files::carry(&from, &entries, bin, exe, &record) {
                 eprintln!("error: {e}");
-                return ExitCode::FAILURE;
+                return false;
             }
+        }
+        true
+    };
+    let done = |exe: &Path, carried: Option<(PathBuf, Vec<String>)>| {
+        if !carry(exe, carried) {
+            return ExitCode::FAILURE;
         }
         drop(held.take());
         let program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
@@ -204,7 +240,12 @@ pub(crate) fn cmd_with(
         backend.name
     );
     let started = Instant::now();
-    let found = crate::fresh::check(&c_dir, &key)
+    // `dz dev` asks for a build when there is something new, so one looks for no stamp and leaves none:
+    // to write it took 60 ms of the 820 a reload of 50 modules did (T-1596).
+    let stamps = !args.options.hot;
+    let found = Some(())
+        .filter(|()| stamps)
+        .and_then(|()| crate::fresh::check(&c_dir, &key))
         .filter(|f| !is_library || crate::library::complete(&f.exe));
     if let Some(mut found) = found {
         // Named as the build that made it named it: it is not under `c_dir`.
@@ -226,21 +267,25 @@ pub(crate) fn cmd_with(
     // so how other modules lay them out (`dz_c`'s `crossing`).
     let reuse_mode = crate::reuse::mode().filter(|_| !is_library);
     let records = reuse_mode.map(|_| {
-        let std =
-            crate::std_pieces::StdPieces::new(&c_dir, args.line_directives, args.options.profile);
+        let std = {
+            let (lines, options) = (args.line_directives, args.options);
+            crate::std_pieces::StdPieces::new(&c_dir, lines, options.profile, options.hot)
+        };
         crate::reuse::Records::load(&c_dir, &key, std)
     });
     let select: &dyn dz_driver::Selector = match &records {
         Some(r) => r,
         None => &dz_driver::Everything,
     };
-    // Never freed, as the C++ build's (T-0187).
-    let analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
-        args.entry,
-        args.options,
-        args.compilers,
-        select,
-    ));
+    let analysis = Analysed {
+        analysis: std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
+            args.entry,
+            args.options,
+            args.compilers,
+            select,
+        )),
+        again: args.ready.is_some(),
+    };
     if let Some(failure) = records.as_ref().and_then(|r| r.failure()) {
         eprintln!("{failure}");
         return ExitCode::FAILURE;
@@ -261,15 +306,24 @@ pub(crate) fn cmd_with(
     let reusing =
         records.as_ref().map(|r| Reusing { records: r, verify: reuse_mode == Some(true) });
     let built = (backend.build)(&analysis, &c_dir, reusing, &mut timings);
+    // How long it took is known when all of it is done.
+    if let (Ok(b), Some(ready), false) = (&built, args.ready, args.timings) {
+        if !carry(&b.exe, analysis.ws.as_ref().and_then(crate::fresh::carried)) {
+            return ExitCode::FAILURE;
+        }
+        ready();
+    }
     if let Ok(b) = &built {
         let started = Instant::now();
-        let mut warnings = if analysis.diags.is_empty() {
-            String::new()
-        } else {
-            dz_diag::render_to_string(&analysis.map, &analysis.diags)
-        };
-        warnings.push_str(&replayed);
-        crate::fresh::write(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
+        if stamps {
+            let mut warnings = if analysis.diags.is_empty() {
+                String::new()
+            } else {
+                dz_diag::render_to_string(&analysis.map, &analysis.diags)
+            };
+            warnings.push_str(&replayed);
+            crate::fresh::write(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
+        }
         if let Some(r) = &records {
             // What the modules lowered were placed with, and which modules that placed.
             let (placements, placed) = match (&b.placements, &analysis.placements) {
@@ -1612,7 +1666,12 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn with(&self, mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>) -> dz_c::Lowered {
+    fn with(
+        &self,
+        mono: &dz_mono::Mono,
+        lower: Option<&HashSet<ModuleId>>,
+        kept_hot: &BTreeMap<String, String>,
+    ) -> dz_c::Lowered {
         dz_c::lower(
             self.ws,
             self.res,
@@ -1637,6 +1696,7 @@ impl<'a> Lowerer<'a> {
             self.mode,
             lower,
             self.profile.as_deref(),
+            kept_hot,
         )
     }
 
@@ -1646,7 +1706,7 @@ impl<'a> Lowerer<'a> {
 
     /// The whole program lowered, whatever analysis finished: what a build that verifies compares.
     pub fn whole(&self) -> dz_c::Lowered {
-        self.with(&self.every_instance(), None)
+        self.with(&self.every_instance(), None, &BTreeMap::new())
     }
 
     /// Lowers what this build must and gives what `finish` makes of it, and whether that was only
@@ -1667,10 +1727,26 @@ impl<'a> Lowerer<'a> {
         loop {
             let mono = again.as_ref().unwrap_or(self.mono);
             let (Some(chosen), Some(r)) = (&lower, reusing) else {
-                let made = finish(self.with(mono, None), None);
+                let made = finish(self.with(mono, None, &BTreeMap::new()), None);
                 return (made.expect("a whole program needs no records"), false);
             };
-            let lowered = self.with(mono, Some(chosen));
+            // Of a program whose code can be swapped, what the others have the runtime told of.
+            let kept_hot = match self.ws.hot {
+                false => Some(BTreeMap::new()),
+                true => {
+                    let stems: Vec<String> = chosen
+                        .iter()
+                        .map(|m| dz_c::module_stem(&self.ws.module(*m).name))
+                        .collect();
+                    r.records.kept_hot(&stems.iter().map(String::as_str).collect())
+                }
+            };
+            let lowered = kept_hot.map(|k| self.with(mono, Some(chosen), &k));
+            let Some(lowered) = lowered.filter(|l| l.noted()) else {
+                lower = None;
+                again = Some(self.every_instance());
+                continue;
+            };
             // Something these modules use only a kept module asks for: the same modules, with
             // every module's instances (T-1141).
             if mono.missed() {

@@ -180,6 +180,7 @@ pub(crate) fn changed_texts<'n>(
     each(&old.tables, &new.tables, exact, &mut changed, whole)?;
     each(&old.natives, &new.natives, exact, &mut changed, whole)?;
     each(&old.types, &new.types, exact, &mut changed, whole)?;
+    each(&old.hot, &new.hot, exact, &mut changed, whole)?;
     // A literal's and a location's words are what they name: types, and a location its
     // file's literal.
     fn words(s: &str) -> Vec<&str> {

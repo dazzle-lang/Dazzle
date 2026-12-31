@@ -385,7 +385,7 @@ pub fn analyse_selecting(
                     continue;
                 }
             };
-            let ast = if mode == Mode::Editor {
+            let ast = if mode == Mode::Editor || again() {
                 parsed_kept(path, map.get(id).text(), id, &mut diags)
             } else {
                 parse(map.get(id).text(), id, &mut diags).0.into()
@@ -512,7 +512,7 @@ pub fn analyse_selecting(
         //
         // A *parse* error still suppresses, and must: the tree itself is then a guess.
         if parsed_cleanly || tolerant {
-            let editor = (mode == Mode::Editor).then_some(entry);
+            let editor = (mode == Mode::Editor || again()).then_some(entry);
             let checked = check(&ws, &r, &files, &map, flags.as_ref(), editor, keys.as_deref());
             let checked_cleanly = resolved_cleanly && !checked.diagnostics.has_errors();
             if parsed_cleanly {
@@ -952,6 +952,19 @@ pub fn generates_no_code() {
 /// build (T-0025). The language server, which analyses on every pause in typing, does not.
 pub fn analyse_once() {
     ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+static AGAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Say that this process builds one program each time it is edited, as `dz dev`'s compiler does
+/// (T-1596). A build then keeps what the editor does on its thread for the next: the tree of each
+/// file whose text is the same, and what type checking made of each body, while the interface is.
+pub fn analyse_again() {
+    AGAIN.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn again() -> bool {
+    AGAIN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// A layer the checker made on this thread, kept for the next analysis whose modules below

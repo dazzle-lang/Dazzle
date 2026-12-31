@@ -88,6 +88,11 @@ impl Gen<'_> {
         Expr::Deref(Box::new(at))
     }
 
+    /// The C type of trait `sym`'s tables, which [`Gen::dyn_type`] defines.
+    pub fn table_of_trait(&mut self, sym: SymbolId) -> String {
+        format!("{}__vtable", self.mangle(&Ty::Named { sym, args: Vec::new() }))
+    }
+
     /// The C type of trait `sym`'s handle, `<Trait>__dyn`, and its table's, defined once.
     pub fn dyn_type(&mut self, sym: SymbolId) -> String {
         let base = self.mangle(&Ty::Named { sym, args: Vec::new() });
@@ -199,7 +204,7 @@ impl Gen<'_> {
             );
             slots.push(format!(".{} = {thunk}", names::field(&m)));
         }
-        let vt = format!("{tname}__vtable");
+        let vt = self.table_of_trait(trait_sym);
         let c = self.c_ty(concrete);
         let mut fields =
             vec![format!(".dz_size = sizeof({c})"), format!(".dz_align = _Alignof({c})")];
@@ -211,7 +216,7 @@ impl Gen<'_> {
             "static {constant}{vt} {name} = {{ {} }};",
             fields.join(", ")
         );
-        self.hot_table(&name, &format!("{tname}__vtable"), trait_sym, concrete);
+        self.hot_table(&name, &vt, trait_sym, concrete);
         name
     }
 }

@@ -51,6 +51,11 @@ pub struct HotTable {
     pub concrete: Ty,
 }
 
+/// The pointer a function used as a value is called through.
+pub(crate) fn slot_of(f: &str) -> String {
+    format!("{f}__slot")
+}
+
 impl<'a> Gen<'a> {
     /// The global `name` of the C type `c`, which each library has room for and one library's is
     /// used: the C that reaches it.
@@ -92,7 +97,7 @@ impl<'a> Gen<'a> {
         if !self.helpers.insert(name.clone()) {
             return name;
         }
-        let slot = format!("{f}__slot");
+        let slot = slot_of(&f);
         let fn_c = self.c_ty(ty);
         // One line of the glue's, declared in each file, as a trait's table is.
         let _ = writeln!(self.vtable_defs, "static {fn_c} {slot} = {f};");
@@ -163,6 +168,9 @@ impl<'a> Gen<'a> {
         );
         let types = self.hot_types(state);
         let held = shapes.statics.clone();
+        // By name: a build that keeps some from the last one meets them in another order.
+        self.hot_fns.sort_by(|a, b| a.0.cmp(&b.0));
+        self.hot_tables.sort_by(|a, b| a.name.cmp(&b.name));
         let fns: Vec<(String, String, u64)> = (self.hot_fns.clone().into_iter())
             .map(|(f, ty)| (f, self.c_ty(&ty), self.hot_digest(&ty)))
             .collect();

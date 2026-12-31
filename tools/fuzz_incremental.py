@@ -15,11 +15,13 @@ undone) and those of `fuzz_mutate.py`, most of which do not compile. After each,
     python3 tools/fuzz_incremental.py target/release/dz --count 40 --jobs 6
     python3 tools/fuzz_incremental.py target/release/dz --seed 1234 --count 1 --keep   # one of them again
     python3 tools/fuzz_incremental.py target/release/dz --backend cranelift   # its object, in place of the C
+    python3 tools/fuzz_incremental.py target/release/dz --hot   # the builds `dz dev` makes, whose programs are not run
+    python3 tools/fuzz_incremental.py target/release/dz --kept  # the same, those in place all by one process, as it does
 
 `--count` projects are edited `--edits` times each. Exits 1 if two builds differ, and leaves that project in
 `--work`/findings: the folder as the last edit left it, the file that each edit wrote, in order, and what differed.
 """
-import argparse, concurrent.futures, os, random, re, shutil, subprocess, sys, tempfile, time
+import argparse, concurrent.futures, os, random, re, shutil, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fuzz_mutate as fm
@@ -155,10 +157,11 @@ def generated(folder):
     if os.path.exists(made):
         with open(made, "rb") as h:
             out["program.o"] = h.read()
-    root = os.path.join(folder, "build", "c")
-    if os.path.isdir(root):
-        for f in os.listdir(root):
-            if f.endswith((".c", ".h")):
+    # `dz dev`'s are under `build/dev`: a project is built the one way or the other, never both.
+    for root in (os.path.join(folder, "build", "c"), os.path.join(folder, "build", "dev", "c")):
+        for f in os.listdir(root) if os.path.isdir(root) else []:
+            # Two of what `dz dev` builds are made once, and the next build takes their sources away.
+            if f.endswith((".c", ".h")) and f not in ("dz_host.c", "dz_heap.c"):
                 with open(os.path.join(root, f), "rb") as h:
                     out[f] = h.read()
     return out
@@ -219,6 +222,42 @@ def built(cmd, env, seconds):
     return out
 
 
+class Kept:
+    """The compiler `dz dev` keeps, which makes each build in place: asked on its standard input, and answering with
+    what the build said and a line of its own (`SAID` in `crates/dz/src/dev.rs`)."""
+
+    def __init__(self, cmd, env, seconds):
+        self.cmd, self.env, self.seconds, self.process = cmd, env, seconds, None
+
+    def build(self):
+        if self.process is None:
+            self.process = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.PIPE, env=self.env)
+        p, said = self.process, b""
+        stop = threading.Timer(self.seconds, p.kill)
+        stop.start()
+        try:
+            p.stdin.write(b"build\n")
+            p.stdin.flush()
+            for line in p.stderr:
+                at = line.find(b"\x01dz dev built ")
+                said += line if at < 0 else line[:at]
+                if at >= 0:
+                    text = said.decode("utf-8", "replace")
+                    # Its times are asked for only so that it answers when all it writes is written.
+                    return (0 if line[at:].rstrip().endswith(b"yes") else 1), text.split("timings:\n")[0]
+            self.process = None
+            return p.wait(), said.decode("utf-8", "replace")
+        finally:
+            stop.cancel()
+
+    def end(self):
+        if self.process is not None:
+            self.process.stdin.close()
+            self.process.wait()
+            self.process = None
+
+
 def differs(a, b, one, two):
     if a[0] != b[0]:
         return "exit code %s in place, %s from nothing" % (a[0], b[0])
@@ -240,6 +279,15 @@ def differs(a, b, one, two):
 
 
 def case(a, seed, all_programs):
+    kept = []
+    try:
+        return edited(a, seed, all_programs, kept)
+    finally:
+        for k in kept:
+            k.end()
+
+
+def edited(a, seed, all_programs, kept):
     r = random.Random(seed)
     work = os.path.join(a.work, "p%d" % seed)
     shutil.rmtree(work, ignore_errors=True)
@@ -261,8 +309,12 @@ def case(a, seed, all_programs):
                             ignore=shutil.ignore_patterns("build", "expected.txt"))
         folder = os.path.normpath(os.path.join(top, os.path.relpath(folders[0], common)))
     env = {k: v for k, v in os.environ.items() if not k.startswith("DZ_")}
-    build = [a.dz, "build", folder] + (["--cc", a.cc] if a.cc else []) + ["--release"] * a.release
+    build = [a.dz] + (["dev", "--build"] if a.hot else ["build"]) + [folder] + (["--cc", a.cc] if a.cc else []) + ["--release"] * a.release
     build += ["--backend", a.backend] if a.backend else []
+    in_place = lambda: built(build, env, a.seconds)
+    if a.kept:
+        kept.append(Kept([x if x != "--build" else "--builds" for x in build] + ["--timings"], env, max(a.seconds, 60)))
+        in_place = kept[0].build
     files = fm.sources(top)
     history = {f: [read(f)] for f in files}
     counts = {"edits": 0, "built": 0, "refused": 0, "ran": 0}
@@ -286,12 +338,12 @@ def case(a, seed, all_programs):
             continue
         counts["edits"] += 1
         write(f, after)
-        one = built(build, env, a.seconds)
+        one = in_place()
         steps.append((how, os.path.relpath(f, top), one[0], after))
         c1 = generated(folder)
         exe1 = binary(folder)
         ran1 = None
-        runs = one[0] == 0 and exe1 and r.random() < 0.3
+        runs = one[0] == 0 and exe1 and not a.hot and r.random() < 0.3
         if runs:
             ran1 = fm.run([exe1], env, a.seconds, folder)
         moved(build_dir, aside)
@@ -343,10 +395,13 @@ def main():
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--cc", default="")
     p.add_argument("--backend", default="", help="cranelift, of a `dz` built with it")
+    p.add_argument("--hot", action="store_true", help="the builds `dz dev` makes, of a library whose code can be swapped")
+    p.add_argument("--kept", action="store_true", help="--hot, by one process that stays")
     p.add_argument("--release", action="store_true", help="optimised builds, which take several times as long")
     p.add_argument("--keep", action="store_true", help="leave the projects where they were built")
     p.add_argument("--work", default=os.path.join(tempfile.gettempdir(), "dz_incremental"))
     a = p.parse_args()
+    a.hot = a.hot or a.kept
     a.dz, a.work = os.path.abspath(a.dz), os.path.abspath(a.work)
     os.makedirs(os.path.join(a.work, "findings"), exist_ok=True)
     all_programs = programs()

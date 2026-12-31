@@ -14,8 +14,9 @@
 //! generic or `Drop` body, or the reflection table.
 
 use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, ChildStderr, Command, Stdio};
 
 #[path = "../../dz_driver/tests/parallel/mod.rs"]
 mod parallel;
@@ -43,6 +44,9 @@ enum Edit {
 #[derive(Clone, Copy)]
 enum Backend<'a> {
     C(&'a str),
+    /// The C of `dz dev`, whose incremental builds are all made by one process (T-1596). Its
+    /// programs are not run: `tests/dev.rs` runs them.
+    Dev(&'a str),
     #[cfg(all(feature = "cranelift", windows))]
     Cranelift,
 }
@@ -52,6 +56,7 @@ impl Backend<'_> {
     fn dir(self) -> &'static str {
         match self {
             Backend::C(_) => "c",
+            Backend::Dev(_) => "dev/c",
             #[cfg(all(feature = "cranelift", windows))]
             Backend::Cranelift => "clif",
         }
@@ -59,7 +64,7 @@ impl Backend<'_> {
 
     fn language(self) -> &'static str {
         match self {
-            Backend::C(_) => "C",
+            Backend::C(_) | Backend::Dev(_) => "C",
             #[cfg(all(feature = "cranelift", windows))]
             Backend::Cranelift => "machine code",
         }
@@ -67,7 +72,7 @@ impl Backend<'_> {
 
     /// Whether it writes C, where a build says which of its files an edit changed.
     fn writes_c(self) -> bool {
-        matches!(self, Backend::C(_))
+        matches!(self, Backend::C(_) | Backend::Dev(_))
     }
 }
 
@@ -735,25 +740,86 @@ fn apply(edits: &[Edit], project: &Path, scale11: &Path) -> Result<(), String> {
 /// One `dz` command on a project, with every variable that changes its output set here
 /// rather than inherited: `DZ_INCREMENTAL` says what a build may keep of the last one
 /// (`crates/dz/src/reuse.rs`).
-fn dz_cmd(
-    stage: &str,
-    project: &Path,
-    backend: Backend,
-    incremental: &str,
-) -> std::process::Output {
+/// What came of a build, or of a build and a run.
+struct Said {
+    good: bool,
+    out: String,
+    err: String,
+}
+
+/// The builds of one project that follow one another.
+struct Builds<'a> {
+    project: &'a Path,
+    backend: Backend<'a>,
+    /// `DZ_INCREMENTAL`: `verify`, or for `dz dev`'s where nothing is asked of what it says, the way
+    /// a user's are made, which takes half as long. The clean build is compared with either.
+    how: &'static str,
+    /// The process that makes them, of [`Backend::Dev`].
+    kept: Option<(Child, BufReader<ChildStderr>)>,
+}
+
+impl Builds<'_> {
+    fn make(&mut self, stage: &str) -> Said {
+        let Backend::Dev(_) = self.backend else {
+            return dz_cmd(stage, self.project, self.backend, self.how);
+        };
+        let (process, says) = self.kept.get_or_insert_with(|| {
+            let mut cmd = command("--builds", self.project, self.backend, self.how);
+            // Its times are asked for because it then answers when all it writes is written.
+            cmd.arg("--timings").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+            let mut process = cmd.spawn().expect("failed to run dz");
+            let says = BufReader::new(process.stderr.take().unwrap());
+            (process, says)
+        });
+        process.stdin.as_mut().unwrap().write_all(b"build\n").expect("it has ended");
+        let mut err = String::new();
+        loop {
+            let mut line = String::new();
+            let read = says.read_line(&mut line).expect("it says what is no text");
+            assert!(read > 0, "it ended before the build did, having said\n{err}");
+            if let Some((before, good)) = line.split_once("\u{1}dz dev built ") {
+                err.push_str(before);
+                return Said { good: good.trim_end() == "yes", out: String::new(), err };
+            }
+            err.push_str(&line);
+        }
+    }
+}
+
+impl Drop for Builds<'_> {
+    fn drop(&mut self) {
+        if let Some((mut process, _)) = self.kept.take() {
+            // It ends when it has nothing more to be asked.
+            drop(process.stdin.take());
+            let _ = process.wait();
+        }
+    }
+}
+
+fn command(stage: &str, project: &Path, backend: Backend, incremental: &str) -> Command {
     let mut cmd = Command::new(dz());
+    if let Backend::Dev(_) = backend {
+        cmd.arg("dev");
+    }
     cmd.arg(stage).arg(project);
     match backend {
         Backend::C(cc) => cmd.args(["--backend", "c", "--cc", cc]),
+        Backend::Dev(cc) => cmd.args(["--cc", cc]),
         #[cfg(all(feature = "cranelift", windows))]
         Backend::Cranelift => cmd.args(["--backend", "cranelift"]).env_remove("DZ_CLIF_FLAGS"),
     };
     cmd.env("DZ_INCREMENTAL", incremental)
         .env_remove("DZ_CXXFLAGS")
         .env_remove("DZ_CFLAGS")
-        .env_remove("DZ_REGIONS")
-        .output()
-        .expect("failed to run dz")
+        .env_remove("DZ_REGIONS");
+    cmd
+}
+
+fn dz_cmd(stage: &str, project: &Path, backend: Backend, incremental: &str) -> Said {
+    let stage = if let Backend::Dev(_) = backend { "--build" } else { stage };
+    let made = command(stage, project, backend, incremental).output().expect("failed to run dz");
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    Said { good: made.status.success(), out: text(&made.stdout), err: text(&made.stderr) }
 }
 
 /// The sources in `build/c`, by their paths there, with the project's own path replaced:
@@ -794,6 +860,10 @@ fn generated(project: &Path, backend: Backend) -> BTreeMap<String, String> {
                 text = text.replace(s.as_str(), "<project>");
             }
             let name = p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+            // Two of what `dz dev` builds are made once, and the next build takes their sources away.
+            if ["dz_host.c", "dz_heap.c"].contains(&name.as_str()) {
+                continue;
+            }
             out.insert(name, text);
         }
     }
@@ -843,9 +913,12 @@ fn verify(
     }
     apply(s.setup, &inc, scale11)?;
 
-    let first = dz_cmd("build", &inc, backend, "verify");
-    if !first.status.success() {
-        return Err(format!("the first build failed\n{}", String::from_utf8_lossy(&first.stderr)));
+    let verifies = !matches!(backend, Backend::Dev(_)) || s.fast == Some(true);
+    let how = if verifies { "verify" } else { "1" };
+    let mut builds = Builds { project: &inc, backend, how, kept: None };
+    let first = builds.make("build");
+    if !first.good {
+        return Err(format!("the first build failed\n{}", first.err));
     }
 
     let before = generated(&inc, backend);
@@ -855,23 +928,22 @@ fn verify(
 
     if !s.warm.is_empty() {
         apply(s.warm, &inc, scale11)?;
-        let warm = dz_cmd("build", &inc, backend, "verify");
-        if !warm.status.success() {
-            return Err(format!(
-                "the build of the warming edit failed\n{}",
-                String::from_utf8_lossy(&warm.stderr)
-            ));
+        let warm = builds.make("build");
+        if !warm.good {
+            return Err(format!("the build of the warming edit failed\n{}", warm.err));
         }
     }
     apply(s.edit, &inc, scale11)?;
-    let again = dz_cmd("run", &inc, backend, "verify");
+    let again = builds.make("run");
+    // What it still has open, a removal of its folder would leave.
+    drop(builds);
     // Verify mode says when it put only the edit's texts in, and that they agreed.
-    let spliced = String::from_utf8_lossy(&again.stderr).contains("texts put into");
-    if backend.writes_c() && s.fast.is_some_and(|fast| fast != spliced) {
+    let spliced = again.err.contains("texts put into");
+    if backend.writes_c() && verifies && s.fast.is_some_and(|fast| fast != spliced) {
         return Err(format!(
             "the build of the edit {} only the edit's texts into the files\n{}",
             if spliced { "put" } else { "did not put" },
-            String::from_utf8_lossy(&again.stderr)
+            again.err
         ));
     }
     // A removed module's files included: the build deletes them (T-0194).
@@ -880,16 +952,13 @@ fn verify(
     // literal by its text, and a panic's location holds the source's full path.
     let _ = std::fs::remove_dir_all(inc.join("build"));
     let fresh = dz_cmd("run", &inc, backend, "0");
-    if !fresh.status.success() {
-        return Err(format!(
-            "the clean build of the edited project failed\n{}",
-            String::from_utf8_lossy(&fresh.stderr)
-        ));
+    if !fresh.good {
+        return Err(format!("the clean build of the edited project failed\n{}", fresh.err));
     }
-    if !again.status.success() {
+    if !again.good {
         return Err(format!(
             "the incremental build failed where a clean one succeeded\n{}",
-            String::from_utf8_lossy(&again.stderr)
+            again.err
         ));
     }
     let fresh_c = generated(&inc, backend);
@@ -904,13 +973,10 @@ fn verify(
             "the edit changed no generated {lang}, so this scenario tests nothing"
         ));
     }
-    let printed =
-        |o: &std::process::Output| String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n");
-    if printed(&again) != printed(&fresh) {
+    if again.out != fresh.out && !matches!(backend, Backend::Dev(_)) {
         return Err(format!(
             "the programs print different things\nincremental:\n{}\nclean:\n{}",
-            printed(&again),
-            printed(&fresh)
+            again.out, fresh.out
         ));
     }
     Ok(())
@@ -923,6 +989,16 @@ fn an_incremental_c_build_equals_a_clean_one() {
         return;
     };
     every_scenario(Backend::C(&cc), "c");
+}
+
+/// The same of what `dz dev` builds, which one process does again and again (T-1596).
+#[test]
+fn what_dz_dev_builds_again_equals_a_clean_build() {
+    let Some(cc) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
+        return;
+    };
+    every_scenario(Backend::Dev(&cc), "dev");
 }
 
 /// The same of `--backend cranelift` (T-1062), whose object must be the clean build's.
@@ -956,8 +1032,8 @@ fn every_scenario(backend: Backend, tag: &str) {
     let runnable: Vec<&Scenario> = SCENARIOS
         .iter()
         .filter(|s| matches!(s.project, Run(_)) || !scale.as_os_str().is_empty())
-        // One that changes a C file the last build wrote is of a build that writes them.
-        .filter(|s| backend.writes_c() || !s.edits().any(|e| e.path().starts_with("build/c/")))
+        // One that changes a C file the last build wrote is of a build that writes them there.
+        .filter(|s| backend.dir() == "c" || !s.edits().any(|e| e.path().starts_with("build/c/")))
         .collect();
 
     let mut failures = parallel::filter_map(&runnable, |s| {

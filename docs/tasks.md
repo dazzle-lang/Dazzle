@@ -577,7 +577,7 @@ milestones' open tasks come after.
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 
-## none — not scheduled (25 open)
+## none — not scheduled (24 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -603,4 +603,3 @@ milestones' open tasks come after.
 - **[T-1066](tasks/T-1066-lowering-as-data-where-text.md)** The lowering as data where it is C text · feature, codegen
 - **[T-1067](tasks/T-1067-cranelift-code-as-fast-as-tccs.md)** Cranelift backend: small functions inlined, and thread statics by a register · feature, codegen
 - **[T-1595](tasks/T-1595-cranelift-backend-in-released-dz-ci.md)** Cranelift backend in the released dz, and CI holding it to every program · feature, codegen
-- **[T-1596](tasks/T-1596-dz-dev-keeps-one-compiler-running.md)** dz dev keeps one compiler running between reloads · feature, tooling

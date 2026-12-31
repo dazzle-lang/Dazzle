@@ -97,6 +97,9 @@ pub struct Pieces {
     pub types: BTreeMap<String, TypeDef>,
     pub strings: BTreeMap<String, String>,
     pub locations: BTreeMap<String, String>,
+    /// In a build whose code can be swapped, what each table and each function's slot of `tables`
+    /// is, for the library to tell the runtime (`notes.rs`): kept with its table.
+    pub hot: BTreeMap<String, String>,
 }
 
 /// What the program itself makes at each build, around the pieces: its statics, the type
@@ -129,6 +132,7 @@ impl Pieces {
         add(&mut self.types, other.types);
         add(&mut self.strings, other.strings);
         add(&mut self.locations, other.locations);
+        add(&mut self.hot, other.hot);
     }
 
     /// The names of the pieces `roots` reach: themselves, and every piece any of their texts
@@ -176,6 +180,7 @@ impl Pieces {
             types: keep(self.types, names),
             strings: keep(self.strings, names),
             locations: keep(self.locations, names),
+            hot: keep(self.hot, names),
         }
     }
 
@@ -187,14 +192,7 @@ impl Pieces {
         // Whether each piece, in each map's order, is kept: found while `reach` borrows the
         // names, then applied in place, so neither the names nor the maps are copied (T-0424).
         let flags = {
-            let roots = self
-                .fns
-                .iter()
-                .filter(|(_, f)| !f.instance && !lowered.contains(f.module.as_str()))
-                .map(|(n, _)| n.as_str());
-            let skip =
-                |f: &FnPiece| !f.instance && f.inline == 0 && lowered.contains(f.module.as_str());
-            let names = self.reach(roots, &skip);
+            let names = self.kept_names(lowered);
             let of = |keys: &mut dyn Iterator<Item = &String>| -> Vec<bool> {
                 keys.map(|k| names.contains(k.as_str())).collect()
             };
@@ -220,7 +218,31 @@ impl Pieces {
         apply(&mut self.types, types);
         apply(&mut self.strings, strings);
         apply(&mut self.locations, locations);
+        let tables = &self.tables;
+        self.hot.retain(|n, _| tables.contains_key(n));
         self
+    }
+
+    fn kept_names(&self, lowered: &HashSet<&str>) -> FastSet<&str> {
+        let roots = self
+            .fns
+            .iter()
+            .filter(|(_, f)| !f.instance && !lowered.contains(f.module.as_str()))
+            .map(|(n, _)| n.as_str());
+        let skip =
+            |f: &FnPiece| !f.instance && f.inline == 0 && lowered.contains(f.module.as_str());
+        self.reach(roots, &skip)
+    }
+
+    /// What [`Pieces::kept`] keeps of [`Pieces::hot`]: what the modules not lowered now have the
+    /// runtime told of, which lowering the others has to know.
+    pub fn kept_hot(&self, lowered: &HashSet<&str>) -> BTreeMap<String, String> {
+        if self.hot.is_empty() {
+            return BTreeMap::new();
+        }
+        let names = self.kept_names(lowered);
+        let kept = self.hot.iter().filter(|(n, _)| names.contains(n.as_str()));
+        kept.map(|(n, t)| (n.clone(), t.clone())).collect()
     }
 
     /// For each of `stems`, the other modules, as their files' stems, whose instances that
@@ -312,6 +334,7 @@ impl Pieces {
         drop(&mut self.types, &other.types);
         drop(&mut self.strings, &other.strings);
         drop(&mut self.locations, &other.locations);
+        drop(&mut self.hot, &other.hot);
         self
     }
 
@@ -328,6 +351,7 @@ impl Pieces {
         put(&mut self.types, newer.types);
         put(&mut self.strings, newer.strings);
         put(&mut self.locations, newer.locations);
+        put(&mut self.hot, newer.hot);
         self
     }
 
@@ -374,6 +398,9 @@ impl Pieces {
         }
         for (n, l) in &self.locations {
             piece(&mut out, "location", n, &[l]);
+        }
+        for (n, h) in &self.hot {
+            piece(&mut out, "hot", n, &[h]);
         }
         out
     }
@@ -446,6 +473,9 @@ impl Pieces {
                 }
                 ("location", [l]) => {
                     out.locations.insert(name, (*l).to_owned());
+                }
+                ("hot", [h]) => {
+                    out.hot.insert(name, (*h).to_owned());
                 }
                 _ => return None,
             }

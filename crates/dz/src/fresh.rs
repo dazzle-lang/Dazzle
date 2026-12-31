@@ -88,13 +88,21 @@ pub fn key(
     key.push_str(&format!("options {options:?}\n"));
     key.push_str(&format!("cxx {}\n", cxx.unwrap_or("")));
     key.push_str(&format!("line-directives {line_directives}\n"));
-    for name in ENV {
-        match std::env::var_os(name) {
-            Some(v) => key.push_str(&format!("env {name}={}\n", v.to_string_lossy())),
-            None => key.push_str(&format!("env {name} unset\n")),
-        }
-    }
+    key.push_str(environment());
     key
+}
+
+/// What [`ENV`] holds, as it was at the first build of this process: loading libclang sets
+/// `LIBCLANG_PATH`, and the next build of a process that stays (T-1596) is of the same key.
+fn environment() -> &'static str {
+    static AT_FIRST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    AT_FIRST.get_or_init(|| {
+        let is = |name: &&str| match std::env::var_os(name) {
+            Some(v) => format!("env {name}={}\n", v.to_string_lossy()),
+            None => format!("env {name} unset\n"),
+        };
+        ENV.iter().map(is).collect()
+    })
 }
 
 /// Where the stamp of a build with `key` lives, under the build's output directory.

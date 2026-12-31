@@ -69,7 +69,7 @@
 //! whole program and fails the build if any file differs from what was put together, which
 //! is how the edit corpus (`crates/dz/tests/incremental.rs`) holds this to a clean build.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use dz_project::{ModuleId, Workspace};
@@ -553,6 +553,18 @@ impl Records {
         }
         let rest = dz_c::Pieces::from_text(&std::fs::read_to_string(self.store_path()).ok()?)?;
         Some(rest.overlaid(self.lowered_store()?))
+    }
+
+    /// What the store keeps of the modules not in `lowered` for the runtime to be told of, in a
+    /// program whose code can be swapped (`dz_c`'s `notes.rs`).
+    pub fn kept_hot(&self, lowered: &HashSet<&str>) -> Option<BTreeMap<String, String>> {
+        if self.keeps_only_std() {
+            return self.std.look(|p| p.kept_hot(lowered));
+        }
+        let store = self.store()?;
+        let kept = store.kept_hot(lowered);
+        *self.stored.borrow_mut() = Some(store);
+        Some(kept)
     }
 
     /// The pieces the last build lowered, which a splice compares this build's with.

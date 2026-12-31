@@ -4,16 +4,21 @@
 //! for the new code: by `dz dev reload` from another terminal, which is how an agent asks and which
 //! gives back what the build said, or, with `--watch`, by a source file saved. What is typed in its
 //! own window is the program's, all of it: a word kept for `dz dev` is one the program never gets.
-//! Each time it builds, in a process of its own so that nothing a build does can end this one,
-//! and tells the program, which takes the new code between two ticks, or, where its types have
-//! changed, ends and is started again.
+//! Each time it builds, and tells the program, which takes the new code between two ticks, or,
+//! where its types have changed, ends and is started again.
+//!
+//! The builds are made by one process (T-1596), [`Compiler`], so that each begins with what the last
+//! one read and checked, and in one that is not this, so that nothing a build does can end this.
+//! It is asked on its standard input and says on its standard error what a build says, with a
+//! line after it, [`SAID`]. One that ends is started again for the next build.
 //!
 //! Everything it says to the program and is asked is a file in `build/dev`: `next` names the
 //! library to run, `answer` is what became of it, and `ask/<n>` is a question from another
 //! process, whose answer goes to `ask/<n>.answer`.
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ExitCode, Stdio};
+use std::process::{Child, ChildStderr, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -29,7 +34,11 @@ const START_PATIENCE: Duration = Duration::from_secs(30);
 pub fn command(args: &[String]) -> ExitCode {
     let asks = ["reload", "restart", "stop", "status"];
     match args.first().map(String::as_str) {
-        Some("--build") => build_code(&args[1..]),
+        Some("--build") => {
+            dz_driver::analyse_once();
+            build_code(&args[1..], None)
+        }
+        Some("--builds") => build_when_asked(&args[1..]),
         Some(what) if asks.contains(&what) => ask(what, args.get(1).map_or(".", String::as_str)),
         _ => serve(args),
     }
@@ -39,10 +48,34 @@ fn folder(entry: &str) -> PathBuf {
     crate::project_root(entry).join("build").join("dev")
 }
 
-/// One build, in the process `dz dev` starts for it: what is wrong on standard error, and
-/// nothing else to say.
-fn build_code(args: &[String]) -> ExitCode {
-    dz_driver::analyse_once();
+/// The line that says a build is over, but for `yes` or `no` after it: whether it has made the code.
+/// No text of a program's is on a line that begins so.
+const SAID: &str = "\u{1}dz dev built ";
+
+/// A build for each line of standard input, until there are no more (T-1596).
+fn build_when_asked(args: &[String]) -> ExitCode {
+    dz_driver::analyse_again();
+    for line in std::io::stdin().lines() {
+        if line.is_err() {
+            break;
+        }
+        let said = std::cell::Cell::new(false);
+        let ready = || {
+            if !said.replace(true) {
+                eprintln!("{SAID}yes");
+            }
+        };
+        if build_code(args, Some(&ready)) == ExitCode::SUCCESS {
+            ready();
+        } else if !said.get() {
+            eprintln!("{SAID}no");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// One build of what `dz dev` runs: what is wrong on standard error, and nothing else to say.
+fn build_code(args: &[String], ready: Option<&dyn Fn()>) -> ExitCode {
     let mut given = vec!["build".to_owned()];
     given.extend(args.iter().cloned());
     let mut b = match crate::build_args(&given) {
@@ -50,38 +83,79 @@ fn build_code(args: &[String]) -> ExitCode {
         Err(code) => return code,
     };
     b.options.hot = true;
-    let c_dir = folder(&b.path).join("c");
-    let _held = crate::native::TreeLock::of_build(&c_dir);
-    let everything = dz_driver::Everything;
-    let analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
-        &b.path,
-        &b.options,
-        b.compilers(),
-        &everything,
-    ));
-    if !analysis.diags.is_empty() {
-        dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
+    // What it says it built, on standard output, nobody reads.
+    crate::cbuild::cmd(crate::cbuild::CArgs {
+        entry: &b.path,
+        options: &b.options,
+        compilers: b.compilers(),
+        run: false,
+        line_directives: b.line_directives,
+        timings: b.timings,
+        emit_only: false,
+        program_args: &[],
+        ready,
+    })
+}
+
+/// The process that makes `dz dev`'s builds.
+struct Compiler {
+    process: Child,
+    says: BufReader<ChildStderr>,
+    /// The `dz` it is, by size and time: another put in its place makes the next build.
+    of: Option<(u64, SystemTime)>,
+}
+
+/// The `dz` there is now.
+fn this_dz() -> Option<(u64, SystemTime)> {
+    let meta = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
+    Some((meta.len(), meta.modified().ok()?))
+}
+
+impl Compiler {
+    /// One that builds what `args` say.
+    fn start(args: &[String]) -> std::io::Result<Compiler> {
+        let of = this_dz();
+        let mut c = std::process::Command::new(std::env::current_exe()?);
+        c.args(["dev", "--builds"]).args(args);
+        let mut process =
+            c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+        let says = BufReader::new(process.stderr.take().expect("it is piped"));
+        Ok(Compiler { process, says, of })
     }
-    if analysis.diags.has_errors() {
-        return crate::failure(&analysis.diags);
+
+    /// Builds what is there now: whether it did, and what was said. `None` if it has ended before it
+    /// was asked.
+    fn build(&mut self) -> Option<(bool, String)> {
+        let asks = self.process.stdin.as_mut()?;
+        asks.write_all(b"build\n").and_then(|()| asks.flush()).ok()?;
+        let (mut said, mut line) = (Vec::new(), Vec::new());
+        loop {
+            line.clear();
+            if !matches!(self.says.read_until(b'\n', &mut line), Ok(1..)) {
+                break;
+            }
+            // What a build prints may end in no newline.
+            let at = line.windows(SAID.len()).position(|w| w == SAID.as_bytes());
+            said.extend_from_slice(&line[..at.unwrap_or(line.len())]);
+            if let Some(at) = at {
+                let good = line[at + SAID.len()..].starts_with(b"yes");
+                return Some((good, String::from_utf8_lossy(&said).trim_end().to_owned()));
+            }
+        }
+        // It has crashed, and what it said of that is all there is to say.
+        let status = self.process.wait().ok()?;
+        let said = String::from_utf8_lossy(&said).trim_end().to_owned();
+        let how = format!("error: the build ended with {status}");
+        Some((false, if said.is_empty() { how } else { format!("{said}\n{how}") }))
     }
-    let mut timings = analysis.timings.clone();
-    let built = crate::cbuild::build(
-        &analysis,
-        &c_dir,
-        dz_c::Mode::Program,
-        crate::cbuild::optimize_of(&analysis),
-        b.compilers(),
-        b.line_directives,
-        None,
-        &mut timings,
-    );
-    if b.timings {
-        crate::print_timings(&timings);
-    }
-    match built {
-        Ok(_) => ExitCode::SUCCESS,
-        Err(code) => code,
+}
+
+impl Drop for Compiler {
+    /// It ends once there is nothing more to read, and what it still writes is only for a next build.
+    fn drop(&mut self) {
+        drop(self.process.stdin.take());
+        let _ = self.process.kill();
+        let _ = self.process.wait();
     }
 }
 
@@ -174,6 +248,7 @@ struct Session {
     dir: PathBuf,
     /// What a build is given: the project and the flags.
     build: Vec<String>,
+    compiler: Option<Compiler>,
     program_args: Vec<String>,
     child: Option<Child>,
     /// How many libraries have been given out, each under a name of its own.
@@ -216,6 +291,7 @@ fn serve(args: &[String]) -> ExitCode {
         dir: dir.canonicalize().map(plain).unwrap_or(dir),
         root: root.clone(),
         build: flags,
+        compiler: None,
         program_args: b.program_args.clone(),
         child: None,
         given: 0,
@@ -399,20 +475,22 @@ impl Session {
     }
 
     /// Builds what is there now: the error, if it does not build.
-    fn build(&self) -> Result<String, String> {
-        let dz = std::env::current_exe().map_err(|e| e.to_string())?;
-        let mut c = std::process::Command::new(dz);
-        c.args(["dev", "--build"]).args(&self.build).stdin(Stdio::null());
-        let out = c.output().map_err(|e| format!("error: cannot build: {e}"))?;
-        let said = String::from_utf8_lossy(&out.stderr).trim_end().to_owned();
-        if out.status.success() {
-            return Ok(said);
+    fn build(&mut self) -> Result<String, String> {
+        // One that something else ended has not been asked, so another is.
+        for _ in 0..2 {
+            let mut compiler = match self.compiler.take().filter(|c| c.of == this_dz()) {
+                Some(c) => c,
+                None => {
+                    Compiler::start(&self.build).map_err(|e| format!("error: cannot build: {e}"))?
+                }
+            };
+            if let Some((good, said)) = compiler.build() {
+                // One that has crashed cannot be asked again, which the next build finds.
+                self.compiler = Some(compiler);
+                return if good { Ok(said) } else { Err(said) };
+            }
         }
-        Err(if said.is_empty() {
-            format!("error: the build ended with {}", out.status)
-        } else {
-            said
-        })
+        Err("error: the build cannot be asked for".to_owned())
     }
 
     /// Builds, and puts the new code in the running program, or starts it if it is not running.

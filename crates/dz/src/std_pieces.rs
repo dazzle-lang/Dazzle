@@ -47,9 +47,9 @@ pub struct StdPieces {
 
 impl StdPieces {
     /// For a build into `c_dir`.
-    pub fn new(c_dir: &Path, line_directives: bool, profile: bool) -> StdPieces {
+    pub fn new(c_dir: &Path, line_directives: bool, profile: bool, hot: bool) -> StdPieces {
         let built_by = format!(
-            "{FORMAT}\ndz {}\nline-directives {line_directives}\nprofile {profile}\n",
+            "{FORMAT}\ndz {}\nline-directives {line_directives}\nprofile {profile}\nhot {hot}\n",
             crate::fresh::identity()
         );
         StdPieces {
@@ -95,6 +95,11 @@ impl StdPieces {
 
     pub fn facts(&self) -> Option<u64> {
         self.facts.get()
+    }
+
+    /// The same, looked at and left where they are.
+    pub fn look<T>(&self, at: impl FnOnce(&dz_c::Pieces) -> T) -> Option<T> {
+        self.pieces.borrow().as_ref().map(at)
     }
 
     /// The pieces found, to put the files together from.
