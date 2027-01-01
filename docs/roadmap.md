@@ -34,6 +34,7 @@ A program is no longer one `fn main()`: it is `on start`, which makes its state,
 |---|---|
 | A program is `on start` and `on tick`, with no `fn main`, and `dz dev` swaps its code between two ticks | T-1580 |
 | A library's events, such as a window's `frame` and `input` | T-1581, T-1587 |
+| The bindings, raylib's, SDL's, Dear ImGui's and the rest, for 0.7: their programs start at `on start` | T-1609 |
 | What a type does after its code changed, `impl Reload` | T-1582 |
 | A state whose fields changed is kept, matched by name | T-1583 |
 | The same for a type that a static holds or an `Rc` shares | T-1588 |
@@ -100,7 +101,6 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 
 ## After 0.7
 
-- **The bindings**, such as raylib's and SDL's, written as events, as soon as 0.7 is out. Those published now are for 0.6.
 - **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32, on the targets the web brings.
 - **Packages:** a command that lists newer releases of a dependency pinned by `version`.
 - **The editor:** the rest of the quick fixes.

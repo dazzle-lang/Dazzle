@@ -3,10 +3,10 @@
 # version again.
 
 git = [
-    { url = "https://github.com/dazzle-lang/imgui", version = "0.2.1", commit = "9cfc483c0900806bde987916b2a63a0ecb7c98cf" },
-    { url = "https://github.com/dazzle-lang/imgui-opengl3", version = "0.2.0", commit = "0ce77ce8c0b256c94ef06897f3e7ac07c700cb7c" },
-    { url = "https://github.com/dazzle-lang/imgui-sdl2", version = "0.2.0", commit = "39023911854c75a0ef56f9348ea8c64ece5b93f9" },
-    { url = "https://github.com/dazzle-lang/sdl2", version = "0.3.0", commit = "8b83cc334b3b7eefe9ce4eb34e2d20a00887999f" },
+    { url = "https://github.com/dazzle-lang/imgui", version = "0.3.0", commit = "9fce51e6cce9ac1239adcae6c4a2cff8c426987d" },
+    { url = "https://github.com/dazzle-lang/imgui-opengl3", version = "0.3.0", commit = "6982cbf88a96f868eeb6b71d827b81a57a0b4960" },
+    { url = "https://github.com/dazzle-lang/imgui-sdl2", version = "0.3.0", commit = "aeb7bebe3e053cf280604c14684b4348e39aedad" },
+    { url = "https://github.com/dazzle-lang/sdl2", version = "0.4.0", commit = "c23ec34f43095131f3a43d54962b8c49da6d244d" },
     { url = "https://github.com/libsdl-org/SDL", rev = "dcc72b43ba83cd19ac36131eefc125b256676b6d", commit = "dcc72b43ba83cd19ac36131eefc125b256676b6d" },
     { url = "https://github.com/ocornut/imgui", version = "1.93.1", commit = "1ddd7ee13d12cf2663ca175141e38398fab39711" },
 ]

@@ -92,7 +92,7 @@ name    = "mygame"
 sources = ["src/**/*.dz"]
 
 [dependencies]
-rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.5.1" }
+rl  = { git = "https://github.com/dazzle-lang/raylib", version = "0.6.0" }
 std = { open = true }
 
 [build]

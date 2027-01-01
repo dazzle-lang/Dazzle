@@ -562,7 +562,7 @@ milestones' open tasks come after.
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 - **[T-1643](tasks/T-1643-each-part-that-parallel-for-into.md)** Each part that parallel for into gathers in a region of its own, handed over whole · feature, memory
 
-## none — not scheduled (34 open)
+## none — not scheduled (33 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -583,7 +583,6 @@ milestones' open tasks come after.
 - **[T-0778](tasks/T-0778-what-checker-decides-by-itself-written.md)** What the checker decides by itself is written in the typed tree: an array taken as a slice, and one way to walk it · feature, checker
 - **[T-0868](tasks/T-0868-release-workflow-trusts-more-than-it.md)** The release workflow trusts more than it needs to · feature, packaging
 - **[T-1066](tasks/T-1066-lowering-as-data-where-text.md)** The lowering as data where it is C text · feature, codegen
-- **[T-1609](tasks/T-1609-bindings-start-at-on-start-not.md)** The bindings start at on start, not fn main · feature, interop
 - **[T-1615](tasks/T-1615-benchmarks-record-run-on-linux-machine.md)** Benchmarks: record a run on the Linux machine, with debug builds by Cranelift · feature, tooling
 - **[T-1622](tasks/T-1622-needless-second-error-dz0415-where-closure.md)** A needless second error, DZ0415, where a closure reads the list its slice sorts · bug, ownership
 - **[T-1623](tasks/T-1623-pattern-over-pack-cannot-call-method.md)** A pattern over a pack cannot call a method that kills · bug, ownership
