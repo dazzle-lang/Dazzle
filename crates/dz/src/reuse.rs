@@ -1144,6 +1144,11 @@ impl Interface<'_> {
             None => self.bytes.extend_from_slice(format!("{span:?}").as_bytes()),
         }
         self.bytes.push(0);
+        self.at(span, at);
+    }
+
+    /// Where `span` is, as `at` says, and nothing of its text.
+    fn at(&mut self, span: dz_span::Span, at: At) {
         let lines = match at {
             At::Nowhere => return,
             At::Here => &mut self.lines,
@@ -1165,7 +1170,14 @@ impl Interface<'_> {
                 self.signature(item.span, f)
             }
             ItemKind::Struct(s) if s.generics.is_empty() => self.members(item.span, &s.members),
-            ItemKind::Union(u) if u.generics.is_empty() => self.members(item.span, &u.methods),
+            ItemKind::Union(u) if u.generics.is_empty() => {
+                self.members(item.span, &u.methods);
+                // A default written for a payload is a function too; what its type starts as is none.
+                let fields = u.variants.iter().flat_map(|v| &v.fields);
+                for field in fields.filter(|f| f.default.is_some()) {
+                    self.at(field.span, At::Copied);
+                }
+            }
             ItemKind::Impl(i) if i.generics.is_empty() => self.members(item.span, &i.items),
             ItemKind::Enum(_) | ItemKind::Static(_) => self.whole(item.span, At::Nowhere),
             // Its value is a function in the C of whatever module uses it (T-1554).
@@ -1192,6 +1204,21 @@ impl Interface<'_> {
         self.whole(dz_span::Span::new(outer.start as usize, body.span.start as usize), at);
     }
 
+    /// What a field starts as is made for whatever builds its struct, by a function with the field's
+    /// line: its default, or what its type starts as, which is no function for a type of the
+    /// language's own (T-1648).
+    fn made_at(&self, field: &dz_ast::Field) -> At {
+        let span = field.ty.span;
+        let ty = self.file.text().get(span.start as usize..span.end as usize).unwrap_or_default();
+        let own = dz_resolve::BUILTIN_TYPES.contains(&ty) && ty.starts_with(char::is_lowercase);
+        let plain = own || ty.starts_with(['&', '^']);
+        if field.default.is_none() && plain {
+            At::Nowhere
+        } else {
+            At::Copied
+        }
+    }
+
     /// A struct, union or implementation that is not generic: what is around its members,
     /// and each member.
     fn members(&mut self, outer: dz_span::Span, members: &[dz_ast::Member]) {
@@ -1213,11 +1240,7 @@ impl Interface<'_> {
                 MemberKind::Fn(f) | MemberKind::Ctor(f) if f.generics.is_empty() => {
                     self.signature(m.span, f)
                 }
-                // A field's default is computed for whatever builds the struct.
-                MemberKind::Field(field) => {
-                    let at = if field.default.is_some() { At::Copied } else { At::Nowhere };
-                    self.whole(m.span, at)
-                }
+                MemberKind::Field(field) => self.whole(m.span, self.made_at(field)),
                 // A generic method, instantiated where it is called, and a constant.
                 MemberKind::Fn(_) | MemberKind::Ctor(_) | MemberKind::Const(_) => {
                     self.whole(m.span, At::Copied)

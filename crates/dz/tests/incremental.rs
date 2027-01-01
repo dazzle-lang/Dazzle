@@ -635,6 +635,33 @@ const SCENARIOS: &[Scenario] = &[
         edit: &[Replace("src/main.dz", "Bus{ n: 3 }", "Bus{ n: 5 }")],
         ..ONE_EDIT
     },
+    // A line added above a library's struct whose field has no default written, and above its union whose
+    // payload has one: each is made in the program's C, by a function with the field's line (T-1648).
+    Scenario {
+        name: "line_above_a_library_struct",
+        project: Run("kept_instances"),
+        setup: &[],
+        edit: &[Replace("items/src/items.dz", "pub struct Held", "\npub struct Held")],
+        ..ONE_EDIT
+    },
+    Scenario {
+        name: "line_above_a_library_union",
+        project: Run("kept_instances"),
+        setup: &[
+            Replace(
+                "items/src/items.dz",
+                "pub pair: Pair<i32> }",
+                "pub pair: Pair<i32> }\npub fn some_items() -> Deque<u16> { return Deque<u16>() }\npub union Load { Nothing {} Some { items: Deque<u16> = some_items() } }",
+            ),
+            Replace(
+                "src/main.dz",
+                "    let held: Held\n",
+                "    let held: Held\n    let load: Load = .Some{}\n    switch load {\n        case Some(&s) { println!(\"{}\", s.items.len()) }\n        case Nothing {}\n    }\n",
+            ),
+        ],
+        edit: &[Replace("items/src/items.dz", "pub union Load", "\npub union Load")],
+        ..ONE_EDIT
+    },
     // The first `parallel` that reaches an `Rc<Texture>` makes its counts atomic, in `std` and
     // in every module with an instance of one (spec §22.4), though no module's own code
     // changed but the one the block is in.

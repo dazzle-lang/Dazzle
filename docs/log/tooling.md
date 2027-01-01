@@ -5393,3 +5393,8 @@ went on functions that nothing had changed. Each of the reasons ends in the same
 time, and no test looked at that. One counts the functions now, and a binding is what it is made of.
 
 `std` was instantiated in each build because its instances were once looked for there alone. Since T-1141 an instance is asked for where it is used.
+
+## The line of what a field starts as (T-1648; 2027-01-01)
+
+The random edits found a build in place that differed from one from nothing by one line number, in the debug information. A field with no default
+written still has a function that makes it where its type needs one, and the function has the field's line.
