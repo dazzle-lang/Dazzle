@@ -299,7 +299,10 @@ impl Analysis<'_> {
             None if regions.results[site] => {}
             None => self.refuse(&[site], Refusal::Unfollowed("outside its region's block"), span),
             Some(frame) => {
+                // What a pass makes in one of two regions used in turn is gone by the next but one.
+                let in_turn = regions.turns.iter().any(|t| t.fresh == site);
                 if self.loops.last().is_some_and(|l| frame < l.scope_depth)
+                    && !in_turn
                     && !self.kept_each_pass(call)
                     && !self.grown_each_pass(call, frame)
                     && !crate::placement::returned_at_once(self.body, self.res, call)
@@ -417,6 +420,51 @@ impl Analysis<'_> {
                 }
             }
         }
+    }
+
+    /// `target = value` where `target` is a local with two regions used in turn (T-0398): the new
+    /// value is in the one the old is not in, and the old one's is emptied. So nothing but the
+    /// local may hold a value of either: what it held itself is dropped here, and a value made
+    /// for it since it was last assigned would be in the region the next assignment empties.
+    /// Gives `value` as the local holds it from here on.
+    pub(super) fn turned(
+        &mut self,
+        target: ExprId,
+        op: hir::AssignOp,
+        mut value: Value,
+        span: Span,
+    ) -> Value {
+        let Some(regions) = &self.regions else { return value };
+        let hir::ExprKind::Local(local) = self.body.expr(target).kind else { return value };
+        if op != hir::AssignOp::Assign || !regions.turns.iter().any(|t| t.local == local) {
+            return value;
+        }
+        let turns = || regions.turns.iter().filter(|t| t.local == local);
+        let mut found: Vec<usize> = Vec::new();
+        for (l, v) in &self.state {
+            if *l != local {
+                let held = v.all_owned();
+                found.extend(
+                    held.into_iter().filter(|s| turns().any(|t| t.fresh == *s || t.held == *s)),
+                );
+            }
+        }
+        for v in &self.held {
+            let held = v.all_owned();
+            found.extend(
+                held.into_iter().filter(|s| turns().any(|t| t.fresh == *s || t.held == *s)),
+            );
+        }
+        // A part of the old value kept in the new one: `list = Node{ next: list.next }`.
+        found.extend(value.all_owned().into_iter().filter(|s| turns().any(|t| t.held == *s)));
+        let now: Vec<(usize, usize)> = turns().map(|t| (t.fresh, t.held)).collect();
+        self.refuse(&found, Refusal::Replaced(local), span);
+        value.rename_owned(&now);
+        let held = value.all_owned();
+        if let Some(regions) = &mut self.regions {
+            regions.stored.extend(held.into_iter().map(|s| (local, s)));
+        }
+        value
     }
 
     /// What a call's clauses do with the regions of what it is lent (D-0097, T-0200 stage 4).

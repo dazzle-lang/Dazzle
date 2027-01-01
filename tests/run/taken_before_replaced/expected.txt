@@ -1,0 +1,81 @@
+by_function a name long enough for the heap 2
+by_function a name long enough for the heap 202
+by_function a name long enough for the heap 302
+by_function a name long enough for the heap 402
+by_method a name long enough for the heap 2
+by_method a name long enough for the heap 202
+by_method a name long enough for the heap 302
+by_method a name long enough for the heap 402
+by_take a name long enough for the heap 0 a name long enough for the heap 1
+by_take a name long enough for the heap 2 a name long enough for the heap 201
+by_take a name long enough for the heap 3 a name long enough for the heap 301
+by_take a name long enough for the heap 4 a name long enough for the heap 401
+by_optional a name long enough for the heap 7
+by_optional a name long enough for the heap 9
+by_optional a name long enough for the heap 10
+by_optional a name long enough for the heap 11
+into_a_list a name long enough for the heap 2 a name long enough for the heap 1
+into_a_list a name long enough for the heap 202 a name long enough for the heap 201
+into_a_list a name long enough for the heap 302 a name long enough for the heap 301
+into_a_list a name long enough for the heap 402 a name long enough for the heap 401
+into_a_holder a name long enough for the heap 0 a name long enough for the heap 2
+into_a_holder a name long enough for the heap 2 a name long enough for the heap 202
+into_a_holder a name long enough for the heap 3 a name long enough for the heap 302
+into_a_holder a name long enough for the heap 4 a name long enough for the heap 402
+into_a_box a name long enough for the heap 0
+into_a_box a name long enough for the heap 2
+into_a_box a name long enough for the heap 3
+into_a_box a name long enough for the heap 4
+into_an_optional a name long enough for the heap 0
+into_an_optional a name long enough for the heap 2
+into_an_optional a name long enough for the heap 3
+into_an_optional a name long enough for the heap 4
+into_a_tuple a name long enough for the heap 0
+into_a_tuple a name long enough for the heap 2
+into_a_tuple a name long enough for the heap 3
+into_a_tuple a name long enough for the heap 4
+two_in_turn a name long enough for the heap 100 a name long enough for the heap 0
+two_in_turn a name long enough for the heap 2 a name long enough for the heap 100
+two_in_turn a name long enough for the heap 100 a name long enough for the heap 2
+two_in_turn a name long enough for the heap 4 a name long enough for the heap 100
+two_in_turn a name long enough for the heap 100 a name long enough for the heap 4
+two_in_turn a name long enough for the heap 6 a name long enough for the heap 100
+two_in_turn a name long enough for the heap 100 a name long enough for the heap 6
+shapes a name long enough for the heap 0
+shapes a name long enough for the heap 201
+shapes a name long enough for the heap 3
+shapes a name long enough for the heap 401
+shapes a name long enough for the heap 501
+shapes a name long enough for the heap 6
+shapes a name long enough for the heap 701
+as_an_operand a name long enough for the heap 2 a name long enough for the heap 2
+as_an_operand a name long enough for the heap 202 a name long enough for the heap 3
+as_an_operand a name long enough for the heap 302 a name long enough for the heap 4
+as_an_operand a name long enough for the heap 402 a name long enough for the heap 5
+by_moved_closure a name long enough for the heap 2
+by_moved_closure a name long enough for the heap 202
+by_moved_closure a name long enough for the heap 302
+by_moved_closure a name long enough for the heap 402
+two_names a name long enough for the heap 1 a name long enough for the heap 1
+two_names a name long enough for the heap 1 a name long enough for the heap 2
+two_names a name long enough for the heap 3 a name long enough for the heap 2
+two_names a name long enough for the heap 3 a name long enough for the heap 4
+two_names a name long enough for the heap 5 a name long enough for the heap 4
+grown_from_part a name long enough for the heap 1 a name long enough for the heap 2
+grown_from_part a name long enough for the heap 2 a name long enough for the heap 5
+grown_from_part a name long enough for the heap 3 a name long enough for the heap 10
+grown_from_part a name long enough for the heap 4 a name long enough for the heap 15
+grown_from_part a name long enough for the heap 5 a name long enough for the heap 20
+out_of_the_loop a name long enough for the heap 402 a name long enough for the heap 10
+while_read a name long enough for the heap 1
+while_read a name long enough for the heap 4
+while_read a name long enough for the heap 3
+while_read a name long enough for the heap 8
+while_read a name long enough for the heap 5
+while_read a name long enough for the heap 12
+early a name long enough for the heap 3 a name long enough for the heap 802
+part_of_it a name long enough for the heap 301 a name long enough for the heap 401
+part_of_it a name long enough for the heap 302 a name long enough for the heap 402
+part_of_it a name long enough for the heap 303 a name long enough for the heap 403
+part_of_it a name long enough for the heap 304 a name long enough for the heap 404
+part_of_it a name long enough for the heap 304

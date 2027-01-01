@@ -893,6 +893,10 @@ fn cmd_placements(
                         v["placement"] = "region".into();
                         v["scope"] = scope.as_str().into();
                     }
+                    dz_flow::placement::Decision::Turn { name, .. } => {
+                        v["placement"] = "turn".into();
+                        v["local"] = name.as_str().into();
+                    }
                     dz_flow::placement::Decision::Shared { scope, .. } => {
                         v["placement"] = "shared".into();
                         v["scope"] = scope.as_str().into();
@@ -956,7 +960,10 @@ fn cmd_placements(
     }
     let regions = sites
         .iter()
-        .filter(|(_, s)| matches!(s.decision, dz_flow::placement::Decision::Region { .. }))
+        .filter(|(_, s)| {
+            use dz_flow::placement::Decision;
+            matches!(s.decision, Decision::Region { .. } | Decision::Turn { .. })
+        })
         .count();
     // A lent container's home is the caller's: a region or the heap, known only at run
     // time, so it is counted on its own (D-0097).

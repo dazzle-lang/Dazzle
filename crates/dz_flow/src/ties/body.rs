@@ -723,6 +723,18 @@ impl Value {
         all
     }
 
+    /// Each region named first in `now` is the one named second from here on, in its parts too.
+    fn rename_owned(&mut self, now: &[(usize, usize)]) {
+        for site in &mut self.owned {
+            if let Some((_, to)) = now.iter().find(|(from, _)| from == site) {
+                *site = *to;
+            }
+        }
+        for part in &mut self.parts {
+            part.rename_owned(now);
+        }
+    }
+
     /// The value with no region in it, parts included: a copy (see [`Analysis::passed`]).
     fn without_owned(mut self) -> Value {
         self.owned.clear();
@@ -745,6 +757,9 @@ pub(crate) enum Refusal {
     Outlives(BlockId),
     /// Made on every pass of a loop the region outlives.
     EveryPass,
+    /// Something but this local holds a value of its two regions used in turn as the local is
+    /// assigned, which empties one of them (T-0398).
+    Replaced(LocalId),
     /// Used where the walk does not follow it.
     Unfollowed(&'static str),
 }
@@ -798,6 +813,10 @@ struct Regions {
     /// it may be made on every pass of a loop, but it may not be assigned anywhere: the
     /// arena is reset when the container is cleared.
     arena_of: Vec<Option<LocalId>>,
+    /// The sites in two regions a local uses in turn (T-0398), each as it is twice here: a value
+    /// made since the local was last assigned is in the first, `fresh`, and what the local holds
+    /// is in the second, `held`, which the next assignment to it empties.
+    turns: Vec<InTurn>,
     /// The local containers lent to a call whose `sends` hands something to them: the
     /// callee may build into the container's own region (D-0097), so what is taken back out
     /// of it may be in that region too.
@@ -812,6 +831,14 @@ struct Regions {
     /// ([`Regions::stored`]), where any other value's parts are where it is: a function that
     /// returned a list built its elements in the list's region too (T-0784).
     empty: HashSet<usize>,
+}
+
+/// One site in the two regions of `local` ([`Regions::turns`]), by its two places in
+/// [`Regions::sites`].
+struct InTurn {
+    local: LocalId,
+    fresh: usize,
+    held: usize,
 }
 
 /// The facts [`analyse_homes`] adds to the walk (D-0097, T-0200): which input's home each
@@ -1369,6 +1396,10 @@ fn homes_of(body: &Body, table: &TypeTable, res: &Resolution) -> Homes {
 /// which outlives the body but which the body may not return, store or pass on. Their
 /// refusals follow the sites'. A by-value argument to a parameter of another function
 /// that `staying` says stays in the call is not refused: it is gone when the call returns.
+///
+/// Each of `in_turn` is a site in the two regions a local uses in turn (T-0398), with the local and
+/// the block that declares both: a region of that block, and the local's alone by the time the
+/// local is assigned ([`Analysis::turned`]). Their refusals come last.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn analyse_regions(
     body: &Body,
@@ -1378,13 +1409,17 @@ pub(crate) fn analyse_regions(
     homes: &[(ExprId, LocalId)],
     arenas: &[(ExprId, LocalId)],
     params: &[LocalId],
+    in_turn: &[(ExprId, LocalId, BlockId)],
     staying: &Staying,
 ) -> Vec<Option<RegionRefusal>> {
     let mut regions = Regions {
         sites: sites.iter().map(|(call, block, _)| (*call, *block)).collect(),
         results: sites.iter().map(|(_, _, result)| *result).collect(),
         by_call: sites.iter().enumerate().map(|(i, (call, _, _))| (*call, i)).collect(),
-        refused: vec![None; sites.len() + homes.len() + arenas.len() + params.len()],
+        refused: vec![
+            None;
+            sites.len() + homes.len() + arenas.len() + params.len() + 2 * in_turn.len()
+        ],
         params: vec![false; sites.len()],
         home_input: vec![None; sites.len()],
         arena_of: vec![None; sites.len()],
@@ -1439,6 +1474,25 @@ pub(crate) fn analyse_regions(
         regions.home_input.push(None);
         regions.arena_of.push(None);
     }
+    let first_turn = regions.sites.len();
+    for held in [false, true] {
+        for (i, (call, local, block)) in in_turn.iter().enumerate() {
+            let site = regions.sites.len();
+            if held {
+                regions.turns.push(InTurn { local: *local, fresh: first_turn + i, held: site });
+            } else {
+                regions.by_call.insert(*call, site);
+            }
+            if made_empty(body, res, *call) {
+                regions.empty.insert(site);
+            }
+            regions.sites.push((*call, *block));
+            regions.results.push(false);
+            regions.params.push(false);
+            regions.home_input.push(None);
+            regions.arena_of.push(None);
+        }
+    }
     let Some(mut regions) = analyse(body, table, res, Some(regions), None, Some(staying)).1 else {
         return Vec::new();
     };
@@ -1458,7 +1512,16 @@ pub(crate) fn analyse_regions(
             slot.get_or_insert(RegionRefusal { why, at });
         }
     }
-    for (i, (site, _, _)) in sites.iter().enumerate() {
+    // What is said of a value the local holds is said of the site.
+    for turn in &regions.turns {
+        if regions.refused[turn.fresh].is_none() {
+            regions.refused[turn.fresh] = regions.refused[turn.held].take();
+        }
+    }
+    regions.refused.truncate(first_turn + in_turn.len());
+    let placed = sites.iter().enumerate().map(|(i, (site, _, _))| (i, site));
+    let turned = in_turn.iter().enumerate().map(|(i, (site, _, _))| (first_turn + i, site));
+    for (i, site) in placed.chain(turned) {
         let copy = !matches!(
             body.expr(*site).kind,
             hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. } | hir::ExprKind::Defaults

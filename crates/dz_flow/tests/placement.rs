@@ -267,14 +267,15 @@ const PLACED: &[(&str, &[&str])] = &[
     ),
     ("nested", &["Path: region: an `if` in `nested`", "HashSet<i32>: region: a block in `nested`"]),
     ("give", &["List<i32>: region: `give`"]),
+    (
+        "looped",
+        &["String: region: `looped`", "String::from: region: one of two used in turn by `s`"],
+    ),
     ("outer", &["List<i32>: region: `outer`", "List<i32>: region: `outer`"]),
 ];
 
 /// The wrong placements: the function, its site's index, and the proposer's reason.
-const WRONG: &[(&str, usize, &str)] = &[
-    ("keep", 0, "List<i32>: heap: stored in `store.saved`"),
-    ("looped", 1, "String::from: heap: assigned to `s` on every pass of a loop"),
-];
+const WRONG: &[(&str, usize, &str)] = &[("keep", 0, "List<i32>: heap: stored in `store.saved`")];
 
 /// Heap by a fixed rule, whatever is proposed.
 const FIXED: &[(&str, &str)] = &[("counted", "Rc<i32>: heap: a `Weak` can outlive the scope")];
@@ -445,8 +446,9 @@ fn the_region_check_alone_refuses_every_wrong_placement() {
     }
     // `rounds`' pushed string, and `outer`'s inner list, are right where the proposer puts
     // them, the region of the local that keeps them, and wrong where everything is
-    // proposed, their own block's: they are in `checked` above.
-    for (f, expected) in PLACED.iter().filter(|(f, _)| *f != "rounds" && *f != "outer") {
+    // proposed, their own block's: they are in `checked` above. So is `looped`'s, whose two
+    // regions are never the block's own.
+    for (f, expected) in PLACED.iter().filter(|(f, _)| !["rounds", "outer", "looped"].contains(f)) {
         assert_eq!(decisions(&a, &p, f), *expected, "in `{f}`");
     }
     for (f, expected) in FIXED {
@@ -554,6 +556,8 @@ fn projects(dir: &Path) -> Vec<PathBuf> {
 /// values behind a `&mut` that a view struct keeps, and only the ties say whose that is (T-1321);
 /// `gathered_references` puts references there. `views_wrapped_by_a_generic` gives a function two
 /// references into one list, for a list that is in both, which the check takes to keep that list.
+/// `two_regions_in_turn` and `taken_before_replaced` are about who else holds a part of what a
+/// local held (T-0398).
 const CHECK_REFUSES: &[&str] = &[
     "taken_from_regions",
     "drop_ledger",
@@ -566,6 +570,8 @@ const CHECK_REFUSES: &[&str] = &[
     "views_wrapped_by_a_generic",
     "taken_from_temporary",
     "filled_and_given_back",
+    "two_regions_in_turn",
+    "taken_before_replaced",
 ];
 
 /// The one call elsewhere that the check refuses so: what it is handed goes in an `Rc`, whose
@@ -607,6 +613,12 @@ fn refuses_nothing_in_the_corpus() {
             let expected = CHECK_REFUSES.iter().any(|n| dir.ends_with(n)) && !prelude;
             for call in b.demoted().iter().filter(|_| !expected) {
                 let site = b.sites.iter().find(|s| s.call == *call).unwrap();
+                // Who else holds a part of what a local held is the check's alone to say
+                // (T-0398).
+                if matches!(&site.decision, Decision::Heap { why, .. } if why.ends_with("as it is replaced"))
+                {
+                    continue;
+                }
                 let file = a.map.get(b.file);
                 let at = file.location(site.span.start as usize);
                 let (within, kept) = KEPT_IN_AN_RC;

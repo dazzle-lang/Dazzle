@@ -42,6 +42,11 @@ the promise ends:
   Whether placement keeps that promise is a separate argument, and it is what `@home` and
   `sends` exist for, with one thing no clause says: that a function keeps what it is given
   where only the heap will do. That is read from the bodies of the whole program (T-0997).
+  A region may also be emptied before its scope ends, where it is one of two a local's values are in
+  in turn (T-0398): at `y = v`, the one `y`'s old value was in. What may be in either is two
+  facts for each value placed there, made since `y` was last assigned, and held by `y`; at the
+  assignment nothing but `y` and `v` may hold the first, and nothing but `y` the second, nor `v`, which could
+  have taken a part of it; then the first is the second (`Analysis::turned`). A value that fails goes to the heap.
 - **A5. A panic ends the program** (§9.8). No unwinding runs a `drop` at a point the analysis
   did not walk.
 - **A6. The checker implements these rules.** This document argues that the rules are
@@ -95,6 +100,7 @@ place `Q`:
 | a write of `Q` (assignment) | what the old value owned, and any payload whose variant may change; its plain inline bytes are rewritten in place. A C++ object with a destructor owns something, though no field shows it, and is another object after, so what refers to a part of it dies, and what refers to it whole does not (T-1147) |
 | reallocation inside a `std` body | whatever that body's clause names (A1) |
 | a region freed | the values placed in it, each already dropped (A4) |
+| one of two regions used in turn emptied, as its local is assigned (T-0398) | the local's old value, just dropped, which is all it may hold (A4) |
 
 **A kill ends a view** when the kill's place is the view's tie, or holds it (an ancestor),
 and the kill's reach covers it. A kill strictly inside the tie does not end the view

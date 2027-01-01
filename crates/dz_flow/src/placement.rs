@@ -1320,7 +1320,7 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
                         let locals: Vec<LocalId> =
                             params.iter().map(|i| body.params[i + offset]).collect();
                         let refused =
-                            analyse_regions(body, table, res, &[], &[], &[], &locals, &known);
+                            analyse_regions(body, table, res, &[], &[], &[], &locals, &[], &known);
                         let mut kept = refused.iter().map(Option::is_none);
                         params.retain(|_| kept.next().unwrap_or(false));
                     }
@@ -1598,6 +1598,14 @@ impl BodyPlacement {
                     Decision::Home { container: e, .. } | Decision::Arena { owner: e, .. } => {
                         *e = copies.expr_beside(call, *e)
                     }
+                    // A local declared in the loop is another in each copy, which the
+                    // call alone does not say: the heap, as before T-0398.
+                    Decision::Turn { block, name, .. } => {
+                        if copies.block_beside(call, *block) != *block {
+                            let why = format!("assigned to `{name}` on every pass of a loop");
+                            s.decision = Decision::Heap { why, at: None };
+                        }
+                    }
                     Decision::Result { .. } | Decision::Heap { .. } => {}
                 }
                 out.sites.push(s);
@@ -1620,6 +1628,7 @@ impl BodyPlacement {
                 | Decision::Home { .. }
                 | Decision::Arena { .. }
                 | Decision::Shared { .. }
+                | Decision::Turn { .. }
                 | Decision::Heap { .. } => None,
             })
             .collect();
@@ -1643,14 +1652,35 @@ impl BodyPlacement {
         blocks
     }
 
+    /// The locals with two regions used in turn (T-0398), each with the block that declares it
+    /// and them, each once, in id order.
+    pub fn turns(&self) -> Vec<(BlockId, LocalId)> {
+        let mut locals: Vec<(BlockId, LocalId)> = self
+            .sites
+            .iter()
+            .filter_map(|s| match s.decision {
+                Decision::Turn { block, local, .. } => Some((block, local)),
+                _ => None,
+            })
+            .collect();
+        locals.sort_by_key(|(_, l)| l.0);
+        locals.dedup();
+        locals
+    }
+
     /// For a call placed in a region: where its placement is passed in the callee's
     /// parameters (not counting `self`), and the region's block.
     pub fn region_for(&self, call: ExprId) -> Option<(usize, BlockId)> {
         match self.placed(call)? {
             (arg, Placed::Region(block)) => Some((arg, block)),
-            (_, Placed::Result | Placed::Home(..) | Placed::Arena { .. } | Placed::Shared(_)) => {
-                None
-            }
+            (
+                _,
+                Placed::Result
+                | Placed::Home(..)
+                | Placed::Arena { .. }
+                | Placed::Shared(_)
+                | Placed::Turn(_),
+            ) => None,
         }
     }
 
@@ -1664,6 +1694,7 @@ impl BodyPlacement {
             Decision::Result { .. } => Some((s.arg, Placed::Result)),
             Decision::Home { container, via, .. } => Some((s.arg, Placed::Home(container, via))),
             Decision::Arena { owner, field, .. } => Some((s.arg, Placed::Arena { owner, field })),
+            Decision::Turn { local, .. } => Some((s.arg, Placed::Turn(local))),
             Decision::Heap { .. } => None,
         })
     }
@@ -1738,6 +1769,11 @@ pub enum Decision {
     /// region, but it is lent to another thread (spec §22.12), and a region is grown by its
     /// own thread only. Any thread may allocate in a shared region (T-0521, a prototype).
     Shared { block: BlockId, scope: String },
+    /// In the one of two regions that `local`'s value is not in (T-0398): the value is assigned to
+    /// the whole of `local` on a pass of a loop that `local` outlives, which drops the value
+    /// before it and empties the region that was in. `block` declares `local` and both regions,
+    /// and `name` names it for a reader.
+    Turn { block: BlockId, local: LocalId, name: String },
     /// On the heap, and why; `at` is the use that decided it, where there is one.
     Heap { why: String, at: Option<Span> },
 }
@@ -1753,6 +1789,9 @@ impl Decision {
             Decision::Home { name, .. } => format!("home: where `{name}` lives"),
             Decision::Arena { name, field_name, .. } => {
                 format!("arena: `{name}`'s for `{field_name}`, reset when it is cleared")
+            }
+            Decision::Turn { name, .. } => {
+                format!("region: one of two used in turn by `{name}`")
             }
             Decision::Shared { scope, .. } => {
                 format!("shared region: {scope}, lent to another thread")
@@ -1776,6 +1815,8 @@ pub enum Placed {
     Home(ExprId, Option<usize>),
     /// The arena the value `owner` keeps for its field `field`, by index (T-0120).
     Arena { owner: ExprId, field: usize },
+    /// The one of this local's two regions that its value is not in (T-0398).
+    Turn(LocalId),
 }
 
 /// Which proposals the region check is given.
@@ -1930,6 +1971,9 @@ enum Target {
     /// The arena the local `container`, the receiver `recv` of the call that stores the
     /// value, keeps for its field `field` (T-0120).
     Arena { container: LocalId, recv: ExprId, field: usize },
+    /// The one of this local's two regions that its value is not in (T-0398), both declared in
+    /// the local's block.
+    Turn(LocalId, BlockId),
 }
 
 /// What placing a body reads besides the body itself.
@@ -2095,7 +2139,7 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
         .filter_map(|(e, _, d)| match d {
             Ok(Target::Block(b)) => Some((*e, *b, false)),
             Ok(Target::Result) => Some((*e, body.root, true)),
-            Ok(Target::Home { .. } | Target::Arena { .. }) | Err(_) => None,
+            Ok(Target::Home { .. } | Target::Arena { .. } | Target::Turn(..)) | Err(_) => None,
         })
         .collect();
     // A home is the caller's, outside every region of the body: the check is told which
@@ -2116,16 +2160,27 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
             _ => None,
         })
         .collect();
-    let refusals = if proposals.is_empty() && homes.is_empty() && in_arenas.is_empty() {
+    // One of two regions used in turn is emptied as its local is assigned: the check lets
+    // nothing but the local hold the value by then (T-0398).
+    let in_turn: Vec<(ExprId, LocalId, BlockId)> = decided
+        .iter()
+        .filter_map(|(e, _, d)| match d {
+            Ok(Target::Turn(local, block)) => Some((*e, *local, *block)),
+            _ => None,
+        })
+        .collect();
+    let none = proposals.is_empty() && homes.is_empty() && in_arenas.is_empty();
+    let refusals = if none && in_turn.is_empty() {
         Vec::new()
     } else {
-        analyse_regions(body, table, res, &proposals, &homes, &in_arenas, &[], staying)
+        analyse_regions(body, table, res, &proposals, &homes, &in_arenas, &[], &in_turn, staying)
     };
     let refused: HashMap<ExprId, RegionRefusal> = proposals
         .iter()
         .map(|(e, _, _)| *e)
         .chain(homes.iter().map(|(e, _)| *e))
         .chain(in_arenas.iter().map(|(e, _)| *e))
+        .chain(in_turn.iter().map(|(e, _, _)| *e))
         .zip(refusals)
         .filter_map(|(e, r)| r.map(|r| (e, r)))
         .collect();
@@ -2145,6 +2200,9 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
                     }
                     Target::Block(block) => Decision::Region { block, scope: cx.scope(block) },
                     Target::Result => Decision::Result { function: cx.function() },
+                    Target::Turn(local, block) => {
+                        Decision::Turn { block, local, name: body.local(local).name.clone() }
+                    }
                     Target::Home { recv, via, .. } => {
                         Decision::Home { container: recv, via, name: cx.container_name(recv, via) }
                     }
@@ -2794,6 +2852,9 @@ impl<'a> Cx<'a> {
             },
             Refusal::Outlives(block) => format!("outlives {}", self.scope(*block)),
             Refusal::EveryPass => "made on every pass of a loop".to_owned(),
+            Refusal::Replaced(local) => {
+                format!("held by more than `{}` as it is replaced", self.body.local(*local).name)
+            }
             Refusal::Unfollowed(what) => (*what).to_owned(),
         }
     }

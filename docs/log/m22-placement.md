@@ -6,6 +6,17 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## Two regions used in turn (T-0398, r551; 2027-01-01)
+
+A local replaced whole on every pass of a loop was the last large kind of value the heap had only because a region ends too late. It has two
+regions now, and the one the old value was in is emptied as it is replaced. Three things were not as first thought:
+
+- One region for it was already bounded, since T-1546 uses freed blocks again, and was slower than the heap. What two of them buy is the emptying in one step, not memory.
+- They cannot be on the region stack. Two that are emptied in turn never both end, so the top only climbs.
+- The proposer's rules cannot say when it is safe, and did not need to: a part taken out of the old value may be anywhere by the time the local is replaced. The region check follows that already.
+  Each site is there twice, as what was built since the last assignment and as what the local holds, and an assignment renames the first to the second. So the check refuses what the proposer
+  places for this one reason, which the test that they agree now lets through.
+
 ## A literal's defaults run last (T-1236; 2026-12-25)
 
 A literal's values are now lowered as a call's arguments are where defaults follow (`args_before`), and its defaults as a call's

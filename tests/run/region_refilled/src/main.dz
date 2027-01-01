@@ -19,7 +19,7 @@ struct World {
     pub World() {}
 
     /// The text of turn `n`, whose length and letter are both from `n`.
-    fn text(n: usize) -> String {
+    pub fn text(n: usize) -> String {
         let letters = "abcdefghijklmnopqrstuvwxyz"
         let k = n % 26
         return String(letters.cut_bytes(k, k + 1)).repeat(20 + n * 7919 % 277)
@@ -174,6 +174,37 @@ fn refilled(name: &str, turns: usize, how: Turn, reuses: bool) {
     println!("{}: bounded {}, wrong {}", name, !reuses || grew < 3, world.wrong)
 }
 
+/// A value of its own that is replaced whole on every pass, by texts of many sizes and now and then
+/// a big one: it is built in two regions used in turn, which hold no more than two of them
+/// (docs/memory.md, section 13; T-0398).
+fn replaced(turns: usize, reuses: bool) {
+    let mut page = List<String>()
+    let mut wrong = 0
+    let mut before = 0
+    for n in 0..turns {
+        if n == 1000 {
+            before = native::committed_mib()
+        }
+        for k in 0..page.len() {
+            if page[k].as_str() != World::text(n - 1 + k).as_str() {
+                wrong += 1
+            }
+        }
+        let mut next = List<String>()
+        for k in 0..if n % 500 == 499 {
+            3000usize
+        } else {
+            n % 7
+        } {
+            next.push(World::text(n + k))
+        }
+        page = next
+    }
+    let grew = native::committed_mib() - before
+    eprintln!("replaced: grew {} MiB", grew)
+    println!("a value replaced: bounded {}, wrong {}", !reuses || grew < 3, wrong)
+}
+
 on start() {
     let reserved = native::reserved_mib()
     probe()
@@ -190,4 +221,5 @@ on start() {
     refilled("boxes, pairs and texts", turns, Turn::Mixed, reuses)
     refilled("lists that grow", turns / 2, Turn::Lists, reuses)
     refilled("lists kept once filled", turns, Turn::Whole, reuses)
+    replaced(turns / 2, reuses)
 }

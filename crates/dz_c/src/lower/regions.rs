@@ -85,6 +85,32 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// Declares the two regions the local `l` uses in turn (spec §14.6, T-0398): a `TurnArena`,
+    /// dropped after the local, as a region is.
+    pub(super) fn open_turn(&mut self, l: LocalId) {
+        let Some(ty) = self.g.turn_arena() else { return };
+        let c = self.g.c_ty(&ty);
+        let v = self.g.default_value(&ty);
+        let name = turn_name(l);
+        self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+        if let Some(glue) = self.g.drop_glue(&ty) {
+            self.scopes.last_mut().unwrap().drops.insert(0, (Expr::raw(name).addr(), glue));
+        }
+    }
+
+    /// After a whole value is assigned to `target` and the one before it dropped, where `target`
+    /// is a local with two regions used in turn: the old value's is emptied, and is the next's.
+    pub(super) fn turn(&mut self, target: ExprId) {
+        let ExprKind::Local(l) = self.body.expr(target).kind else { return };
+        if !self.turns.iter().any(|(_, t)| *t == l) {
+            return;
+        }
+        if let Some(f) = self.g.turn_method("turn") {
+            let arena = Expr::raw(turn_name(l)).addr();
+            self.push(Stmt::Expr(Expr::call(f, vec![arena])));
+        }
+    }
+
     /// Where a call placed anywhere but the heap has its placement, and where that is.
     pub(super) fn placed(&self, call: ExprId) -> Option<(usize, dz_flow::placement::Placed)> {
         self.placement.as_ref()?.placed(call)
@@ -131,6 +157,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let arena = Ty::Named { sym, args: Vec::new() };
                 let r = Ty::Ref { mutable: true, inner: std::sync::Arc::new(arena) };
                 let v = Expr::raw(shared_name(block)).addr();
+                let ty = self.g.allocator_ptr();
+                self.coerce(v, &r, &ty)
+            }
+            Some(Placed::Turn(l)) if self.turns.iter().any(|(_, t)| *t == l) => {
+                let arena = self.g.res.lookup(self.g.res.prelude, "ScopeArena");
+                let (Some(sym), Some(next)) = (arena, self.g.turn_method("next")) else {
+                    return self.heap_placement();
+                };
+                let arena = Ty::Named { sym, args: Vec::new() };
+                let r = Ty::Ref { mutable: true, inner: std::sync::Arc::new(arena) };
+                let v = Expr::call(next, vec![Expr::raw(turn_name(l)).addr()]);
                 let ty = self.g.allocator_ptr();
                 self.coerce(v, &r, &ty)
             }

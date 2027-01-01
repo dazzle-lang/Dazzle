@@ -2042,6 +2042,18 @@ impl<'a> Gen<'a> {
         Some(Ty::Ptr { mutable: true, inner: std::sync::Arc::new(Ty::plain(a)) })
     }
 
+    /// `TurnArena`, the two regions a local uses in turn (T-0398).
+    fn turn_arena(&self) -> Option<Ty> {
+        Some(Ty::plain(self.res.lookup(self.res.prelude, "TurnArena")?))
+    }
+
+    /// The C name of `TurnArena`'s method `name`.
+    fn turn_method(&mut self, name: &str) -> Option<String> {
+        let sym = self.res.lookup(self.res.prelude, "TurnArena")?;
+        let method = BodyOwner::Method { owner: sym, name: name.to_owned() };
+        self.member_name(sym, &[], &method, name)
+    }
+
     /// The runtime of owner arenas, written once: `dz_arena_get(slot, parent)`, which
     /// makes the arena the first time a value is placed in it, from the allocator its
     /// field's container keeps (where the owner lives); `dz_arena_reset`, as the field is

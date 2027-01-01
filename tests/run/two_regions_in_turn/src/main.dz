@@ -1,0 +1,395 @@
+// A local whose value is replaced whole on every pass of a loop has two regions, used in turn
+// (spec §14.6, T-0398): the new value is built in one while the old one is still in the other, which
+// is then emptied at once. So nothing but the local may hold what is in either as it is
+// assigned. The first functions are what that is for, and each after them takes some part of a
+// value somewhere else first, which must then outlive it. Each prints what it kept after enough was
+// built to write over memory freed too soon.
+
+struct Doc {
+    pub title: String
+    pub lines: List<String>
+}
+
+fn text(i: i32) -> String {
+    return format!("a name long enough for the heap {}", i)
+}
+
+fn lines(i: i32, n: i32) -> List<String> {
+    let mut xs = List<String>()
+    for k in 0..n {
+        xs.push(text(i * 100 + k))
+    }
+    return xs
+}
+
+fn doc(i: i32) -> Doc {
+    return Doc{ title: text(i), lines: lines(i, 3) }
+}
+
+fn churn() {
+    let mut junk = List<String>()
+    for i in 0..40 {
+        junk.push(format!("junk junk junk junk junk junk junk {}", i))
+    }
+    let mut page = doc(0)
+    for i in 0..6 {
+        page = doc(9000 + i)
+    }
+    assert(page.lines.len() == 3)
+}
+
+fn show(what: &str, d: &Doc) {
+    churn()
+    println!("{}: {}, {} lines, {}", what, d.title, d.lines.len(), d.lines[d.lines.len() - 1])
+}
+
+// --- what it is for ------------------------------------------------------------------------
+
+fn replaced() {
+    let mut page = doc(0)
+    let mut seen: usize = 0
+    for i in 1..20 {
+        seen += page.lines[0].byte_len()
+        page = doc(i)
+        page.lines.push(text(i + 1000))
+    }
+    println!("{}", seen)
+    show("replaced", &page)
+}
+
+// Each step of a cellular automaton: the next grid is filled on its own, then is the grid.
+fn stepped() {
+    let mut grid = List<List<i32>>()
+    for y in 0..8 {
+        let mut row = List<i32>()
+        for _ in 0..8 {
+            row.push(y)
+        }
+        grid.push(row)
+    }
+    for step in 0..9 {
+        let mut next = List<List<i32>>()
+        for y in 0..8 {
+            let mut row = List<i32>()
+            for x in 0..8 {
+                let left = if x > 0 {
+                    grid[y as usize][(x - 1) as usize]
+                } else {
+                    step
+                }
+                row.push((left + grid[y as usize][x as usize]) % 97)
+            }
+            next.push(row)
+        }
+        grid = next
+    }
+    churn()
+    println!("stepped: {} {}", grid[3][7], grid[7][0])
+}
+
+// Big enough for slots, and then small again.
+fn sizes() {
+    let mut xs = List<u64>()
+    let mut sum: u64 = 0
+    for pass in 0..12 {
+        let n = if pass % 5 == 2 {
+            200000
+        } else {
+            300
+        }
+        let mut next = List<u64>()
+        for i in 0..n {
+            next.push((i * (pass + 1)) as u64)
+        }
+        xs = next
+        sum += xs[xs.len() - 1] + xs.len() as u64
+    }
+    println!("sizes: {}", sum)
+}
+
+fn only_sometimes() {
+    let mut best = doc(0)
+    for i in 1..30 {
+        let found = doc(i * 7 % 31)
+        if found.title.byte_len() < best.title.byte_len() {
+            continue
+        }
+        if i % 4 == 0 {
+            best = found
+        }
+        if i == 25 {
+            break
+        }
+    }
+    show("only_sometimes", &best)
+}
+
+fn maybe() {
+    let mut last: Doc? = none
+    for i in 0..7 {
+        if i % 3 == 2 {
+            last = none
+        } else {
+            last = doc(i)
+        }
+    }
+    if let &d = last {
+        show("maybe", &d)
+    }
+}
+
+fn failing(i: i32) !-> Doc {
+    if i == 5 {
+        return error("no page {}, and a message long enough for the heap", i)
+    }
+    return doc(i)
+}
+
+fn until_it_fails() !-> i32 {
+    let mut page = doc(0)
+    let mut total = 0
+    for i in 0..9 {
+        page = failing(i) or { e ->
+            {
+                println!("{} after {}", e.message, page.title)
+                doc(50 + i)
+            }
+        }
+        total += page.lines.len() as i32
+    }
+    for i in 0..9 {
+        page = failing(i) or return
+        total += 1
+    }
+    return total + page.lines.len() as i32
+}
+
+fn grown(page: &mut Doc, i: i32) kills page.lines, page.title {
+    page.lines.push(text(i))
+    page.title = text(i + 1)
+}
+
+fn lent() {
+    let mut page = doc(0)
+    for i in 0..6 {
+        page = doc(i)
+        for k in 0..30 {
+            grown(&mut page, k)
+        }
+    }
+    show("lent", &page)
+}
+
+fn nested() {
+    let mut outer = doc(0)
+    for i in 0..4 {
+        let mut inner = doc(i)
+        for k in 0..4 {
+            if k % 2 == 1 {
+                outer = doc(i * 10 + k)
+            }
+            inner = doc(k)
+        }
+        assert(inner.lines.len() == 3)
+    }
+    show("nested", &outer)
+}
+
+// --- what something else holds -------------------------------------------------------------
+
+fn popped() {
+    let mut page = doc(0)
+    let mut kept = text(0)
+    for i in 1..6 {
+        let line = page.lines.pop() or text(1)
+        page = doc(i)
+        churn()
+        println!("popped: {}", line)
+        kept = line
+    }
+    churn()
+    println!("popped last: {} {}", kept, page.title)
+}
+
+fn part_of_the_old() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        page = Doc{ title: page.title, lines: lines(i, 2) }
+    }
+    show("part_of_the_old", &page)
+}
+
+fn two_parts(i: i32) -> (Doc, Doc) {
+    return (doc(i), doc(i + 1))
+}
+
+fn half_of_it() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let (one, other) = two_parts(i * 10)
+        page = one
+        page = doc(i)
+        show("half_of_it", &other)
+    }
+    show("half_of_it, the page", &page)
+}
+
+fn made_before() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let found = doc(i)
+        page = Doc{ title: text(99), lines: List<String>() }
+        page = doc(i + 50)
+        page = found
+        show("made_before", &page)
+    }
+}
+
+fn traded(a: &mut Doc, b: &mut Doc) kills a, b sends a to b, b to a {
+    let was = replace(a, doc(7))
+    a = replace(b, was)
+}
+
+fn swapped() {
+    let mut page = doc(0)
+    let mut other = doc(1)
+    for i in 2..6 {
+        page = doc(i)
+        traded(&mut page, &mut other)
+        page = doc(i + 10)
+        show("swapped", &other)
+    }
+    show("swapped, the page", &page)
+}
+
+fn taken() {
+    let mut page = doc(0)
+    let mut all = List<Doc>()
+    for i in 1..4 {
+        all.push(replace(&mut page, doc(i + 20)))
+        page = doc(i)
+    }
+    for &d in all {
+        show("taken", &d)
+    }
+    show("taken, the page", &page)
+}
+
+fn moved_through() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        page = more(page, i)
+    }
+    show("moved_through", &page)
+}
+
+fn more(d: Doc, i: i32) -> Doc in d@home {
+    let mut out = d
+    out.lines.push(text(i))
+    return out
+}
+
+fn across_passes() {
+    let mut page = doc(0)
+    let mut before = doc(100)
+    for i in 1..6 {
+        let now = doc(i)
+        if i == 3 {
+            before = now
+        } else {
+            page = now
+        }
+    }
+    show("across_passes", &before)
+    show("across_passes, the page", &page)
+}
+
+fn gone_on(n: i32) -> Doc {
+    let mut page = doc(0)
+    for i in 0..n {
+        page = doc(i)
+    }
+    return page
+}
+
+fn in_a_list(n: i32) -> List<Doc> {
+    let mut all = List<Doc>()
+    let mut page = doc(0)
+    for i in 0..n {
+        page = doc(i)
+        if i % 2 == 0 {
+            all.push(page.clone())
+        }
+    }
+    all.push(page)
+    return all
+}
+
+// --- drops ---------------------------------------------------------------------------------
+
+struct Loud {
+    pub name: String
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("end of {}", self.name)
+    }
+}
+
+fn loud() {
+    let mut l = Loud{ name: text(0) }
+    for i in 1..4 {
+        l = Loud{ name: text(i) }
+        println!("now {}", l.name)
+    }
+}
+
+// --- threads -------------------------------------------------------------------------------
+
+fn on_workers() {
+    let mut sums = List<usize>()
+    for _ in 0..6 {
+        sums.push(0)
+    }
+    parallel for &mut sum in sums {
+        let mut page = doc(0)
+        for i in 0..50 {
+            sum += page.lines[2].byte_len()
+            page = doc(i)
+        }
+    }
+    println!("on_workers: {} {}", sums[0], sums[5])
+}
+
+on start() {
+    replaced()
+    stepped()
+    sizes()
+    only_sometimes()
+    maybe()
+    let n = until_it_fails() or { e ->
+        {
+            println!("{}", e.message)
+            0
+        }
+    }
+    println!("{}", n)
+    lent()
+    nested()
+    popped()
+    part_of_the_old()
+    half_of_it()
+    made_before()
+    swapped()
+    taken()
+    moved_through()
+    across_passes()
+    show("gone_on", &gone_on(5))
+    for &d in in_a_list(5) {
+        show("in_a_list", &d)
+    }
+    loud()
+    on_workers()
+    replaced_within()
+}

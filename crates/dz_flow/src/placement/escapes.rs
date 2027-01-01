@@ -120,9 +120,37 @@ impl<'a> Cx<'a> {
         if self.loop_between(block, region) == Some(true)
             && crate::storing::grown_by(self.body, self.table, self.res, top) != Some(y)
         {
-            return Err((format!("moved to `{name}` on every pass of a loop"), None));
+            let turn = self.in_turn(y).filter(|_| region == at);
+            return turn
+                .ok_or_else(|| (format!("moved to `{name}` on every pass of a loop"), None));
         }
         Ok(Target::Block(region))
+    }
+
+    /// The two regions a local assigned whole on every pass of a loop has its values in, in turn
+    /// (spec §14.6, T-0398): each value is built in the one the last is not in, which is emptied
+    /// once the last is dropped. None where an assignment to the local is not one of this body's own
+    /// statements: in a formatting macro, which C++ had as a function of its own, or in a pass
+    /// of a `parallel for` the local is outside of, whose thread is not the local's.
+    pub(super) fn in_turn(&self, y: LocalId) -> Option<Target> {
+        let at = self.declared_in(y)?;
+        let pass = |b| self.pass_block(b).map(|(p, _)| p);
+        let own = (0..self.body.stmts.len() as u32).map(StmtId).all(|s| {
+            let hir::StmtKind::Assign { target, .. } = self.body.stmt(s).kind else { return true };
+            if !matches!(self.body.expr(target).kind, hir::ExprKind::Local(l) if l == y) {
+                return true;
+            }
+            let Some(&block) = self.stmt_block.get(&s) else { return false };
+            let mut b = block;
+            while b != at {
+                match self.blocks.get(&b) {
+                    Some((kind, Some(around), _)) if *kind != Kind::Lambda => b = *around,
+                    _ => return false,
+                }
+            }
+            pass(block) == pass(at)
+        });
+        own.then_some(Target::Turn(y, at))
     }
 
     pub(super) fn in_loop(&self, mut block: BlockId) -> bool {

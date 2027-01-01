@@ -43,7 +43,7 @@ T-0895, a leak the placement fuzzer found on the way; whether to release them is
 **What 0.5 moved to 0.6** was `docs/roadmap.md`'s parts until 0.6 was released:
 the profiler in the language (T-0442, T-0511 to T-0515), `#for` over a type's fields
 (T-0029, done), `As<T>` (T-0088, done), static and shared libraries (T-0083, done), two regions in turn
-(T-0398) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
+(T-0398, done) and a small optional's layout (T-0437); with the threads work still parked (T-0443,
 T-0444, T-0474), which the roadmap lists since the website's threads page shows its open
 rows. The user added what a release does for modules made for an older one (D-0196, T-0937 to
 T-0939) on 2026-12-23. Stable vtable ids (T-0587) wait for hot reload. Not in 0.6 unless the user says: the
@@ -559,7 +559,6 @@ milestones' open tasks come after.
 
 ## M22 — Placement finished (14 open)
 
-- **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
@@ -573,6 +572,7 @@ milestones' open tasks come after.
 - **[T-1394](tasks/T-1394-reference-checker-over-simple-instructions.md)** The reference checker over simple instructions · feature, flow
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
+- **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 
 ## none — not scheduled (21 open)
 

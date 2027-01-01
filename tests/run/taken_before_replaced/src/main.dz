@@ -1,0 +1,349 @@
+// A part taken out of a local, in every way there is, and the local then replaced twice in a
+// loop, which empties both of its regions (spec §14.6, T-0398): the part must outlive them. Each
+// prints what it took after enough was built to write over memory freed too soon.
+
+struct Doc {
+    pub title: String
+    pub lines: List<String>
+    pub inner: Box<Leaf>
+    pub extra: String? = none
+
+    pub fn last(&mut self) -> String in self@home kills self.lines {
+        return self.lines.pop() or String()
+    }
+}
+
+struct Leaf {
+    pub name: String
+}
+
+struct Holder {
+    pub doc: Doc
+}
+
+union Shape {
+    Empty {}
+    Named { name: String }
+    Many { names: List<String> }
+}
+
+fn text(i: i32) -> String {
+    return format!("a name long enough for the heap {}", i)
+}
+
+fn lines(i: i32, n: i32) -> List<String> {
+    let mut xs = List<String>()
+    for k in 0..n {
+        xs.push(text(i * 100 + k))
+    }
+    return xs
+}
+
+fn doc(i: i32) -> Doc {
+    return Doc{
+        title: text(i),
+        lines: lines(i, 3),
+        extra: text(i + 7),
+        inner: Box<Leaf>(Leaf{ name: text(i + 8) }),
+    }
+}
+
+fn shape(i: i32) -> Shape {
+    if i % 3 == 0 {
+        return Shape::Named{ name: text(i) }
+    }
+    return Shape::Many{ names: lines(i, 2) }
+}
+
+fn churn() {
+    let mut junk = List<String>()
+    for i in 0..40 {
+        junk.push(format!("junk junk junk junk junk junk junk {}", i))
+    }
+}
+
+fn last_line(d: &mut Doc) -> String in d@home kills d.lines {
+    return d.lines.pop() or String()
+}
+
+fn by_function() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let line = last_line(&mut page)
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        println!("by_function {}", line)
+    }
+}
+
+fn by_method() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let line = page.last()
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        println!("by_method {}", line)
+    }
+}
+
+fn by_take() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let title = take(&mut page.title)
+        let all = take(&mut page.lines)
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        println!("by_take {} {}", title, all[1])
+    }
+}
+
+fn by_optional() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let was = replace(&mut page.extra, none)
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        println!("by_optional {}", was or String())
+    }
+}
+
+fn into_a_list() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let mut kept = List<String>()
+        kept.push(page.lines.pop() or String())
+        kept.push(page.last())
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        println!("into_a_list {} {}", kept[0], kept[1])
+    }
+}
+
+fn into_a_holder() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let held = Holder{ doc: page }
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        println!("into_a_holder {} {}", held.doc.title, held.doc.lines[2])
+    }
+}
+
+fn into_a_box() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let held = Box<Doc>(page)
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        if let &h = held {
+            println!("into_a_box {}", h.title)
+        }
+    }
+}
+
+fn into_an_optional() {
+    let mut page = doc(0)
+    let mut held: Doc? = none
+    for i in 1..5 {
+        held = page
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        if let &h = held {
+            println!("into_an_optional {}", h.title)
+        }
+    }
+}
+
+fn into_a_tuple() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let held = (i, page)
+        page = doc(i)
+        page = doc(i + 1)
+        churn()
+        println!("into_a_tuple {}", held.1.title)
+    }
+}
+
+fn two_in_turn() {
+    let mut a = doc(0)
+    let mut b = doc(100)
+    for i in 1..8 {
+        let was = a
+        a = b
+        b = was
+        churn()
+        if i % 2 == 0 {
+            a = doc(i)
+        }
+        churn()
+        println!("two_in_turn {} {}", a.title, b.title)
+    }
+}
+
+fn shapes() {
+    let mut s = shape(0)
+    for i in 1..8 {
+        let mut kept = String()
+        switch &mut s {
+            case Many(&mut m) {
+                kept = m.names.pop() or String()
+            }
+            case Named(&mut n) {
+                kept = take(&mut n.name)
+            }
+            default {}
+        }
+        s = shape(i)
+        s = shape(i + 1)
+        churn()
+        println!("shapes {}", kept)
+    }
+}
+
+fn as_an_operand() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let both = (page.last(), {
+            page = doc(i)
+            page = doc(i + 1)
+            churn()
+            page.title.clone()
+        })
+        println!("as_an_operand {} {}", both.0, both.1)
+    }
+}
+
+fn by_moved_closure() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        let line = page.last()
+        let f = fn() {
+            churn()
+            println!("by_moved_closure {}", line)
+        }
+        page = doc(i)
+        page = doc(i + 1)
+        f()
+    }
+}
+
+fn two_names() {
+    let mut page = doc(0)
+    let mut other = doc(1)
+    for i in 1..6 {
+        let found = doc(i)
+        if i % 2 == 0 {
+            other = found
+        } else {
+            page = found
+        }
+        churn()
+        println!("two_names {} {}", page.title, other.title)
+    }
+}
+
+fn grown_from_part() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        let mut next = Doc{ title: text(i), lines: List<String>() }
+        next.lines.push(page.last())
+        next.lines.push(text(i * 5))
+        page = next
+        churn()
+        println!("grown_from_part {} {}", page.title, page.lines[0])
+    }
+}
+
+fn out_of_the_loop() {
+    let mut page = doc(0)
+    let mut line = String()
+    for i in 1..6 {
+        page = doc(i)
+        if i == 4 {
+            line = page.last()
+            break
+        }
+    }
+    page = doc(9)
+    page = doc(10)
+    churn()
+    println!("out_of_the_loop {} {}", line, page.title)
+}
+
+fn while_read() {
+    let mut page = doc(0)
+    let mut i = 0
+    while page.lines.len() > 0 && i < 6 {
+        i += 1
+        let n = page.title.byte_len()
+        page = if n > 3 {
+            doc(i)
+        } else {
+            doc(0)
+        }
+        page = switch i % 2 {
+            case 0 {
+                doc(i * 2)
+            }
+            default { page }
+        }
+        churn()
+        println!("while_read {}", page.title)
+    }
+}
+
+fn early(n: i32) -> String {
+    let mut page = doc(0)
+    for i in 1..9 {
+        page = doc(i)
+        if i == n {
+            return page.title
+        }
+    }
+    return page.last()
+}
+
+fn part_of_it() {
+    let mut page = doc(0)
+    for i in 1..5 {
+        page.title = text(i + 200)
+        page.lines = lines(i, 2)
+        page = doc(i)
+        page.title = text(i + 300)
+        page.lines.push(text(i + 400))
+        churn()
+        println!("part_of_it {} {}", page.title, page.lines[3])
+    }
+    println!("part_of_it {}", page.title)
+}
+
+on start() {
+    by_function()
+    by_method()
+    by_take()
+    by_optional()
+    into_a_list()
+    into_a_holder()
+    into_a_box()
+    into_an_optional()
+    into_a_tuple()
+    two_in_turn()
+    shapes()
+    as_an_operand()
+    by_moved_closure()
+    two_names()
+    grown_from_part()
+    out_of_the_loop()
+    while_read()
+    println!("early {} {}", early(3), early(20))
+    part_of_it()
+}

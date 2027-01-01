@@ -65,12 +65,11 @@ tests/run/bit_set
 tests/run/block_built_list
   src/main.dz:64:24 text  heap: stored in `inner`, which is stored in turn
   src/main.dz:84:27 text  heap: moved on, once taken out of `m` (line 88)
-  src/main.dz:88:27 String  heap: assigned to `last` on every pass of a loop
 tests/run/box_clone
   src/main.dz:72:22 String  heap: passed to `w.names.push`
   src/main.dz:97:22 String  heap: passed to `w.names.push`
   src/main.dz:106:20 later  heap: stored in `history` on every pass of a loop
-  src/main.dz:122:38 Box<Node>  heap: assigned to `head` on every pass of a loop
+  src/main.dz:122:38 Box<Node>  heap: held by more than `head` as it is replaced
 tests/run/box_elements
   src/main.dz:18:22 String  heap: assigned to `u.name`, which is not a local of this body nor a field of one
   src/main.dz:37:14 String  heap: assigned to `u.name`, which is not a local of this body nor a field of one
@@ -192,7 +191,6 @@ tests/run/drop_ledger
   src/main.dz:446:13 mk  heap: passed to `tx.send`
   src/main.dz:455:22 mk  heap: passed to `tx.send`
   src/main.dz:468:21 mk  heap: handed on by `replace` from `x`
-  src/main.dz:476:13 mk  heap: assigned to `x` on every pass of a loop
   src/main.dz:478:24 mk  heap: kept as `Loud?`
   src/main.dz:485:13 Rc<Loud>  heap: a `Weak` can outlive the scope
   src/main.dz:485:22 mk  heap: passed to `Rc<Loud>`
@@ -265,8 +263,6 @@ tests/run/drop_ledger
   src/main.dz:1277:11 mk  heap: taken out by `if let` (line 1274)
   src/main.dz:1282:28 mk  heap: kept as `Loud?`
   src/main.dz:1293:24 mk  heap: kept as `Loud?`
-  src/main.dz:1296:13 mk  heap: assigned to `o` on every pass of a loop
-  src/main.dz:1297:13 mk  heap: assigned to `o` on every pass of a loop
   src/main.dz:1302:14 mk  heap: passed to `refilled`
   src/main.dz:1355:21 mk  heap: passed to `many`
   src/main.dz:1355:28 mk  heap: passed to `many`
@@ -373,7 +369,6 @@ tests/run/file_errors_say_why
 tests/run/files
   src/main.dz:24:42 Path  heap: passed to `….eq`
   src/main.dz:24:69 Path  heap: passed to `….eq`
-  src/main.dz:50:16 deep.parent  heap: assigned to `deep` on every pass of a loop
   src/main.dz:97:13 File::read_bytes  heap: not kept by `let`
   src/main.dz:99:9 List<u8>  heap: not kept by `let`
   src/main.dz:131:19 File::read_text  heap: moved to `_` (line 135)
@@ -480,7 +475,6 @@ tests/run/handles
 tests/run/hash_map_churn
   src/main.dz:147:22 String  heap: stored in `words` on every pass of a loop
 tests/run/hazards_drops
-  src/main.dz:55:17 res  heap: moved to `keep` on every pass of a loop
   src/main.dz:160:26 res  heap: kept as `Res?`
 tests/run/hazards_drops_slot
   src/main.dz:36:22 List<Child>  heap: assigned to `w.list`, which is not a local of this body nor a field of one
@@ -527,7 +521,6 @@ tests/run/hazards_region_escapes
   src/main.dz:72:16 make  heap: stored in `inner`, which is stored in turn
   src/main.dz:82:13 make  heap: passed to `Rc<String>` (line 83)
   src/main.dz:83:12 Rc<String>  heap: a `Weak` can outlive the scope
-  src/main.dz:95:21 make  heap: moved to `acc` on every pass of a loop
   src/main.dz:114:17 make3  heap: handed on by `swap_out` from `store` (line 130)
 tests/run/hazards_region_homes
   src/main.dz:24:17 String::from  heap: moved on, once taken out of `xs` (line 25)
@@ -555,7 +548,6 @@ tests/run/hazards_region_loops
   src/main.dz:55:23 List<String>  heap: stored in two places (line 63)
   src/main.dz:57:22 String  heap: stored in `current`: stored in two places (line 63)
   src/main.dz:60:23 List<String>  heap: assigned to `current` on every pass of a loop
-  src/main.dz:72:25 a copy of `w`  heap: moved to `best` on every pass of a loop
 tests/run/hazards_region_moves
   src/main.dz:31:17 String::from  heap: stored in `h.name` (line 32)
   src/main.dz:33:21 List<String>  heap: stored in `h.parts` (line 35)
@@ -940,8 +932,6 @@ tests/run/region_temporaries
   src/main.dz:80:11 item.label  heap: made by a `while` condition, on every pass
   src/main.dz:93:22 item.label  heap: stored in `names` on every pass of a loop
   src/main.dz:94:23 a copy of `item.name`  heap: stored in `names` on every pass of a loop
-  src/main.dz:97:13 item.label  heap: assigned to `last` on every pass of a loop (line 96)
-  src/main.dz:99:13 String  heap: assigned to `last` on every pass of a loop (line 96)
 tests/run/regions
   src/main.dz:379:18 String::from  heap: passed to a function value
   src/main.dz:429:16 String::from  heap: handed on by `names.append` from `other` (line 432)
@@ -978,10 +968,6 @@ tests/run/right_references
 tests/run/roguelike_sim
   src/main.dz:221:21 World  shared region: `play`, lent to another thread
   src/main.dz:233:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:240:21 String  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:249:17 broken  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:251:21 quests_broken  heap: assigned to `fault` on every pass of a loop
-  src/main.dz:255:21 String  heap: assigned to `fault` on every pass of a loop
   src/main.dz:302:21 World  shared region: `saves`, lent to another thread
   src/main.dz:318:22 load_text  shared region: `saves`, lent to another thread
   src/main.dz:363:21 World  shared region: `goes_back_up`, lent to another thread
@@ -991,7 +977,6 @@ tests/run/roguelike_sim
   src/main.dz:517:38 String  shared region: `console`, lent to another thread
   src/main.dz:523:38 String  shared region: `console`, lent to another thread
   src/main.dz:526:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:527:17 broken  heap: assigned to `fault` on every pass of a loop
   src/main.dz:542:20 load_text  shared region: `console`, lent to another thread
   src/main.dz:626:17 read_powers  heap: not kept by `let`
   src/main.dz:736:17 read_odds  heap: not kept by `let`
@@ -1082,6 +1067,45 @@ tests/run/switch_owns_its_value
   src/main.dz:23:25 standing  heap: passed to `tx.send`
 tests/run/take_replace
   src/main.dz:39:39 String  heap: passed to `replace`
+tests/run/taken_before_replaced
+  src/main.dz:74:16 doc  heap: held by more than `page` as it is replaced (line 73)
+  src/main.dz:85:16 doc  heap: held by more than `page` as it is replaced (line 84)
+  src/main.dz:97:16 doc  heap: held by more than `page` as it is replaced (line 96)
+  src/main.dz:108:16 doc  heap: held by more than `page` as it is replaced (line 107)
+  src/main.dz:115:20 doc  heap: lent to `page.last`, which may build in it, and taken out by `page.lines.pop` and moved on (line 118)
+  src/main.dz:121:16 doc  heap: held by more than `page` as it is replaced (line 120)
+  src/main.dz:132:16 doc  heap: held by more than `page` as it is replaced (line 131)
+  src/main.dz:143:16 doc  heap: held by more than `page` as it is replaced (line 142)
+  src/main.dz:156:16 doc  heap: assigned to `page` on every pass of a loop
+  src/main.dz:157:16 doc  heap: assigned to `page` on every pass of a loop
+  src/main.dz:170:16 doc  heap: held by more than `page` as it is replaced (line 169)
+  src/main.dz:177:17 doc  heap: stored in `a` (line 181)
+  src/main.dz:178:17 doc  heap: stored in `b` (line 182)
+  src/main.dz:185:17 doc  heap: assigned to `a` on every pass of a loop
+  src/main.dz:193:17 shape  heap: taken out by `take` and moved on (line 201)
+  src/main.dz:206:13 shape  heap: lent as `&mut` once stored (line 196)
+  src/main.dz:213:20 doc  heap: the value of a block (line 219)
+  src/main.dz:216:20 doc  heap: assigned to `page` on every pass of a loop
+  src/main.dz:217:20 doc  heap: assigned to `page` on every pass of a loop
+  src/main.dz:234:16 doc  heap: held by more than `page` as it is replaced (line 233)
+  src/main.dz:243:21 doc  heap: stored in two places (line 247)
+  src/main.dz:255:20 doc  heap: lent to `page.last`, which may build in it, and taken out by `page.last` and moved on (line 258)
+  src/main.dz:257:36 text  heap: held by more than `page` as it is replaced (line 260)
+  src/main.dz:257:52 List<String>  heap: held by more than `page` as it is replaced (line 260)
+  src/main.dz:258:25 page.last  heap: stored in `next`, which is stored in turn
+  src/main.dz:259:25 text  heap: stored in `next`, which is stored in turn
+  src/main.dz:267:20 doc  heap: lent to `page.last`, which may build in it, and taken out by `page.last` and moved on (line 272)
+  src/main.dz:270:16 doc  heap: held by more than `page` as it is replaced (line 276)
+  src/main.dz:283:20 doc  heap: the value of a block (line 297)
+  src/main.dz:289:13 doc  heap: assigned to `page` on every pass of a loop (line 288)
+  src/main.dz:291:13 doc  heap: assigned to `page` on every pass of a loop (line 288)
+  src/main.dz:295:17 doc  heap: assigned to `page` on every pass of a loop (line 293)
+  src/main.dz:305:20 doc  heap: lent to `page.last`, which may build in it, and taken out by `page.last` and moved on (line 312)
+  src/main.dz:307:16 doc  heap: assigned to `page` on every pass of a loop
+  src/main.dz:318:22 text  heap: assigned to `page.title` on every pass of a loop
+  src/main.dz:319:22 lines  heap: assigned to `page.lines` on every pass of a loop
+  src/main.dz:321:22 text  heap: assigned to `page.title` on every pass of a loop
+  src/main.dz:322:25 text  heap: stored in `page` on every pass of a loop
 tests/run/taken_from_regions
   src/containers.dz:6:23 make  heap: stored in `names` (line 7)
   src/containers.dz:15:23 make  heap: stored in `names` (line 16)
@@ -1120,7 +1144,7 @@ tests/run/taken_from_regions
   src/parts.dz:124:21 named  heap: taken out by `take` and moved on (line 127)
   src/parts.dz:142:21 maybe_if_let_opt  heap: taken out by `take` and moved on (line 144)
   src/parts.dz:157:28 make  heap: stored in `names` (line 158)
-  src/parts.dz:182:21 doc  heap: moved to `last` on every pass of a loop
+  src/parts.dz:182:21 doc  heap: held by more than `last` as it is replaced (line 184)
   src/parts.dz:205:21 bag  heap: lent to `b.last`, which may build in it, and taken out by `b.last` and moved on (line 206)
   src/ways.dz:6:23 make  heap: stored in `names` (line 8)
   src/ways.dz:16:21 doc  heap: taken out by `take` and moved on (line 18)
@@ -1251,6 +1275,42 @@ tests/run/tuple_parts
   src/main.dz:78:17 long  heap: assigned to `list[…].0`, which is not a local of this body nor a field of one
   src/main.dz:80:29 long  heap: passed to `set_part`
   src/main.dz:84:19 long  heap: assigned to `found.0`, which is not a local of this body nor a field of one
+tests/run/two_regions_in_turn
+  src/main.dz:54:25 text  heap: stored in `page` on every pass of a loop
+  src/main.dz:64:23 List<i32>  heap: stored in `grid` on every pass of a loop
+  src/main.dz:169:18 text  heap: assigned to `page.title`, which is not a local of this body nor a field of one
+  src/main.dz:205:16 doc  heap: held by more than `page` as it is replaced
+  src/main.dz:215:20 doc  heap: stored in `page` (line 217)
+  src/main.dz:217:47 lines  heap: assigned to `page` on every pass of a loop
+  src/main.dz:229:28 two_parts  heap: held by more than `page` as it is replaced (line 230)
+  src/main.dz:240:21 doc  heap: held by more than `page` as it is replaced (line 241)
+  src/main.dz:257:16 doc  heap: held by more than `page` as it is replaced (line 259)
+  src/main.dz:266:20 doc  heap: taken out by `replace` and moved on (line 269)
+  src/main.dz:269:37 doc  heap: handed on by `replace` from `page`
+  src/main.dz:270:16 doc  heap: held by more than `page` as it is replaced
+  src/main.dz:279:20 doc  heap: stored in `page` (line 281)
+  src/main.dz:281:16 more  heap: assigned to `page` on every pass of a loop
+  src/main.dz:296:19 doc  heap: stored in two places (line 300)
+  src/main.dz:310:16 doc  heap: assigned to `page` on every pass of a loop
+  src/main.dz:319:16 doc  heap: assigned to `page` on every pass of a loop
+  src/within.dz:18:16 odd_fails  heap: held by more than `page` as it is replaced (line 20)
+  src/within.dz:36:21 odd_fails  heap: held by more than `page` as it is replaced (line 38)
+  src/within.dz:87:20 text  heap: held by more than `page` as it is replaced (line 89)
+  src/within.dz:104:23 doc  heap: held by more than `page` as it is replaced (line 105)
+  src/within.dz:116:20 doc  heap: the value of a block (line 120)
+  src/within.dz:119:20 doc  heap: assigned to `page` on every pass of a loop
+  src/within.dz:122:20 doc  heap: assigned to `page` on every pass of a loop
+  src/within.dz:123:13 doc  heap: assigned to `page` on every pass of a loop (line 118)
+  src/within.dz:125:13 doc  heap: assigned to `page` on every pass of a loop (line 118)
+  src/within.dz:136:16 doc  heap: held by more than `page` as it is replaced
+  src/within.dz:139:20 doc  heap: held by more than `page` as it is replaced (line 136)
+  src/within.dz:168:25 text  heap: stored in `next`, which is stored in turn
+  src/within.dz:168:34 lines  heap: stored in `next`, which is stored in turn
+  src/within.dz:177:21 text  heap: moved to `_`, once taken out of `seen` (line 176)
+  src/within.dz:177:31 lines  heap: moved to `_`, once taken out of `seen` (line 176)
+  src/within.dz:190:13 doc  heap: assigned to `c` on every pass of a loop
+  src/within.dz:200:13 doc  heap: assigned to `p` on every pass of a loop
+  src/within.dz:202:16 doc  heap: lent as `&mut` once stored (line 199)
 tests/run/type_bounds
   src/main.dz:87:58 String  heap: passed to `passed`
 tests/run/utf8
@@ -1258,9 +1318,9 @@ tests/run/utf8
 tests/run/value_shapes
   src/main.dz:234:16 named  heap: taken out by `if let`
   src/main.dz:238:16 named  heap: taken out by `if let`
-  src/main.dz:325:19 String  heap: assigned to `tree` on every pass of a loop (line 324)
-  src/main.dz:326:19 Box<Node>  heap: assigned to `tree` on every pass of a loop (line 324)
-  src/main.dz:327:20 Box<Node>  heap: assigned to `tree` on every pass of a loop (line 324)
+  src/main.dz:325:19 String  heap: held by more than `tree` as it is replaced (line 324)
+  src/main.dz:326:19 Box<Node>  heap: held by more than `tree` as it is replaced (line 324)
+  src/main.dz:327:20 Box<Node>  heap: held by more than `tree` as it is replaced (line 324)
   src/main.dz:352:61 String  heap: a field's default
 tests/run/view_places
   src/main.dz:147:13 Rc<const &str>  heap: a `Weak` can outlive the scope
@@ -1296,23 +1356,18 @@ tests/run/written_as
 tests/bench_programs/ecs_frames
   src/main.dz:358:21 World  shared region: `run_lent`, lent to another thread
 tests/bench_programs/game_frames
-  src/main.dz:168:24 List<bool>  heap: moved to `grid` on every pass of a loop
   src/main.dz:313:25 flow_field  heap: stored in `world.flow[…]` (line 314)
 tests/bench_programs/json
   src/main.dz:432:20 text_of  heap: assigned to `name` on every pass of a loop
   src/main.dz:601:33 List<Key>  heap: stored in `self.m_plans[…]` (line 633)
   src/main.dz:608:52 String  heap: stored in `fields`: stored in `self.m_plans[…]` (line 633)
-tests/bench_programs/load_once
-  src/main.dz:69:17 build  heap: assigned to `world` on every pass of a loop
-tests/bench_programs/parse_then_build
-  src/main.dz:58:17 build  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/roguelike_frames
   src/main.dz:312:21 World  shared region: `replay`, lent to another thread
   src/main.dz:346:21 World  shared region: `on start`, lent to another thread
-  src/main.dz:365:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:365:21 World  heap: lent to another thread (line 375)
   src/main.dz:381:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:384:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:384:21 World  heap: lent to another thread (line 375)
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-450 programs, 52 importing C++ or fetching with git left out
+452 programs, 52 importing C++ or fetching with git left out

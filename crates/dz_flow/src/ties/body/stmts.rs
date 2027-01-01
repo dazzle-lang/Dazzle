@@ -252,6 +252,7 @@ impl Analysis<'_> {
                     self.lost(&value.all_owned(), "a reference field", node.span);
                     return Value::default();
                 }
+                let value = self.turned(target, op, value, node.span);
                 self.region_assign(target, op, &value, node.span);
                 self.homes_assign(target, op, &value, node.span);
                 let ty = self.body.ty(target);

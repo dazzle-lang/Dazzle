@@ -2,7 +2,7 @@
 id: T-0398
 title: "Fewer heap placements: the corpus's heap sites, by reason"
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -139,8 +139,52 @@ surely as one pushed alone, for 143.8 ms and 170.7 MiB; every other benchmark wi
 | The region check | `crates/dz_flow/src/ties/body.rs` |
 | Field defaults placed (reason 6) | `placement.rs`'s `result_functions` and `placed_literal`; `dz_c/src/glue.rs`'s `default_except_in` and `field_default_in`; the constructor prologue and `struct_lit` in `dz_c/src/lower.rs` |
 | A value at its default written as `T()` or `T{}` (reason 7) | `dz_check/src/check.rs` and `check/`: `default_ctor`, `default_literal`, `Body::default_built`, the `let` with no value and `MemberKind::Field` |
+| Two regions used in turn (reason 5): which local has them | `crates/dz_flow/src/placement/escapes.rs` (`in_turn`), asked by `propose.rs`'s `Assign` arm, `held_target` and `stored.rs`'s `stored_target`; `Decision::Turn`, `Placed::Turn`, `BodyPlacement::turns` in `placement.rs` |
+| Who else may hold what is in them | `crates/dz_flow/src/ties/body/regions.rs` (`turned`), called for each assignment in `stmts.rs`; `Regions::turns` and `InTurn` in `ties/body.rs` |
+| The regions themselves, and the C that turns them | `std/memory/turn_arena.dz`, `ScopeArena::in_turn` and `empty`; `crates/dz_c/src/lower/regions.rs` (`open_turn`, `turn`, `call_placement`) |
 | Counting it | `dz placements <dir>`; the corpus test in `crates/dz_flow/tests/placement.rs` prints "N of M sites placed" per bench program |
 
 **Done when** each reason above is built or decided against, and the table is measured again.
 
 **Decided 2026-12-06 (the user):** **build reason 5's two regions in turn** for a value replaced as a whole (consistency: every value a home), then measure it against the heap on every benchmark on a same-day baseline: time, instructions, peak and steady memory. If it costs time or memory, it goes back to the user before landing.
+
+## Two regions in turn, built (2027-01-01)
+
+A local replaced whole by an `=` on some pass of a loop it outlives, which stays in its function and is lent to no other thread, has
+two regions, off the region stack. `level = next_level()` builds in the one the old value is not in, and so does what a
+`let mut next = ...` holds that is then moved, `grid = next`, with what is pushed into it. After every whole assignment the old value's region is emptied in one step, its last chunk kept.
+
+**The prototypes, which chose the shape** (Windows, clang `-O2`, the generated C changed by hand; seconds and peak MiB):
+
+| Program | The heap | The local's own single region | Two in turn |
+|---|---|---|---|
+| a level of rooms, names and cells, 1,500 passes of 500 | 0.419, 4.6 | 0.456, 4.1 | **0.297, 4.4** |
+| the same, 30,000 passes of 20 | 0.330, 3.8 | 0.400 | **0.257, 3.7** |
+| `load_once 2000000 20` | 0.217, 35.0 | 0.136, 34.3 | **0.135, 34.3** |
+| `roguelike_frames 2000 4` | 0.593, 6.2 | | 0.595, 6.1 |
+
+- On the region stack the two climbed without end, 252.7 MiB for the first program: each keeps the other from coming down.
+- Leaving out the old value's drop gained nothing that could be measured, so it is still run.
+
+**What holds it.** The proposer cannot see who else has a part of the old value, so the region check says it: at each assignment nothing but the local may
+hold what was built for it since the last one, and nothing at all, the new value included, a part of what it held. With that taken out,
+`tests/run/two_regions_in_turn` and `taken_before_replaced` printed freed memory or ended in a crash, on both backends. Built with the check, their output is the heap's in each of
+release, debug by Cranelift, and both with memory tracking. `region_refilled` replaces a list 50,000 times and holds no more at the end.
+
+**What moved in the corpus** (`what_the_corpus_sends_out_of_a_region_is_pinned`, every line read): only sites "assigned" or "moved" on every pass left the heap, in `tests/run` and in three
+bench programs (`game_frames`' `grid`, `load_once`'s and `parse_then_build`'s `world`); none went to it, and some say a clearer reason.
+`roguelike_frames`' world stays on the heap: it is lent to another thread.
+
+**Against the last commit** (`tools/bench_ab.py`, Windows, clang; not measured on Linux or macOS):
+
+| Program | ms before | ms after | | MiB before | MiB after | faults before | faults after |
+|---|---|---|---|---|---|---|---|
+| `parse_then_build` | 313.3 | 167.6 | **0.535x** | 172.3 | 156.4 | 95,475 | 79,313 |
+| `load_once` | 134.1 | 114.4 | **0.853x** | 132.6 | 125.7 | 96,448 | 63,632 |
+| `game_frames` | 8,127.6 | 8,133.0 | 1.001x | 6.8 | 6.5 | 2,636 | 2,587 |
+
+Every other program builds nothing in two regions in turn, and its C differs only in what `ScopeArena` asks as it grows and ends. Over the 22 rows of the
+suite, 7 runs a side, three were marked worse: `ecs` 1.147x, `words` 1.044x, and `ecs_frames` by 0.5 MiB. Measured again they are not: `ecs` 0.997x and `words` 1.005x over 21 runs
+a side, `ecs` marked better and `ecs_frames`' memory not marked over 15. So no program got worse.
+
+What is left of reasons 1, 3 and 4 is T-1617.

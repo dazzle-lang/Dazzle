@@ -19,9 +19,9 @@ frame_systems  22516  13944
 frame_temps  7768  2886
 generics  16008  5220
 json  152644  38406
-load_once  135704  96545
+load_once  128744  63633
 nbody  4592  1224
-parse_then_build  176428  95571
+parse_then_build  160120  79317
 raytrace  5112  1432
 short_threads  4080  71537..79509
 words  29316  9124

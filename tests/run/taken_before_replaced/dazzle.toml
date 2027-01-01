@@ -1,0 +1,9 @@
+[module]
+name    = "taken_before_replaced"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

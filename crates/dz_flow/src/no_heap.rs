@@ -1025,6 +1025,11 @@ impl Reader<'_, '_> {
             let what = format!("heap: {why}");
             self.heap(node.span, what);
         }
+        // Two regions used in turn take their memory from the heap, as they grow (T-0398).
+        if let Some(Decision::Turn { name, .. }) = self.sites.get(&e) {
+            let what = format!("heap: assigned to `{name}` on every pass of a loop");
+            self.heap(node.span, what);
+        }
         let called = matches!(
             kind,
             hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. } | hir::ExprKind::Defaults

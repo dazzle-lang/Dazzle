@@ -1,0 +1,250 @@
+// The same local replaced inside the expression that makes its next value, or while the error of
+// the call that failed to make one is still read (T-0398).
+
+fn odd_fails(i: i32) !-> Doc {
+    if i % 2 == 1 {
+        return error("no page {}, and a message long enough for the heap", i)
+    }
+    return doc(i)
+}
+
+fn with(i: i32, n: i32) -> Doc {
+    return Doc{ title: text(i * 1000 + n), lines: lines(i, 2) }
+}
+
+fn error_kept() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        page = odd_fails(i) or { e ->
+            {
+                page = doc(i + 10)
+                page = doc(i + 20)
+                page = doc(i + 30)
+                churn()
+                println!("error_kept {} {}", e.message, page.title)
+                doc(i + 40)
+            }
+        }
+        churn()
+        println!("error_kept {}", page.title)
+    }
+}
+
+fn error_let() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        let found = odd_fails(i) or { e ->
+            {
+                page = doc(i + 10)
+                page = doc(i + 20)
+                churn()
+                println!("error_let {} {}", e.message, page.title)
+                doc(i + 40)
+            }
+        }
+        page = found
+        churn()
+        println!("error_let {}", page.title)
+    }
+}
+
+fn error_out(n: i32) !-> i32 {
+    let mut page = doc(0)
+    for i in 0..n {
+        page = odd_fails(i * 2) or return
+        page = odd_fails(i * 2 + 2) or return
+        if i == 3 {
+            page = odd_fails(i) or return
+        }
+    }
+    return page.lines.len() as i32
+}
+
+fn nested_argument() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        page = with(i, {
+            page = doc(i + 10)
+            churn()
+            page.title.byte_len() as i32
+        })
+        churn()
+        println!("nested_argument {}", page.title)
+        page = with(i, {
+            page = doc(i + 10)
+            page = doc(i + 11)
+            page.title.byte_len() as i32
+        })
+        churn()
+        println!("nested_argument {} {}", page.title, page.lines[1])
+    }
+}
+
+fn nested_field() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        page = Doc{
+            title: text(i),
+            lines: {
+                page = doc(i + 10)
+                page = doc(i + 11)
+                churn()
+                lines(i + 1, 2)
+            },
+        }
+        churn()
+        println!("nested_field {} {}", page.title, page.lines[1])
+    }
+}
+
+fn nested_value() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        page = {
+            let was = doc(i + 5)
+            page = doc(i + 10)
+            page = doc(i + 11)
+            churn()
+            was
+        }
+        churn()
+        println!("nested_value {} {}", page.title, page.lines[1])
+    }
+}
+
+fn nested_if() {
+    let mut page = doc(0)
+    for i in 1..8 {
+        page = if i % 3 == 0 {
+            page = doc(i + 10)
+            page
+        } else if i % 3 == 1 {
+            page = doc(i + 20)
+            doc(i + 30)
+        } else {
+            doc(i)
+        }
+        churn()
+        println!("nested_if {} {}", page.title, page.lines[1])
+    }
+}
+
+fn by_moved_lines() {
+    let mut page = doc(0)
+    for i in 1..4 {
+        let all = page.lines
+        page = doc(i)
+        for &line in all {
+            page = doc(i + 1)
+            page = doc(i + 2)
+            churn()
+            println!("by_moved_lines {} {}", line, page.title)
+        }
+    }
+}
+
+fn text_grows() {
+    let mut s = String()
+    let mut kept = List<String>()
+    for i in 0..12 {
+        let mut next = format!("{}", s)
+        next += format!("-{}", i)
+        s = next
+        if i % 4 == 1 {
+            s = String()
+        }
+        kept.push(s.clone())
+        s += "x"
+    }
+    churn()
+    println!("text_grows {} {}", s, kept[10])
+}
+
+fn maps() {
+    let mut seen = HashMap<String, List<String>>()
+    for i in 0..6 {
+        let mut next = HashMap<String, List<String>>()
+        for k in 0..30 {
+            next.insert(text(k), lines(i + k, 2))
+        }
+        let old = seen.len()
+        seen = next
+        churn()
+        if let &xs = seen.get(&text(i)) {
+            println!("maps {} {} {}", old, seen.len(), xs[1])
+        }
+        let _ = seen.remove(&text(3))
+        seen.insert(text(77), lines(77, 1))
+    }
+    seen.clear()
+    println!("maps {}", seen.len())
+}
+
+fn in_order() {
+    let mut a = doc(0)
+    let mut b = doc(1)
+    let mut c = doc(2)
+    for i in 3..9 {
+        a = b
+        b = c
+        c = doc(i)
+        churn()
+        println!("in_order {} {} {}", a.title, b.title, c.title)
+    }
+}
+
+fn aliased() {
+    let mut page = doc(0)
+    for i in 1..6 {
+        let p = &mut page
+        p = doc(i)
+        churn()
+        page = doc(i + 1)
+        churn()
+        println!("aliased {}", page.title)
+    }
+}
+
+fn shadow(n: i32) -> i32 {
+    let mut total = 0
+    for i in 0..n {
+        let mut page = doc(i)
+        for k in 0..n {
+            if k == 2 {
+                break
+            }
+            page = doc(k)
+            for m in 0..n {
+                page = doc(m)
+                if m == 3 {
+                    continue
+                }
+                total += page.lines.len() as i32
+            }
+        }
+        total += page.title.byte_len() as i32
+    }
+    return total
+}
+
+fn replaced_within() {
+    error_kept()
+    error_let()
+    let n = error_out(9) or { e ->
+        {
+            println!("error_out {}", e.message)
+            0
+        }
+    }
+    println!("{}", n)
+    nested_argument()
+    nested_field()
+    nested_value()
+    nested_if()
+    by_moved_lines()
+    text_grows()
+    maps()
+    in_order()
+    aliased()
+    println!("shadow {}", shadow(6))
+}

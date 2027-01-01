@@ -108,6 +108,17 @@ impl<'a> Cx<'a> {
                     }
                     Target::Block(at)
                 }
+                // `next.push(row()); grid = next` on every pass: in the region `next` is in
+                // (T-0398).
+                Some(at) if self.loop_between(block, at) == Some(true) => {
+                    match self.in_turn(y).filter(|_| self.lets_go(y).is_none()) {
+                        Some(turn) => turn,
+                        None => {
+                            let why = format!("stored in `{name}`, which is stored in turn");
+                            return Err((why, None));
+                        }
+                    }
+                }
                 _ => return Err((format!("stored in `{name}`, which is stored in turn"), None)),
             },
             Escape::Temporary(at) => self.block_value_target(at, block)?,
@@ -121,12 +132,16 @@ impl<'a> Cx<'a> {
         }
         let outer = match target {
             Target::Block(b) => b,
+            // Emptied with the container's value, which the block that declares it makes one of.
+            Target::Turn(..) => block,
             Target::Result | Target::Home { .. } | Target::Arena { .. } => self.body.root,
         };
         match self.loop_between(site, outer) {
             None => Err((format!("made before `{name}`'s block"), None)),
             Some(false) => Ok(target),
             Some(true) if direct && kept && self.keeps(container) => Ok(target),
+            // Emptied a pass later, whatever the container dropped.
+            Some(true) if matches!(target, Target::Turn(..)) => Ok(target),
             Some(true) => Err((format!("stored in `{name}` on every pass of a loop"), None)),
         }
     }

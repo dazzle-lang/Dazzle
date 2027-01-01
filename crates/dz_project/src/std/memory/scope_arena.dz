@@ -66,6 +66,14 @@ const SCOPE_SPARE_UP: usize = 2
 /// (T-0495). `alloc` itself never looks.
 const SCOPE_LARGE: usize = 16384
 
+/// The site of a region that is one of two used in turn (`TurnArena`). Every other region's is odd,
+/// or 0 where one is used by hand.
+const SCOPE_IN_TURN: usize = 2
+
+/// The first chunk of a region used in turn: a small one, since a function may have two of them
+/// for one short text. Each after it is twice the last, as any region's.
+const SCOPE_TURN_CHUNK: usize = 1024
+
 /// A region: the memory the compiler places values in when they never leave the scope
 /// that builds them (spec §14.6, T-0117). It is declared first in that scope and handed to
 /// those values' constructors, as their `#placement`, so it is released after every one of
@@ -125,21 +133,77 @@ pub(module) struct ScopeArena {
         }
     }
 
+    /// A region that is one of two used in turn (`TurnArena`).
+    pub(module) fn in_turn() -> ScopeArena {
+        return ScopeArena{ m_site: SCOPE_IN_TURN }
+    }
+
+    /// All that is in a region used in turn is dead: it starts again, in the last chunk it
+    /// took, which is the biggest. Its other chunks and its slots go back, and so does that one
+    /// when what was in it filled less than a quarter of it, so one big value does not hold its
+    /// memory through the small ones after it.
+    pub(module) fn empty(&mut self) {
+        if m_chunk == null {
+            return
+        }
+        let mut again = memory_checking() || m_cap > SCOPE_CHUNK && m_used < m_cap / 4
+        #if TRACK_MEMORY {
+            // Overwritten with `0xDD`, as a region that ends is.
+            again = true
+        }
+        if again {
+            self.release()
+            m_chunk = null
+            m_used = 0
+            m_cap = 0
+            return
+        }
+        unsafe {
+            let header = m_chunk as ^mut ^mut u8
+            let mut slot = header[2]
+            while slot != null {
+                let next = (slot as ^mut ^mut u8)[1]
+                SCOPE_POOL.give_slot(slot)
+                slot = next
+            }
+            let mut chunk = header[0]
+            while chunk != null {
+                let prev = (chunk as ^mut ^mut u8)[0]
+                SCOPE_POOL.give(chunk)
+                chunk = prev
+            }
+            header[0] = null
+            header[2] = null
+            header[3] = null
+        }
+        m_used = SCOPE_HEADER
+        #if PROFILE {
+            profile_region(m_site, m_held, m_cap, -(m_stack as i64))
+            m_held = m_cap
+            m_stack = 0
+        }
+    }
+
     /// A new chunk big enough for `size` bytes at `align`, in front of the current one. Each
     /// is at least twice the last, so a container that keeps growing settles in a few chunks
     /// rather than taking one per resize (T-0099). The list of large blocks moves to it.
     fn grow(&mut self, size: usize, align: usize, loc: SourceLocation) {
-        let stack = !memory_checking() && unsafe {
+        let stack = m_site != SCOPE_IN_TURN && !memory_checking() && unsafe {
             SCOPE_POOL.has_stack()
         }
         if stack && self.grow_on_stack(size, align) {
             return
         }
         let wanted = SCOPE_HEADER + align + size
-        let mut cap = if m_cap * 2 > SCOPE_CHUNK {
-            m_cap * 2
+        let least = if m_site == SCOPE_IN_TURN {
+            SCOPE_TURN_CHUNK
         } else {
             SCOPE_CHUNK
+        }
+        let mut cap = if m_cap * 2 > least {
+            m_cap * 2
+        } else {
+            least
         }
         if wanted > cap || memory_checking() {
             cap = wanted
@@ -1110,8 +1174,9 @@ impl ScopeArena {
             m_held = 0
             m_stack = 0
         }
-        // What the stack keeps for the next region: `ScopePool::ended`.
-        if !memory_checking() {
+        // What the stack keeps for the next region: `ScopePool::ended`. One used in turn is not
+        // on the stack.
+        if !memory_checking() && m_site != SCOPE_IN_TURN {
             unsafe {
                 SCOPE_POOL.ended(m_site)
             }

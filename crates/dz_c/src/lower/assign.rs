@@ -180,6 +180,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 } else {
                     self.stored(store, &ty, place, v);
                 }
+                self.turn(target);
             }
             _ => {
                 let bop = binary_of(op).expect("`=` is above");

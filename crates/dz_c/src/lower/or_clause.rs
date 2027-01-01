@@ -295,7 +295,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         match self.placed(call).map(|(_, p)| p) {
             Some(Placed::Region(b)) => self.regions.contains(&b),
             Some(Placed::Shared(b)) => self.shared.contains(&b),
-            Some(Placed::Home(..) | Placed::Arena { .. }) => true,
+            Some(Placed::Home(..) | Placed::Arena { .. } | Placed::Turn(_)) => true,
             _ => false,
         }
     }

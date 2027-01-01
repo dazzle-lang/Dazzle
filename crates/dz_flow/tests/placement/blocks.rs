@@ -453,7 +453,7 @@ on start() {
     );
     assert_eq!(
         decisions(&a, &p, "reassigned")[1],
-        "String: heap: assigned to `s` on every pass of a loop"
+        "String: region: one of two used in turn by `s`"
     );
     // Read and dropped by its statement: a temporary, in the region of its scope (T-0334).
     assert_eq!(decisions(&a, &p, "lent"), ["String: region: `lent`"]);

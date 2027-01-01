@@ -897,8 +897,9 @@ on start() {
             "Box<Tree>: region: `counted`"
         ]
     );
-    // Reset on some passes: what it held would die while the region grows.
-    let every_pass = "heap: assigned to `t` on every pass of a loop";
+    // Reset on some passes: what it held would die while the region grows. Nor can it have two
+    // regions used in turn (T-0398): on every pass the new tree holds the old one.
+    let every_pass = "heap: held by more than `t` as it is replaced";
     assert_eq!(
         decisions(&a, &p, "reset"),
         [
@@ -914,7 +915,7 @@ on start() {
         decisions(&a, &p, "skipped"),
         [
             "leaf: region: `skipped`",
-            "leaf: heap: moved to `t` on every pass of a loop",
+            "leaf: heap: held by more than `t` as it is replaced",
             "Box<Tree>: region: `skipped`",
             "Box<Tree>: region: `skipped`"
         ]
@@ -944,7 +945,8 @@ on start() {
         ]
     );
     assert_eq!(decisions(&a, &p, "tuples"), ["pair: region: each pass of a loop in `tuples`"]);
-    for f in ["grown", "counted", "skipped", "per_round", "first_big", "tuples"] {
+    // Not `skipped`, whose `next` the check alone sees is a part of the old tree by then.
+    for f in ["grown", "counted", "per_round", "first_big", "tuples"] {
         assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
     }
 }

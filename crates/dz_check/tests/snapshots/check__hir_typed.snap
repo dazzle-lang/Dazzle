@@ -37486,6 +37486,52 @@ body impl#223 method scoped -> bool
   block
     return: !
       bool true: bool
+body field-default TurnArena.0 -> void
+  block
+    call-assoc ScopeArena::in_turn: ScopeArena
+body field-default TurnArena.1 -> void
+  block
+    call-assoc ScopeArena::in_turn: ScopeArena
+body field-default TurnArena.2 -> void
+  block
+    bool false: bool
+body method TurnArena::next -> &mut ScopeArena
+  param _0 self: TurnArena
+  block
+    if: void
+      field #2: bool
+        local _0 self: TurnArena
+      block
+        return: !
+          ref mut: &mut ScopeArena
+            field #0: ScopeArena
+              local _0 self: TurnArena
+    return: !
+      ref mut: &mut ScopeArena
+        field #1: ScopeArena
+          local _0 self: TurnArena
+body method TurnArena::turn -> void
+  param _0 self: TurnArena
+  block
+    if: void
+      field #2: bool
+        local _0 self: TurnArena
+      block
+        call-method ScopeArena::empty: void
+          field #1: ScopeArena
+            local _0 self: TurnArena
+      block
+        block-value: void
+          block
+            call-method ScopeArena::empty: void
+              field #0: ScopeArena
+                local _0 self: TurnArena
+    assign =
+      field #2: bool
+        local _0 self: TurnArena
+      unary !: bool
+        field #2: bool
+          local _0 self: TurnArena
 body const SCOPE_HEADER -> void
   block
     int 48: usize
@@ -37528,6 +37574,12 @@ body const SCOPE_SPARE_UP -> void
 body const SCOPE_LARGE -> void
   block
     int 16384: usize
+body const SCOPE_IN_TURN -> void
+  block
+    int 2: usize
+body const SCOPE_TURN_CHUNK -> void
+  block
+    int 1024: usize
 body field-default ScopeArena.0 -> void
   block
     null: ^mut u8
@@ -37540,6 +37592,123 @@ body field-default ScopeArena.2 -> void
 body field-default ScopeArena.3 -> void
   block
     int 0: usize
+body method ScopeArena::in_turn -> ScopeArena
+  block
+    return: !
+      struct-lit ScopeArena: ScopeArena
+        #0 (default)
+        #1 (default)
+        #2 (default)
+        #3
+          const SCOPE_IN_TURN: usize
+body method ScopeArena::empty -> void
+  param _0 self: ScopeArena
+  block
+    if: void
+      binary ==: bool
+        field #0: ^mut u8
+          local _0 self: ScopeArena
+        null: ^mut u8
+      block
+        return: !
+    let _1 again: bool
+      binary ||: bool
+        call memory_checking: bool
+        binary &&: bool
+          binary >: bool
+            field #2: usize
+              local _0 self: ScopeArena
+            const SCOPE_CHUNK: usize
+          binary <: bool
+            field #1: usize
+              local _0 self: ScopeArena
+            binary /: usize
+              field #2: usize
+                local _0 self: ScopeArena
+              int 4: usize
+    if: void
+      local _1 again: bool
+      block
+        call-method ScopeArena::release: void
+          local _0 self: ScopeArena
+        assign =
+          field #0: ^mut u8
+            local _0 self: ScopeArena
+          null: ^mut u8
+        assign =
+          field #1: usize
+            local _0 self: ScopeArena
+          int 0: usize
+        assign =
+          field #2: usize
+            local _0 self: ScopeArena
+          int 0: usize
+        return: !
+    block-value: void
+      block
+        let _2 header: ^mut ^mut u8
+          cast: ^mut ^mut u8
+            field #0: ^mut u8
+              local _0 self: ScopeArena
+        let _3 slot: ^mut u8
+          index: ^mut u8
+            local _2 header: ^mut ^mut u8
+            int 2: usize
+        while
+          binary !=: bool
+            local _3 slot: ^mut u8
+            null: ^mut u8
+          block
+            let _4 next: ^mut u8
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _3 slot: ^mut u8
+                int 1: usize
+            call-method ScopePool::give_slot: void
+              static SCOPE_POOL: ScopePool
+              local _3 slot: ^mut u8
+            assign =
+              local _3 slot: ^mut u8
+              local _4 next: ^mut u8
+        let _5 chunk: ^mut u8
+          index: ^mut u8
+            local _2 header: ^mut ^mut u8
+            int 0: usize
+        while
+          binary !=: bool
+            local _5 chunk: ^mut u8
+            null: ^mut u8
+          block
+            let _6 prev: ^mut u8
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _5 chunk: ^mut u8
+                int 0: usize
+            call-method ScopePool::give: void
+              static SCOPE_POOL: ScopePool
+              local _5 chunk: ^mut u8
+            assign =
+              local _5 chunk: ^mut u8
+              local _6 prev: ^mut u8
+        assign =
+          index: ^mut u8
+            local _2 header: ^mut ^mut u8
+            int 0: usize
+          null: ^mut u8
+        assign =
+          index: ^mut u8
+            local _2 header: ^mut ^mut u8
+            int 2: usize
+          null: ^mut u8
+        assign =
+          index: ^mut u8
+            local _2 header: ^mut ^mut u8
+            int 3: usize
+          null: ^mut u8
+    assign =
+      field #1: usize
+        local _0 self: ScopeArena
+      const SCOPE_HEADER: usize
 body method ScopeArena::grow -> void
   param _0 self: ScopeArena
   param _1 size: usize
@@ -37548,8 +37717,13 @@ body method ScopeArena::grow -> void
   block
     let _4 stack: bool
       binary &&: bool
-        unary !: bool
-          call memory_checking: bool
+        binary &&: bool
+          binary !=: bool
+            field #3: usize
+              local _0 self: ScopeArena
+            const SCOPE_IN_TURN: usize
+          unary !: bool
+            call memory_checking: bool
         block-value: bool
           block
             call-method ScopePool::has_stack: bool
@@ -37569,14 +37743,26 @@ body method ScopeArena::grow -> void
           const SCOPE_HEADER: usize
           local _2 align: usize
         local _1 size: usize
-    let _6 cap: usize
+    let _6 least: usize
+      if: usize
+        binary ==: bool
+          field #3: usize
+            local _0 self: ScopeArena
+          const SCOPE_IN_TURN: usize
+        block
+          const SCOPE_TURN_CHUNK: usize
+        block
+          block-value: usize
+            block
+              const SCOPE_CHUNK: usize
+    let _7 cap: usize
       if: usize
         binary >: bool
           binary *: usize
             field #2: usize
               local _0 self: ScopeArena
             int 2: usize
-          const SCOPE_CHUNK: usize
+          local _6 least: usize
         block
           binary *: usize
             field #2: usize
@@ -37585,55 +37771,55 @@ body method ScopeArena::grow -> void
         block
           block-value: usize
             block
-              const SCOPE_CHUNK: usize
+              local _6 least: usize
     if: void
       binary ||: bool
         binary >: bool
           local _5 wanted: usize
-          local _6 cap: usize
+          local _7 cap: usize
         call memory_checking: bool
       block
         assign =
-          local _6 cap: usize
+          local _7 cap: usize
           local _5 wanted: usize
-    let _7 large: ^mut u8
+    let _8 large: ^mut u8
       call-method ScopeArena::large: ^mut u8
         local _0 self: ScopeArena
-    let _8 spare: ^mut u8
+    let _9 spare: ^mut u8
       call-method ScopeArena::spare: ^mut u8
         local _0 self: ScopeArena
-    let _9 chunk: ^mut u8
+    let _10 chunk: ^mut u8
       block-value: ^mut u8
         block
           call-method ScopePool::take: ^mut u8
             static SCOPE_POOL: ScopePool
-            local _6 cap: usize
+            local _7 cap: usize
             local _3 loc: SourceLocation
     block-value: void
       block
-        let _10 header: ^mut ^mut u8
+        let _11 header: ^mut ^mut u8
           cast: ^mut ^mut u8
-            local _9 chunk: ^mut u8
+            local _10 chunk: ^mut u8
         assign =
           index: ^mut u8
-            local _10 header: ^mut ^mut u8
+            local _11 header: ^mut ^mut u8
             int 0: usize
           field #0: ^mut u8
             local _0 self: ScopeArena
         assign =
           index: ^mut u8
-            local _10 header: ^mut ^mut u8
+            local _11 header: ^mut ^mut u8
             int 2: usize
-          local _7 large: ^mut u8
+          local _8 large: ^mut u8
         assign =
           index: ^mut u8
-            local _10 header: ^mut ^mut u8
+            local _11 header: ^mut ^mut u8
             int 3: usize
-          local _8 spare: ^mut u8
+          local _9 spare: ^mut u8
     assign =
       field #0: ^mut u8
         local _0 self: ScopeArena
-      local _9 chunk: ^mut u8
+      local _10 chunk: ^mut u8
     assign =
       field #2: usize
         local _0 self: ScopeArena
@@ -37641,7 +37827,7 @@ body method ScopeArena::grow -> void
         block
           index: usize
             cast: ^mut usize
-              local _9 chunk: ^mut u8
+              local _10 chunk: ^mut u8
             int 1: usize
     assign =
       field #1: usize
@@ -39516,8 +39702,13 @@ body method ScopeArena::release -> void
               local _3 chunk: ^mut u8
               local _4 prev: ^mut u8
     if: void
-      unary !: bool
-        call memory_checking: bool
+      binary &&: bool
+        unary !: bool
+          call memory_checking: bool
+        binary !=: bool
+          field #3: usize
+            local _0 self: ScopeArena
+          const SCOPE_IN_TURN: usize
       block
         block-value: void
           block

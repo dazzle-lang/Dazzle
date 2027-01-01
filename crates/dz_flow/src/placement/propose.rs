@@ -55,7 +55,7 @@ impl<'a> Cx<'a> {
     /// The `parallel for` whose pass the block `b` is in, if it is in one, by the loop's span.
     /// The body of the innermost `parallel for` that block `b` is in, or is, and where the
     /// loop is.
-    fn pass_block(&self, mut b: BlockId) -> Option<(BlockId, Span)> {
+    pub(super) fn pass_block(&self, mut b: BlockId) -> Option<(BlockId, Span)> {
         loop {
             if let Some(at) = self.passes.get(&b) {
                 return Some((b, *at));
@@ -310,6 +310,9 @@ impl<'a> Cx<'a> {
             Ok(Target::Block(b)) if self.pass_block(b).map(|(p, _)| p) == Some(pass) => {
                 Ok(Target::Block(b))
             }
+            Ok(Target::Turn(y, b)) if self.pass_block(b).map(|(p, _)| p) == Some(pass) => {
+                Ok(Target::Turn(y, b))
+            }
             Ok(_) => Err(("kept outside a pass of `parallel for`".to_owned(), Some(at))),
             Err(why) => Err(why),
         }
@@ -434,6 +437,11 @@ impl<'a> Cx<'a> {
                                 Escape::Stays => Ok(Target::Block(outer)),
                                 other => self.kept_in(other, block, top),
                             };
+                        }
+                        if matches!(self.escape_of(y, 1), Escape::Stays) {
+                            if let Some(target) = self.in_turn(y) {
+                                return Ok(target);
+                            }
                         }
                     }
                     // A field of a local of the body, reached through fields and parts by

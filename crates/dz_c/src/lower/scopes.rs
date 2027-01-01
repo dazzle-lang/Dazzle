@@ -101,6 +101,11 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.shared.contains(&id) {
             self.open_shared(id);
         }
+        let in_turn: Vec<LocalId> =
+            self.turns.iter().filter(|(b, _)| *b == id).map(|(_, l)| *l).collect();
+        for l in in_turn {
+            self.open_turn(l);
+        }
         let block = self.body.block(id);
         let n = block.stmts.len();
         for (i, &s) in block.stmts.iter().enumerate() {

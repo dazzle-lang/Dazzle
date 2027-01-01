@@ -319,6 +319,8 @@ struct Lower<'g, 'a> {
     regions: Vec<BlockId>,
     /// The blocks that declare a shared region (T-0521).
     shared: Vec<BlockId>,
+    /// The locals with two regions used in turn, each with the block that declares it (T-0398).
+    turns: Vec<(BlockId, LocalId)>,
     /// How many `unsafe` blocks the code being lowered is inside. An `unsafe fn`'s body
     /// starts at zero, like any other (spec §5.2, T-0613).
     unsafe_depth: u32,
@@ -514,8 +516,10 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str, unguarded: HashSet<ExprId
         true => Cow::Borrowed(p),
         false => Cow::Owned(p.with_copies(&body.copies)),
     });
-    let (regions, shared) =
-        placement.as_ref().map(|p| (p.region_blocks(), p.shared_blocks())).unwrap_or_default();
+    let (regions, shared, turns) = placement
+        .as_ref()
+        .map(|p| (p.region_blocks(), p.shared_blocks(), p.turns()))
+        .unwrap_or_default();
     let mut l = Lower {
         g,
         body,
@@ -537,6 +541,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str, unguarded: HashSet<ExprId
         placement,
         regions,
         shared,
+        turns,
         unsafe_depth: 0,
         temp: 0,
         ret_c: String::new(),
@@ -2133,6 +2138,11 @@ fn region_name(id: BlockId) -> String {
 /// The C name of block `id`'s shared region (T-0521).
 fn shared_name(id: BlockId) -> String {
     format!("dz_shared{}", id.index())
+}
+
+/// The C name of the two regions the local `l` uses in turn (T-0398).
+fn turn_name(l: LocalId) -> String {
+    format!("dz_turn{}", l.index())
 }
 
 /// Whether the optional `o`, holding an `inner`, holds one, and the value it holds: its

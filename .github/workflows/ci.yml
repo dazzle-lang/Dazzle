@@ -430,6 +430,11 @@ jobs:
       - name: Text that dies, where static text is promised
         run: python3 tools/fuzz_static_text.py target/debug/dz --count 400 --jobs 4 --work target/static_text
 
+      - name: Loops that replace their locals, a part of each kept
+        env:
+          DZ: target/debug/dz
+        run: python3 tools/fuzz_turn.py --seed=1 --count=24 --jobs=4 --flags=--release,--track-memory --work=target/fuzz_turn
+
       - name: Each type where another is wanted
         run: python3 tools/fuzz_convert.py target/debug/dz --deep --seed 1 --count 120 --batch 700 --jobs 4 --work target/convert
 

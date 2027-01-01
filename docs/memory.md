@@ -14,7 +14,7 @@ T-0476 or T-0478, which name the machine and the run; none is measured here.
 
 The code: `crates/dz_project/src/std/memory/scope_pool.dz` (the stack, what it keeps,
 slots, the fallback), `scope_arena.dz` beside it (a region), `shared_arena.dz` (a shared
-region, section 11), `checking.dz` (the natives'
+region, section 11), `turn_arena.dz` (two used in turn, section 13), `checking.dz` (the natives'
 declarations), and `dz_native_pages_*` in `crates/dz_c/src/runtime.rs`.
 
 ## 1. The parts
@@ -24,6 +24,7 @@ declarations), and `dz_native_pages_*` in `crates/dz_c/src/runtime.rs`.
 | the heap, `std`'s `Allocators::Global` | whatever placement cannot put elsewhere (§14.6's last row); every value with regions off | `malloc` and `free` (§14.2) |
 | a region, `ScopeArena` | values that never leave the scope that builds them (§14.6) | the thread's region stack (sections 2 to 6); chunks from the heap where there is none (section 7) |
 | an owner arena, `OwnerArena` | a container's contents, emptied only all at once (T-0120) | its owner's allocator |
+| one of two regions used in turn, `TurnArena` | a local's value, where the local is replaced whole on every pass of a loop (T-0398) | chunks from the heap, and slots (section 13) |
 | a shared region, `SharedArena` | what another thread may grow and would otherwise be in a region: lent to a `parallel` call, a `parallel for`, or a function that `lends` it (§22.6, D-0161) | chunks and blocks from the heap (section 11) |
 
 Only regions use the stack. A region is declared first in its scope by the generated C
@@ -463,6 +464,8 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
 | A page of the web asks the system for none of this (section 8) | `a_page_with_a_large_list_says_nothing_of_its_memory` in `crates/dz/tests/run/web.rs`, and `every_program_runs_on_the_web`, which fails a program Emscripten warns of |
 | A shared region, grown by sixteen threads at once, holds what each built and frees it all (section 11) | `shared_region`: every line |
+| Two regions used in turn hold no more than two values, whatever their sizes (section 13) | `region_refilled`: "a value replaced" |
+| Nothing but the local holds what is in them as it is assigned (section 13) | `two_regions_in_turn` and `taken_before_replaced`, which print freed memory or end when the check is taken out |
 | A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |
 | The kept reservations, `DZ_PAGES_CACHED` | `foreign_thread_regions`: "reservations kept under three stacks" |
 
@@ -572,3 +575,27 @@ What it says:
   small pages was written twice, in C for a reservation and in Dazzle for a slot. Since
   T-0556 they are `SCOPE_DECAY_EIGHTHS`, `SCOPE_SLOT_GROWTH`, the stagger's maximum, and one
   `SCOPE_SMALL_PAGES` the pool applies to both.
+
+## 13. Two regions used in turn
+
+A local whose value is replaced whole on every pass of a loop, `level = next_level()`, gains nothing
+from one region: each value would be freed block by block, as holes (section 5), which T-0398 measured slower than the heap. It has two
+(spec §14.6, T-0398): a `TurnArena`, declared in the local's block by `open_turn` in
+`crates/dz_c/src/lower/regions.rs` and dropped after the local. `next` gives the one the local's value is not in, which is where a site
+placed there (`Decision::Turn`) builds. After every whole assignment to the local, and the drop of what it replaced, `turn` empties the
+one the old value was in, and the two change places. An assignment of a value made elsewhere, on the heap or in no memory at all, turns them
+too.
+
+- **Neither is on the region stack.** The two are emptied in turn, so each would keep the other from coming
+  down, and the stack would climb by a value a pass: a prototype on it reached 252.7 MiB where the
+  heap took 4.6. Their site is `SCOPE_IN_TURN`, 2, by which `grow` knows them; `ended` is never
+  told of them, so they change nothing the stack keeps.
+- **Their first chunk is `SCOPE_TURN_CHUNK`, 1 KiB**, and each after it twice the last: a local may be
+  one short text. Every other region's first heap chunk is 64 KiB.
+- **Emptied, a region keeps its current chunk**, the biggest it took, so that a loop over values of one size takes nothing more from the
+  heap. Its other chunks and its slots go back to the thread's pool (`ScopeArena::empty`). When what was in it filled less than a quarter of a chunk
+  past 64 KiB, that goes too, and one big value does not hold its memory through the small ones after it.
+- **Memory tracking and the checking build** keep nothing: each emptying is a release, so what
+  was in the region is overwritten with `0xDD`, or freed block by block for AddressSanitizer to see.
+
+What may be built there is the region check's to say (`docs/soundness-ties.md`, A4). A local that another thread is lent keeps the heap.

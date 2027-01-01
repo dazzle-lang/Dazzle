@@ -1,0 +1,37 @@
+/// Two regions used in turn, for a local whose value is replaced whole on every pass of a loop
+/// (spec §14.6, T-0398): `level = next_level()`. The new value is built in the one the old is not
+/// in, and once it is stored and the old one dropped, all the old one was in is emptied at once. So a
+/// loop keeps no more than two values' memory, however many it makes, and takes none from the
+/// heap once both regions have grown to a value's size.
+///
+/// The compiler declares it where the local is declared, and has seen that nothing but the
+/// local holds what is in either as the local is assigned. Neither region is on the thread's region
+/// stack: two that are emptied in turn there would each keep the other from coming down, and the
+/// stack would climb by one value on every pass.
+///
+/// Not for ordinary code: nothing checks a value built in it by hand.
+pub(module) struct TurnArena {
+    m_first: ScopeArena = ScopeArena::in_turn()
+    m_second: ScopeArena = ScopeArena::in_turn()
+    /// The local's value is in `m_second`.
+    m_in_second: bool = false
+
+    /// The region the local's next value is built in.
+    pub fn next(&mut self) -> &mut ScopeArena in self {
+        if m_in_second {
+            return &mut m_first
+        }
+        return &mut m_second
+    }
+
+    /// The local has its new value and the old one is dropped: what the old one was in is emptied,
+    /// and is where the next value is built.
+    pub fn turn(&mut self) {
+        if m_in_second {
+            m_second.empty()
+        } else {
+            m_first.empty()
+        }
+        m_in_second = !m_in_second
+    }
+}

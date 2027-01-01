@@ -1017,6 +1017,7 @@ fn with_memory(hover: Option<String>, site: Option<&Site>) -> Option<String> {
             " — built in the caller's memory, so returning it copies nothing"
         }
         Decision::Home { .. } => " — allocated from the container it is stored into",
+        Decision::Turn { .. } => " — freed all at once when the variable is assigned again",
         Decision::Arena { .. } | Decision::Heap { .. } => "",
     };
     let mut note = format!("**Memory:** {}{meaning}.", site.decision.label());

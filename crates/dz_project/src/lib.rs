@@ -2773,6 +2773,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/memory/rc.dz", include_str!("std/memory/rc.dz")),
     ("<std>/memory/rc_block.dz", include_str!("std/memory/rc_block.dz")),
     ("<std>/memory/owner_arena.dz", include_str!("std/memory/owner_arena.dz")),
+    ("<std>/memory/turn_arena.dz", include_str!("std/memory/turn_arena.dz")),
     ("<std>/memory/scope_arena.dz", include_str!("std/memory/scope_arena.dz")),
     ("<std>/memory/scope_pool.dz", include_str!("std/memory/scope_pool.dz")),
     ("<std>/memory/shared_arena.dz", include_str!("std/memory/shared_arena.dz")),

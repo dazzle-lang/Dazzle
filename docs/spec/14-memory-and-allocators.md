@@ -1225,6 +1225,7 @@ are `std`'s own (§14). (D-0091)
 | is returned | **wherever the caller wants the result**, passed to the function out of sight |
 | is the contents of a container emptied only all at once | an **arena that container owns**, reset when it is cleared (so far a private `List` field, below) |
 | never leaves its scope, but another thread may grow it | that scope's **shared region**, which any thread may grow, released with the scope (§22.6) |
+| is a local's, replaced whole on every pass of a loop | one of the local's **two regions used in turn**: the new value is built in one while the old is in the other, which is then emptied |
 | anything else | **the heap** |
 
 ```dz
@@ -1296,12 +1297,20 @@ decide whether a program compiles.
   as `lhs = Expr::Binary{ lhs: Box(lhs), rhs: Box(rhs) }` does, and nothing else drops or
   gives away what the local holds. Nothing a pass makes then dies before the region does, so
   a parser's nodes go into the region of the statement they belong to. (D-0091)
+- **A local replaced whole on every pass has two regions, used in turn**: `level = next(level.depth)`,
+  or a `let mut next = …` that is filled and then moved, `grid = next`. Each new value is built in
+  the one the value it replaces is not in, and that one is emptied at once when the old value has
+  been dropped. So the loop never holds more than two values' memory. It is for a local that
+  stays in its function and is lent to no other thread. What is
+  taken out of the old value and still held as the local is assigned, as `page.lines.pop()` may be,
+  sends the value it was in to the heap.
 - **A value assigned to a field of a local lives where the local lives**, through fields and
   tuple parts the local holds by value: `node.left = Box(tree(…))` builds the box, and the
   tree in it, where `node` is, which for a `node` the function returns is where its caller
   keeps it. Outside a loop the local outlives, a field is assigned at most once in the
   local's life, so a value it replaces stays in the region only as long as the local would
-  have. Assigned on every pass of such a loop, or through a reference, it goes to the heap.
+  have. Assigned on every pass of such a loop, or through a reference, it goes to the heap: only a
+  whole local has two regions.
 - **Every function that returns something owning memory** takes where its result goes, out
   of sight: free functions, methods, trait methods, `virtual` methods and their overrides,
   and function values alike. A `virtual` method's result is placed by the signature of the
