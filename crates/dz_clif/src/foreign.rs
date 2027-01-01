@@ -271,7 +271,8 @@ impl<'p> Program<'p> {
                 return Ok(true);
             }
             DeclKind::Static { ty } => {
-                let line = format!("void* {VARIABLE}{name}(void) {{ return (void*)&{name}; }}");
+                let line =
+                    format!("void* {VARIABLE}{name}(void) {{ return (void*)&DZ_VAR({name}); }}");
                 (ty, Owner::Header, line)
             }
             DeclKind::Const { value: ConstValue::Typed(ty), .. } => {

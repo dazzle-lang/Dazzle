@@ -5403,3 +5403,8 @@ written still has a function that makes it where its type needs one, and the fun
 
 Killing `dz` does not end the C compiler it started, which wrote its object or the program over the next build's, once in 384 kills. The next build waits for it now: what
 a build starts inherits a locked file, and the lock lasts as long as any of them, on the three systems alike.
+
+## A library's variable named as something of the program's is (T-1647; 2027-01-01)
+
+A variable in a DLL was reached by `#define lives (*__imp_lives)`, which replaced every `lives` of the program's C, a field included. Dazzle's C says `DZ_VAR(lives)`
+for it, in both backends, and the plain name is replaced only for a variable that a macro of the header's says. The header reader keeps which those are.

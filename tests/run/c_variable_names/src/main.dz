@@ -1,0 +1,27 @@
+// The variables of a C header whose library is C++, so that it is a DLL on Windows where the bundled TCC
+// builds the program: one named as a struct is, and some named as fields, locals and functions of this
+// program are (spec §15.2, T-1647).
+
+struct Player {
+    pub level: i32
+    pub lives: i32
+}
+
+fn lives(p: &Player) -> i32 {
+    return p.lives
+}
+
+on start() {
+    let level = 40
+    let player = Player{ level: level, lives: 5 }
+    println!("{} {}", player.level, lives(&player))
+
+    unsafe {
+        state::level += 1
+        state::lives = player.lives
+        println!("{} {}", state::the_conf.level, state::level)
+        println!("{}", state::stateAdd(2, 3))
+    }
+    let area = state::area_now()
+    println!("{} {} {}", area.level, area.lives, level)
+}

@@ -741,6 +741,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             layouts: w.layouts,
             forwarders: w.forwarders,
             defines: mentioned(req.defines, &inputs),
+            macro_variables: w.macro_variables,
         };
         Ok((header, inputs))
     } else {
@@ -939,6 +940,8 @@ unsafe fn parses_as_c(
 unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CString], c: bool) {
     let asked = std::mem::take(&mut w.macro_candidates);
     let open = unpaired(&asked);
+    let bodies: HashMap<String, Vec<String>> =
+        asked.iter().map(|(name, _, body)| (name.clone(), body.clone())).collect();
     let mut candidates: Vec<(String, Loc)> = Vec::with_capacity(asked.len());
     for (name, loc, _) in asked {
         if open.contains(&name) {
@@ -1005,9 +1008,13 @@ unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CS
     }
     clang_disposeTranslationUnit(tu);
 
+    let mut by_name: Vec<String> = Vec::new();
     for (name, loc) in candidates {
         match typed.remove(&name) {
             Some(value) if w.claim(&name) => {
+                if matches!(value, ConstValue::Typed(_)) {
+                    by_name.push(name.clone());
+                }
                 let kind = DeclKind::Const { value, from_macro: true, ty: None };
                 w.push(name, loc, kind);
             }
@@ -1015,6 +1022,19 @@ unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CS
             None => w.skip(name, loc, "a macro whose value Dazzle cannot name"),
         }
     }
+
+    // What those say, through the macros they name too.
+    let mut said: HashSet<String> = HashSet::new();
+    while let Some(name) = by_name.pop() {
+        for t in bodies.get(&name).into_iter().flatten() {
+            if said.insert(t.clone()) {
+                by_name.push(t.clone());
+            }
+        }
+    }
+    let is_said = |d: &&Decl| matches!(d.kind, DeclKind::Static { .. }) && said.contains(&d.name);
+    w.macro_variables = w.decls.iter().filter(is_said).map(|d| d.name.clone()).collect();
+    w.macro_variables.sort();
 }
 
 /// The macros whose brackets do not pair, in their own text or in that of a macro they name:
@@ -1573,6 +1593,8 @@ struct Walker {
     /// Object-like macros whose value is not a plain number. A second parse asks clang what
     /// each one's expansion *is* — raylib's `RAYWHITE` is a `Color` (spec §15.2).
     macro_candidates: Vec<(String, Loc, Vec<String>)>,
+    /// [`Header::macro_variables`].
+    macro_variables: Vec<String>,
     /// Where a declaration read outside the header itself is recorded as being — the
     /// template instantiation pass, whose class lives in a header the main walk passes
     /// over (spec §15.4).

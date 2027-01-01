@@ -75,6 +75,7 @@ pub(crate) fn stdlib() -> Header {
         layouts: Default::default(),
         forwarders: Default::default(),
         defines: Vec::new(),
+        macro_variables: Vec::new(),
     }
 }
 

@@ -1,0 +1,18 @@
+[module]
+name = "c_variable_names"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+state = { cpp = "state" }
+
+[build]
+output = "executable"
+
+[cpp.libs.state]
+root = "vendor/state"
+include_dirs = ["."]
+sources = ["state.cpp"]
+import = ["state.h"]
+keeps = []
+rename = { conf = "the_conf" }

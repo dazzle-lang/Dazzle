@@ -893,7 +893,8 @@ impl Gen<'_> {
             return Some(Expr::call(name, vec![]));
         }
         let path = self.res.cpp_path(sym)?;
-        Some(Expr::raw(format!("&{}", path.trim_start_matches("::"))))
+        // `DZ_VAR`: it may be in a DLL (`dz`'s `dlls.rs`).
+        Some(Expr::constant(format!("&DZ_VAR({})", path.trim_start_matches("::"))))
     }
 
     /// The wrapper that turns a pointer to C++ class `derived` into one to its base `base`

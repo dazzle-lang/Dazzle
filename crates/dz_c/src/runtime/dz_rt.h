@@ -220,6 +220,12 @@ static const dz_SourceLocation dz_loc_none DZ_UNUSED = { "", "", 0, 0 };
 #else
 extern const dz_SourceLocation dz_loc_none;
 #endif
+/* A variable of an imported header's, which `dz_dlls.h` has another name for where a DLL holds it. */
+#if defined(DZ_DLLS)
+#define DZ_VAR(name) DZ_VAR_##name
+#else
+#define DZ_VAR(name) name
+#endif
 /* Around the headers a program imports: what a compiler warns of in a library's header is not
    the project's to fix (spec §15.1, T-1187), and `-Wall -Wextra` and `/W4` are for the C this
    compiler writes. GCC takes no one name for them all, so what those two turn on, and what is on

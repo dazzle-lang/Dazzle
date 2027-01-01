@@ -2216,15 +2216,22 @@ struct Chosen {
     native: Option<String>,
 }
 
-/// The variables the program's C headers declare.
-pub(crate) fn foreign_variables(ws: &dz_project::Workspace) -> std::collections::BTreeSet<String> {
-    ws.modules()
-        .filter_map(|m| m.foreign.as_ref())
-        .filter(|f| !f.header.cpp)
-        .flat_map(|f| &f.header.decls)
-        .filter(|d| matches!(d.kind, dz_project::cppimport::DeclKind::Static { .. }))
-        .map(|d| d.cpp.trim_start_matches("::").to_owned())
-        .collect()
+/// The variables the program's C headers declare, and whether a macro that Dazzle names may say one
+/// of them: glad's `glClear` is its variable `glad_glClear`. Not one that has a type's name too,
+/// which C keeps apart (T-1647).
+pub(crate) fn foreign_variables(ws: &dz_project::Workspace) -> BTreeMap<String, bool> {
+    use dz_project::cppimport::DeclKind;
+    let mut out = BTreeMap::new();
+    for f in ws.modules().filter_map(|m| m.foreign.as_ref()).filter(|f| !f.header.cpp) {
+        let decls = &f.header.decls;
+        for d in decls.iter().filter(|d| matches!(d.kind, DeclKind::Static { .. })) {
+            let is_type = decls.iter().any(|t| t.kind.is_type() && t.cpp == d.cpp);
+            let name = d.cpp.trim_start_matches("::");
+            let in_a_macro = f.header.macro_variables.iter().any(|v| v == name) && !is_type;
+            *out.entry(name.to_owned()).or_insert(false) |= in_a_macro;
+        }
+    }
+    out
 }
 
 /// Where a build whose libraries could not be DLLs records why, so the next one does not try

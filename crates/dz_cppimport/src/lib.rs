@@ -112,6 +112,11 @@ pub struct Header {
     /// nothing in it, so two imports that agree on these read one text alike (T-0922).
     #[serde(default)]
     pub defines: Vec<String>,
+    /// The header's variables that a macro written by its name may say, sorted: `glad_glClear` of
+    /// `#define glClear glad_glClear`. Where a DLL holds the variable, C has to be told so before such
+    /// a macro is used (T-1647).
+    #[serde(default)]
+    pub macro_variables: Vec<String>,
 }
 
 /// One C++ class in memory, as the compiler that reads the header lays it out.

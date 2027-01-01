@@ -53,7 +53,7 @@ impl Expr {
     }
 
     /// C text that calls something and is no call to what puts them in order: the heap's
-    /// placement, whose function returns the address of a constant.
+    /// placement, whose function returns the address of a constant, and `DZ_VAR`, a macro.
     pub fn constant(s: impl Into<String>) -> Expr {
         Expr::Raw(s.into())
     }
