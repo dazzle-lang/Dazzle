@@ -615,7 +615,9 @@ DZ_CC=tcc python3 tools/fuzz_constants.py target/release/dz --seed 100 --count 1
 ```
 
 **`tools/fuzz_mutate.py`** (T-0877, T-0878) changes a word or a line of the programs of `tests/run`, and holds each that `dz check`
-still accepts: its C builds with every warning an error, it runs with AddressSanitizer, and it never ends at code marked unreachable.
+still accepts: its C builds with every warning an error, it runs with AddressSanitizer, and it never ends at code marked unreachable. A seed stands for the
+same program and change when others are added to `tests/run`. Its `--work` has to be a folder two deep in the repository, as its own is: some of the programs
+name others by a path.
 
 ```bash
 python3 tools/fuzz_mutate.py target/release/dz --count 1500              # some two minutes

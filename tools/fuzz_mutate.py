@@ -12,6 +12,13 @@ T-0877):
 
 And of each that is refused: no panic of the compiler, and an answer in ten seconds.
 
+How long the C compiler takes is not one of them: with AddressSanitizer a big program takes minutes on a
+busy machine, whatever is changed in it. So a build that takes long is held to three times what the
+program takes unchanged.
+
+A seed stands for the same program and the same change of it whatever is added to `tests/run`, but for
+the few seeds that the new program itself takes.
+
     cargo build --release -p dz
     python3 tools/fuzz_mutate.py target/release/dz --count 500
     python3 tools/fuzz_mutate.py target/release/dz --seed 41 --count 1 --keep
@@ -20,7 +27,7 @@ With `--big` the programs are the benchmarks' and the examples' instead, some of
 thousands of lines, and what changes is in any file of theirs (T-1533). Those with `unsafe` in them
 are not held to the sanitizer.
 """
-import argparse, collections, os, random, re, shutil, subprocess, sys, threading, time
+import argparse, collections, hashlib, os, random, re, shutil, signal, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -114,10 +121,24 @@ def mutate(text, r):
 MOST = 64 << 20
 
 
+def stop(p):
+    """Ends a program and those it started: a C compiler left running would go on beside the next."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    else:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    p.kill()
+    p.wait()
+
+
 def run(cmd, env, seconds, cwd=None):
     """What a command ended with and what it said, or "time" of one that did not end or would not stop talking."""
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
-                         cwd=cwd)
+                         cwd=cwd, start_new_session=os.name != "nt")
     said, until = bytearray(), time.monotonic() + seconds
 
     def read():
@@ -137,8 +158,7 @@ def run(cmd, env, seconds, cwd=None):
         except subprocess.TimeoutExpired:
             ended = False
     if not ended:
-        p.kill()
-        p.wait()
+        stop(p)
         reader.join(5)
     if not reader.is_alive():
         p.stdout.close()
@@ -189,25 +209,56 @@ def big_programs():
     return out
 
 
-def case(a, seed, programs):
-    r = random.Random(seed)
-    program = r.choice(programs)
-    root = os.path.join(a.work, "m%d" % seed)
+def program_of(seed, programs):
+    """The program whose name and the seed give the greatest hash, so that one more program changes what a
+    seed stands for only where that one is it."""
+    def weight(program):
+        name = program if isinstance(program, str) else program[0]
+        return hashlib.sha256(("%d %s" % (seed, name)).encode()).digest()
+    return max(programs, key=weight)
+
+
+def copied(a, program, root):
+    """Copies a program into `root`, and says where its project is there."""
     shutil.rmtree(root, ignore_errors=True)
     no_build = shutil.ignore_patterns("build")
+    if not a.big:
+        shutil.copytree(os.path.join(ROOT, "tests", "run", program), root, ignore=no_build)
+        return root
+    # Each folder where it is in the repository, so the paths between them hold.
+    for f in program[1]:
+        shutil.copytree(f, os.path.join(root, os.path.relpath(f, ROOT)), ignore=no_build, dirs_exist_ok=True)
+    return os.path.join(root, os.path.relpath(program[1][0], ROOT))
+
+
+def build(a, program, at, env):
+    """Builds the changed program at `at`. One that takes long is held to three times what it takes
+    unchanged, built now, beside the same work: what may take longer is the compiler's fault, not the C
+    compiler's."""
+    code, out = run([a.dz, "build", at], env, 12 * a.seconds)
+    if code != "time":
+        return code, out
+    beside = at + "_unchanged"
+    start = time.monotonic()
+    run([a.dz, "build", copied(a, program, beside)], env, 120 * a.seconds)
+    took = time.monotonic() - start
+    shutil.rmtree(beside, ignore_errors=True)
+    return run([a.dz, "build", at], env, max(3 * took, 12 * a.seconds))
+
+
+def case(a, seed, programs):
+    r = random.Random(seed)
+    program = program_of(seed, programs)
+    root = os.path.join(a.work, "m%d" % seed)
+    at = copied(a, program, root)
     if a.big:
-        # Each folder where it is in the repository, so the paths between them hold.
-        name, folders = program
-        for f in folders:
-            shutil.copytree(f, os.path.join(root, os.path.relpath(f, ROOT)), ignore=no_build, dirs_exist_ok=True)
-        at = os.path.join(root, os.path.relpath(folders[0], ROOT))
+        name = program[0]
         every = sources(root)
         main = r.choice(every)
         name += " " + os.path.relpath(main, root)
         is_unsafe = any("unsafe" in open(f, encoding="utf-8").read() for f in every)
     else:
-        name, at, is_unsafe = program, root, False
-        shutil.copytree(os.path.join(ROOT, "tests", "run", name), at, ignore=no_build)
+        name, is_unsafe = program, False
         main = os.path.join(at, "src", "main.dz")
     text = open(main, encoding="utf-8", newline="").read().replace("\r\n", "\n")
     how, new = [], text
@@ -236,7 +287,7 @@ def case(a, seed, programs):
         env.update(ASAN_OPTIONS="allocator_may_return_null=1")
         env.update(DZ_CC=a.cc, DZ_REGIONS="0" if seed % 2 else "1",
                    DZ_CFLAGS="-g -O1 -Werror" + ("" if a.plain or is_unsafe else " -fsanitize=address"))
-        code, out = run([a.dz, "build", at], env, 12 * a.seconds)
+        code, out = build(a, program, at, env)
         if code == "time":
             verdict = "build takes long"
         elif "DZ0802" in out:

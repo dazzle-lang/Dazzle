@@ -5366,3 +5366,11 @@ have wanted it: it printed an address that is another at each run.
 
 The C had it unmarked, as the `line` of each `#line` counted as a use, and `-Wextra` warned. `fuzz_mutate.py` found it in CI, by a program of
 the corpus with a line taken out. Directives are no longer read for names.
+
+## What `fuzz_mutate.py` holds the C compiler to, and what a seed stands for (2027-01-01)
+
+CI was red on `build takes long: seed 53, roguelike_sim`. Clang with AddressSanitizer takes two minutes over that program on a busy
+machine, with nothing in it changed. A build that takes long is now held to three times what the unchanged program takes, built then, beside the
+same work; `dz check` is held to its ten seconds as before, which is what found T-1630. What does not end is stopped with the C compiler it started,
+which went on beside the next before. A seed picked its program by its place in the list, so each program added to `tests/run` gave every seed another.
+It now picks by a hash of the name and the seed: two more programs change three seeds of the first 300.
