@@ -1,0 +1,37 @@
+// expect: DZ0531, DZ0531, DZ0531, DZ0531, DZ0531, DZ0514, DZ0514, DZ0531, DZ0531
+// says: `Plain` has no `==`
+//
+// `==` of tuples is that of their parts (spec §11.2, D-0287), so there is none where a part has none, however
+// deep, nor between two of other lengths or types; and one keys a map where every part could.
+
+struct Plain {
+    pub n: i32 = 0
+}
+
+fn generic<T>(a: &(i32, T), b: &(i32, T)) -> bool {
+    return a == b
+}
+
+fn wants_eq<T: Eq>(a: &T, b: &T) -> bool {
+    return a == b
+}
+
+fn pack<..A>(a: (..A), b: (..A)) -> bool {
+    return a == b
+}
+
+on start() {
+    let a = (1, Plain{})
+    println!("{}", a == a)
+    let nested = (1, (2, [Plain{}]))
+    println!("{}", nested != nested)
+    let maybe: (i32, i32?) = (1, none)
+    println!("{}", maybe == maybe)
+    println!("{}", (1, 2) == (1, 2, 3))
+    let wide: (i64, i32) = (1, 2)
+    println!("{}", wide == (1i32, 2))
+    println!("{}", wants_eq(&a, &a))
+    let mut m = HashMap<(f32, i32), i32>()
+    m.insert((1.0, 2), 3)
+    println!("{} {}", generic(&(1, 2), &(1, 2)), pack((1, 2), (1, 2)))
+}

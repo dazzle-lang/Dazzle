@@ -1,0 +1,99 @@
+// `==` and `!=` of tuples, and a tuple as a map's key (spec §11.2, D-0287, T-1620).
+
+struct Unit {
+    pub name: String
+    pub hp: i32
+}
+
+impl Eq for Unit {
+    fn eq(&self, rhs: &Unit) -> bool {
+        println!("  asked {} and {}", name, rhs.name)
+        return name == rhs.name && hp == rhs.hp
+    }
+}
+
+fn unit(name: &str, hp: i32) -> Unit {
+    return Unit{ name: String(name), hp: hp }
+}
+
+fn same<view T: Eq>(a: &T, b: &T) -> bool {
+    return a == b
+}
+
+/// Whether the two are equal, each part by the bound.
+fn same_all<view ..A: Eq>(a: (..A), b: (..A)) -> bool {
+    return a == b
+}
+
+fn same_pair<view A: Eq, view B: Eq>(a: &(A, B), b: &(A, B)) -> bool {
+    return a == b && !(a != b)
+}
+
+fn plain() {
+    println!("{} {}", (1, 2) == (1, 2), (1, 2) == (1, 3))
+    println!("{} {}", (1, 2) != (1, 2), (1, 2) != (2, 2))
+    let a = (3, "three", 'c', true, 2.5)
+    let b = (3, "three", 'c', true, 2.5)
+    let c = (3, "three", 'd', true, 2.5)
+    println!("{} {} {}", a == b, a == c, a != c)
+    println!("{}", ((1, 2), (3, (4, 5))) == ((1, 2), (3, (4, 5))))
+    println!("{}", ([1, 2], (3, "x")) == ([1, 2], (3, "y")))
+    println!("{}", [(1, 2), (3, 4)] == [(1, 2), (3, 4)])
+    println!("{}", (7,) == (7,))
+    // IEEE's, as the operator on a float is, and the trait's.
+    let zero: f64 = 0.0
+    let nan = zero / zero
+    println!("{} {}", (nan, 1) == (nan, 1), (nan, 1).eq(&(nan, 1)))
+}
+
+fn owned() {
+    let a = (unit("Ana", 3), unit("Bo", 4))
+    let b = (unit("Ana", 9), unit("Bo", 4))
+    println!("{}", a == b)
+    println!("{}", a == (unit("Ana", 3), unit("Bo", 4)))
+    println!("{}", a.0.name)
+    let words = (String("x"), String("y"))
+    println!("{}", words == (String("x"), String("y")))
+    println!("{}", words.1)
+}
+
+fn generic() {
+    println!("{} {}", same(&(1, "a"), &(1, "a")), same(&(1, "a"), &(1, "b")))
+    println!("{} {}", same_all((1, 'a', "b"), (1, 'a', "b")), same_all((1, 'a', "b"), (1, 'b', "b")))
+    println!("{} {}", same_pair(&(1, String("a")), &(1, String("a"))), same_pair(&(1, 2), &(2, 2)))
+}
+
+fn keys() {
+    let mut tiles = HashMap<(i32, i32), String>()
+    for y in 0..40 {
+        for x in 0..40 {
+            tiles.insert((x, y), format!("{}:{}", x, y))
+        }
+    }
+    println!("{} {}", tiles.len(), tiles.get(&(3, 17)) != none)
+    println!("{} {}", tiles.contains(&(17, 3)), tiles.contains(&(40, 3)))
+    println!("{}", tiles.remove(&(3, 17)) or String("none"))
+    println!("{} {}", tiles.len(), tiles.contains(&(3, 17)))
+
+    let mut roads = HashSet<(String, String)>()
+    roads.insert((String("Ostrava"), String("Praha")))
+    roads.insert((String("Praha"), String("Ostrava")))
+    roads.insert((String("Ostrava"), String("Praha")))
+    println!("{}", roads.len())
+
+    let mut nested = HashMap<(u8, (char, bool)), i32>()
+    nested.insert((1, ('a', true)), 5)
+    nested.insert((1, ('a', false)), 6)
+    println!("{} {}", nested.contains(&(1, ('a', true))), nested.contains(&(1, ('b', true))))
+
+    println!("{}", (1, 2).hash() == (2, 1).hash())
+    let list = List([(1, 2), (3, 4)])
+    println!("{} {}", list.contains(&(3, 4)), list.contains(&(4, 3)))
+}
+
+on start() {
+    plain()
+    owned()
+    generic()
+    keys()
+}

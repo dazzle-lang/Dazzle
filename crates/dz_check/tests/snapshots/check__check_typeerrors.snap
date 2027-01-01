@@ -3058,7 +3058,7 @@ error[DZ0531]: `<` cannot be applied to `&[]i32`
 2546 │     return a < b
      │            ^^^^^ `&[]i32` does not implement `Ord`
      │
-     = help: operators are traits (spec §11.2) — implement it: `impl Ord for &[]i32 { … }`
+     = help: no slice, array or tuple has this one; compare what they hold (spec §11.2)
 
 error[DZ0402]: `s` would move a `String` out of an element, which is not the function's to reset
      ┌─ typeerrors/src/errors.dz:2551:13

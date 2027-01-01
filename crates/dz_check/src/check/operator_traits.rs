@@ -416,6 +416,15 @@ impl Body<'_, '_> {
             JOINING_TEXT.to_owned()
         } else if let Some(help) = self.held_help(t) {
             help
+        } else if let (Ty::Tuple(_), "Eq") = (t, trait_name) {
+            "the tuple of a pack has `==` where each of the pack's types has: bound it, `..A: Eq` \
+             (spec §8.7)"
+                .to_owned()
+        } else if matches!(
+            t,
+            Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Array { .. } | Ty::Tuple(_)
+        ) {
+            "no slice, array or tuple has this one; compare what they hold (spec §11.2)".to_owned()
         } else if matches!(t, Ty::Param(_)) {
             format!(
                 "operators are traits (spec §11.2): bound `{shown}` by it, `{shown}: \

@@ -1,0 +1,27 @@
+true false
+false true
+true false true
+true
+false
+true
+true
+false true
+  asked Ana and Ana
+false
+  asked Ana and Ana
+  asked Bo and Bo
+true
+Ana
+true
+y
+true false
+true false
+true false
+1600 true
+true false
+3:17
+1599 false
+2
+true false
+false
+true false

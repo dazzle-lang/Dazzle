@@ -164,7 +164,21 @@ on start() {
 
 An element with no `==`, an optional say, or a struct with no `Eq`, is `DZ0531`, and two lengths
 are `DZ0514`. An array has the operator and is not `Eq`: a `T: Eq` bound does not take one, and
-arrays have no order. A slice and a tuple have no `==`.
+arrays have no order. A slice has no `==`.
+
+### Two tuples
+
+**`==` and `!=` compare two tuples of one type, part by part** (D-0287), up to the first two that differ, as
+an array's elements are: `(1, "a") == (1, "a")`. A part with no `==` is `DZ0531`. A tuple has no order.
+
+**A tuple is `Eq` where each of its parts is, and `Hash` where each is**, so one can be a map's key and be given to a
+`T: Eq` body. Its parts are then asked by the trait, for which a NaN equals itself (above).
+
+```dz
+let mut tiles = HashMap<(i32, i32), Tile>()
+tiles.insert((3, 4), .Wall)
+if tiles.contains(&(x, y)) { … }
+```
 
 ### One operator, several right-hand types
 

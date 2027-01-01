@@ -1272,6 +1272,8 @@ tests/run/transfers
   src/main.dz:182:21 Shelf  heap: lent to `shelf.put`, which may build in it, and taken out by `shelf.take` and moved on (line 184)
   src/main.dz:183:15 String::from  heap: given to `store.names`, once taken out of `shelf` (line 184)
   src/main.dz:267:12 List<String>  heap: assigned to `KEPT`, which is not a local of this body nor a field of one
+tests/run/tuple_compare
+  src/main.dz:70:34 String  heap: stored in `tiles` on every pass of a loop
 tests/run/tuple_parts
   src/main.dz:75:18 long  heap: assigned to `array[…].0`, which is not a local of this body nor a field of one
   src/main.dz:78:17 long  heap: assigned to `list[…].0`, which is not a local of this body nor a field of one
@@ -1372,4 +1374,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-455 programs, 52 importing C++ or fetching with git left out
+456 programs, 52 importing C++ or fetching with git left out

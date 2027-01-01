@@ -262,12 +262,18 @@ impl Body<'_, '_> {
                         return self.mk(e, Ty::Bool, hir::ExprKind::Error);
                     }
                 }
-                // Two arrays of one length are equal when their elements are (D-0230).
-                if let (Ty::Array { .. }, Eq | Ne) = (a.ty.peeled_refs(), op) {
-                    return self.compare_arrays(op, &a, &b, (lhs, rhs), e);
+                // Two arrays of one length are equal when their elements are (D-0230), and two
+                // tuples (D-0287). How many a pack's tuple has is not known here: its `Eq` is asked.
+                if let (Ty::Array { .. } | Ty::Tuple(_), Eq | Ne) = (a.ty.peeled_refs(), op) {
+                    if let Ty::Tuple(parts) = a.ty.peeled_refs() {
+                        if ty::pack_in(parts).is_some() {
+                            return self.comparison_through_trait(op, &a, &b, rhs, e);
+                        }
+                    }
+                    return self.compare_elements(op, &a, &b, (lhs, rhs), e);
                 }
-                // A slice, an array or a tuple has no `Eq` or `Ord` (spec §11.2). Left to the
-                // machine as a number is, it reached C++, which has no operator for it.
+                // A slice has no `Eq`, and it, an array and a tuple no `Ord` (spec §11.2). Left to
+                // the machine as a number is, it reached C++, which has no operator for it.
                 if matches!(
                     a.ty.peeled_refs(),
                     Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Array { .. } | Ty::Tuple(_)

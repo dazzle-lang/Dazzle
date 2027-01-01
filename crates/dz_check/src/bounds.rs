@@ -296,6 +296,12 @@ impl Ctx<'_> {
                      thread's never is; share through a `Mutex` or an atomic instead (spec \
                      §22.2){recipe}"
                 )
+            } else if let Some(part) = self.part_without(chosen, &wanted) {
+                format!(
+                    "a tuple implements `{shown}` where each of its parts does, and `{}` does not \
+                     (spec §11.2)",
+                    self.name_of(&part)
+                )
             } else if chosen.named().is_some() {
                 format!("implement it: `impl {shown} for {t} {{ … }}` (spec §7.6)")
             } else {
@@ -326,6 +332,14 @@ impl Ctx<'_> {
             );
         }
         ok
+    }
+
+    /// The first part of a tuple that lacks what `wanted` asks, where tuples have it by their parts.
+    fn part_without(&self, t: &Ty, wanted: &TraitRef) -> Option<Ty> {
+        let Ty::Tuple(parts) = t else { return None };
+        let by_parts = self.table.implements(&Ty::Tuple(Vec::new()), wanted);
+        let lacks = |p: &&Ty| !self.table.implements(p, wanted);
+        parts.iter().find(lacks).filter(|_| by_parts).cloned()
     }
 
     /// Does the type chosen for a trait's associated type meet the bounds the trait declares it

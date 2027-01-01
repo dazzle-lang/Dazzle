@@ -1,0 +1,49 @@
+/// Two tuples are equal where each part is, in order, up to the first that differs (spec §11.2).
+impl<view ..A: Eq> Eq for (..A) {
+    fn eq(&self, rhs: &(..A)) -> bool {
+        return equal_parts<..A>(self.each_part(), rhs.each_part())
+    }
+}
+
+/// So a place on a grid, `(x, y)`, can be a map's key.
+impl<view ..A: Hash> Hash for (..A) {
+    fn hash(&self) -> u64 {
+        let mut all: u64 = 0
+        let _ = (..hash_part(&self, &mut all),)
+        return all
+    }
+}
+
+/// A tuple's parts where they are, since a pattern walks a tuple and not a reference to one (spec §8.7).
+trait EachPart {
+    view type Parts
+    fn each_part(&self) -> Parts in self
+}
+
+impl<view ..A> EachPart for (..A) {
+    type Parts = (..&A)
+    #[inline]
+    fn each_part(&self) -> (..&A) in self {
+        return (..&self,)
+    }
+}
+
+#[inline]
+fn equal_parts<view ..A: Eq>(a: (..&A), b: (..&A)) -> bool {
+    let _ = (..equal_part(a, b) or return false,)
+    return true
+}
+
+#[inline]
+fn equal_part<view T: Eq>(a: &T, b: &T) -> bool? {
+    if a.eq(b) {
+        return true
+    }
+    return none
+}
+
+#[inline]
+fn hash_part<view T: Hash>(part: &T, all: &mut u64) -> bool {
+    all = hash_combine(all, part.hash())
+    return true
+}

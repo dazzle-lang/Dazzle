@@ -2706,6 +2706,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/core/unextended.dz", include_str!("std/core/unextended.dz")),
     ("<std>/core/reverse.dz", include_str!("std/core/reverse.dz")),
     ("<std>/core/take.dz", include_str!("std/core/take.dz")),
+    ("<std>/core/tuples.dz", include_str!("std/core/tuples.dz")),
     ("<std>/data/data_form.dz", include_str!("std/data/data_form.dz")),
     ("<std>/data/data_kind.dz", include_str!("std/data/data_kind.dz")),
     ("<std>/data/data_mark.dz", include_str!("std/data/data_mark.dz")),
