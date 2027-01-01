@@ -318,7 +318,9 @@ size_t dz_native_process_start(struct sl_u8 words, bool read) {
             fcntl(ends[1], F_SETFD, FD_CLOEXEC);
             posix_spawn_file_actions_adddup2(&files, ends[1], STDOUT_FILENO);
         }
+        pthread_mutex_lock(&dz_env_lock);
         why = posix_spawnp(&child->id, args[0], &files, &how, args, DZ_ENVIRON);
+        pthread_mutex_unlock(&dz_env_lock);
     }
     if (ends[1] >= 0) { close(ends[1]); }
     pthread_mutex_unlock(&dz_process_lock);

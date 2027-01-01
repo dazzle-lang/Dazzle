@@ -1,0 +1,38 @@
+DZ_KEY = [abc123]
+DZ_EXPORTED = [spaces around it]
+DZ_INDENTED = [yes]
+DZ_EMPTY = []
+DZ_EMPTY_TOO = []
+DZ_COMMENT = [before]
+DZ_HASH = [a#b#c]
+DZ_EQUALS = [a=b==]
+DZ_LINK = [https://example.com/x?y=1#part]
+DZ_DOUBLE = [a # b | c<tab>d "e" \ $f \q]
+DZ_SINGLE = [a # \n "b" $HOME]
+DZ_LINES = [one|two|three]
+DZ_INSIDE = [it's "fine" \n $HOME]
+DZ_TWICE = [second]
+DZ.DOTTED-1 = [ação 日本]
+export = [a name too]
+DZ_LAST = [no line end]
+three is not set
+two is not set
+DZ_NOT_THERE is not set
+DZ_KEY = [abc123]
+DZ_EMPTY = []
+DZ_NEW = [1]
+wrong.env, line 3: no `=` after `DZ_B`
+wrong.env, line 2: no `=` after `DZ_B`
+wrong.env, line 1: a name is letters, digits, `_`, `.` and `-`, and starts with no digit
+wrong.env, line 2: a name is letters, digits, `_`, `.` and `-`, and starts with no digit
+wrong.env, line 1: the quote `DZ_A`'s value starts with is not closed
+wrong.env, line 2: more after the quote that ends `DZ_A`'s value
+wrong.env, line 1: no `=` after `DZ_A`
+wrong.env, line 1: a zero byte in `DZ_A`'s value
+DZ_A is not set
+cannot open none.env: there is no such file or folder 1
+wrong.env is not UTF-8 text 4
+DZ_KEY = [abc123]
+DZ_KEY = [abc123]
+DZ_LINES = [one|two|three]
+0

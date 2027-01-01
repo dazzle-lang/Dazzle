@@ -972,17 +972,67 @@ struct opt_str dz_native_process_env(dz_str name) {
     free(value);
     return text == NULL ? dz_no_str() : dz_some_str(dz_str_of(text, (size_t)(bytes - 1)));
 }
-void dz_native_process_env_done(dz_str value) { free((void*)(uintptr_t)value.ptr); }
+
+// Set, unless it is set already. By C's own call where there is a value, which tells the system too, so a C
+// library's `getenv` finds it; that one takes an empty value for none.
+bool dz_native_process_set_env(dz_str name, dz_str value) {
+    wchar_t wname_small[260];
+    wchar_t* wname = dz_wide(name, L"=", wname_small, sizeof wname_small / sizeof wname_small[0]);
+    wchar_t wvalue_small[260];
+    wchar_t* wvalue = dz_wide(value, L"", wvalue_small, sizeof wvalue_small / sizeof wvalue_small[0]);
+    const size_t n = wcslen(wname);
+    const size_t m = wcslen(wvalue);
+    dz_io_ok();
+    bool set = true;
+    if (n > 0) { wname[n - 1] = 0; }
+    if (GetEnvironmentVariableW(wname, NULL, 0) == 0) {
+        wchar_t* both = m == 0 ? NULL : (wchar_t*)malloc((n + m + 1) * sizeof(wchar_t));
+        if (both != NULL) {
+            memcpy(both, wname, n * sizeof(wchar_t));
+            both[n - 1] = L'=';
+            memcpy(both + n, wvalue, (m + 1) * sizeof(wchar_t));
+            (void)_wputenv(both);
+            free(both);
+        }
+        set = SetEnvironmentVariableW(wname, wvalue) != 0;
+        if (!set) { dz_io_failed_windows(); }
+    }
+    DZ_WPATH_DONE(wname);
+    DZ_WPATH_DONE(wvalue);
+    return set;
+}
 #else
+// Held where the environment is read or changed, and where a program is given it (`process.c`): a
+// `getenv`'s text is the environment's own, which `setenv` may free.
+static pthread_mutex_t dz_env_lock = PTHREAD_MUTEX_INITIALIZER;
+
 struct opt_str dz_native_process_env(dz_str name) {
     DZ_WITH_PATH(name, n);
+    pthread_mutex_lock(&dz_env_lock);
     const char* value = getenv(n);
+    const size_t len = value == NULL ? 0 : strlen(value);
+    char* text = value == NULL ? NULL : (char*)malloc(len + 1);
+    if (text != NULL) { memcpy(text, value, len + 1); }
+    pthread_mutex_unlock(&dz_env_lock);
     DZ_PATH_DONE(n);
-    return value == NULL ? dz_no_str() : dz_some_str(dz_str_of(value, strlen(value)));
+    return text == NULL ? dz_no_str() : dz_some_str(dz_str_of(text, len));
 }
-// `getenv`'s is the environment's own.
-void dz_native_process_env_done(dz_str value) { (void)value; }
+
+// Set, unless it is set already.
+bool dz_native_process_set_env(dz_str name, dz_str value) {
+    DZ_WITH_PATH(name, n);
+    DZ_WITH_PATH(value, v);
+    dz_io_ok();
+    pthread_mutex_lock(&dz_env_lock);
+    const bool set = setenv(n, v, 0) == 0;
+    if (!set) { dz_io_failed(); }
+    pthread_mutex_unlock(&dz_env_lock);
+    DZ_PATH_DONE(n);
+    DZ_PATH_DONE(v);
+    return set;
+}
 #endif
+void dz_native_process_env_done(dz_str value) { free((void*)(uintptr_t)value.ptr); }
 
 // --- what is printed ------------------------------------------------------------------
 

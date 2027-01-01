@@ -800,6 +800,30 @@ may stand where a value is needed, `or Process::exit(1)`, and end a function tha
 program at once, by `Process::exit` or by coming to its end, the first decides the code and the
 other waits for the end.
 
+**Variables from a file** (T-1625): `Process::load_env(&Path(".env")) or return` reads a `.env` file and sets what it
+names, so `Process::env("API_KEY")` finds them, and so do the C libraries of the program and the programs it starts.
+
+```
+# what this machine runs with
+API_KEY=abc123
+export GREETING="hello, \"you\"\n"    # a shell may read it too
+PATTERN='a # b $HOME'
+```
+
+- **One that is set already keeps its value**, so what starts the program can choose another, and of two files the
+  first one loaded decides. In one file, the last line for a name counts.
+- A line is `NAME=value`, with blanks around the name and the `=` if you like, and `export` before it; blank lines and
+  lines that start with `#` say nothing. A name is letters, digits, `_`, `.` and `-`, and starts with no digit.
+- A value with no quotes is the rest of the line, without the blanks at its end. A `#` after a blank starts a comment,
+  and one within a word is the value's: `a#b`. Nothing may be there: `NAME=` is an empty value.
+- In double quotes, `\n`, `\r`, `\t`, `\"`, `\\` and `\$` are one character. In single quotes everything is itself.
+  Either may go on over several lines, whose ends are `\n`. After the quote that ends it there is a comment or nothing.
+- `$NAME` is not replaced by a variable's value, in quotes or out of them.
+- A file that is not there or cannot be read, and a line that is none of this, is an error, which names the file and the
+  line (`.env, line 3: no `=` after `API_KEY``; `IoError::InvalidData`), and then nothing of the file is set.
+
+Load it as the program starts: a C library on another thread may be reading the environment.
+
 **Another program** is run by a value of `Process` (T-0891):
 
 ```dz

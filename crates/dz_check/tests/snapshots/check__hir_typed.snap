@@ -19824,6 +19824,831 @@ body method Directory::list !-> List<Path>
       local _6 entries: List<Path>
     return: !
       local _6 entries: List<Path>
+body field-default EnvEntry.0 -> void
+  block
+    call-ctor String#0: String
+body field-default EnvEntry.1 -> void
+  block
+    call-ctor String#0: String
+body fn read_env_file !-> List<EnvEntry>
+  param _0 path: &Path
+  block
+    let _1 text: String
+      or: String
+        call-assoc File::read_text: !-> String
+          local _0 path: &Path
+        return: !
+    let _7 out: List<EnvEntry>
+      or: List<EnvEntry>
+        call env_entries: !-> List<EnvEntry>
+          call-method String::as_str: &str
+            local _1 text: String
+        clause _2 e
+          block
+            return: !
+              builtin error: !-> !
+                struct-lit Error: Error
+                  #0
+                    cast: u32
+                      enum-variant IoError#3: IoError
+                  #1
+                    formatted: String
+                      bind _3 arg·
+                        local _0 path: &Path
+                      bind _4 arg·
+                        ref: &String
+                          field #1: String
+                            local _2 e: Error
+                      block
+                        let _6 text·: String
+                          call-ctor String#0: String
+                            str "": &str
+                        block-value: void
+                          block
+                            let _5 fmt·: Formatter
+                              call-assoc Formatter::string: Formatter
+                                ref mut: &mut String
+                                  local _6 text·: String
+                            call-method Format::format: void
+                              deref: Path
+                                local _3 arg·: &Path
+                              ref mut: &mut Formatter
+                                local _5 fmt·: Formatter
+                            call-method Formatter::begin_arg: void
+                              local _5 fmt·: Formatter
+                              str ", ": &str
+                            call-method Format::format: void
+                              deref: String
+                                local _4 arg·: &String
+                              ref mut: &mut Formatter
+                                local _5 fmt·: Formatter
+                            call-method Formatter::finish: void
+                              local _5 fmt·: Formatter
+                              str "": &str
+                        move: String
+                          local _6 text·: String
+                  #2
+                    intrinsic #location: SourceLocation
+    return: !
+      local _7 out: List<EnvEntry>
+body fn env_entries !-> List<EnvEntry>
+  param _0 text: &str
+  block
+    let _1 bytes: &[]u8
+      cast: &[]u8
+        local _0 text: &str
+    let _2 out: List<EnvEntry>
+      call-ctor List#0: List<EnvEntry>
+    let _3 at: usize
+      if: usize
+        call-method Text::starts_with: bool
+          local _0 text: &str
+          str "\u{feff}": &str
+        block
+          int 3: usize
+        block
+          block-value: usize
+            block
+              int 0: usize
+    let _4 line: usize
+      int 1: usize
+    while (forever)
+      bool true: bool
+      block
+        assign =
+          local _3 at: usize
+          call env_blanks: usize
+            local _1 bytes: &[]u8
+            local _3 at: usize
+        if: void
+          binary ==: bool
+            local _3 at: usize
+            len: usize
+              local _1 bytes: &[]u8
+          block
+            return: !
+              local _2 out: List<EnvEntry>
+        if: void
+          binary ==: bool
+            index: u8
+              local _1 bytes: &[]u8
+              local _3 at: usize
+            cast: u8
+              char '\n': char
+          block
+            assign +=
+              local _3 at: usize
+              int 1: usize
+            assign +=
+              local _4 line: usize
+              int 1: usize
+            continue: !
+        if: void
+          binary ==: bool
+            index: u8
+              local _1 bytes: &[]u8
+              local _3 at: usize
+            cast: u8
+              char '#': char
+          block
+            assign =
+              local _3 at: usize
+              call env_line_end: usize
+                local _1 bytes: &[]u8
+                local _3 at: usize
+            continue: !
+        let _5 start: usize
+          local _3 at: usize
+        assign =
+          local _3 at: usize
+          call env_name_end: usize
+            local _1 bytes: &[]u8
+            local _3 at: usize
+        let _6 next: usize
+          call env_blanks: usize
+            local _1 bytes: &[]u8
+            local _3 at: usize
+        if: void
+          binary &&: bool
+            binary &&: bool
+              binary ==: bool
+                call sub: &str
+                  local _0 text: &str
+                  local _5 start: usize
+                  local _3 at: usize
+                str "export": &str
+              binary >: bool
+                local _6 next: usize
+                local _3 at: usize
+            unary !: bool
+              call env_is: bool
+                local _1 bytes: &[]u8
+                local _6 next: usize
+                char '=': char
+          block
+            assign =
+              local _5 start: usize
+              local _6 next: usize
+            assign =
+              local _3 at: usize
+              call env_name_end: usize
+                local _1 bytes: &[]u8
+                local _6 next: usize
+            assign =
+              local _6 next: usize
+              call env_blanks: usize
+                local _1 bytes: &[]u8
+                local _3 at: usize
+        let _7 name: &str
+          call sub: &str
+            local _0 text: &str
+            local _5 start: usize
+            local _3 at: usize
+        if: void
+          binary ==: bool
+            local _3 at: usize
+            local _5 start: usize
+          block
+            return: !
+              builtin error: !-> !
+                struct-lit Error: Error
+                  #0 (default)
+                  #1
+                    formatted: String
+                      bind _8 arg·
+                        ref: &usize
+                          local _4 line: usize
+                      block
+                        let _10 text·: String
+                          call-ctor String#0: String
+                            str "": &str
+                        block-value: void
+                          block
+                            let _9 fmt·: Formatter
+                              call-assoc Formatter::string: Formatter
+                                ref mut: &mut String
+                                  local _10 text·: String
+                            call-method Formatter::begin_arg: void
+                              local _9 fmt·: Formatter
+                              str "line ": &str
+                            call-method Format::format: void
+                              deref: usize
+                                local _8 arg·: &usize
+                              ref mut: &mut Formatter
+                                local _9 fmt·: Formatter
+                            call-method Formatter::finish: void
+                              local _9 fmt·: Formatter
+                              str ": a name is letters, digits, `_`, `.` and `-`, and starts with no digit": &str
+                        move: String
+                          local _10 text·: String
+                  #2
+                    intrinsic #location: SourceLocation
+        if: void
+          unary !: bool
+            call env_is: bool
+              local _1 bytes: &[]u8
+              local _6 next: usize
+              char '=': char
+          block
+            return: !
+              builtin error: !-> !
+                struct-lit Error: Error
+                  #0 (default)
+                  #1
+                    formatted: String
+                      bind _11 arg·
+                        ref: &usize
+                          local _4 line: usize
+                      bind _12 arg·
+                        ref: &&str
+                          local _7 name: &str
+                      block
+                        let _14 text·: String
+                          call-ctor String#0: String
+                            str "": &str
+                        block-value: void
+                          block
+                            let _13 fmt·: Formatter
+                              call-assoc Formatter::string: Formatter
+                                ref mut: &mut String
+                                  local _14 text·: String
+                            call-method Formatter::begin_arg: void
+                              local _13 fmt·: Formatter
+                              str "line ": &str
+                            call-method Format::format: void
+                              deref: usize
+                                local _11 arg·: &usize
+                              ref mut: &mut Formatter
+                                local _13 fmt·: Formatter
+                            call-method Formatter::begin_arg: void
+                              local _13 fmt·: Formatter
+                              str ": no `=` after `": &str
+                            call-method Format::format: void
+                              deref: &str
+                                local _12 arg·: &&str
+                              ref mut: &mut Formatter
+                                local _13 fmt·: Formatter
+                            call-method Formatter::finish: void
+                              local _13 fmt·: Formatter
+                              str "`": &str
+                        move: String
+                          local _14 text·: String
+                  #2
+                    intrinsic #location: SourceLocation
+        assign =
+          local _3 at: usize
+          call env_blanks: usize
+            local _1 bytes: &[]u8
+            binary +: usize
+              local _6 next: usize
+              int 1: usize
+        let _27 value: String
+          if: String
+            binary ||: bool
+              call env_is: bool
+                local _1 bytes: &[]u8
+                local _3 at: usize
+                char '"': char
+              call env_is: bool
+                local _1 bytes: &[]u8
+                local _3 at: usize
+                char '\'': char
+            block
+              let _15 opened: usize
+                local _4 line: usize
+              let _20 inside: String
+                or: String
+                  call env_quoted: String?
+                    local _1 bytes: &[]u8
+                    ref mut: &mut usize
+                      local _3 at: usize
+                    ref mut: &mut usize
+                      local _4 line: usize
+                  clause _
+                    block
+                      return: !
+                        builtin error: !-> !
+                          struct-lit Error: Error
+                            #0 (default)
+                            #1
+                              formatted: String
+                                bind _16 arg·
+                                  ref: &usize
+                                    local _15 opened: usize
+                                bind _17 arg·
+                                  ref: &&str
+                                    local _7 name: &str
+                                block
+                                  let _19 text·: String
+                                    call-ctor String#0: String
+                                      str "": &str
+                                  block-value: void
+                                    block
+                                      let _18 fmt·: Formatter
+                                        call-assoc Formatter::string: Formatter
+                                          ref mut: &mut String
+                                            local _19 text·: String
+                                      call-method Formatter::begin_arg: void
+                                        local _18 fmt·: Formatter
+                                        str "line ": &str
+                                      call-method Format::format: void
+                                        deref: usize
+                                          local _16 arg·: &usize
+                                        ref mut: &mut Formatter
+                                          local _18 fmt·: Formatter
+                                      call-method Formatter::begin_arg: void
+                                        local _18 fmt·: Formatter
+                                        str ": the quote `": &str
+                                      call-method Format::format: void
+                                        deref: &str
+                                          local _17 arg·: &&str
+                                        ref mut: &mut Formatter
+                                          local _18 fmt·: Formatter
+                                      call-method Formatter::finish: void
+                                        local _18 fmt·: Formatter
+                                        str "`'s value starts with is not closed": &str
+                                  move: String
+                                    local _19 text·: String
+                            #2
+                              intrinsic #location: SourceLocation
+              assign =
+                local _3 at: usize
+                call env_blanks: usize
+                  local _1 bytes: &[]u8
+                  local _3 at: usize
+              if: void
+                binary &&: bool
+                  binary &&: bool
+                    binary <: bool
+                      local _3 at: usize
+                      len: usize
+                        local _1 bytes: &[]u8
+                    binary !=: bool
+                      index: u8
+                        local _1 bytes: &[]u8
+                        local _3 at: usize
+                      cast: u8
+                        char '\n': char
+                  binary !=: bool
+                    index: u8
+                      local _1 bytes: &[]u8
+                      local _3 at: usize
+                    cast: u8
+                      char '#': char
+                block
+                  return: !
+                    builtin error: !-> !
+                      struct-lit Error: Error
+                        #0 (default)
+                        #1
+                          formatted: String
+                            bind _21 arg·
+                              ref: &usize
+                                local _4 line: usize
+                            bind _22 arg·
+                              ref: &&str
+                                local _7 name: &str
+                            block
+                              let _24 text·: String
+                                call-ctor String#0: String
+                                  str "": &str
+                              block-value: void
+                                block
+                                  let _23 fmt·: Formatter
+                                    call-assoc Formatter::string: Formatter
+                                      ref mut: &mut String
+                                        local _24 text·: String
+                                  call-method Formatter::begin_arg: void
+                                    local _23 fmt·: Formatter
+                                    str "line ": &str
+                                  call-method Format::format: void
+                                    deref: usize
+                                      local _21 arg·: &usize
+                                    ref mut: &mut Formatter
+                                      local _23 fmt·: Formatter
+                                  call-method Formatter::begin_arg: void
+                                    local _23 fmt·: Formatter
+                                    str ": more after the quote that ends `": &str
+                                  call-method Format::format: void
+                                    deref: &str
+                                      local _22 arg·: &&str
+                                    ref mut: &mut Formatter
+                                      local _23 fmt·: Formatter
+                                  call-method Formatter::finish: void
+                                    local _23 fmt·: Formatter
+                                    str "`'s value": &str
+                              move: String
+                                local _24 text·: String
+                        #2
+                          intrinsic #location: SourceLocation
+              move: String
+                local _20 inside: String
+            block
+              block-value: String
+                block
+                  let _25 from: usize
+                    local _3 at: usize
+                  let _26 end: usize
+                    local _3 at: usize
+                  while
+                    binary &&: bool
+                      binary <: bool
+                        local _3 at: usize
+                        len: usize
+                          local _1 bytes: &[]u8
+                      binary !=: bool
+                        index: u8
+                          local _1 bytes: &[]u8
+                          local _3 at: usize
+                        cast: u8
+                          char '\n': char
+                    block
+                      if: void
+                        binary &&: bool
+                          binary ==: bool
+                            index: u8
+                              local _1 bytes: &[]u8
+                              local _3 at: usize
+                            cast: u8
+                              char '#': char
+                          call env_blank: bool
+                            index: u8
+                              local _1 bytes: &[]u8
+                              binary -: usize
+                                local _3 at: usize
+                                int 1: usize
+                        block
+                          break: !
+                      assign +=
+                        local _3 at: usize
+                        int 1: usize
+                      if: void
+                        unary !: bool
+                          call env_blank: bool
+                            index: u8
+                              local _1 bytes: &[]u8
+                              binary -: usize
+                                local _3 at: usize
+                                int 1: usize
+                        block
+                          assign =
+                            local _26 end: usize
+                            local _3 at: usize
+                  call-assoc String::from: String
+                    call sub: &str
+                      local _0 text: &str
+                      local _25 from: usize
+                      local _26 end: usize
+        if: void
+          call-method Search::contains: bool
+            cast: &[]u8
+              call-method String::as_str: &str
+                local _27 value: String
+            ref: &u8
+              int 0: u8
+          block
+            return: !
+              builtin error: !-> !
+                struct-lit Error: Error
+                  #0 (default)
+                  #1
+                    formatted: String
+                      bind _28 arg·
+                        ref: &usize
+                          local _4 line: usize
+                      bind _29 arg·
+                        ref: &&str
+                          local _7 name: &str
+                      block
+                        let _31 text·: String
+                          call-ctor String#0: String
+                            str "": &str
+                        block-value: void
+                          block
+                            let _30 fmt·: Formatter
+                              call-assoc Formatter::string: Formatter
+                                ref mut: &mut String
+                                  local _31 text·: String
+                            call-method Formatter::begin_arg: void
+                              local _30 fmt·: Formatter
+                              str "line ": &str
+                            call-method Format::format: void
+                              deref: usize
+                                local _28 arg·: &usize
+                              ref mut: &mut Formatter
+                                local _30 fmt·: Formatter
+                            call-method Formatter::begin_arg: void
+                              local _30 fmt·: Formatter
+                              str ": a zero byte in `": &str
+                            call-method Format::format: void
+                              deref: &str
+                                local _29 arg·: &&str
+                              ref mut: &mut Formatter
+                                local _30 fmt·: Formatter
+                            call-method Formatter::finish: void
+                              local _30 fmt·: Formatter
+                              str "`'s value": &str
+                        move: String
+                          local _31 text·: String
+                  #2
+                    intrinsic #location: SourceLocation
+        call-method List::push: void
+          local _2 out: List<EnvEntry>
+          struct-lit EnvEntry: EnvEntry
+            #0
+              call-assoc String::from: String
+                local _7 name: &str
+            #1
+              move: String
+                local _27 value: String
+        assign =
+          local _3 at: usize
+          call env_line_end: usize
+            local _1 bytes: &[]u8
+            local _3 at: usize
+body fn env_quoted -> String?
+  param _0 bytes: &[]u8
+  param _1 at: &mut usize
+  param _2 line: &mut usize
+  block
+    let _3 quote: u8
+      index: u8
+        local _0 bytes: &[]u8
+        deref: usize
+          local _1 at: &mut usize
+    let _4 out: List<u8>
+      call-ctor List#0: List<u8>
+    assign +=
+      local _1 at: &mut usize
+      int 1: usize
+    while
+      binary <: bool
+        deref: usize
+          local _1 at: &mut usize
+        len: usize
+          local _0 bytes: &[]u8
+      block
+        let _5 c: u8
+          index: u8
+            local _0 bytes: &[]u8
+            deref: usize
+              local _1 at: &mut usize
+        assign +=
+          local _1 at: &mut usize
+          int 1: usize
+        if: void
+          binary ==: bool
+            local _5 c: u8
+            local _3 quote: u8
+          block
+            return: !
+              block-value: String
+                block
+                  call-assoc String::from: String
+                    cast: &str
+                      call-method List::as_slice: &[]u8
+                        local _4 out: List<u8>
+        if: void
+          binary ==: bool
+            local _5 c: u8
+            cast: u8
+              char '\n': char
+          block
+            assign +=
+              local _2 line: &mut usize
+              int 1: usize
+        if: void
+          binary &&: bool
+            binary ==: bool
+              local _5 c: u8
+              cast: u8
+                char '\r': char
+            call env_is: bool
+              local _0 bytes: &[]u8
+              deref: usize
+                local _1 at: &mut usize
+              char '\n': char
+          block
+            continue: !
+        if: void
+          binary &&: bool
+            binary &&: bool
+              binary ==: bool
+                local _5 c: u8
+                cast: u8
+                  char '\\': char
+              binary ==: bool
+                local _3 quote: u8
+                cast: u8
+                  char '"': char
+            binary <: bool
+              deref: usize
+                local _1 at: &mut usize
+              len: usize
+                local _0 bytes: &[]u8
+          block
+            let _6 meant: u8
+              switch: u8
+                cast: char
+                  index: u8
+                    local _0 bytes: &[]u8
+                    deref: usize
+                      local _1 at: &mut usize
+                case  bind _
+                  char 'n': char
+                  block
+                    cast: u8
+                      char '\n': char
+                case  bind _
+                  char 'r': char
+                  block
+                    cast: u8
+                      char '\r': char
+                case  bind _
+                  char 't': char
+                  block
+                    cast: u8
+                      char '\t': char
+                case  bind _
+                  char '"': char
+                  char '\\': char
+                  char '$': char
+                  block
+                    index: u8
+                      local _0 bytes: &[]u8
+                      deref: usize
+                        local _1 at: &mut usize
+                default
+                  block
+                    int 0: u8
+            if: void
+              binary !=: bool
+                local _6 meant: u8
+                int 0: u8
+              block
+                call-method List::push: void
+                  local _4 out: List<u8>
+                  local _6 meant: u8
+                assign +=
+                  local _1 at: &mut usize
+                  int 1: usize
+                continue: !
+        call-method List::push: void
+          local _4 out: List<u8>
+          local _5 c: u8
+    return: !
+      none: String?
+body fn env_is -> bool
+  param _0 bytes: &[]u8
+  param _1 at: usize
+  param _2 c: char
+  block
+    return: !
+      binary &&: bool
+        binary <: bool
+          local _1 at: usize
+          len: usize
+            local _0 bytes: &[]u8
+        binary ==: bool
+          index: u8
+            local _0 bytes: &[]u8
+            local _1 at: usize
+          cast: u8
+            local _2 c: char
+body fn env_blank -> bool
+  param _0 c: u8
+  block
+    return: !
+      binary ||: bool
+        binary ||: bool
+          binary ==: bool
+            local _0 c: u8
+            cast: u8
+              char ' ': char
+          binary ==: bool
+            local _0 c: u8
+            cast: u8
+              char '\t': char
+        binary ==: bool
+          local _0 c: u8
+          cast: u8
+            char '\r': char
+body fn env_blanks -> usize
+  param _0 bytes: &[]u8
+  param _1 at: usize
+  block
+    let _2 i: usize
+      local _1 at: usize
+    while
+      binary &&: bool
+        binary <: bool
+          local _2 i: usize
+          len: usize
+            local _0 bytes: &[]u8
+        call env_blank: bool
+          index: u8
+            local _0 bytes: &[]u8
+            local _2 i: usize
+      block
+        assign +=
+          local _2 i: usize
+          int 1: usize
+    return: !
+      local _2 i: usize
+body fn env_line_end -> usize
+  param _0 bytes: &[]u8
+  param _1 at: usize
+  block
+    let _2 i: usize
+      local _1 at: usize
+    while
+      binary &&: bool
+        binary <: bool
+          local _2 i: usize
+          len: usize
+            local _0 bytes: &[]u8
+        binary !=: bool
+          index: u8
+            local _0 bytes: &[]u8
+            local _2 i: usize
+          cast: u8
+            char '\n': char
+      block
+        assign +=
+          local _2 i: usize
+          int 1: usize
+    return: !
+      local _2 i: usize
+body fn env_name_end -> usize
+  param _0 bytes: &[]u8
+  param _1 at: usize
+  block
+    let _2 i: usize
+      local _1 at: usize
+    while
+      binary <: bool
+        local _2 i: usize
+        len: usize
+          local _0 bytes: &[]u8
+      block
+        let _3 c: char
+          cast: char
+            index: u8
+              local _0 bytes: &[]u8
+              local _2 i: usize
+        let _4 letter: bool
+          binary ||: bool
+            binary ||: bool
+              binary &&: bool
+                binary >=: bool
+                  local _3 c: char
+                  char 'a': char
+                binary <=: bool
+                  local _3 c: char
+                  char 'z': char
+              binary &&: bool
+                binary >=: bool
+                  local _3 c: char
+                  char 'A': char
+                binary <=: bool
+                  local _3 c: char
+                  char 'Z': char
+            binary ==: bool
+              local _3 c: char
+              char '_': char
+        let _5 later: bool
+          binary ||: bool
+            binary ||: bool
+              binary &&: bool
+                binary >=: bool
+                  local _3 c: char
+                  char '0': char
+                binary <=: bool
+                  local _3 c: char
+                  char '9': char
+              binary ==: bool
+                local _3 c: char
+                char '.': char
+            binary ==: bool
+              local _3 c: char
+              char '-': char
+        if: void
+          binary &&: bool
+            unary !: bool
+              local _4 letter: bool
+            unary !: bool
+              binary &&: bool
+                local _5 later: bool
+                binary >: bool
+                  local _2 i: usize
+                  local _1 at: usize
+          block
+            break: !
+        assign +=
+          local _2 i: usize
+          int 1: usize
+    return: !
+      local _2 i: usize
 body field-default File.0 -> void
   block
     int 0: usize
@@ -21975,6 +22800,89 @@ body method Process::env -> String?
       local _1 value: &str
     return: !
       local _2 copy: String
+body method Process::load_env !-> void
+  param _0 path: &Path
+  block
+    let _1 entries: List<EnvEntry>
+      or: List<EnvEntry>
+        call read_env_file: !-> List<EnvEntry>
+          local _0 path: &Path
+        return: !
+    for _2 i
+      range: usize..usize
+        int 0: i32
+        call-method List::len: usize
+          local _1 entries: List<EnvEntry>
+      block
+        let _3 e: &EnvEntry
+          ref: &EnvEntry
+            call-method Index::index: &EnvEntry
+              local _1 entries: List<EnvEntry>
+              binary -: usize
+                binary -: usize
+                  call-method List::len: usize
+                    local _1 entries: List<EnvEntry>
+                  int 1: usize
+                local _2 i: usize
+        if: void
+          unary !: bool
+            call process_set_env: bool
+              call-method String::as_str: &str
+                field #0: String
+                  local _3 e: &EnvEntry
+              call-method String::as_str: &str
+                field #1: String
+                  local _3 e: &EnvEntry
+          block
+            return: !
+              builtin error: !-> !
+                struct-lit Error: Error
+                  #0
+                    cast: u32
+                      call io_last_error: u32
+                  #1
+                    formatted: String
+                      bind _4 arg·
+                        ref: &String
+                          field #0: String
+                            local _3 e: &EnvEntry
+                      bind _5 arg·
+                        ref: &&str
+                          call io_last_reason: &str
+                      block
+                        let _7 text·: String
+                          call-ctor String#0: String
+                            str "": &str
+                        call-method String::reserve: void
+                          local _7 text·: String
+                          binary +: usize
+                            binary +: usize
+                              int 13: usize
+                              call-method String::byte_len: usize
+                                deref: String
+                                  local _4 arg·: &String
+                            len: usize
+                              deref: &str
+                                local _5 arg·: &&str
+                        call-method String::push_str: void
+                          local _7 text·: String
+                          str "cannot set ": &str
+                        call-method String::push_str: void
+                          local _7 text·: String
+                          call-method String::as_str: &str
+                            deref: String
+                              local _4 arg·: &String
+                        call-method String::push_str: void
+                          local _7 text·: String
+                          str ": ": &str
+                        call-method String::push_str: void
+                          local _7 text·: String
+                          deref: &str
+                            local _5 arg·: &&str
+                        move: String
+                          local _7 text·: String
+                  #2
+                    intrinsic #location: SourceLocation
 body method Process::exit -> void
   param _0 code: i32
   block
@@ -21993,6 +22901,11 @@ body fn process_env -> (&str)?
     (empty)
 body fn process_env_done -> void
   param _0 value: &str
+  block
+    (empty)
+body fn process_set_env -> bool
+  param _0 name: &str
+  param _1 value: &str
   block
     (empty)
 body fn process_exit -> void

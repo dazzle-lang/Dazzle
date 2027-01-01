@@ -1,0 +1,9 @@
+[module]
+name    = "env_file"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

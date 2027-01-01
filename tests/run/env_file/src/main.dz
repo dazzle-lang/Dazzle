@@ -1,0 +1,135 @@
+// Variables from a `.env` file (spec §14.4, T-1625).
+
+/// A file beside the program, so two runs at once do not share one.
+fn place(name: &str) -> Path {
+    let here = Process::args()
+    return Path(&here[0]).parent() / "env-test" / name
+}
+
+fn show(name: &str) {
+    if let value = Process::env(name) {
+        println!("{} = [{}]", name, value.replace("\n", "|").replace("\r", "<cr>").replace("\t", "<tab>"))
+    } else {
+        println!("{} is not set", name)
+    }
+}
+
+/// What loading a file that holds `text` says is wrong.
+fn refused(text: &str) !-> void {
+    let path = place("wrong.env")
+    File::write_text(&path, text) or return
+    Process::load_env(&path) or { e ->
+        println!("{}", e.message.replace(path.as_str(), "wrong.env"))
+        return
+    }
+    println!("not refused: {}", text)
+}
+
+fn good() !-> void {
+    // `<cr>` and `<tab>` stand for themselves, which an editor might change.
+    let text = `# how this program is run
+
+DZ_KEY=abc123
+export DZ_EXPORTED = spaces around it   <cr>
+   DZ_INDENTED=yes
+DZ_EMPTY=
+DZ_EMPTY_TOO= # nothing but a comment
+DZ_COMMENT=before # after
+DZ_HASH=a#b#c
+DZ_EQUALS=a=b==
+DZ_LINK=https://example.com/x?y=1#part
+DZ_DOUBLE="a # b \n c\td \"e\" \\ \$f \q"   # a comment
+DZ_SINGLE='a # \n "b" $HOME'
+DZ_LINES="one
+two<cr>
+three"
+DZ_INSIDE=it's "fine" \n $HOME
+DZ_TWICE=first
+DZ_TWICE=second
+DZ.DOTTED-1=ação 日本
+export=a name too
+<tab>DZ_LAST=no line end`
+    let file = format!("{}{}", "\u{FEFF}", text.replace("<cr>", "\r").replace("<tab>", "\t"))
+    File::write_text(&place("good.env"), file) or return
+    Process::load_env(&place("good.env")) or return
+    let names: [20]const &str = [
+        "DZ_KEY",
+        "DZ_EXPORTED",
+        "DZ_INDENTED",
+        "DZ_EMPTY",
+        "DZ_EMPTY_TOO",
+        "DZ_COMMENT",
+        "DZ_HASH",
+        "DZ_EQUALS",
+        "DZ_LINK",
+        "DZ_DOUBLE",
+        "DZ_SINGLE",
+        "DZ_LINES",
+        "DZ_INSIDE",
+        "DZ_TWICE",
+        "DZ.DOTTED-1",
+        "export",
+        "DZ_LAST",
+        "three",
+        "two",
+        "DZ_NOT_THERE",
+    ]
+    for &n in names {
+        show(n)
+    }
+
+    // What is set stays.
+    File::write_text(&place("again.env"), "DZ_KEY=another\nDZ_EMPTY=now\nDZ_NEW=1") or return
+    Process::load_env(&place("again.env")) or return
+    show("DZ_KEY")
+    show("DZ_EMPTY")
+    show("DZ_NEW")
+    File::write_text(&place("empty.env"), "") or return
+    Process::load_env(&place("empty.env")) or return
+}
+
+fn bad() !-> void {
+    refused("DZ_A=1\n\nDZ_B\nDZ_C=2") or return
+    refused("DZ_A=1\r\nDZ_B: 2\r\n") or return
+    refused("= 1") or return
+    refused("\n9LIVES=1") or return
+    refused("DZ_A='one\ntwo") or return
+    refused("DZ_A=\"one\ntwo\" three") or return
+    refused("export DZ_A") or return
+    refused("DZ_A=1\0") or return
+    // Nothing of a file with a mistake in it is set.
+    show("DZ_A")
+    Process::load_env(&place("none.env")) or { e ->
+        println!("{} {}", e.message.replace(place("none.env").as_str(), "none.env"), e.code)
+    }
+    let bytes: [5]u8 = [65, 61, 255, 254, 10]
+    File::write_bytes(&place("wrong.env"), bytes[..]) or return
+    Process::load_env(&place("wrong.env")) or { e ->
+        println!("{} {}", e.message.replace(place("wrong.env").as_str(), "wrong.env"), e.code)
+    }
+}
+
+/// In a program this one starts, which has what this one loaded, and keeps it over its own file.
+fn child() !-> void {
+    show("DZ_KEY")
+    Process::load_env(&place("again.env")) or return
+    show("DZ_KEY")
+    show("DZ_LINES")
+}
+
+on start() !-> void {
+    let args = Process::args()
+    if args.len() > 1 {
+        child() or return
+        return
+    }
+    Directory::create(&place("")) or return
+    good() or return
+    bad() or return
+    let code = Process(&args[0]).arg("child").run() or {
+        ignore
+        println!("no program is started here")
+        return
+    }
+    println!("{}", code)
+}

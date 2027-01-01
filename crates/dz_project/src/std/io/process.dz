@@ -122,6 +122,27 @@ pub struct Process {
         return copy
     }
 
+    /// Set the variables a `.env` file names, for `Process::env`, for the C libraries of this program and for the
+    /// programs it starts. One that is set already keeps its value, so what starts the program can choose another.
+    /// Load it as the program starts, before it has other threads.
+    ///
+    /// ```dz
+    /// Process::load_env(&Path(".env")) or return
+    /// let key = Process::env("API_KEY") or return
+    /// ```
+    /// @param path the file, of lines as `NAME=value`. Where there is none, or a line of it is wrong, it is an
+    /// error and nothing is set
+    pub fn load_env(path: &Path) !-> void {
+        let entries = read_env_file(path) or return
+        // From the last, since what is set stays: of a name given twice, the later line is the one that counts.
+        for i in 0..entries.len() {
+            let e = &entries[entries.len() - 1 - i]
+            if !process_set_env(e.name.as_str(), e.value.as_str()) {
+                return error(io_last_error(), "cannot set {}: {}", e.name, io_last_reason())
+            }
+        }
+    }
+
     /// End the program now. Output is flushed, but nothing still alive is dropped: return from
     /// the program to end normally.
     /// @param code the exit code, 0 meaning success
@@ -140,6 +161,9 @@ extern fn process_arg(index: usize) -> const &str
 extern fn process_env(name: &str) -> (&str)?
 
 extern fn process_env_done(value: &str)
+
+/// Set it, unless it is set already; `false` where the system refuses it.
+extern fn process_set_env(name: &str, value: &str) -> bool
 
 #[no_return]
 extern fn process_exit(code: i32)

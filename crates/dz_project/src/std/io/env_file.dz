@@ -1,0 +1,170 @@
+// What a `.env` file says (spec §14.4, T-1625), for `Process::load_env`. It is read whole, and only what
+// is right from its first line to its last sets anything.
+
+/// One `NAME=value`.
+struct EnvEntry {
+    pub name:  String
+    pub value: String
+}
+
+/// Every entry of the file at `path`, in order.
+fn read_env_file(path: &Path) !-> List<EnvEntry> {
+    let text = File::read_text(path) or return
+    let out = env_entries(text.as_str()) or { e -> return error(IoError::InvalidData, "{}, {}", path, e.message) }
+    return out
+}
+
+fn env_entries(text: &str) !-> List<EnvEntry> {
+    let bytes = text as &[]u8
+    let mut out = List<EnvEntry>()
+    // Some editors begin a file with a byte order mark.
+    let mut at: usize = if text.starts_with("\u{FEFF}") { 3 } else { 0 }
+    let mut line: usize = 1
+    loop {
+        at = env_blanks(bytes, at)
+        if at == bytes.len {
+            return out
+        }
+        if bytes[at] == '\n' as u8 {
+            at += 1
+            line += 1
+            continue
+        }
+        if bytes[at] == '#' as u8 {
+            at = env_line_end(bytes, at)
+            continue
+        }
+
+        let mut start = at
+        at = env_name_end(bytes, at)
+        let mut next = env_blanks(bytes, at)
+        // As a shell reads the same file: `export NAME=value`.
+        if sub(text, start, at) == "export" && next > at && !env_is(bytes, next, '=') {
+            start = next
+            at = env_name_end(bytes, next)
+            next = env_blanks(bytes, at)
+        }
+        let name = sub(text, start, at)
+        if at == start {
+            return error("line {}: a name is letters, digits, `_`, `.` and `-`, and starts with no digit", line)
+        }
+        if !env_is(bytes, next, '=') {
+            return error("line {}: no `=` after `{}`", line, name)
+        }
+        at = env_blanks(bytes, next + 1)
+
+        let value = if env_is(bytes, at, '"') || env_is(bytes, at, '\'') {
+            let opened = line
+            let inside = env_quoted(bytes, &mut at, &mut line) or {
+                return error("line {}: the quote `{}`'s value starts with is not closed", opened, name)
+            }
+            at = env_blanks(bytes, at)
+            if at < bytes.len && bytes[at] != '\n' as u8 && bytes[at] != '#' as u8 {
+                return error("line {}: more after the quote that ends `{}`'s value", line, name)
+            }
+            inside
+        } else {
+            let from = at
+            let mut end = at
+            while at < bytes.len && bytes[at] != '\n' as u8 {
+                // A comment needs a blank before it: `a#b` and a link's `#part` are the value's.
+                if bytes[at] == '#' as u8 && env_blank(bytes[at - 1]) {
+                    break
+                }
+                at += 1
+                if !env_blank(bytes[at - 1]) {
+                    end = at
+                }
+            }
+            String::from(sub(text, from, end))
+        }
+        // No system can hold one.
+        if (value.as_str() as &[]u8).contains(&0) {
+            return error("line {}: a zero byte in `{}`'s value", line, name)
+        }
+        out.push(EnvEntry{ name: String::from(name), value: value })
+        at = env_line_end(bytes, at)
+    }
+}
+
+/// What is between the quote at `at` and the next of its kind, which `at` is left after; `none` where there is
+/// no other. In double quotes `\n`, `\r`, `\t`, `\"`, `\\` and `\$` are one character, and in single ones
+/// everything is itself. It may go on over lines, whose ends are `\n` however the file has them.
+fn env_quoted(bytes: &[]u8, at: &mut usize, line: &mut usize) -> String? {
+    let quote = bytes[at]
+    let mut out = List<u8>()
+    at += 1
+    while at < bytes.len {
+        let c = bytes[at]
+        at += 1
+        if c == quote {
+            return unsafe {
+                String::from(out.as_slice() as &str)
+            }
+        }
+        if c == '\n' as u8 {
+            line += 1
+        }
+        if c == '\r' as u8 && env_is(bytes, at, '\n') {
+            continue
+        }
+        if c == '\\' as u8 && quote == '"' as u8 && at < bytes.len {
+            let meant = switch bytes[at] as char {
+                case 'n' { '\n' as u8 }
+                case 'r' { '\r' as u8 }
+                case 't' { '\t' as u8 }
+                case '"', '\\', '$' { bytes[at] }
+                default { 0 }
+            }
+            if meant != 0 {
+                out.push(meant)
+                at += 1
+                continue
+            }
+        }
+        out.push(c)
+    }
+    return none
+}
+
+fn env_is(bytes: &[]u8, at: usize, c: char) -> bool {
+    return at < bytes.len && bytes[at] == c as u8
+}
+
+/// A blank within a line: the `\r` of a line's end is one.
+fn env_blank(c: u8) -> bool {
+    return c == ' ' as u8 || c == '\t' as u8 || c == '\r' as u8
+}
+
+/// Where the blanks from `at` on end.
+fn env_blanks(bytes: &[]u8, at: usize) -> usize {
+    let mut i = at
+    while i < bytes.len && env_blank(bytes[i]) {
+        i += 1
+    }
+    return i
+}
+
+/// Where the line `at` is in ends.
+fn env_line_end(bytes: &[]u8, at: usize) -> usize {
+    let mut i = at
+    while i < bytes.len && bytes[i] != '\n' as u8 {
+        i += 1
+    }
+    return i
+}
+
+/// Where the name from `at` on ends: at `at` where there is none.
+fn env_name_end(bytes: &[]u8, at: usize) -> usize {
+    let mut i = at
+    while i < bytes.len {
+        let c = bytes[i] as char
+        let letter = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
+        let later = c >= '0' && c <= '9' || c == '.' || c == '-'
+        if !letter && !(later && i > at) {
+            break
+        }
+        i += 1
+    }
+    return i
+}

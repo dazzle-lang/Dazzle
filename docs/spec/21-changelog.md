@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r558 | 2027-01-01 | **Variables from a `.env` file** (§14.4, T-1625). `Process::load_env(&Path(".env")) or return` sets the variables the file names, for `Process::env` and for the programs this one starts. One that is set already keeps its value. |
 | r557 | 2027-01-01 | **A lock between programs** (§14.4, T-1559). `let lock = File::lock(&Path("world.lock")) or return` waits until no other program, and no other thread, has the file's lock, and lets go of it when the `FileLock` is dropped or the program ends. |
 | r556 | 2027-01-01 | **A list, a deque, a set and a map can be printed** (§12.9, T-1624). `println!("{}", xs)` writes `[1, 2, 3]`, `{1, 2, 3}` for a `HashSet` and a `BitSet`, and `{sword: 10, bow: 7}` for a `HashMap`, each element by its own `Format`, in the order a loop walks it. A spec but the width is given to each element: `{:.1}`. One whose elements have no `Format` is `DZ0527`, which names the type that lacks it. |
 | r555 | 2027-01-01 | **Two tuples compare with `==` and `!=`, and a tuple can be a map's key** (§11.2, D-0287, T-1620). `(1, "a") == (1, "a")` asks each part in order, and is `DZ0531` where one has no `==`. A tuple is `Eq` and `Hash` where every part is: `HashMap<(i32, i32), Tile>`. It has no order, and a slice has still no `==`. |
