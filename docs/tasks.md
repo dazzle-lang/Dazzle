@@ -573,7 +573,7 @@ milestones' open tasks come after.
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 
-## none — not scheduled (21 open)
+## none — not scheduled (23 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -596,3 +596,5 @@ milestones' open tasks come after.
 - **[T-1066](tasks/T-1066-lowering-as-data-where-text.md)** The lowering as data where it is C text · feature, codegen
 - **[T-1609](tasks/T-1609-bindings-start-at-on-start-not.md)** The bindings start at on start, not fn main · feature, interop
 - **[T-1615](tasks/T-1615-benchmarks-record-run-on-linux-machine.md)** Benchmarks: record a run on the Linux machine, with debug builds by Cranelift · feature, tooling
+- **[T-1620](tasks/T-1620-tuple-has-no-no-hash-so.md)** A tuple has no == and no hash, so (x, y) cannot key a map · feature, checker
+- **[T-1621](tasks/T-1621-dz-check-never-ends-on-view.md)** dz check never ends on a view type that asks for a deeper one of itself · bug, checker
