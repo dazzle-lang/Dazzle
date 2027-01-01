@@ -259,8 +259,9 @@ fn local_addr<'e>(e: &'e Expr, slot: Option<&str>) -> Option<&'e str> {
     (ident && x != "self").then_some(x.as_str())
 }
 
-/// The identifiers of C text `text`, leaving out string and character literals and the
-/// member names after `.` and `->`, which are never a local.
+/// The identifiers of C text `text`, leaving out string and character literals, the
+/// member names after `.` and `->`, and directives, which are never a local: the word `line`
+/// of a `#line` was taken for a use of a parameter of that name (T-1629).
 pub(crate) fn idents(text: &str) -> impl Iterator<Item = &str> {
     let b = text.as_bytes();
     let mut i = 0;
@@ -292,6 +293,10 @@ pub(crate) fn idents(text: &str) -> impl Iterator<Item = &str> {
                 };
                 if !before.ends_with('.') && !before.ends_with("->") {
                     return Some(&text[start..i]);
+                }
+            } else if c == b'#' {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
                 }
             } else if c.is_ascii_digit() {
                 // A number, `1e5` or `UINT64_C(1)`'s argument: its letters are no name.
@@ -335,6 +340,13 @@ mod tests {
         let mut out = String::new();
         print_block(stmts, 0, &mut out);
         out.lines().filter(|l| !l.contains("DZ_SCRUB")).map(|l| format!("{l}\n")).collect()
+    }
+
+    /// A parameter `line` that nothing read was not marked unused, and the C compiler warned.
+    #[test]
+    fn a_directive_names_nothing() {
+        let text = "#line 3 \"line.dz\"\n    int32_t n = at.line;\n#line 4\n    use(n, line2);\n";
+        assert_eq!(idents(text).collect::<Vec<_>>(), ["int32_t", "n", "at", "use", "n", "line2"]);
     }
 
     #[test]

@@ -5361,3 +5361,8 @@ Left refused in every module: what was unsafe. That 0.6 took it is no reason to 
 
 `DZ0013`. 0.7 has one, r529's cast through two references. Keeping the old meaning was the other way D-0196 allows, and nobody can
 have wanted it: it printed an address that is another at each run.
+
+## A parameter named `line` that nothing reads (T-1629; 2027-01-01)
+
+The C had it unmarked, as the `line` of each `#line` counted as a use, and `-Wextra` warned. `fuzz_mutate.py` found it in CI, by a program of
+the corpus with a line taken out. Directives are no longer read for names.

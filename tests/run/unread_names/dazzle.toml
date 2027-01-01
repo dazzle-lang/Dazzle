@@ -1,0 +1,6 @@
+[module]
+name = "unread_names"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

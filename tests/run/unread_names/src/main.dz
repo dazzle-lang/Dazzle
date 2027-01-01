@@ -1,0 +1,70 @@
+// What nothing reads, by names the C around it says for its own ends: a `#line`, a field's `.line`,
+// a macro. Each is marked unused in the C, which CI compiles with `-Wall -Wextra -Werror`.
+
+struct Place {
+    pub line:  u32
+    pub value: u32
+}
+
+fn with_line(at: &Place, line: u32) -> u32 {
+    let mut xs = List<u32>()
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+fn with_file(at: &Place, file: u32) -> u32 {
+    let mut xs = List<u32>()
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+fn with_define(at: &Place, define: u32) -> u32 {
+    let mut xs = List<u32>()
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+fn with_pragma(at: &Place, pragma: u32) -> u32 {
+    let mut xs = List<u32>()
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+fn with_loc(at: &Place, loc: u32) -> u32 {
+    let mut xs = List<u32>()
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+fn with_value(at: &Place, value: u32) -> u32 {
+    let mut xs = List<u32>()
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+fn with_int64_c(at: &Place, INT64_C: u32) -> u32 {
+    let mut xs = List<u32>()
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+fn locals(at: &Place) -> u32 {
+    let mut xs = List<u32>()
+    let line = at.value
+    let file = at.line
+    let define = at.value
+    xs.push(at.line)
+    return xs[0] + at.value
+}
+
+on start() {
+    let at = Place{ line: 3, value: 4 }
+    println!("{}", with_line(&at, 1))
+    println!("{}", with_file(&at, 1))
+    println!("{}", with_define(&at, 1))
+    println!("{}", with_pragma(&at, 1))
+    println!("{}", with_loc(&at, 1))
+    println!("{}", with_value(&at, 1))
+    println!("{}", with_int64_c(&at, 1))
+    println!("{}", locals(&at))
+}
