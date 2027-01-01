@@ -93,28 +93,32 @@ impl Body<'_, '_> {
     }
 
     /// The constructors a `t` at its default runs where no call of them is in the tree: an
-    /// array's elements', and those of a field or a payload whose type is given (T-0798).
+    /// array's elements', and those of a field or a payload whose type is given (T-0798). A default
+    /// the checker wrote for a field is asked of here, where it is used, and not where the field is
+    /// declared: a value that is given the field never runs it (T-1644).
     pub(super) fn note_default_ctors(&mut self, span: Span, t: &Ty, depth: usize) {
         // A type cannot hold itself inline; the bound only keeps a mistake from looping.
         if depth > 32 {
             return;
         }
-        if let (Some(index), Ty::Named { sym, .. }) = (default_ctor(self.cx, t, self.self_ty), t) {
-            let Some(sig) = self.cx.table.struct_sig(*sym) else { return };
-            let sig = sig.ctors[index].clone();
-            let name = self.cx.res.symbol(*sym).name.clone();
-            return self.note_main_thread_call(span, &sig, &name);
+        if let Ty::Named { sym, .. } = t {
+            // Whichever it is, though this body may not name it: the type's own default runs it.
+            let ctors = self.cx.table.struct_sig(*sym).map(|s| s.ctors.as_slice());
+            let ctors = ctors.unwrap_or_default();
+            if !ctors.is_empty() {
+                let Some(sig) = ctors.iter().find(|c| c.required() == 0).cloned() else { return };
+                let name = self.cx.res.symbol(*sym).name.clone();
+                return self.note_main_thread_call(span, &sig, &name);
+            }
         }
         let parts = match t {
             Ty::Array { elem, .. } => vec![elem.as_ref().clone()],
             Ty::Tuple(parts) => parts.clone(),
             Ty::Named { sym, args } => match self.cx.table.get(*sym) {
                 Some(ItemSig::Struct(s)) if !self.cx.is_prelude_handle(*sym) => {
-                    // A default written, or one the checker wrote, is held to this itself.
+                    // A default that is written is held to this itself.
                     let types = self.cx.table.field_types(*sym, args, &s.fields);
-                    let own = |f: &crate::FieldSig| {
-                        !f.has_default && !has_default_built(self.cx, &f.ty, Some(*sym))
-                    };
+                    let own = |f: &crate::FieldSig| !f.has_default;
                     s.fields.iter().zip(types).filter(|(f, _)| own(f)).map(|(_, t)| t).collect()
                 }
                 Some(ItemSig::Union { variants, .. }) => variants
@@ -126,6 +130,18 @@ impl Body<'_, '_> {
         };
         for p in &parts {
             self.note_default_ctors(span, p, depth + 1);
+        }
+    }
+
+    /// What the `clone` of `owner` runs before its own statements: the default of each field, one it
+    /// assigns later too (spec §6.2). What a constructor does is `dz_mono`'s to say, since an
+    /// opening statement gives a field its first value (spec §6.2).
+    pub(super) fn note_field_defaults(&mut self, span: Span, owner: SymbolId) {
+        let Some(sig) = self.cx.table.struct_sig(owner) else { return };
+        let types: Vec<Ty> =
+            sig.fields.iter().filter(|f| !f.has_default).map(|f| f.ty.clone()).collect();
+        for t in &types {
+            self.note_default_ctors(span, t, 0);
         }
     }
 

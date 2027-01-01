@@ -38,6 +38,7 @@ mod freed;
 pub mod given;
 pub mod implicit;
 pub mod no_heap;
+pub mod opening;
 pub mod placement;
 pub mod rc_writes;
 pub mod release;

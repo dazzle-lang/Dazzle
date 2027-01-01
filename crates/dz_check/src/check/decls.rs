@@ -368,6 +368,9 @@ fn check_member<'a>(
                         let owner = BodyOwner::FieldDefault { owner: sym, index };
                         let mut body = Body::new(cx, Some(sym), Ty::Void, owner, f.ty.span);
                         if let Some(checked) = body.default_built(&t, f.ty.span) {
+                            // Nobody wrote this one, and a value that is given the field does not
+                            // run it: what it needs is asked where it is used (T-1644).
+                            body.main_thread_needs.clear();
                             body.finish_value(f.ty.span, checked);
                         }
                     }

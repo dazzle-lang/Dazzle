@@ -507,8 +507,12 @@ that no program names.
   code (DZ0598), and is a value of a `#[main_thread] fn` type only, so `spawn(churn<Window>)` is
   refused (DZ0594). The generic itself says nothing. A method that an `impl` or an `override`
   gives at such a type is refused where the type is chosen (DZ0595).
-- **A field's default** runs wherever its struct is built, so it may need nothing of the main
-  thread. A constructor that does is called from a function that is `#[main_thread]`.
+- **A field's default** that is written runs wherever its struct is built, so it may need nothing of
+  the main thread. A constructor that does is called from a function that is `#[main_thread]`.
+- **A field with no default written**, whose type has a constructor of the main thread, is asked for
+  where it is built at its default: `App{}`, `let app: App`, and a constructor that does not build it by an opening
+  assignment (§6.2) need the main thread (DZ0592), and a `clone` may not do it (DZ0595). `App{ renderer: r }`
+  builds no default, so any thread may write it.
 - **A constructor** may be `#[main_thread]`, as a function may.
 
 ## 22.6 Placement

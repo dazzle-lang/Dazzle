@@ -1,0 +1,85 @@
+// expect: DZ0592, DZ0592, DZ0592, DZ0592
+//
+// A constructor runs the default of each field its opening statements do not build, and one of the main
+// thread's makes it the main thread's too (spec §6.2, §22.5; T-1644).
+
+static OPEN: i32 = 1
+
+struct Window {
+    pub n: i32
+
+    #[main_thread]
+    pub Window() {
+        self.n = OPEN
+    }
+
+    pub Window(n: i32) {
+        self.n = n
+    }
+}
+
+struct App {
+    pub window: Window
+    pub frames: i32
+}
+
+struct Panes {
+    pub all: [2]Window
+    pub two: (Window, i32)
+}
+
+// An opening statement gives the field its first value, so the default never runs.
+struct Given {
+    pub window: Window
+    pub frames: i32 = 0
+    pub names:  List<String>
+
+    pub Given(n: i32) {
+        window = Window(n)
+    }
+}
+
+// After any other statement it does, and it does where the field is left out.
+struct Made {
+    pub window: Window
+
+    pub Made(n: i32) { // error
+        let twice = n * 2
+        window = Window(twice)
+    }
+
+    #[main_thread]
+    pub Made() {}
+}
+
+struct MadePanes {
+    pub panes: Panes
+
+    pub MadePanes(n: i32) { // error
+        println!("{}", n)
+    }
+}
+
+struct Framed {
+    pub app: App
+
+    pub Framed() { // error
+        println!("framed")
+    }
+}
+
+// Whatever its `T` is.
+struct Of<T> {
+    pub window: Window
+    pub value:  T
+
+    pub Of(x: T) { // error
+        value = x
+    }
+}
+
+on start() {
+    println!("{} {}", Given(6).window.n, Made(1).window.n)
+    println!("{} {}", Made().window.n, MadePanes(1).panes.all[0].n)
+    println!("{} {}", Framed().app.frames, Of<i32>(3).value)
+}

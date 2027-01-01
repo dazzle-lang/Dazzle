@@ -144,6 +144,14 @@ impl Body<'_, '_> {
         }
         self.require_field_values(f);
         self.check_event(f, sig);
+        match *self.hir.owner() {
+            BodyOwner::Copy(owner) => self.note_field_defaults(f.name.span, owner),
+            // One that says it has a reason to; one that does not is asked once every body is there.
+            BodyOwner::Ctor { owner, .. } if sig.main_thread => {
+                self.note_field_defaults(f.name.span, owner);
+            }
+            _ => {}
+        }
         self.settle_main_thread(f, sig);
         self.lends_within_ceiling(sig);
         self.pop();

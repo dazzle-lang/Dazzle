@@ -1577,3 +1577,17 @@ between them, `For.one_of`: the inner loop's passes are one range of several, wa
   `dz_parallel_range` does.
 - **Measured** on Windows, a million units: a loop that computes is about five times faster than the plain one, and one that clones
   names into a list is no faster, for their memory (T-1643).
+
+## A field built on the main thread only (T-1644; 2027-01-01)
+
+r566. The checker writes the default of a field whose type has a constructor of no arguments, and then held it to the rule of a written
+one. It is now asked of where it is used, in three places:
+
+- a literal, a union's variant, a `let`, a static and a `clone`: in the checker, `note_default_ctors`, which no longer leaves those fields out;
+- a constructor: in `dz_mono`'s `main_thread::constructors`, once every body is there, since which fields its opening statements build goes by
+  the defaults of the fields after them;
+- an instance of a generic: `main_thread::through_unwritten`, which follows the defaults that nobody wrote.
+
+Which fields a constructor builds by its opening statements was written twice, in `dz_c` and in `dz_flow`'s steps, and the two did not agree on a
+default such as `2 * 3`. It is one now, `crates/dz_flow/src/opening.rs`, and an empty container of `std`'s after the field no longer counts
+as code that must run first.

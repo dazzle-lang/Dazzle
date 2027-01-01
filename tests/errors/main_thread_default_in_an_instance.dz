@@ -1,0 +1,111 @@
+// expect: DZ0592, DZ0592, DZ0592, DZ0592, DZ0592, DZ0592, DZ0594
+//
+// A field's default that the checker wrote is a body of its own, which the instances of a generic are asked
+// through: `App` has no constructor, and the window in it has one of the main thread (spec §22.5; T-1644).
+
+static OPEN: i32 = 1
+
+struct Window {
+    pub n: i32
+
+    #[main_thread]
+    pub Window() {
+        self.n = OPEN
+    }
+
+    pub Window(n: i32) {
+        self.n = n
+    }
+}
+
+struct App {
+    pub window: Window
+    pub frames: i32
+}
+
+struct Shop {
+    pub app:   App
+    pub coins: i32
+}
+
+struct Of<T> {
+    pub window: Window
+    pub value:  T
+}
+
+// An opening statement gives `value` its first value: nothing of the main thread's runs.
+struct Both<T> {
+    pub value: T
+
+    pub Both(x: T) {
+        value = x
+    }
+}
+
+// Here the default is built first, and then written over.
+struct Late<T> {
+    pub window: T
+    pub n:      i32
+
+    pub Late(x: T) {
+        let k = 3
+        window = x
+        n = k
+    }
+}
+
+fn fresh<T>() {
+    let value: T
+    let _ = &value
+}
+
+fn grown<T>() {
+    let mut all = List<T>()
+    all.resize(3)
+}
+
+// Nothing is built here: the value is given.
+fn pushed() {
+    let mut all = List<App>()
+    all.push(App{ window: Window(2) })
+    println!("{}", all[0].window.n)
+}
+
+fn instances() {
+    fresh<App>() // error
+    fresh<Shop>() // error
+    fresh<Of<i32>>() // error
+    grown<App>() // error
+}
+
+fn both() -> i32 {
+    return Both<Window>(Window(5)).value.n
+}
+
+fn late() -> i32 {
+    return Late<Window>(Window(5)).window.n // error
+}
+
+fn taken(app: &mut App) -> App {
+    return take(app) // error
+}
+
+#[main_thread]
+fn said() {
+    fresh<App>()
+    fresh<Of<i32>>()
+    grown<Shop>()
+    let mut app: App
+    println!("{}", take(&mut app).window.n)
+}
+
+on start() {
+    let mut a = spawn(fresh<App>) // error
+    a.join()
+    let mut app = App{ window: Window(4) }
+    println!("{}", taken(&mut app).window.n)
+    pushed()
+    instances()
+    println!("{} {}", both(), late())
+    said()
+}

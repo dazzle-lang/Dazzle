@@ -18,8 +18,10 @@
 
 use dz_check::{ItemSig, TypeTable};
 use dz_hir::ty::Ty;
-use dz_hir::{self as hir, Body, BodyOwner, ExprId, StmtId};
+use dz_hir::{self as hir, Body, BodyOwner, ExprId, Hir, StmtId};
 use dz_resolve::{Resolution, SymbolId};
+
+use crate::opening::SeenDefaults;
 
 /// The methods a `for` calls on what it walks, and that value's type, where it is an iterator
 /// (spec §10.4); a `parallel for` splits it first (§22.3).
@@ -202,6 +204,25 @@ impl Defaults<'_> {
     pub fn at_ctor_of(&self, owner: SymbolId, args: &[Ty], out: &mut Built) {
         let Some(s) = self.table.struct_sig(owner) else { return };
         for index in 0..s.fields.len() {
+            self.field(owner, args, index, out, 0);
+        }
+    }
+
+    /// What the constructor `body` runs of its fields' defaults: not those its opening statements
+    /// build, nor those its base's constructor does (spec §6.2, §7.3).
+    pub fn left_by_ctor(
+        &self,
+        hir: &Hir,
+        body: &Body,
+        owner: SymbolId,
+        args: &[Ty],
+        out: &mut Built,
+    ) {
+        let Some(s) = self.table.struct_sig(owner) else { return };
+        let first = if body.base_init.is_some() { s.inherited } else { 0 };
+        let opening =
+            SeenDefaults { table: self.table, res: self.res, hir }.opening(body, owner, args);
+        for index in (first..s.fields.len()).filter(|i| opening.iter().all(|o| o.0 != *i)) {
             self.field(owner, args, index, out, 0);
         }
     }

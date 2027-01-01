@@ -1,0 +1,52 @@
+// A field whose type has a constructor of the main thread, in a type that is not the main thread's: what gives
+// the field a value runs no default, so it may be made on any thread (spec §22.5, T-1644).
+
+static OPENED: i32 = 0
+
+struct Renderer {
+    pub id: i32
+
+    #[main_thread]
+    pub Renderer() {
+        OPENED += 1
+        id = OPENED
+        println!("opened {}", id)
+    }
+
+    pub Renderer(id: i32) {
+        self.id = id
+    }
+}
+
+struct App {
+    pub renderer: Renderer
+    pub frames:   i32
+}
+
+struct Level {
+    pub renderer: Renderer
+    pub names:    List<String>
+    pub lives:    i32 = 3
+
+    pub Level(id: i32) {
+        renderer = Renderer(id)
+        names.push(String("first"))
+    }
+}
+
+fn level(id: i32) {
+    let level = Level(id)
+    let app = App{ renderer: Renderer(level.renderer.id + 1) }
+    println!("{}", app.renderer.id + level.lives)
+}
+
+on start() {
+    let app = App{ renderer: Renderer(), frames: 2 }
+    println!("{} {}", app.renderer.id, app.frames)
+
+    let mut other = spawn(level, 40)
+    other.join()
+
+    let left_out: App
+    println!("{}", left_out.renderer.id)
+}

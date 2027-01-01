@@ -546,10 +546,6 @@ milestones' open tasks come after.
 - **[T-0717](tasks/T-0717-files-web-page-downloads-in-background.md)** Files a web page downloads in the background while the program runs · feature, tooling
 - **[T-0736](tasks/T-0736-build-files-per-target-build-target.md)** "A build's files per target: [build.target.<os>] files, so a page ships assets/web and a desktop assets/desktop" · feature, build
 
-## M19 — Threads (1 open)
-
-- **[T-1644](tasks/T-1644-struct-with-field-built-on-main.md)** A struct with a field built on the main thread only is refused, though every field is given · bug, checker
-
 ## M22 — Placement finished (13 open)
 
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory

@@ -1,0 +1,121 @@
+// expect: DZ0592, DZ0592, DZ0592, DZ0592, DZ0592, DZ0592, DZ0592, DZ0595, DZ0598
+//
+// A field whose type has a constructor of the main thread has that one as its default, which nobody wrote.
+// It is asked for where it is used: a literal that leaves the field out, a `let` with no
+// value, in a struct in another and for each way a field may hold one (spec §6.2, §22.5; T-1644).
+
+static OPEN: i32 = 1
+
+struct Window {
+    pub n: i32
+
+    #[main_thread]
+    pub Window() {
+        self.n = OPEN
+    }
+
+    pub Window(n: i32) {
+        self.n = n
+    }
+}
+
+struct App {
+    pub window: Window
+    pub frames: i32
+}
+
+struct Shop {
+    pub app:   App
+    pub coins: i32
+}
+
+struct Panes {
+    pub all: [2]Window
+    pub two: (Window, i32)
+}
+
+// A `clone` runs on a value at its defaults, and may run anywhere.
+struct Framed {
+    pub window: Window
+}
+
+impl Clone for Framed {
+    fn clone(&mut self, other: &Self) { // error
+        window = Window(other.window.n)
+    }
+}
+
+union Screen {
+    Open { app: App, size: i32 }
+    Closed {}
+}
+
+struct Of<T> {
+    pub value: T
+}
+
+fn any_thread() {
+    // Given, so nothing of the main thread's runs.
+    let app = App{ window: Window(3) }
+    let shop = Shop{ app: App{ window: Window(4) } }
+    let screen = Screen::Open{ app: App{ window: Window(5) } }
+    let _ = &screen
+    println!("{} {}", app.window.n, shop.app.window.n)
+}
+
+fn left_out() -> i32 {
+    let app = App{ frames: 1 } // error
+    return app.window.n
+}
+
+fn with_no_value() -> i32 {
+    let app: App // error
+    return app.window.n
+}
+
+fn one_further_in() -> i32 {
+    let shop = Shop{ coins: 2 } // error
+    return shop.app.window.n
+}
+
+fn in_parts() -> i32 {
+    let panes = Panes{} // error
+    return panes.all[0].n + panes.two.0.n
+}
+
+fn in_a_payload() {
+    let _ = Screen::Open{ size: 3 } // error
+}
+
+fn of_a_type_given() -> i32 {
+    let of = Of<App>{} // error
+    return of.value.frames
+}
+
+#[thread_local]
+static OWN: App = App{} // error
+
+fn in_passes() {
+    parallel for i in 0..4 {
+        let app = App{ frames: i as i32 } // error
+        let _ = &app
+    }
+}
+
+#[main_thread]
+fn said() {
+    let app: App
+    let shop = Shop{}
+    let panes = Panes{}
+    println!("{} {} {}", app.window.n, shop.app.window.n, panes.all[1].n)
+}
+
+on start() {
+    any_thread()
+    said()
+    println!("{} {} {} {}", left_out(), with_no_value(), one_further_in(), in_parts())
+    println!("{}", of_a_type_given())
+    in_a_payload()
+    in_passes()
+    println!("{} {}", OWN.frames, Framed{ window: Window(1) }.clone().window.n)
+}

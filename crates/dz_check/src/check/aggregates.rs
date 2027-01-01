@@ -331,6 +331,10 @@ impl Body<'_, '_> {
             })
             .map(|d| format!("`{}`", d.name))
             .collect();
+        for d in &omitted {
+            let ty = self.subst(&d.ty);
+            self.note_default_ctors(span, &ty, 0);
+        }
         if !missing.is_empty() {
             let list = missing.join(", ");
             self.cx.error_help(

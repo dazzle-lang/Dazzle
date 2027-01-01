@@ -689,7 +689,11 @@ pub fn analyse_selecting(
                         .contains(&c)
                     })
                 };
-                let asks_instances = dz_mono::instances_concerned(&r, table)
+                let concerned = dz_mono::instances_concerned(&r, table);
+                if concerned {
+                    diags.extend(dz_mono::check_constructors(&r, table, hir));
+                }
+                let asks_instances = concerned
                     && !diags.iter().any(told)
                     && (!diagnostics_only || dz_mono::instances_suspected(&r, table, hir));
                 let only_made = instantiate.as_ref();

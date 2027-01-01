@@ -91,6 +91,13 @@ assign each field that has no declared default and whose type has no default the
 of a type parameter included, and one inherited from a base with no constructor (`DZ0590`).
 Until it has, nothing may read that field, and no method of `self` be called (`DZ0590`).
 
+**A constructor's opening assignments build their fields.** Every field is built before the body runs,
+but for those that the first statements assign, one after another in the order of the fields, each
+from a literal, a parameter, or a call given those: that value is the field's first, and the field's
+default never runs. So `renderer = Renderer(width)` as the first statement makes one `Renderer`, and after any other
+statement it makes the default one first. It is so unless a later field's default runs code of the
+program's, which would then run second; an empty `List` or `String` is none. (T-0263, T-1644)
+
 This is why `clone` is safe to write: it always runs on a value at its defaults, so an early
 `return` out of it leaves a valid empty value, not a half-built one. A field whose type has no
 default has nothing to begin with, so a `clone` gives it a value as a constructor does: at its top

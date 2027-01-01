@@ -1,10 +1,9 @@
 //! Struct, union, tuple and array literals, and which fields a constructor's opening
 //! statements build.
 
-use dz_ast::AssignOp;
 use dz_check::ItemSig;
 use dz_hir::ty::Ty;
-use dz_hir::{BodyOwner, Callee as HirCallee, ExprId, ExprKind, LocalId, StmtKind};
+use dz_hir::{BodyOwner, ExprId};
 use dz_resolve::SymbolId;
 
 use super::lower::Lower;
@@ -182,104 +181,11 @@ impl Lower<'_> {
 
     // --- constructors ------------------------------------------------------------------
 
-    /// The fields the opening statements of a constructor build, `self.f = value` one after
-    /// another, each with its statement's target: where the field's default runs code, the
-    /// value is given in its place and the default never runs (spec §7.2, `dz_c`'s
-    /// `ctor_opening`).
+    /// See [`crate::opening`].
     pub fn ctor_opening(&self, ty: &Ty) -> Vec<(usize, ExprId)> {
-        let body = self.body;
         let Ty::Named { sym, args } = ty else { return Vec::new() };
-        let Some(s) = self.table.struct_sig(*sym) else { return Vec::new() };
-        let tys = self.table.field_types(*sym, args, &s.fields);
-        let is_self = |e: ExprId| {
-            let at = match body.expr(e).kind {
-                ExprKind::Deref(inner) => inner,
-                _ => e,
-            };
-            matches!(body.expr(at).kind, ExprKind::Local(l) if body.local(l).name == "self")
-        };
-        let mut picked: Vec<(usize, ExprId, ExprId)> = Vec::new();
-        for st in &body.block(body.root).stmts {
-            let StmtKind::Assign { target, op: AssignOp::Assign, value, bind: false } =
-                body.stmt(*st).kind
-            else {
-                break;
-            };
-            let ExprKind::Field { base, index } = body.expr(target).kind else { break };
-            if !is_self(base)
-                || index < s.inherited
-                || picked.last().is_some_and(|p| p.0 >= index)
-                || !self.liftable(value, true)
-            {
-                break;
-            }
-            picked.push((index, target, value));
-        }
-        let seen = |i: usize| {
-            let owner = s.fields[i].declared_in.unwrap_or(*sym);
-            self.default_runs(owner, i, &tys[i])
-        };
-        let calls = |e: ExprId| matches!(body.expr(e).kind, ExprKind::Call { .. });
-        loop {
-            let early = picked.iter().position(|&(i, _, v)| {
-                calls(v) && (i + 1..tys.len()).any(|j| !picked.iter().any(|p| p.0 == j) && seen(j))
-            });
-            match early {
-                Some(p) => picked.truncate(p),
-                None => break,
-            }
-        }
-        let last = picked.iter().rposition(|&(i, _, _)| seen(i));
-        picked.truncate(last.map_or(0, |l| l + 1));
-        picked.into_iter().map(|(i, target, _)| (i, target)).collect()
-    }
-
-    /// Whether a field's default may run code: a `T`'s may, whatever the `T`.
-    fn default_runs(&self, owner: SymbolId, index: usize, ty: &Ty) -> bool {
-        let has = |o: &BodyOwner| self.hir.find(o).is_some();
-        let defaults = crate::implicit::Defaults { table: self.table, res: self.res, has: &has };
-        let mut out = crate::implicit::Built::default();
-        match self.hir.find(&BodyOwner::FieldDefault { owner, index }) {
-            Some(b) => !matches!(
-                dz_check::storage::single_expr(b).map(|e| &b.expr(e).kind),
-                Some(
-                    ExprKind::Int(_)
-                        | ExprKind::Float(_)
-                        | ExprKind::Bool(_)
-                        | ExprKind::Char(_)
-                        | ExprKind::Str(_)
-                        | ExprKind::Null
-                        | ExprKind::NoneOpt
-                        | ExprKind::EnumVariant { .. },
-                )
-            ),
-            None => {
-                defaults.built(ty, &mut out, 0);
-                !out.bodies.is_empty() || !out.params.is_empty()
-            }
-        }
-    }
-
-    /// Whether an opening statement may build its field from `e`: a literal, a parameter, or a
-    /// call of those.
-    fn liftable(&self, e: ExprId, top: bool) -> bool {
-        let body = self.body;
-        let param = |l: LocalId| body.params.contains(&l) && body.local(l).name != "self";
-        match &body.expr(e).kind {
-            ExprKind::Int(_)
-            | ExprKind::Float(_)
-            | ExprKind::Bool(_)
-            | ExprKind::Char(_)
-            | ExprKind::Str(_) => true,
-            ExprKind::Local(l) => param(*l) && !self.owns(&body.local(*l).ty),
-            ExprKind::Move(inner) => match body.expr(*inner).kind {
-                ExprKind::Local(l) if param(l) => top || !self.owns(&body.local(l).ty),
-                _ => false,
-            },
-            ExprKind::Call { callee: HirCallee::Ctor { .. } | HirCallee::Fn { .. }, args } => {
-                args.iter().all(|a| self.liftable(*a, false))
-            }
-            _ => false,
-        }
+        let defaults =
+            crate::opening::SeenDefaults { table: self.table, res: self.res, hir: self.hir };
+        defaults.opening(self.body, *sym, args)
     }
 }

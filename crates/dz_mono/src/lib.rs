@@ -264,6 +264,12 @@ pub fn instances_concerned(res: &Resolution, table: &TypeTable) -> bool {
     main_thread::concerns(res, table)
 }
 
+/// The constructors that run a default of the main thread's and do not say so (spec §22.5), where
+/// [`instances_concerned`].
+pub fn check_constructors(res: &Resolution, table: &TypeTable, hir: &Hir) -> Diagnostics {
+    main_thread::constructors(res, table, hir)
+}
+
 /// Whether the program may have an instance [`check_instances`] would blame. It is a quick look, for
 /// a check that would otherwise write every instance out to ask; a build has them.
 pub fn instances_suspected(res: &Resolution, table: &TypeTable, hir: &Hir) -> bool {

@@ -906,59 +906,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
-    /// The opening `field = value` statements of the constructor being lowered, as the C++
-    /// output picks them (`ctor_opening_inits`): each field's index and the assignment's
-    /// target. Those build their fields, whose defaults then never run (T-0263). Only where a
-    /// default would run code the program can see; in declaration order; and a value with
-    /// effects never runs ahead of a later field's default that has them.
+    /// The opening `field = value` statements of the constructor being lowered that build their
+    /// fields, whose defaults then never run ([`dz_flow::opening`]): each field's index and the
+    /// assignment's target.
     pub(super) fn ctor_opening(&self, value_ty: &Ty) -> Vec<(usize, ExprId)> {
-        let body = self.body;
         let Ty::Named { sym, args } = value_ty else { return Vec::new() };
-        let Some(s) = self.g.table.struct_sig(*sym) else { return Vec::new() };
-        let tys = self.g.table.field_types(*sym, args, &s.fields);
-        let mut picked: Vec<(usize, ExprId, ExprId)> = Vec::new();
-        for st in &body.block(body.root).stmts {
-            let StmtKind::Assign { target, op: AssignOp::Assign, value, bind: false } =
-                body.stmt(*st).kind
-            else {
-                break;
-            };
-            let ExprKind::Field { base, index } = body.expr(target).kind else { break };
-            if !is_self(body, base)
-                || index < s.inherited
-                || picked.last().is_some_and(|p| p.0 >= index)
-                || !self.liftable(value, true)
-            {
-                break;
-            }
-            picked.push((index, target, value));
-        }
-        let effects = |e: ExprId| matches!(body.expr(e).kind, ExprKind::Call { .. });
-        loop {
-            let lifted: Vec<usize> = picked.iter().map(|p| p.0).collect();
-            let early = picked.iter().position(|&(i, _, v)| {
-                effects(v)
-                    && (i + 1..tys.len()).any(|j| {
-                        !lifted.contains(&j)
-                            && self.g.default_is_seen(
-                                s.fields[j].declared_in.unwrap_or(*sym),
-                                j,
-                                &tys[j],
-                            )
-                    })
-            });
-            match early {
-                Some(p) => picked.truncate(p),
-                None => break,
-            }
-        }
-        let Some(last) = picked.iter().rposition(|&(i, _, _)| {
-            self.g.default_is_seen(s.fields[i].declared_in.unwrap_or(*sym), i, &tys[i])
-        }) else {
-            return Vec::new();
-        };
-        picked.truncate(last + 1);
-        picked.into_iter().map(|(i, t, _)| (i, t)).collect()
+        self.g.defaults().opening(self.body, *sym, args)
     }
 
     /// The first assignment of each field whose type has no default, past the `inherited` ones the
@@ -1006,31 +959,6 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         }
         out
-    }
-
-    /// Whether a constructor's opening assignment may build its field from `e`: a literal,
-    /// a parameter, or a call of those.
-    fn liftable(&self, e: ExprId, top: bool) -> bool {
-        let body = self.body;
-        let param = |l: LocalId| body.params.contains(&l) && body.local(l).name != "self";
-        match &body.expr(e).kind {
-            ExprKind::Int(_)
-            | ExprKind::Float(_)
-            | ExprKind::Bool(_)
-            | ExprKind::Char(_)
-            | ExprKind::Str(_) => true,
-            ExprKind::Local(l) => param(*l) && !self.g.table.needs_drop(&body.local(*l).ty),
-            ExprKind::Move(inner) => match body.expr(*inner).kind {
-                ExprKind::Local(l) if param(l) => {
-                    top || !self.g.table.needs_drop(&body.local(l).ty)
-                }
-                _ => false,
-            },
-            ExprKind::Call { callee: hir::Callee::Ctor { .. } | hir::Callee::Fn { .. }, args } => {
-                args.iter().all(|a| self.liftable(*a, false))
-            }
-            _ => false,
-        }
     }
 
     /// Leaves `place`, a `ty` (`c` in C) moved from, reset (spec §6.4, D-0116): all zero, or

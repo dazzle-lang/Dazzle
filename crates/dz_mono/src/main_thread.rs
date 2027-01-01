@@ -152,6 +152,61 @@ fn built_on_main(table: &TypeTable, sym: SymbolId) -> bool {
     table.own_drop_on_main_thread(sym) || table.default_ctor_on_main_thread(sym)
 }
 
+/// Each constructor that runs the default of a field which is the main thread's to build, and does not
+/// say `#[main_thread]` (T-1644). The checker asks the same of a literal and of a `let`; but which
+/// fields a constructor builds by its opening statements goes by every field's default, so it is
+/// asked once the bodies are there.
+pub(crate) fn constructors(res: &Resolution, table: &TypeTable, hir: &Hir) -> Diagnostics {
+    let mut out = Diagnostics::new();
+    let found = concerned(res, table);
+    let has = |o: &BodyOwner| hir.find(o).is_some();
+    let defaults = Defaults { table, res, has: &has };
+    for (_, b) in hir.bodies() {
+        let BodyOwner::Ctor { owner, index } = b.owner else { continue };
+        if !found.contains(&owner) || res.module_of_file(b.file) == Some(res.prelude) {
+            continue;
+        }
+        let Some(sig) = table.struct_sig(owner).and_then(|s| s.ctors.get(index)) else { continue };
+        if sig.main_thread {
+            continue;
+        }
+        let args: Vec<Ty> =
+            table.type_params(owner).iter().map(|g| Ty::Param(g.param.clone())).collect();
+        let mut made = Built::default();
+        defaults.left_by_ctor(hir, b, owner, &args, &mut made);
+        through_unwritten(&defaults, &mut made);
+        let of = made.types.iter().find(|t| match t {
+            Ty::Named { sym, .. } => table.default_ctor_on_main_thread(*sym),
+            _ => false,
+        });
+        if let Some(t) = of {
+            let text = format!(
+                "builds a `{}` at its default first, whose constructor runs on the main thread only",
+                type_name(res, t)
+            );
+            out.push(not_declared(&res.symbol(owner).name).at(b.file, sig.span, text));
+        }
+    }
+    out
+}
+
+/// Adds to `out` what the defaults in it that nobody wrote run: the checker wrote each, a body of its
+/// own, which says nothing of what it needs (T-1644).
+fn through_unwritten(defaults: &Defaults, out: &mut Built) {
+    let table = defaults.table;
+    let mut i = 0;
+    while i < out.bodies.len() {
+        if let BodyOwner::FieldDefault { owner, index } = out.bodies[i] {
+            let fields = table.struct_sig(owner).map(|s| s.fields.as_slice()).unwrap_or_default();
+            if fields.get(index).is_some_and(|f| !f.has_default) {
+                let types = table.field_types(owner, &out.args[i], fields);
+                defaults.built(&types[index], out, 0);
+            }
+        }
+        i += 1;
+    }
+}
+
 /// How a body reaches what an edge or a need is of.
 #[derive(Clone, Copy, PartialEq)]
 enum How {
@@ -447,8 +502,11 @@ impl<'g, 'a> Found<'g, 'a> {
     fn all(&mut self) {
         let from = self.from;
         self.body(from.body, How::Here);
-        if let BodyOwner::Ctor { owner, .. } = &from.body.owner {
-            self.ctor(*owner);
+        match &from.body.owner {
+            BodyOwner::Ctor { owner, .. } => self.ctor(*owner),
+            // It runs on a value at its defaults (spec §6.2).
+            BodyOwner::Copy(owner) => self.fields(*owner),
+            _ => {}
         }
     }
 
@@ -513,7 +571,8 @@ impl<'g, 'a> Found<'g, 'a> {
     fn ctor(&mut self, owner: SymbolId) {
         let (b, args, table) = (self.from.body, self.from.args.clone(), self.g.table);
         let at = (b.file, b.span);
-        self.built(at, How::Here, |d, out| d.at_ctor_of(owner, &args, out));
+        let hir = self.g.hir;
+        self.built(at, How::Here, |d, out| d.left_by_ctor(hir, b, owner, &args, out));
         let Some(base) = table.struct_sig(owner).and_then(|s| s.base) else { return };
         if b.base_init.is_some() {
             return;
@@ -523,6 +582,12 @@ impl<'g, 'a> Found<'g, 'a> {
             let args = table.args_as(owner, &args, base);
             self.edge(BodyOwner::Ctor { owner: base, index }, args, How::Here, at);
         }
+    }
+
+    /// The default of each field of `owner`, whose body this is.
+    fn fields(&mut self, owner: SymbolId) {
+        let (b, args) = (self.from.body, self.from.args.clone());
+        self.built((b.file, b.span), How::Here, |d, out| d.at_ctor_of(owner, &args, out));
     }
 
     /// `e`, `owner` named as a value: a call of it is held to its type, where that says it.
@@ -547,7 +612,9 @@ impl<'g, 'a> Found<'g, 'a> {
         let (res, table) = (self.g.res, self.g.table);
         let has = |o: &BodyOwner| self.g.hir.find(o).is_some();
         let mut out = Built::default();
-        ask(&Defaults { table, res, has: &has }, &mut out);
+        let defaults = Defaults { table, res, has: &has };
+        ask(&defaults, &mut out);
+        through_unwritten(&defaults, &mut out);
         for t in &out.types {
             let Ty::Named { sym, .. } = t else { continue };
             if !built_on_main(table, *sym) {

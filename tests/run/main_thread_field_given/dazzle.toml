@@ -1,0 +1,9 @@
+[module]
+name = "main_thread_field_given"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

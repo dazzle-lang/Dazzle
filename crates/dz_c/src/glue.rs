@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use dz_check::ItemSig;
+use dz_flow::opening::SeenDefaults;
 use dz_hir::ty::{FloatTy, IntTy, Ty};
 use dz_hir::{Body, BodyOwner, ExprId, ExprKind};
 use dz_resolve::SymbolId;
@@ -1316,7 +1317,7 @@ impl<'a> Gen<'a> {
                 lines
             }
             Some(ItemSig::Union { variants, .. }) => {
-                if !self.zero_value_is_seen(t) {
+                if !self.defaults().type_is_seen(t) {
                     let d = self.union_default_fn(sym, &args);
                     let c = self.c_ty(t);
                     format!("    {};\n", self.put_text(&c, "*v", &format!("{d}()")))
@@ -1407,98 +1408,18 @@ impl<'a> Gen<'a> {
     }
 
     fn payload_default_seen(&self, owner: SymbolId, variant: usize, index: usize, ty: &Ty) -> bool {
-        match self.hir.find(&BodyOwner::PayloadDefault { owner, variant, index }) {
-            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
-            None => self.zero_value_is_seen(ty),
-        }
+        self.defaults().payload_is_seen(owner, variant, index, ty)
     }
 
-    /// Whether field `index` of `owner`'s default runs code of the program's, as the C++
-    /// output decides it (`default_is_seen`): then a reset leaves it empty.
-    pub(crate) fn default_is_seen(&self, owner: SymbolId, index: usize, ty: &Ty) -> bool {
-        match self.hir.find(&BodyOwner::FieldDefault { owner, index }) {
-            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
-            None => self.zero_value_is_seen(ty),
-        }
+    /// Whether field `index` of `owner`'s default runs code of the program's: then a reset leaves it
+    /// empty.
+    fn default_is_seen(&self, owner: SymbolId, index: usize, ty: &Ty) -> bool {
+        self.defaults().is_seen(owner, index, ty)
     }
 
-    fn zero_value_is_seen(&self, ty: &Ty) -> bool {
-        match ty {
-            Ty::Named { sym, args } => {
-                if self.res.symbol(*sym).module == self.res.prelude {
-                    return false;
-                }
-                if let Some(ItemSig::Union { variants, .. }) = self.table.get(*sym) {
-                    let Some(v) = variants.first() else { return false };
-                    if let Some(c) = v.carries {
-                        return self.zero_value_is_seen(&Ty::plain(c));
-                    }
-                    let tys = self.table.payload_types(*sym, args, v);
-                    return tys.iter().enumerate().any(|(i, t)| {
-                        match self.hir.find(&BodyOwner::PayloadDefault {
-                            owner: *sym,
-                            variant: 0,
-                            index: i,
-                        }) {
-                            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
-                            None => self.zero_value_is_seen(t),
-                        }
-                    });
-                }
-                let Some(s) = self.table.struct_sig(*sym) else { return false };
-                s.ctors.iter().any(|c| c.required() == 0)
-                    || self.table.field_types(*sym, args, &s.fields).iter().enumerate().any(
-                        |(i, t)| {
-                            let owner = s.fields[i].declared_in.unwrap_or(*sym);
-                            self.default_is_seen(owner, i, t)
-                        },
-                    )
-            }
-            Ty::Optional(inner) | Ty::Fallible(inner) | Ty::Array { elem: inner, .. } => {
-                self.zero_value_is_seen(inner)
-            }
-            Ty::Tuple(parts) => parts.iter().any(|t| self.zero_value_is_seen(t)),
-            _ => false,
-        }
-    }
-
-    /// Whether `e` of `body` runs code of the program's (the C++ output's `runs_code`).
-    fn runs_code(&self, body: &Body, e: ExprId) -> bool {
-        let number = |t: &Ty| matches!(t, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char);
-        match &body.expr(e).kind {
-            ExprKind::Int(_)
-            | ExprKind::Float(_)
-            | ExprKind::Bool(_)
-            | ExprKind::Char(_)
-            | ExprKind::Str(_)
-            | ExprKind::Null
-            | ExprKind::NoneOpt
-            | ExprKind::Const(_)
-            | ExprKind::EnumVariant { .. } => false,
-            ExprKind::Unary { operand, .. } => {
-                !number(body.ty(e)) || self.runs_code(body, *operand)
-            }
-            ExprKind::Binary { lhs, rhs, .. } => {
-                !number(body.ty(e)) || self.runs_code(body, *lhs) || self.runs_code(body, *rhs)
-            }
-            ExprKind::Cast { operand, .. } | ExprKind::Spread { base: operand, .. } => {
-                self.runs_code(body, *operand)
-            }
-            ExprKind::Tuple(parts)
-            | ExprKind::ArrayLit(parts)
-            | ExprKind::Expanded(parts)
-            | ExprKind::Closure { env: parts, .. } => {
-                parts.iter().any(|p| self.runs_code(body, *p))
-            }
-            ExprKind::StructLit { ty, fields } => fields.iter().enumerate().any(|(i, f)| match f {
-                Some(v) => self.runs_code(body, *v),
-                None => self.default_runs_code(*ty, i),
-            }),
-            ExprKind::UnionVariant { payload, .. } => {
-                payload.iter().any(|f| f.is_none_or(|v| self.runs_code(body, v)))
-            }
-            _ => true,
-        }
+    /// What a default runs, and which of them a constructor does.
+    pub(crate) fn defaults(&self) -> SeenDefaults<'_> {
+        SeenDefaults { table: self.table, res: self.res, hir: self.hir }
     }
 
     /// Whether what a literal of `owner<args>` that leaves out field `index` puts there
@@ -1624,35 +1545,6 @@ impl<'a> Gen<'a> {
                 args.is_empty() && self.ctor_is_quiet(*owner, *index)
             }
             _ => false,
-        }
-    }
-
-    fn default_runs_code(&self, owner: SymbolId, index: usize) -> bool {
-        let Some(field) = self.table.struct_sig(owner).and_then(|s| s.fields.get(index)) else {
-            return true;
-        };
-        if !field.has_default {
-            return self.value_init_runs_code(&field.ty);
-        }
-        let decl = field.declared_in.unwrap_or(owner);
-        match self.hir.find(&BodyOwner::FieldDefault { owner: decl, index }) {
-            Some(body) => body_root(body).is_none_or(|v| self.runs_code(body, v)),
-            None => true,
-        }
-    }
-
-    fn value_init_runs_code(&self, ty: &Ty) -> bool {
-        match ty {
-            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Ptr { .. } => false,
-            Ty::Array { elem, .. } => self.value_init_runs_code(elem),
-            Ty::Named { sym, .. } => match self.table.get(*sym) {
-                Some(ItemSig::Enum { .. }) => false,
-                Some(ItemSig::Struct(s)) if s.ctors.is_empty() && s.base.is_none() => {
-                    (0..s.fields.len()).any(|i| self.default_runs_code(*sym, i))
-                }
-                _ => true,
-            },
-            _ => true,
         }
     }
 
