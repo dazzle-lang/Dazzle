@@ -5356,3 +5356,8 @@ called in place of the library's with nothing said. So the compiler keeps a list
 counts only where nothing else has the name. A list of what was *added* would have had to be kept by hand with each change to `std`.
 
 Left refused in every module: what was unsafe. That 0.6 took it is no reason to run it.
+
+## A change of meaning is a warning in a module for 0.6 (T-0939, D-0196, r562; 2027-01-01)
+
+`DZ0013`. 0.7 has one, r529's cast through two references. Keeping the old meaning was the other way D-0196 allows, and nobody can
+have wanted it: it printed an address that is another at each run.

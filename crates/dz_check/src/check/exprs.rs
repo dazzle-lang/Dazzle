@@ -645,6 +645,7 @@ impl Body<'_, '_> {
                 let hint = matches!(target, Ty::CStr).then_some(&target).or(wide.as_ref());
                 let mark = self.hir.mark();
                 let from = self.expr(expr, hint);
+                self.address_until_0_7(&from.ty, &target, e.span);
                 let from = self.held_operand(from, expr.span);
                 if matches!(target, Ty::Char) && !self.integer_as_char(&from.ty, expr, e.span) {
                     return self.mk(e, Ty::Error, hir::ExprKind::Error);

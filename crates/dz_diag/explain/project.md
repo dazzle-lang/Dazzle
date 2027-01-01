@@ -112,3 +112,13 @@ A library fetched with `git` that has errors and no `dazzle` line gets the note 
 which Dazzle it was written for.
 
 No example: which modules are older depends on the Dazzle that reads them.
+
+## DZ0013
+
+A warning where a module says that it is for an older Dazzle, `dazzle = "0.6"`, and has code that means something else in this one
+(spec §3.1). The module builds, and does not do what it did, so look at the line: most often what it does now is what was meant all
+along. In 0.7 there is one such change: `ids[0] as i64`, of a `List<&i32>`, gave the address the list keeps and gives the number.
+
+The warning goes once the module's line says this Dazzle, `dazzle = "0.7"`.
+
+No example: which modules are older depends on the Dazzle that reads them.

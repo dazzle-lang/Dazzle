@@ -243,6 +243,9 @@ second is `std`'s. Where no other has the name, it is `std`'s in every module.
 **What a release refuses or removes** is still taken in such a module, or `dz fix` rewrites it there, as the change's row in §21 says,
 so the line is kept as it is until the module is brought up to date. Code found to be unsafe is refused whatever the line says.
 
+**Code that means something else in this Dazzle** is a warning in such a module (`DZ0013`), where it is written, or keeps its old
+meaning there, as the row says.
+
 **A program has one module of each name** (`DZ0010`), whichever of its modules depends on it.
 Two libraries that each bring a different `util` cannot be in one program until one is renamed,
 and neither can two versions of one library: every module must depend on the same one. (D-0188)

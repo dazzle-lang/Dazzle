@@ -86,6 +86,27 @@ impl Body<'_, '_> {
         })
     }
 
+    /// `ids[0] as i64`, of a `List<&i32>`, is a number read through two references: until r529 it was
+    /// the address the list keeps, and the number now, which is said where the module is for 0.6.
+    pub(super) fn address_until_0_7(&mut self, from: &Ty, to: &Ty, span: Span) {
+        let Ty::Ref { inner, .. } = self.subst(from) else { return };
+        let twice = matches!(*inner, Ty::Ref { .. });
+        let number = inner.peeled_refs().is_numeric() || matches!(inner.peeled_refs(), Ty::Char);
+        if twice && number && matches!(to, Ty::Int(_)) && self.cx.is_before_0_7() {
+            self.cx.diags.push(
+                Diagnostic::warning(
+                    codes::OTHER_MEANING,
+                    "this is the number, and was its address in Dazzle 0.6",
+                )
+                .at(self.cx.file, span, "read through two references")
+                .with_help(
+                    "the number is what was meant almost always. Once the module says that it is \
+                     for 0.7, `dazzle = \"0.7\"`, this is not said (spec §10.6, r529)",
+                ),
+            );
+        }
+    }
+
     /// `p as i32` of a pointer, which 0.6 took for part of its address: `dz fix` writes that, in a
     /// module for it. In a newer one it is as likely that `p^` was meant.
     pub(super) fn through_usize(

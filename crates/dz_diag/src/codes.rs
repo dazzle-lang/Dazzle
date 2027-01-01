@@ -144,6 +144,9 @@ pub const OTHER_DAZZLE: &str = "DZ0011";
 /// A note above the errors of a module written for an older Dazzle than this one, or of a fetched
 /// one that does not say which it was written for (spec §3.1, D-0196).
 pub const OLDER_MODULE: &str = "DZ0012";
+/// A warning where code means something else than it did in the Dazzle its module is for (spec §3.1,
+/// D-0196).
+pub const OTHER_MEANING: &str = "DZ0013";
 
 // --- DZ03xx: name resolution and visibility ------------------------------------
 

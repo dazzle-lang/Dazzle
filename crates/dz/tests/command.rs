@@ -292,6 +292,24 @@ fn a_module_for_an_older_dazzle_is_rewritten() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A cast through two references was an address in 0.6, and is the number (r529, T-0939).
+#[test]
+fn what_means_something_else_is_said_in_an_older_module() {
+    let dir = two_projects("meaning");
+    let body = "on start() {\n    let x: i32 = 5\n    let mut ids = List<&i32>()\n    ids.push(&x)\n                    println!(\"{} {} {}\", ids[0] as i64, x as i64, ids[0] as f32)\n}\n";
+    std::fs::write(dir.join("a/src/main.dz"), body).unwrap();
+    for (line, times) in [("dazzle = \"0.6\"", 1), ("dazzle = \"0.7\"", 0), ("", 0)] {
+        let deps = "[dependencies]\nstd = { open = true }";
+        let text = format!("[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n{line}\n{deps}\n");
+        std::fs::write(dir.join("a/dazzle.toml"), text).unwrap();
+        let out = dz(&["check", "a"], &dir);
+        let said = errors(&out);
+        assert!(out.status.success(), "{said}");
+        assert_eq!(said.matches("warning[DZ0013]").count(), times, "{line}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `dz hir | head` ended in a panic: whoever reads may stop, and `dz` then stops quietly
 /// (T-1169).
 #[test]
