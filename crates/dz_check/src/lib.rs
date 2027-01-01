@@ -983,14 +983,43 @@ impl TypeTable {
                 return Some(p.on.clone());
             }
         }
+        let Some(known) = self.may_keep(p).then(|| self.kept::<sigs::Projected>()).flatten() else {
+            return Some(self.chosen(p));
+        };
+        let found =
+            known.0.borrow().get(&p.trait_sym).and_then(|l| {
+                l.iter().find(|(asked, _)| asked == p).map(|(_, chosen)| chosen.clone())
+            });
+        if let Some(found) = found {
+            return Some(found);
+        }
+        // Not borrowed while finding.
+        let found = self.chosen(p);
+        known.0.borrow_mut().entry(p.trait_sym).or_default().push((p.clone(), found.clone()));
+        Some(found)
+    }
+
+    /// Whether what `p` stands for may be kept for the next that asks: not where two types that compare
+    /// equal are not the same (`ty::is_told_apart`), nor inside a question whether a type can be
+    /// copied, which takes what it is still finding out to be so.
+    fn may_keep(&self, p: &ty::Proj) -> bool {
+        ty::is_told_apart(&p.on)
+            && p.trait_args.iter().all(ty::is_told_apart)
+            && COPY_STACK.with(|s| s.borrow().is_empty())
+    }
+
+    /// The type that the implementation for `p`'s base chose. An iterator over another asks for
+    /// `I::Item` in its fields and in what it chooses, and the type below does too: each level asked twice,
+    /// and a type nested thirty deep never had its answer (T-1621).
+    fn chosen(&self, p: &ty::Proj) -> Ty {
         let r =
             TraitRef { trait_sym: p.trait_sym, args: p.trait_args.clone(), span: Span::new(0, 0) };
         // No implementation means a bound went unchecked somewhere, which has been
         // reported where it was; the error type keeps this from saying it again.
-        let Some((idx, imap)) = self.impl_of(&r, &p.on) else { return Some(Ty::Error) };
+        let Some((idx, imap)) = self.impl_of(&r, &p.on) else { return Ty::Error };
         let chosen = self.impls[idx].assoc_types.iter().find(|a| *a.name == *p.name);
-        let Some(chosen) = chosen.and_then(|a| a.ty.as_ref()) else { return Some(Ty::Error) };
-        Some(self.normalize(&ty::substitute_with(chosen, &imap, Some(&p.on))))
+        let Some(chosen) = chosen.and_then(|a| a.ty.as_ref()) else { return Ty::Error };
+        self.normalize(&ty::substitute_with(chosen, &imap, Some(&p.on)))
     }
 
     /// `t` with every projection whose base is now concrete replaced by what the

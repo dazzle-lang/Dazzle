@@ -2,6 +2,11 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## A view type that asks for a deeper one of itself is refused, and the check ends (T-1621; 2027-01-01)
+
+`Kept<Kept<I>>` from a function of `Kept<I>` has no end, which is `DZ0536`, and a view struct whose fields are made of `I::Item` never had that answer: what the implementation chose was worked out anew for each that asked, twice at each
+level. It is kept with the table now, but for the types that compare equal and are not the same.
+
 ## `std` is lowered once for every program (T-1578; 2026-12-30)
 
 `std`'s objects have come from the per-user cache since T-0350, but each build from clean still

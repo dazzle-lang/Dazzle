@@ -1122,6 +1122,25 @@ pub fn each(pack: Param, ty: Ty) -> Ty {
     }
 }
 
+/// Whether a type that compares equal to `t` is the same to all who ask of it, so that an answer for one
+/// is the other's. Function types that say different things of what they end compare equal (`FnKills`), and
+/// so do the parameters of two bodies' `#for` fields (`Param::field`).
+pub fn is_told_apart(t: &Ty) -> bool {
+    match t {
+        Ty::Fn { .. } | Ty::Param(_) | Ty::Each(_) | Ty::Assoc(_) | Ty::SelfTy | Ty::Error => false,
+        Ty::Optional(i) | Ty::Fallible(i) | Ty::Range(i) => is_told_apart(i),
+        Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => {
+            is_told_apart(inner)
+        }
+        Ty::Array { elem, .. } | Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => {
+            is_told_apart(elem)
+        }
+        Ty::Tuple(parts) => parts.iter().all(is_told_apart),
+        Ty::Named { args, .. } | Ty::Variant(_, _, args) => args.iter().all(is_told_apart),
+        _ => true,
+    }
+}
+
 /// Does `t` contain a projection anywhere? A type that does not is already normal, which
 /// lets the checker skip the walk for almost every type it sees.
 pub fn has_assoc(t: &Ty) -> bool {

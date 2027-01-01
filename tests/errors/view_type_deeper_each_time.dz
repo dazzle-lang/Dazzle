@@ -1,0 +1,54 @@
+// expect: DZ0536
+// A view struct with a function that makes the same type around itself has no end, as a plain struct has none (spec §8.4).
+// Its fields are made of what the type parameter has, `I::Item`, which was worked out again at each level for each that
+// asked, and the check never ended (T-1621).
+
+view struct Kept<view I: Iterate + Clone> {
+    tie @it = m_it
+    tie @keep = m_keep
+
+    m_it:   I
+    m_keep: view fn(I::Item) -> bool
+
+    pub Kept(it: I into @it, keep: view fn(I::Item) -> bool into @keep) {
+        m_it = it
+        m_keep = keep
+        self.skip()
+    }
+
+    fn skip(&mut self) {
+        while m_it.valid() && !m_keep(m_it.get()) {
+            m_it.advance()
+        }
+    }
+
+    /// The same again over this one, so each type asks for a deeper one.
+    pub fn kept(&self, keep: view fn(I::Item) -> bool) -> Kept<Kept<I>> in (self@*, keep) {
+        return Kept<Kept<I>>(self.clone(), keep)
+    }
+}
+
+impl<view I: Iterate + Clone> Iterate for Kept<I> {
+    type Item = I::Item
+
+    fn valid(&self) -> bool {
+        return m_it.valid()
+    }
+
+    fn get(&mut self) -> I::Item in self@* {
+        return m_it.get()
+    }
+
+    fn advance(&mut self) {
+        m_it.advance()
+        self.skip()
+    }
+}
+
+on start() {
+    let xs = List<i32>([1, 2, 3, 4])
+    let k = Kept<SliceIter<i32>>(xs.iter(), fn(x) { return x > 1 })
+    for &x in k.kept(fn(x) { return x < 4 }) {
+        println!("{}", x)
+    }
+}

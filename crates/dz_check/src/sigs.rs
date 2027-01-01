@@ -207,6 +207,10 @@ impl Kept {
 #[derive(Default)]
 pub(crate) struct Answers<const ASKED: u8>(pub(crate) RefCell<HashMap<SymbolId, Vec<Answer>>>);
 
+/// What each projection was found to stand for (`TypeTable::project`), by its trait.
+#[derive(Default)]
+pub(crate) struct Projected(pub(crate) RefCell<HashMap<SymbolId, Vec<(dz_hir::ty::Proj, Ty)>>>);
+
 /// One instance's type arguments, and what was said of it.
 pub(crate) type Answer = (Vec<Ty>, bool);
 

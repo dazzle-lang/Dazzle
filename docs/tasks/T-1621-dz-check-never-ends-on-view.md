@@ -2,7 +2,7 @@
 id: T-1621
 title: dz check never ends on a view type that asks for a deeper one of itself
 milestone: none
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2027-01-01
@@ -67,3 +67,17 @@ on start() {
 ```
 
 It matters in the editor, whose server checks at each key.
+
+## Done (2027-01-01)
+
+**What was asked again is `I::Item`**: `TypeTable::project` worked out what the implementation chose each time it was asked. An iterator over another asks for the inner one's `Item` in its fields and in what it chooses itself, so each level asked the one below twice, and a
+type nested 32 deep never had its answer. What is found is kept now, by the trait and what it is of, for as long as the table is.
+
+Not kept: where two types that compare equal are not the same, which are function types that differ in what they end and the parameters of two bodies (`ty::is_told_apart`), and while it is being worked out whether a type can be copied, which takes what it is still finding
+out to be so. The program above is refused with `DZ0536` in a second by a debug compiler, and in no time by a release one. Checks take the same time as before (three programs, 15 runs of each, alternately).
+
+| What | Where |
+|---|---|
+| what a projection stands for, kept | `project`, `may_keep`, `chosen` in `crates/dz_check/src/lib.rs`, `Projected` in `sigs.rs` |
+| which types may be looked up | `is_told_apart`, `crates/dz_hir/src/ty.rs` |
+| the test, which never ended before | `tests/errors/view_type_deeper_each_time.dz` |
