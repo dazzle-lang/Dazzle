@@ -41,3 +41,92 @@ warning, and why.
 
 The bench programs are not enough: loops of plain integer sums can cost far more than 3%. A scan for the nearest enemy in `i64` over a list of units takes its Rust twin 666 ms, and 982 ms with `overflow-checks = true`, 47% more;
 Dazzle takes 706 ms now. Why is to be found out (is it what is no longer vectorised?), and that program and ones like it are in the table. One whose sums are `f64` costs nothing (327 and 319 ms). Local: `C:/dzt/blood`, `dz_battle` and `nbody`.
+
+## What it costs (measured 2027-01-01, on Windows)
+
+Over 3% in most programs, so nothing is built and it goes back to the owner.
+
+Each program was built by one compiler with the checks and by one without: `--release` with clang and with gcc, and as a debug build, by Cranelift. Each ran nine times, by turns (four in debug), with nothing beside it; the median.
+The check is `__builtin_add_overflow` and its like, and the stop names the operands and the line. The wraps that `std` and the programs mean were written out first. From `battle_i32` on, the programs are loops of whole numbers written
+for this, and `nbody_f64` is one with hardly any.
+
+| Program | `--release`, clang | gcc | Debug build | Code: clang / gcc / debug |
+|---|---|---|---|---|
+| astar | 298 ms, +13% | +9% | +13% | +4% / +12% / +12% |
+| double_buffer | 802 ms, +26% | +32% | +5% | +1% / +7% / +9% |
+| double_buffer, run | 800 ms, +22% | +33% | +3% | +1% / +7% / +9% |
+| ecs | 160 ms, +7% | +15% | +0% | +2% / +1% / +9% |
+| ecs_frames | 241 ms, +13% | +37% | +2% | +4% / +2% / +10% |
+| ecs_frames, fresh alone | 228 ms, +19% | +36% | +2% | +4% / +2% / +10% |
+| ecs_frames, kept lent | 229 ms, +17% | +42% | +2% | +4% / +2% / +10% |
+| ecs_frames, kept alone | 235 ms, +15% | +31% | +2% | +4% / +2% / +10% |
+| ecs_frames, fresh buffered | 231 ms, +14% | +36% | +2% | +4% / +2% / +10% |
+| ecs_frames, kept buffered | 220 ms, +16% | +37% | +2% | +4% / +2% / +10% |
+| expr | 121 ms, +8% | +10% | +4% | +1% / +5% / +10% |
+| frame | 216 ms, +11% | +14% | +2% | +3% / +10% / +10% |
+| frame_systems | 2255 ms, +6% | +10% | +8% | +4% / +17% / +13% |
+| frame_temps | 243 ms, +4% | +10% | -1% | +1% / +8% / +9% |
+| generics | 618 ms, +4% | +3% | +4% | +5% / +9% / +11% |
+| json | 160 ms, +10% | +6% | +8% | +1% / +6% / +9% |
+| load_once | 110 ms, -8% | +9% | -4% | +4% / +11% / +8% |
+| nbody | 274 ms, +8% | -4% | -2% | +2% / +10% / +9% |
+| parse_then_build | 155 ms, +8% | +23% | -1% | +3% / +11% / +8% |
+| raytrace | 554 ms, -0% | -2% | +3% | +2% / +6% / +8% |
+| short_threads | 879 ms, -2% | +1% | -8% | +4% / +11% / +9% |
+| words | 171 ms, +5% | +2% | +4% | +2% / +13% / +10% |
+| server | 2337 ms, +10% | +7% | +6% | +3% / +10% / +11% |
+| battle_i32 | 645 ms, +49% | +34% | -1% | +1% / +10% / +9% |
+| battle_i64 | 667 ms, +46% | +34% | -4% | +1% / +10% / +9% |
+| blur_tiles | 315 ms, +27% | +53% | -4% | +1% / +9% / +9% |
+| count_cells | 103 ms, +7% | +37% | -7% | +0% / +9% / +9% |
+| move_fixed | 149 ms, +22% | +16% | +21% | +1% / +9% / +9% |
+| multiply_ints | 64 ms, 2.2 times | +85% | +50% | +1% / +10% / +9% |
+| nbody_f64 | 319 ms, -0% | +1% | +19% | +1% / +9% / +8% |
+| sum_damage | 50 ms, +47% | +33% | +38% | +1% / +9% / +8% |
+| sum_scores | 46 ms, 5.0 times | 6.4 times | +39% | +1% / +9% / +8% |
+
+What is within 5% is noise, and more than that for what ends in under 100 ms.
+
+**Why.** Each sum gets an instruction of its own, `jo`, and the processor takes only so many branches at once. `battle`, the nearest enemy of 4000 units, was not vectorised before either: its loop is some 15 instructions for a unit, five of
+them sums, and five `jo` more make it a half slower. A loop that was vectorised runs five times as long: `sum_scores` adds up a list, and neither compiler vectorises a sum that may stop.
+
+**What brings it down, and not enough** (clang, eleven runs; every check is from a run of seven):
+
+| Program | The same build twice | Every check | The stop says the line, not the numbers | `a` of `a + b` worked out from the result | That, and no check in `std` |
+|---|---|---|---|---|---|
+| astar | -1% | +8% | +9% | +10% | +2% |
+| double_buffer | -0% | +21% | +2% | +2% | +2% |
+| double_buffer, run | -1% | +19% | +1% | +1% | -2% |
+| ecs | +5% | +10% | +6% | -7% | -21% |
+| ecs_frames | -5% | +14% | +8% | +9% | +5% |
+| ecs_frames, fresh alone | -0% | +17% | +13% | +14% | +11% |
+| ecs_frames, kept lent | -5% | +16% | +9% | +10% | +1% |
+| ecs_frames, kept alone | +2% | +17% | +15% | +17% | +10% |
+| ecs_frames, fresh buffered | -3% | +20% | +20% | +17% | +13% |
+| ecs_frames, kept buffered | -1% | +15% | +16% | +16% | +12% |
+| expr | +0% | +1% | +5% | +1% | +5% |
+| frame | +4% | -3% | +7% | +9% | +4% |
+| frame_systems | +0% | +7% | +7% | +9% | -0% |
+| frame_temps | +1% |  | +6% | +7% | +4% |
+| generics | +0% | +8% | +3% | +3% | +5% |
+| json | +1% | -0% | +3% | +2% | +0% |
+| load_once | +3% |  | +4% | +20% | +9% |
+| nbody | +1% |  | +3% | +8% | +4% |
+| parse_then_build | +0% | -6% | -5% | +1% | -8% |
+| raytrace | -0% |  | +0% | -2% | +0% |
+| short_threads | -0% |  | +0% | +1% | -1% |
+| words | +2% | -5% | +9% | +10% | +5% |
+| battle_i32 | +3% | +47% | +54% | +56% | +53% |
+| move_fixed | +3% | +25% | +5% | +26% | +26% |
+| blur_tiles | +1% | +26% | +18% | +21% | +20% |
+
+Part of the cost was keeping both numbers for the message. With one of them worked out from the result, `double_buffer` goes from a fifth slower to nearly the same. What is left is the `jo`, which only a proof that the sum fits removes, and
+about a number read from a list there is none. Checks of 32 bits and narrower alone leave `battle` in `i64` as it was, and it is a half slower in `i32`.
+
+**What relies on wrapping**, found by reading, and by running the 487 programs of `tests/run` with the checks:
+
+- `std`: `hash_combine`; `HashMap`'s `tag_of`, `match_tag` and `first_byte`; text's `count_chars` and `ascii_case`; writing `i64::MIN`; SHA-256. Reading a number from text, `text.dz:317` and `:398`, takes `b - '0'` and then asks whether it is
+  over 9: an ordinary thing to write, which a program's own parser does too. `Random` and `Rng` already say `wrapping_add`. `abs` of the most negative value, `pow` and `Atomic`'s sums say in their comments that they wrap.
+- The examples: `roguelike`'s own random numbers. Of the other examples only those that the tests run were run.
+- The bindings: nothing, by reading.
+- The tests and the bench programs: each one's random numbers and checksum.
