@@ -1,0 +1,164 @@
+// A slice is put in order, turned about, searched and walked as a list is, whatever it is a slice of: a part of a
+// list, an array, a field (spec §14.4, T-1618). What is outside the slice is left as it was.
+
+struct Card {
+    pub name: String
+    pub cost: i32
+}
+
+fn card(i: i32) -> Card {
+    return Card{ name: format!("a card with a long enough name {}", i), cost: i * 37 % 11 }
+}
+
+struct Hand {
+    pub costs: [6]i32 = [5, 3, 9, 1, 7, 2]
+}
+
+fn show(xs: &[]i32) {
+    for &x in xs {
+        print!("{} ", x)
+    }
+    println!("")
+}
+
+/// Whether `xs[from..to]` is in order, and the rest is what it was.
+fn is_right(xs: &List<i32>, was: &List<i32>, from: usize, to: usize) -> bool {
+    for i in 0..xs.len() {
+        if (i < from || i >= to) && xs[i] != was[i] {
+            return false
+        }
+        if i > from && i < to && xs[i - 1] > xs[i] {
+            return false
+        }
+    }
+    return true
+}
+
+#[no_heap]
+fn sorts_with_no_heap(xs: &mut []i32) kills xs {
+    xs[..].sort()
+    xs[..].reverse()
+}
+
+struct Unit {
+    pub name: String
+    pub hp:   i32
+}
+
+fn total(xs: &[]i32) -> i32 {
+    let mut sum = 0
+    for &x in xs.filter(fn(x) { return x > 2 }) {
+        sum += x
+    }
+    for x in xs.map(fn(x) { return x * 10 }) {
+        sum += x
+    }
+    return sum
+}
+
+fn strong(units: &[]Unit) -> Filter<SliceIter<Unit>> in units {
+    return units.filter(fn(u) { return u.hp > 5 })
+}
+
+/// `iter`, `filter`, `map` and `indexed`, as a list has them.
+fn walked() {
+    let a = [3, 1, 2, 7, 5]
+    for i, &x in a[1..4].indexed() {
+        print!("{}:{} ", i, x)
+    }
+    println!("")
+    for &x in a[..].iter() {
+        print!("{} ", x)
+    }
+    println!("")
+    for i, x in a[..].filter(fn(x) { return x != 1 }).map(fn(x) { return x * 2 }).indexed() {
+        print!("{}:{} ", i, x)
+    }
+    println!("")
+    println!("{}", total(a[..]))
+    let mut xs = List<Unit>()
+    for i in 0..6 {
+        xs.push(Unit{ name: format!("unit {}", i), hp: i * 2 })
+    }
+    for &u in strong(xs[1..]) {
+        print!("{} ", u.name)
+    }
+    println!("")
+    let mut b = [1, 2, 3, 4]
+    for &x in b[..].filter(fn(x) { return x % 2 == 0 }) {
+        print!("{} ", x)
+    }
+    b[0] = 8
+    println!("{}", total(b[..]))
+    let words = ["one", "three", "five"]
+    for w in words[..].map(fn(w) { return w.byte_len }) {
+        print!("{} ", w)
+    }
+    println!("")
+}
+
+on start() {
+    walked()
+    let mut a = [4, 8, 1, 9, 3, 7]
+    a[1..5].sort()
+    show(a[..])
+    a[..].reverse()
+    show(a[..])
+    a[..].swap(0, 5)
+    show(a[..])
+    a[..].sort_by(fn(x, y) { return x > y })
+    show(a[..])
+    sorts_with_no_heap(a[..])
+    show(a[..])
+    println!("{} {} {}", a[..].contains(&9), a[0..2].contains(&1), a[..].index_of(&7) or 99)
+
+    let mut hand = Hand{}
+    hand.costs[..].sort()
+    show(hand.costs[..])
+    a[2..2].sort()
+    a[2..3].reverse()
+
+    // Every length there is a way of sorting for: a few, by comparing, by digits.
+    let mut wrong = 0
+    for n in [1, 2, 5, 20, 21, 47, 48, 200, 3000] {
+        let mut xs = List<i32>()
+        for i in 0..n + 10 {
+            xs.push((i * 7919 + 13) % 1009 - 500)
+        }
+        let was = xs.clone()
+        xs[3..3 + n as usize].sort()
+        if !is_right(&xs, &was, 3, 3 + n as usize) {
+            wrong += 1
+        }
+        let mut total = 0
+        for &x in xs {
+            total += x
+        }
+        for &x in was {
+            total -= x
+        }
+        if total != 0 {
+            wrong += 1
+        }
+    }
+    println!("wrong {}", wrong)
+
+    // Elements that own memory are moved about, and each is dropped once.
+    let mut cards = List<Card>()
+    for i in 0..40 {
+        cards.push(card(i))
+    }
+    cards[5..35].sort_by(fn(x, y) { return x.cost < y.cost || x.cost == y.cost && x.name < y.name })
+    cards[0..10].reverse()
+    cards[..].swap(0, 39)
+    for i in [0, 4, 5, 9, 10, 34, 39] {
+        println!("{} {}", cards[i as usize].cost, cards[i as usize].name)
+    }
+    let mut names = List<String>()
+    for &c in cards {
+        names.push(c.name.clone())
+    }
+    names[..].sort()
+    println!("{} {}", names[0], names[39])
+    println!("{}", names[3..9].contains(&names[4]))
+}

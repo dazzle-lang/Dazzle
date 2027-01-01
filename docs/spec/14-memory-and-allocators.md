@@ -238,7 +238,7 @@ does, and `m.remove(&k)` on a map gives `none` when there is no key `k`. So `Lis
 
 What needs more of the element than the list does is a trait implemented for `List<T>`
 with that bound, since a method cannot require more of `T` than its type does — as `sort`
-is (§14.4). **`Search<T>`**, for an `Eq` element: `contains(&v)`, and `index_of(&v)`, a
+is (§14.4). **`Search<T>`**, for an `Eq` element, a slice's too: `contains(&v)`, and `index_of(&v)`, a
 `usize?`. **`Extend<T>`**, for a `Clone` one: `extend(xs)` and `insert_slice_at(i, xs)` copy a
 slice in, and `fill(v)` overwrites every element. The first two grow the list, `kills
 self@items` as `push` does, so a view of an element ends there and a slice of the list
@@ -678,6 +678,10 @@ nothing, is `n log n` at worst, and is not stable. An order that is not strict, 
 one that answers at random, leaves the elements in an unspecified order, every one of them
 still there: it never reads outside the list. `String`, `&str` and `Path` are `Ord` by
 their bytes, which for UTF-8 is code-point order, not a language's alphabetical one. (D-0070)
+
+A **slice** that may be written has `sort()`, `sort_by(before)`, `swap(i, j)` and `reverse()` too, so a part
+of a list or an array is put in order where it is: `scores[0..n].sort()`, `a[..].reverse()`. Each ends the views into
+what the elements own, `kills self[*]`, as writing an element does.
 
 **`Random`** is one generator per thread, called through its type with no value to hold:
 `Random::next_u32()`, `next_u64()`, `next_f32()` and `next_f64()` (the floats in `[0, 1)`),

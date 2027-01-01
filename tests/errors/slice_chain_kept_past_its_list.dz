@@ -1,0 +1,43 @@
+// What a slice's `filter`, `map`, `indexed` and `iter` give views the slice's elements, and ends with
+// them (spec §6.7, §10.4, T-1618).
+//
+// expect: DZ0413, DZ0413, DZ0413, DZ0413
+
+fn grown(xs: &mut List<i32>) kills xs {
+    let big = xs[..].filter(fn(x) { return x > 2 })
+    xs.push(1)
+    for &x in big {
+        println!("{}", x)
+    }
+}
+
+fn numbered(xs: &mut List<i32>) kills xs {
+    let pairs = xs[1..].map(fn(x) { return x * 2 }).indexed()
+    xs.clear()
+    for i, x in pairs {
+        println!("{} {}", i, x)
+    }
+}
+
+fn shrunk(xs: &mut List<i32>) kills xs {
+    let walk = xs[..].iter()
+    xs.shrink_to_fit()
+    for &x in walk {
+        println!("{}", x)
+    }
+}
+
+fn given(_xs: &List<i32>) -> Filter<SliceIter<i32>> in _xs {
+    let a = [1, 2, 3]
+    return a[..].filter(fn(x) { return x > 1 })
+}
+
+on start() {
+    let mut xs = List<i32>([1, 2, 3])
+    grown(&mut xs)
+    numbered(&mut xs)
+    shrunk(&mut xs)
+    for &x in given(&xs) {
+        println!("{}", x)
+    }
+}

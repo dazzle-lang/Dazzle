@@ -11,11 +11,24 @@ pub trait Elements {
     fn is_empty(&self) -> bool
 }
 
-/// `xs.get_mut(i)` and `xs.slice_mut(a, b)` on a slice that may be written.
+/// `xs.get_mut(i)` and `xs.slice_mut(a, b)` on a slice that may be written, and the changes of
+/// order a `List` has: `xs[0..n].reverse()`, `a[..].sort_by(f)`.
 pub trait ElementsMut {
     view type Item
     fn get_mut(&mut self, i: usize) -> (&mut Item)? in self@*
     fn slice_mut(&mut self, from: usize, to: usize) -> (&mut []Item)? in self@*
+
+    /// Exchange two elements.
+    /// @param i the index of one
+    /// @param j the index of the other
+    fn swap(&mut self, i: usize, j: usize, loc: SourceLocation = #location) kills self
+
+    /// Put the elements in the opposite order.
+    fn reverse(&mut self) kills self
+
+    /// Put the elements in an order a function gives, as `List::sort_by` does.
+    /// @param before whether its first argument goes before its second
+    fn sort_by(&mut self, before: view fn(&Item, &Item) -> bool) kills self
 }
 
 impl<view T> Elements for &[]T {
@@ -65,5 +78,25 @@ impl<view T> ElementsMut for &mut []T {
             return none
         }
         return self[from..to]
+    }
+
+    #[inline]
+    fn swap(&mut self, i: usize, j: usize, loc: SourceLocation = #location) kills self[*] {
+        let mut over = unsafe { List<T>::standing_on(self) }
+        over.swap(i, j, loc)
+        over.let_go()
+    }
+
+    fn reverse(&mut self) kills self[*] {
+        let mut over = unsafe { List<T>::standing_on(self) }
+        over.reverse()
+        over.let_go()
+    }
+
+    #[inline]
+    fn sort_by(&mut self, before: view fn(&T, &T) -> bool) kills self[*] {
+        let mut over = unsafe { List<T>::standing_on(self) }
+        over.sort_by(before)
+        over.let_go()
     }
 }

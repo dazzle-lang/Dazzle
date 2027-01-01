@@ -51,3 +51,13 @@ impl<view T> Iterable for SliceIter<T> {
         return self.clone()
     }
 }
+
+/// `xs.iter()`, `map`, `filter` and `indexed` on a slice, as on a list (spec §10.4).
+impl<view T> Iterable for &[]T {
+    type Iter = SliceIter<T>
+
+    #[inline]
+    fn iter(&self) -> SliceIter<T> in self {
+        return SliceIter<T>(self)
+    }
+}

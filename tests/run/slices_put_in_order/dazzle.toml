@@ -1,0 +1,9 @@
+[module]
+name    = "slices_put_in_order"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -1,5 +1,6 @@
 /// Putting a container's elements in order by `<`: `scores.sort()` on a `List` of anything
-/// `Ord` (spec §14.4). For another order, `List::sort_by` takes the comparison.
+/// `Ord`, and `scores[2..8].sort()` on a slice that may be written, an array's `a[..]` too (spec
+/// §14.4). For another order, `sort_by` takes the comparison.
 pub trait Sort {
     fn sort(&mut self) kills self
 }
@@ -12,6 +13,14 @@ impl<view T: Ord> Sort for List<T> {
             }
         }
         self.sort_in(&ByOrd<T>{}, ord_before<T>)
+    }
+}
+
+impl<view T: Ord> Sort for &mut []T {
+    fn sort(&mut self) kills self[*] {
+        let mut over = unsafe { List<T>::standing_on(self) }
+        over.sort()
+        over.let_go()
     }
 }
 

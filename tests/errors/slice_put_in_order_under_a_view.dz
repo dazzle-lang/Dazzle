@@ -1,0 +1,67 @@
+// What moves a slice's elements about ends the views into what they own, whatever the slice is of, as
+// writing an element does (spec §6.7, §14.4, T-1618): a place shown to hold a text may hold none after.
+//
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0415
+
+union Step {
+    Wait { turns: i64 }
+    Call { run: fn() }
+}
+
+fn swapped(xs: &mut List<String?>) kills xs {
+    if let &s = xs[0] {
+        xs[..].swap(0, 1)
+        println!("{}", s)
+    }
+}
+
+fn kept_slice(xs: &mut List<String?>) kills xs {
+    let mut part = xs[..]
+    if let &s = part[0] {
+        part.reverse()
+        println!("{}", s)
+    }
+}
+
+fn of_an_array() {
+    let mut a = ["one", "two", "three"]
+    let mut b = [String("one"), String("two")]
+    let text = b[0].as_str()
+    b[..].sort()
+    println!("{}", text)
+    let first = a[0]
+    a[..].sort()
+    println!("{}", first)
+}
+
+fn given(xs: &mut []String) kills xs[*] {
+    let text = xs[1].as_str()
+    xs[..].sort_by(fn(a, b) { return a.len() < b.len() })
+    println!("{}", text)
+}
+
+fn called(steps: &mut []Step) kills steps[*] {
+    switch steps[0] {
+        case Wait {}
+        case Call(&c) {
+            steps[..].swap(0, 1)
+            c.run()
+        }
+    }
+}
+
+fn silent(xs: &mut []String) {
+    xs[..].reverse()
+}
+
+on start() {
+    let mut xs = List<String?>()
+    swapped(&mut xs)
+    kept_slice(&mut xs)
+    of_an_array()
+    let mut names = List<String>()
+    given(names[..])
+    silent(names[..])
+    let mut steps = List<Step>()
+    called(steps[..])
+}

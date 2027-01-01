@@ -408,6 +408,26 @@ pub struct List<view T> {
         self.sort_in(&ByFunction<T>{}, before)
     }
 
+    /// A list whose elements are those of `xs`, where they are, for a call that only moves them
+    /// about: what sorts a list sorts a slice (T-1618). `let_go` ends it. No check sees through this to
+    /// the slice, so a function that moves elements this way says `kills self[*]` itself.
+    #[inline]
+    pub(module) unsafe fn standing_on(xs: &mut []T) -> List<T> in xs {
+        let mut over = List<T>()
+        over.m_data = unsafe { xs.ptr as usize as ^mut T }
+        over.m_len = xs.len
+        over.m_cap = xs.len
+        return over
+    }
+
+    /// Forget the elements, which are the slice's that the list stood on.
+    #[inline]
+    pub(module) fn let_go(&mut self) kills self@items {
+        m_data = null
+        m_len = 0
+        m_cap = 0
+    }
+
     /// Sort integers by their digits, comparing none of them (T-1608), and say whether it did: not
     /// where there are few, nor any other type.
     pub(module) fn sort_digits(&mut self) -> bool kills self@items {
