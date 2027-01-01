@@ -2,19 +2,26 @@
 // wrote from the header; raylib itself is compiled from its source by `dz`, from the binding's
 // recipe (see dazzle.toml).
 
-on start() {
-    // The window is a value, closed when it goes out of scope; a failure to open one says why.
-    let mut window = rl::Window::open(800, 450, "Dazzle + raylib") or { e ->
-        eprintln!("{}", e.message)
-        return
-    }
-    window.set_target_fps(60)
+/// What the program keeps from one frame to the next. The window closes when it is dropped.
+struct Game {
+    pub window: rl::Window
+}
 
-    while !window.should_close() {
-        // The frame ends when `d` goes out of scope, at the end of each pass.
-        let d = window.begin_drawing()
-        d.clear_background(.RAYWHITE)
-        d.draw_text("Hello from Dazzle", 190, 200, 40, .DARKGRAY)
-        d.draw_circle_v(rl::get_mouse_position(), 8, .MAROON)
+on start() !-> Game {
+    // A failure to open the window ends the program and says why.
+    let mut window = rl::Window::open(800, 450, "Dazzle + raylib") or return
+    window.set_target_fps(60)
+    return Game{ window: window }
+}
+
+on tick(game: &mut Game) -> Flow {
+    if game.window.should_close() {
+        return .Stop
     }
+    // The frame ends when `d` goes out of scope, at the end of the tick.
+    let d = game.window.begin_drawing()
+    d.clear_background(.RAYWHITE)
+    d.draw_text("Hello from Dazzle", 190, 200, 40, .DARKGRAY)
+    d.draw_circle_v(rl::get_mouse_position(), 8, .MAROON)
+    return .Continue
 }

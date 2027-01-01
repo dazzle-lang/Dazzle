@@ -42,6 +42,15 @@ calls C libraries straight from their headers, without writing bindings.
 - **Safe threads, checked at compile time.** `parallel for` and `parallel` blocks
   run on every core, and the compiler refuses any pass that writes what another touches.
 
+## Change the code while it runs
+
+`dz dev --watch` puts each save into the running program. The window stays open and the ball keeps
+moving, and the count of its bounces, shown by the last edit, goes back to the start of the program.
+
+<p align="center">
+  <img src=".github/hot-reload.gif" alt="VS Code beside a window with a bouncing ball. Four edits to draw.dz, each saved, change the text, the background, the ball and a new line of text in the open window, each in about half a second." width="100%">
+</p>
+
 ## Watch where memory goes
 
 One program, built twice. With regions, the compiler puts each string in the
@@ -89,7 +98,7 @@ There's also a [Breakout game](examples/breakout),
 ## Safe references without giving up useful aliasing
 
 > The code here is for the Dazzle being built, 0.7. In 0.6, the release, a program starts at `fn main()`
-> where it says `on start()`.
+> where it says `on start()`, and there is no `on tick`: the loop is written in `main`.
 
 ```rust
 struct Order {
@@ -224,19 +233,39 @@ another reads, at compile time. `spawn`, `Mutex<T>` and `Atomic<T>` are there fo
 
 ## Use C libraries directly
 
-This is Dazzle calling **raylib's C API**:
+This is Dazzle calling **raylib's C API**. `on start` makes what the program keeps, and `on tick`
+draws one frame, again and again, until it gives `.Stop`. Since no loop holds the program, `dz dev`
+can put new code in between two frames:
 
 ```rust
-on start() {
-    rl::InitWindow(800, 450, "Dazzle + raylib")
-    defer rl::CloseWindow()
-    rl::SetTargetFPS(60)
+struct Game {
+    pub x: i32
+}
 
-    while !rl::WindowShouldClose() {
-        rl::BeginDrawing()
-        rl::ClearBackground(rl::RAYWHITE)
-        rl::DrawText("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
-        rl::EndDrawing()
+on start() -> Game {
+    rl::InitWindow(800, 450, "Dazzle + raylib")
+    rl::SetTargetFPS(60)
+    return Game{ x: 190 }
+}
+
+on tick(game: &mut Game) -> Flow {
+    if rl::WindowShouldClose() {
+        return .Stop
+    }
+    if rl::IsKeyDown(rl::KEY_RIGHT) {
+        game.x += 4
+    }
+    rl::BeginDrawing()
+    rl::ClearBackground(rl::RAYWHITE)
+    rl::DrawText("Hello from Dazzle", game.x, 200, 40, rl::DARKGRAY)
+    rl::EndDrawing()
+    return .Continue
+}
+
+impl Drop for Game {
+    #[main_thread]
+    fn drop(&mut self) {
+        rl::CloseWindow()
     }
 }
 ```
