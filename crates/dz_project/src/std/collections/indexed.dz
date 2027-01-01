@@ -35,3 +35,14 @@ impl<view I: Iterate> Iterate for Indexed<I> {
         m_count += 1
     }
 }
+
+/// A chain goes on from here as it does from a container, `xs.filter(f).map(g)`: each step reads
+/// on from where this one is, on a copy of it (spec §10.4).
+impl<view I: Iterate + Clone> Iterable for Indexed<I> {
+    type Iter = Indexed<I>
+
+    #[inline]
+    fn iter(&self) -> Indexed<I> in self@* {
+        return self.clone()
+    }
+}

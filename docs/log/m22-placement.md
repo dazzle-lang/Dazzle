@@ -1947,3 +1947,9 @@ bump that is nearly every allocation is as it was, and joining waits until the r
 
 T-1435 was one text in one test. The question it answers, whether the home read as the text is made is that of the list the push finds, has the same answer for a `&mut` and for a plain index, and those are how a game reaches
 nearly every list it has. They were never on a list of heap sites because the count of T-0398 is made on our own programs, written by those who know what goes where.
+
+## `map`, `filter` and `indexed` chain (T-1385; 2027-01-01)
+
+`xs.filter(f).map(g)`, r552. The adaptors are `Iterable` where what they hold can be cloned, their `iter()` a clone. An inherited method whose
+result is a type around `Self` is made per call rather than per instance, or a `Filter` would ask for a `Filter<Filter<…>>` without end. And the
+reference check no longer imagines, for a `view fn` in a result tied to a list, a closure that captured something in that list: none such can be returned.

@@ -31,3 +31,13 @@ impl<view K: Hash + Eq, view V> Iterate for HashMapIter<K, V> {
         m_walk.step(m_map)
     }
 }
+
+/// `map`, `filter` and `indexed`, from where it is on (spec §10.4).
+impl<view K: Hash + Eq, view V> Iterable for HashMapIter<K, V> {
+    type Iter = HashMapIter<K, V>
+
+    #[inline]
+    fn iter(&self) -> HashMapIter<K, V> in self@* {
+        return self.clone()
+    }
+}

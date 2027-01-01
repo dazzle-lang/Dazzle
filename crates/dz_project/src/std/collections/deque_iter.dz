@@ -28,3 +28,13 @@ impl<view T> Iterate for DequeIter<T> {
         m_index += 1
     }
 }
+
+/// `map`, `filter` and `indexed`, from where it is on (spec §10.4).
+impl<view T> Iterable for DequeIter<T> {
+    type Iter = DequeIter<T>
+
+    #[inline]
+    fn iter(&self) -> DequeIter<T> in self@* {
+        return self.clone()
+    }
+}

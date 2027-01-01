@@ -1117,7 +1117,15 @@ impl Walk<'_> {
             // A `&` of a place that keeps a view is the view.
             false => s.hops.is_empty() && self.types.alike(&s.ty, want),
         });
-        if !matches!(own, Own::No | Own::InViews) && !is_got && !self.is_beside(written, wanted) {
+        // A closure that captured anything dies with the function that made it (§7.8), so one that a
+        // function gives is one it was given, and captured nothing of what is here.
+        let is_fn = matches!(want, Ty::Fn { view: true, .. });
+        let is_given = is_fn && self.shows_its_closures(p, want);
+        if !matches!(own, Own::No | Own::InViews)
+            && !is_got
+            && !is_given
+            && !self.is_beside(written, wanted)
+        {
             let exact = self.is_itself(written, wanted).then(|| {
                 let here = (self.places.ty(p), self.places.memory(p));
                 self.exactly(p, &here, &seen)
@@ -1154,7 +1162,7 @@ impl Walk<'_> {
                 // may be too.
                 let is_one = self.types.alike(&s.ty, want);
                 let is_that = is_one
-                    && (is_closed || !self.types.nests(&seen))
+                    && (is_closed || is_fn || !self.types.nests(&seen))
                     && !self.places.is_a_class(v.at);
                 if (holds_any || is_that) && !is_beside {
                     out.push(*v);
@@ -1173,6 +1181,21 @@ impl Walk<'_> {
                 }
             }
         }
+    }
+
+    /// Whether every function value that is at `p` is in a slot of it: it has none, or it is a view
+    /// struct whose fields are all known, and no base that something derives from.
+    fn shows_its_closures(&self, p: Place, want: &Ty) -> bool {
+        let (t, memory) = (self.places.ty(p), self.places.memory(p));
+        if !self.types.holds(&(t.clone(), memory), &(want.clone(), false)) {
+            return true;
+        }
+        let Ty::Named { sym, .. } = t else { return false };
+        let table = self.table();
+        table.is_view_struct(sym)
+            && table.struct_sig(sym).is_some_and(|s| !s.polymorphic)
+            && (self.types.slots(&t, memory).iter())
+                .all(|s| !s.rest && s.ty != Ty::Error && !super::slots::is_open(&s.ty))
     }
 
     /// Whether what is at `written` is in no `V` that the body was given, where a view in one is wanted:

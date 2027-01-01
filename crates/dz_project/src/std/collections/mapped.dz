@@ -34,3 +34,14 @@ impl<view I: Iterate, U> Iterate for Map<I, U> {
         m_inner.advance()
     }
 }
+
+/// A chain goes on from here as it does from a container, `xs.filter(f).map(g)`: each step reads
+/// on from where this one is, on a copy of it (spec §10.4).
+impl<view I: Iterate + Clone, U> Iterable for Map<I, U> {
+    type Iter = Map<I, U>
+
+    #[inline]
+    fn iter(&self) -> Map<I, U> in self@* {
+        return self.clone()
+    }
+}

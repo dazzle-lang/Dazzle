@@ -41,3 +41,13 @@ impl<view T> ParallelIterate for SliceIter<T> {
         return SliceIter<T>(m_slice[m_index + start..m_index + end])
     }
 }
+
+/// `map`, `filter` and `indexed`, from where it is on (spec §10.4).
+impl<view T> Iterable for SliceIter<T> {
+    type Iter = SliceIter<T>
+
+    #[inline]
+    fn iter(&self) -> SliceIter<T> in self@* {
+        return self.clone()
+    }
+}

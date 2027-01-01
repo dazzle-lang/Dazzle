@@ -916,6 +916,9 @@ impl Worklist<'_> {
         else {
             return;
         };
+        if args.is_empty() && !self.table.inherited_per_call(idx, name) {
+            return; // made with its implementation
+        }
         let imp = &self.table.impls()[idx];
         let impl_args: Vec<Ty> = imp
             .generics
@@ -1226,19 +1229,17 @@ impl Worklist<'_> {
                     let recv_ty = b.ty(*recv).peeled().clone();
                     let arg = args.first().map(|a| b.ty(*a).clone());
                     self.want_impl(*owner, &recv_ty, name, arg.as_ref(), Some(&e.ty), here);
-                    if !method_args.is_empty() {
-                        for t in method_args {
-                            self.visit_ty(t, here);
-                        }
-                        self.want_impl_method(
-                            *owner,
-                            &recv_ty,
-                            name,
-                            method_args,
-                            (arg.as_ref(), &e.ty),
-                            here,
-                        );
+                    for t in method_args {
+                        self.visit_ty(t, here);
                     }
+                    self.want_impl_method(
+                        *owner,
+                        &recv_ty,
+                        name,
+                        method_args,
+                        (arg.as_ref(), &e.ty),
+                        here,
+                    );
                 }
                 // `T::zero()`: the implementation for the type, as for a trait method.
                 ExprKind::Call {
@@ -1248,19 +1249,17 @@ impl Worklist<'_> {
                     self.visit_ty(self_ty, here);
                     let arg = args.first().map(|a| b.ty(*a).clone());
                     self.want_impl(*trait_sym, self_ty, name, arg.as_ref(), Some(&e.ty), here);
-                    if !method_args.is_empty() {
-                        for t in method_args {
-                            self.visit_ty(t, here);
-                        }
-                        self.want_impl_method(
-                            *trait_sym,
-                            self_ty,
-                            name,
-                            method_args,
-                            (arg.as_ref(), &e.ty),
-                            here,
-                        );
+                    for t in method_args {
+                        self.visit_ty(t, here);
                     }
+                    self.want_impl_method(
+                        *trait_sym,
+                        self_ty,
+                        name,
+                        method_args,
+                        (arg.as_ref(), &e.ty),
+                        here,
+                    );
                 }
                 // A type's own generic method: the type's arguments come from the receiver,
                 // unless the method is a base's, which is never generic (DZ0541).
@@ -1808,7 +1807,8 @@ pub fn impl_defaults(
             continue;
         }
         // A method with type parameters of its own is instantiated per call (D-0108).
-        if spec.methods[name].is_generic() {
+        // So is one that would ask for a larger instance of the same kind each time.
+        if spec.methods[name].is_generic() || table.inherited_per_call(idx, name) {
             continue;
         }
         out.extend(impl_default(table, hir, idx, map, name, &[]));

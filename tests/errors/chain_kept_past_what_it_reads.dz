@@ -1,0 +1,179 @@
+// A chain of `map`, `filter` and `indexed` is a view of the container and of every closure in it, however
+// deep, so none is used once what it reads is gone (spec §6.7, §10.4, T-1385). The result of a call has no closure that it
+// was not given, and has each that it was: one got back out of a view struct, of a type parameter's value, of an
+// optional or a tuple, of a base, and one that another closure captured.
+//
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct Rule {
+    pub test: view fn(i32) -> bool
+    tie @test = test
+
+    pub Rule(f: view fn(i32) -> bool into @test) {
+        test = f
+    }
+
+    pub fn same(&self) -> Rule in self@* {
+        return Rule(test)
+    }
+
+    pub fn function(&self) -> Given in self@* {
+        return Given(test)
+    }
+}
+
+view struct Given {
+    pub test: view fn(i32) -> bool
+    tie @test = test
+
+    pub Given(f: view fn(i32) -> bool into @test) {
+        test = f
+    }
+}
+
+trait Tests {
+    fn rule(&self) -> Rule in self@*
+}
+
+impl Tests for Rule {
+    fn rule(&self) -> Rule in self@* {
+        return Rule(test)
+    }
+}
+
+fn of_any<view T: Tests>(t: &T) -> Rule in t@* {
+    return t.rule()
+}
+
+fn list() -> List<i32> {
+    return List<i32>([1, 2, 3, 4])
+}
+
+fn first_step() {
+    let xs = list()
+    let mut kept = xs.filter(fn(x) { return x > 0 }).filter(fn(x) { return x > 0 }).filter(fn(x) { return x > 0 })
+    {
+        let floor = 2
+        kept = xs.filter(fn(x) { return x > floor }).filter(fn(x) { return x > 0 }).filter(fn(x) { return x > 0 })
+    }
+    for x in kept {
+        println!("{}", x)
+    }
+}
+
+fn last_step() {
+    let xs = list()
+    let mut kept = xs.map(fn(x) { return x + 1 }).map(fn(x) { return x + 1 }).map(fn(x) { return x + 1 })
+    {
+        let more = 2
+        kept = xs.map(fn(x) { return x + 1 }).map(fn(x) { return x + 1 }).map(fn(x) { return x + more })
+    }
+    for x in kept {
+        println!("{}", x)
+    }
+}
+
+fn list_changed() {
+    let mut xs = list()
+    let kept = xs.filter(fn(x) { return x > 0 }).map(fn(x) { return x + 1 }).filter(fn(x) { return x > 0 })
+    xs.push(5)
+    for x in kept {
+        println!("{}", x)
+    }
+}
+
+fn numbered() {
+    let xs = list()
+    let mut kept = xs.filter(fn(x) { return x > 0 }).indexed()
+    {
+        let floor = 2
+        kept = xs.filter(fn(x) { return x > floor }).indexed()
+    }
+    for p in kept {
+        println!("{}", p.1)
+    }
+}
+
+fn out_of_a_struct() {
+    let mut rule = Rule(fn(x) { return x > 0 })
+    {
+        let floor = 2
+        rule = Rule(fn(x) { return x > floor }).same()
+    }
+    println!("{}", rule.test(3))
+}
+
+fn out_of_a_parameter() {
+    let mut held = Rule(fn(x) { return x > 0 })
+    let mut rule = Rule(fn(x) { return x > 0 })
+    {
+        let floor = 2
+        held = Rule(fn(x) { return x > floor })
+        rule = of_any(&held)
+    }
+    println!("{}", rule.test(3))
+}
+
+fn of_another_type() {
+    let mut given = Given(fn(x) { return x > 0 })
+    {
+        let floor = 2
+        given = Rule(fn(x) { return x > floor }).function()
+    }
+    println!("{}", given.test(3))
+}
+
+fn of_a_captured_one() {
+    let xs = list()
+    let mut kept = xs.filter(fn(x) { return x > 0 }).filter(fn(x) { return x > 0 })
+    {
+        let inner: view fn(i32) -> bool = fn(x) { return x > 2 }
+        kept = xs.filter(fn(x) { return inner(x) }).filter(fn(x) { return x > 0 })
+    }
+    for x in kept {
+        println!("{}", x)
+    }
+}
+
+fn given_back<view I: Iterate>(it: I) -> I in it {
+    return it
+}
+
+fn through_a_function() {
+    let xs = list()
+    let mut kept = xs.filter(fn(x) { return x > 0 }).filter(fn(x) { return x > 0 })
+    {
+        let floor = 2
+        kept = given_back(xs.filter(fn(x) { return x > floor }).filter(fn(x) { return x > 0 }))
+    }
+    for x in kept {
+        println!("{}", x)
+    }
+}
+
+fn stepped_on() {
+    let xs = list()
+    let mut kept = xs.filter(fn(x) { return x > 0 }).filter(fn(x) { return x > 0 })
+    {
+        let floor = 2
+        let mut it = xs.filter(fn(x) { return x > floor }).filter(fn(x) { return x > 0 })
+        it.advance()
+        kept = it
+    }
+    for x in kept {
+        println!("{}", x)
+    }
+}
+
+on start() {
+    first_step()
+    last_step()
+    list_changed()
+    numbered()
+    out_of_a_struct()
+    out_of_a_parameter()
+    of_another_type()
+    of_a_captured_one()
+    through_a_function()
+    stepped_on()
+}

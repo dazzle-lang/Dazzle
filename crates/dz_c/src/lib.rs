@@ -1797,7 +1797,7 @@ impl<'a> Gen<'a> {
         if self.already(&name, what) {
             return Some(name);
         }
-        let body = if !method_args.is_empty() {
+        let body = if !method_args.is_empty() || self.table.inherited_per_call(imp, method) {
             let of = (imp, sig.module);
             &self.mono.impl_method_instance(of, &impl_args, method, method_args)?.body
         } else if sig.generics.is_empty() {

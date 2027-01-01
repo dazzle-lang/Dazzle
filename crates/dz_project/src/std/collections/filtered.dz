@@ -44,3 +44,14 @@ impl<view I: Iterate> Iterate for Filter<I> {
         self.skip()
     }
 }
+
+/// A chain goes on from here as it does from a container, `xs.filter(f).map(g)`: each step reads
+/// on from where this one is, on a copy of it (spec §10.4).
+impl<view I: Iterate + Clone> Iterable for Filter<I> {
+    type Iter = Filter<I>
+
+    #[inline]
+    fn iter(&self) -> Filter<I> in self@* {
+        return self.clone()
+    }
+}

@@ -1,0 +1,15 @@
+filter map: 8 10 12 14 16 18 20 22
+map filter: 0 6 12 18 24 30
+filter filter filter: 5 7 9
+indexed filter map: 0 8 16
+filter indexed: 0:0 1:5 2:10
+map map map map: false false false false true true true true true true true true
+alive 6 strong 4
+made: a unit with a long enough name 7
+of any: 2 1
+total 500 ends 2
+square 9
+square 16
+square 25
+0 5
+1 7

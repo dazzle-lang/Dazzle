@@ -1,0 +1,118 @@
+// `map`, `filter` and `indexed` go on from one another as they start from a container (spec §10.4,
+// T-1385). `filter` of a `filter` is a type around itself, made only where it is called.
+
+struct Unit {
+    pub name: String
+    pub hp:   i32
+}
+
+fn units() -> List<Unit> {
+    let mut xs = List<Unit>()
+    for i in 0..8 {
+        xs.push(Unit{ name: format!("a unit with a long enough name {}", i), hp: i * 10 })
+    }
+    return xs
+}
+
+fn count<view I: Iterate>(it: I) -> i32 {
+    let mut n = 0
+    let mut it = it
+    while it.valid() {
+        let _ = it.get()
+        n += 1
+        it.advance()
+    }
+    return n
+}
+
+/// Any container, and any step of a chain.
+fn long_ones<view C: Iterable>(xs: &C, keep: view fn(C::Iter::Item) -> bool) -> i32 {
+    let mut n = 0
+    for _ in xs.filter(keep) {
+        n += 1
+    }
+    return n
+}
+
+fn living(xs: &List<Unit>) -> Filter<SliceIter<Unit>> in xs@* {
+    return xs.filter(fn(u) { return u.hp > 0 })
+}
+
+fn numbers() {
+    let mut xs = List<i32>()
+    for i in 0..12 {
+        xs.push(i)
+    }
+    let floor = 3
+    print!("filter map:")
+    for x in xs.filter(fn(x) { return x > floor }).map(fn(x) { return x * 2 }) {
+        print!(" {}", x)
+    }
+    println!("")
+    print!("map filter:")
+    for x in xs.map(fn(x) { return x * 3 }).filter(fn(x) { return x % 2 == 0 }) {
+        print!(" {}", x)
+    }
+    println!("")
+    print!("filter filter filter:")
+    for x in xs.filter(fn(x) { return x > floor }).filter(fn(x) { return x < 10 }).filter(fn(x) { return x % 2 == 1 }) {
+        print!(" {}", x)
+    }
+    println!("")
+    print!("indexed filter map:")
+    for x in xs.indexed().filter(fn(p) { return p.0 % 4 == 0 }).map(fn(p) { return p.0 as i32 + p.1 }) {
+        print!(" {}", x)
+    }
+    println!("")
+    print!("filter indexed:")
+    for i, x in xs.filter(fn(x) { return x % 5 == 0 }).indexed() {
+        print!(" {}:{}", i, x)
+    }
+    println!("")
+    print!("map map map map:")
+    for x in xs.map(fn(x) { return x + 1 }).map(fn(x) { return x as f64 }).map(fn(x) { return x / 2.0 }).map(fn(x) { return x > 2.0 }) {
+        print!(" {}", x)
+    }
+    println!("")
+}
+
+on start() {
+    numbers()
+
+    // A step is a value: it is read on from where it is, and reading the copy leaves it there.
+    let us = units()
+    let mut alive = living(&us)
+    alive.advance()
+    let strong = alive.filter(fn(u) { return u.hp > 30 })
+    println!("alive {} strong {}", count(alive), count(strong))
+    for name in alive.map(fn(u) { return u.name.clone() }).filter(fn(n) { return n.ends_with("7") }) {
+        println!("made: {}", name)
+    }
+    println!("of any: {} {}", long_ones(&us, fn(u) { return u.hp > 50 }), long_ones(&alive, fn(u) { return u.hp < 30 }))
+
+    // The iterators a container hands out have them too.
+    let mut ages = HashMap<String, i32>()
+    for &u in us {
+        ages.insert(u.name.clone(), u.hp)
+    }
+    let mut total = 0
+    for hp in ages.values().filter(fn(hp) { return hp > 20 }).map(fn(hp) { return hp * 2 }) {
+        total += hp
+    }
+    let mut ends = 0
+    for _ in ages.keys().filter(fn(k) { return k.ends_with("1") || k.ends_with("2") }) {
+        ends += 1
+    }
+    println!("total {} ends {}", total, ends)
+    let mut line = Deque<i32>()
+    line.push_back(4)
+    line.push_back(5)
+    line.push_front(3)
+    for x in line.iter().map(fn(x) { return x * x }) {
+        println!("square {}", x)
+    }
+    let few = List<i32>([5, 6, 7])
+    for i, x in few.iter().filter(fn(x) { return x != 6 }).indexed() {
+        println!("{} {}", i, x)
+    }
+}

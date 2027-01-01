@@ -553,6 +553,29 @@ impl TypeTable {
         self.prelude_names.get(&sym).map(String::as_str)
     }
 
+    /// Whether `name`, which the generic implementation `idx` inherits from its trait, is made for
+    /// the calls of it alone and not with every instance (T-1385).
+    ///
+    /// So is one whose result is a type around `Self` or what the implementation chose for the
+    /// trait: `Iterable::filter` gives a `Filter<Iter>`, which is `Iterable` too, so made with each
+    /// instance it would ask for a `Filter<Filter<Iter>>`, and that for a deeper one, without end.
+    pub fn inherited_per_call(&self, idx: usize, name: &str) -> bool {
+        let imp = &self.impls[idx];
+        let of = imp.trait_ref.trait_sym;
+        if imp.generics.is_empty() || imp.methods.contains_key(name) {
+            return false;
+        }
+        let Some(sig) = self.struct_sig(of).and_then(|s| s.methods.get(name)) else {
+            return false;
+        };
+        let chosen = |t: &Ty| {
+            t.mentions_self() || self.assoc_params(of).iter().any(|(_, p)| t.mentions_param(p.id))
+        };
+        sig.has_body
+            && !sig.is_generic()
+            && matches!(&sig.ret, Ty::Named { args, .. } if args.iter().any(chosen))
+    }
+
     /// The struct's `impl Drop`, if it has one (spec §6.1).
     pub fn drop_impl(&self, sym: SymbolId) -> Option<usize> {
         self.drop_impls.get(&sym).copied()

@@ -243,9 +243,10 @@ iterator whose `Item` is `(usize, I::Item)`.
 
 - A container has it as a method of `Iterable`, `xs.indexed()`, which numbers a fresh
   `xs.iter()`.
-- An iterator is numbered by handing it to `Indexed`, `Indexed(it)`, which takes it by value:
-  a plain one is copied and any other moves in (§6.4), since a method takes its receiver only
-  by reference (§7.3).
+- An iterator that can be copied has it too, and numbers from where it is.
+- One that cannot, a `List`'s `iter_mut()`, is numbered by handing it to `Indexed`,
+  `Indexed(it)`, which takes it by value, since a method takes its receiver only by reference
+  (§7.3).
 
 So `let pairs = xs.indexed()` can be kept, passed to a function that takes a `T: Iterate`,
 and looped over later. A loop's head that names `indexed()` makes the same passes and binds
@@ -259,8 +260,10 @@ elements `keep` returns `true` for. Each is a method of `Iterable`, over a fresh
 - `f` and `keep` are `view fn`s, so what is usually passed is a closure that reads the locals
   around it: `for e in enemies.filter(fn(e) { return e.hp > floor }) { … }`. `U` is what the
   closure returns (§7.8).
-- An iterator, or another adaptor, is mapped or filtered by handing it to `Map(it, f)` or
-  `Filter(it, keep)`: `Map(xs.filter(alive), fn(e) { return e.id })`.
+- **They chain**: what each gives has all three again, `for id in enemies.filter(alive).map(fn(e)
+  { return e.id }) { … }`, and so have the iterators of `std`'s containers, `scores.values().filter(f)`.
+  The next step goes on, on a copy, from where the one before it is. One over an iterator that
+  cannot be copied is handed to `Map(it, f)` or `Filter(it, keep)` by value.
 - Each is a view of the container and the closure (§6.7).
 - An element `keep` keeps is asked of the iterator again when it is handed out, so a
   `Filter` over a `Map` calls `f` twice for it.
