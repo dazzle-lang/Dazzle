@@ -36,3 +36,8 @@ warning, and why.
 | the decision and the rule | `docs/decisions/D-0063-*.md`, §5.1, §16's "signed arithmetic wraps" |
 | how C does it | `crates/dz_c/src/lower/`, the unsigned type and a cast |
 | Cranelift | `crates/dz_clif/src/emit.rs` |
+
+## Told to measure too (2027-01-01)
+
+The bench programs are not enough: loops of plain integer sums can cost far more than 3%. A scan for the nearest enemy in `i64` over a list of units takes its Rust twin 666 ms, and 982 ms with `overflow-checks = true`, 47% more;
+Dazzle takes 706 ms now. Why is to be found out (is it what is no longer vectorised?), and that program and ones like it are in the table. One whose sums are `f64` costs nothing (327 and 319 ms). Local: `C:/dzt/blood`, `dz_battle` and `nbody`.
