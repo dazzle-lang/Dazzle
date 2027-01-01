@@ -58,45 +58,57 @@ fn draw(d: &rl::Frame, g: &Game, best: i32) {
     }
 }
 
-on start() {
-    let mut window = rl::Window::open(WIDTH, HEIGHT, "Breakout — Dazzle") or { e ->
-        eprintln!("{}", e.message)
-        return
-    }
+/// What the program keeps from one frame to the next. The window closes when it is dropped.
+struct App {
+    pub window:    rl::Window
+    pub game:      Game
+    pub best:      i32
+    pub best_path: Path
+}
+
+on start() !-> App {
+    let mut window = rl::Window::open(WIDTH, HEIGHT, "Breakout — Dazzle") or return
     window.set_target_fps(60)
-
     let best_path = Path("saves") / "best.txt"
-    let mut best = load_best(&best_path)
-    let mut g = Game(WIDTH as f32, HEIGHT as f32)
-
-    while !window.should_close() {
-        let input = Input{
-            left: rl::is_key_down(.LEFT),
-            right: rl::is_key_down(.RIGHT),
-            launch: rl::is_key_pressed(.SPACE),
-        }
-        // A long frame — a dragged window — is taken in steps, so the ball cannot pass
-        // through a brick.
-        let mut left = window.frame_time().min(0.25)
-        while left > 0 {
-            let step = left.min(1.0 / 240.0)
-            g.update(step, input)
-            left -= step
-        }
-
-        if g.phase == Phase::Won || g.phase == Phase::Lost {
-            let saved = save_best(&best_path, g.score) or { e ->
-                eprintln!("could not save the best score: {}", e.message)
-                false
-            }
-            if saved {
-                best = g.score
-            }
-            if rl::is_key_pressed(.R) {
-                g = Game(WIDTH as f32, HEIGHT as f32)
-            }
-        }
-        let d = window.begin_drawing()
-        draw(&d, &g, best)
+    return App{
+        window: window,
+        game: Game(WIDTH as f32, HEIGHT as f32),
+        best: load_best(&best_path),
+        best_path: best_path,
     }
+}
+
+on tick(app: &mut App) -> Flow {
+    if app.window.should_close() {
+        return .Stop
+    }
+    let input = Input{
+        left: rl::is_key_down(.LEFT),
+        right: rl::is_key_down(.RIGHT),
+        launch: rl::is_key_pressed(.SPACE),
+    }
+    // A long frame — a dragged window — is taken in steps, so the ball cannot pass
+    // through a brick.
+    let mut left = app.window.frame_time().min(0.25)
+    while left > 0 {
+        let step = left.min(1.0 / 240.0)
+        app.game.update(step, input)
+        left -= step
+    }
+
+    if app.game.phase == Phase::Won || app.game.phase == Phase::Lost {
+        let saved = save_best(&app.best_path, app.game.score) or { e ->
+            eprintln!("could not save the best score: {}", e.message)
+            false
+        }
+        if saved {
+            app.best = app.game.score
+        }
+        if rl::is_key_pressed(.R) {
+            app.game = Game(WIDTH as f32, HEIGHT as f32)
+        }
+    }
+    let d = app.window.begin_drawing()
+    draw(&d, &app.game, app.best)
+    return .Continue
 }

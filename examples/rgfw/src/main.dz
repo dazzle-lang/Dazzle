@@ -36,36 +36,52 @@ fn render(pixels: &mut List<u8>, time: f32) {
     }
 }
 
-on start() {
-    rgfw::RGFW_init("Dazzle", 0)
-    defer rgfw::RGFW_deinit()
+/// What the program keeps from one frame to the next.
+struct App {
+    pub window:  ^mut rgfw::RGFW_window
+    pub surface: ^mut rgfw::RGFW_surface
+    pub pixels:  List<u8>
+    pub start:   Instant
+}
 
-    let win = rgfw::RGFW_createWindow("Dazzle + RGFW", 0, 0, WIDTH, HEIGHT, rgfw::RGFW_windowCenter | rgfw::RGFW_windowNoResize)
-    // `RGFW_window_close` frees the window, so it runs once, after the loop has stopped
-    // using it, and before `RGFW_deinit` (defers run in reverse).
-    defer rgfw::RGFW_window_close(win)
+/// The library's own, given back in the reverse of the order they were made in. It runs before the fields drop, so the
+/// surface is gone before the pixels it points at (spec §6.5).
+impl Drop for App {
+    #[main_thread]
+    fn drop(&mut self) {
+        rgfw::RGFW_surface_free(surface)
+        rgfw::RGFW_window_close(window)
+        rgfw::RGFW_deinit()
+    }
+}
+
+on start() -> App {
+    rgfw::RGFW_init("Dazzle", 0)
+    let window = rgfw::RGFW_createWindow("Dazzle + RGFW", 0, 0, WIDTH, HEIGHT, rgfw::RGFW_windowCenter | rgfw::RGFW_windowNoResize)
 
     // The pixels belong to the program; RGFW's surface only points at them, which is why the
     // recipe lists `RGFW_window_createSurface` in `keeps` and the call is `unsafe`. It holds
     // because the list is sized once and never grows while the surface exists, and the
-    // surface is freed before the list drops: a `defer` runs before the drops of what was
-    // declared ahead of it (spec §6.5).
+    // surface is freed before the list drops.
     let mut pixels: List<u8>
     pixels.resize((WIDTH * HEIGHT * 4) as usize)
     let surface = unsafe {
-        rgfw::RGFW_window_createSurface(win, pixels.as_mut_slice().ptr, WIDTH, HEIGHT, rgfw::RGFW_formatRGBA8)
+        rgfw::RGFW_window_createSurface(window, pixels.as_mut_slice().ptr, WIDTH, HEIGHT, rgfw::RGFW_formatRGBA8)
     }
-    defer rgfw::RGFW_surface_free(surface)
+    return App{ window: window, surface: surface, pixels: pixels, start: Instant::now() }
+}
 
-    let start = Instant::now()
-    let mut event: rgfw::RGFW_event
-    while rgfw::RGFW_window_shouldClose(win) == 0 {
-        while rgfw::RGFW_window_checkEvent(win, &mut event) != 0 {
-            if event.type == rgfw::RGFW_keyPressed && event.key.value == rgfw::RGFW_keyEscape {
-                rgfw::RGFW_window_setShouldClose(win, 1)
-            }
-        }
-        render(&mut pixels, start.elapsed().as_secs_f32())
-        rgfw::RGFW_window_blitSurface(win, surface)
+on tick(app: &mut App) -> Flow {
+    if rgfw::RGFW_window_shouldClose(app.window) != 0 {
+        return .Stop
     }
+    let mut event: rgfw::RGFW_event
+    while rgfw::RGFW_window_checkEvent(app.window, &mut event) != 0 {
+        if event.type == rgfw::RGFW_keyPressed && event.key.value == rgfw::RGFW_keyEscape {
+            rgfw::RGFW_window_setShouldClose(app.window, 1)
+        }
+    }
+    render(&mut app.pixels, app.start.elapsed().as_secs_f32())
+    rgfw::RGFW_window_blitSurface(app.window, app.surface)
+    return .Continue
 }

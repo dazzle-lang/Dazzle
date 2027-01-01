@@ -39,7 +39,7 @@ const WATCH_SPEED: i32 = 3
 /// The size of a cell of a game drawn small, on the watch screen.
 const MINI: i32 = 4
 
-/// Which screen is up. The game is `main`'s; a finished game's replay is a second one, here.
+/// Which screen is up. The game is the `App`'s; a finished game's replay is a second one, here.
 union Screen {
     /// A new game, the saved one, or quitting.
     Title {}
@@ -1237,31 +1237,48 @@ fn update(
     return true
 }
 
-on start() {
-    let mut window = rl::Window::open(WIDTH, HEIGHT, "Roguelike — Dazzle") or { e ->
-        eprintln!("{}", e.message)
-        return
-    }
+/// What the program keeps from one frame to the next. They are dropped from the last to the first, so the window
+/// closes at the end.
+struct App {
+    pub window:    rl::Window
+    pub save_path: Path
+    /// The hall of fame's file is its keeper's, on a thread of its own, which stops when the keeper is dropped.
+    pub keeper: Keeper
+    pub hall:   Hall
+    pub seed:   u64
+    pub world:  World
+    pub ui:     Ui
+    pub screen: Screen
+}
+
+on start() !-> App {
+    let mut window = rl::Window::open(WIDTH, HEIGHT, "Roguelike — Dazzle") or return
     window.set_target_fps(60)
     // Escape puts away the pack and the mark, and quits only from the title.
     window.set_exit_key(.NULL)
-
-    let save_path = Path("saves") / "roguelike.txt"
-    // The hall of fame's file is its keeper's, on a thread of its own, which stops when the
-    // keeper is dropped as the window closes.
-    let keeper = Keeper(Path("saves") / "fame.txt")
-    let mut hall = Hall{}
-    let mut seed = Random::next_u64()
-    let mut world = World(seed)
-    let mut ui = Ui{}
-    let mut screen: Screen = Screen::Title{}
-    while !window.should_close() {
-        if !update(&mut screen, &mut world, &mut ui, &mut seed, &save_path, &keeper) {
-            break
-        }
-        hear_keeper(&mut hall, &keeper)
-        age_sparks(&mut ui, &world)
-        let d = window.begin_drawing()
-        draw(&d, &world, &ui, &screen, &save_path, &hall)
+    let seed = Random::next_u64()
+    return App{
+        window: window,
+        save_path: Path("saves") / "roguelike.txt",
+        keeper: Keeper(Path("saves") / "fame.txt"),
+        hall: Hall{},
+        seed: seed,
+        world: World(seed),
+        ui: Ui{},
+        screen: Screen::Title{},
     }
+}
+
+on tick(app: &mut App) -> Flow lends app {
+    if app.window.should_close() {
+        return .Stop
+    }
+    if !update(&mut app.screen, &mut app.world, &mut app.ui, &mut app.seed, &app.save_path, &app.keeper) {
+        return .Stop
+    }
+    hear_keeper(&mut app.hall, &app.keeper)
+    age_sparks(&mut app.ui, &app.world)
+    let d = app.window.begin_drawing()
+    draw(&d, &app.world, &app.ui, &app.screen, &app.save_path, &app.hall)
+    return .Continue
 }

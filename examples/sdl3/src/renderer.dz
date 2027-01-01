@@ -104,8 +104,9 @@ pub struct Renderer {
     m_shadow_fbo: u32
     m_shadow_map: u32
 
+    /// It takes the screen because it needs the GL context that the screen made.
     #[main_thread]
-    pub Renderer() {
+    pub Renderer(_screen: &Screen) {
         m_lit = link(&[VERSION, LIT_VS], &[VERSION, NOISE, COMMON, LIGHTING, GRASS, LIT_FS])
         m_shadow = link(&[VERSION, SHADOW_VS], &[VERSION, SHADOW_FS])
         m_sky = link(&[VERSION, SKY_VS], &[VERSION, NOISE, COMMON, SKY_FS])
@@ -333,7 +334,7 @@ pub struct Renderer {
 }
 
 /// Everything the renderer made on the GPU, given back while the GL context still exists:
-/// `main` creates the context first, so it is destroyed after this runs.
+/// the program's `App` has the context before the renderer, so it is destroyed after this runs.
 impl Drop for Renderer {
     #[main_thread]
     fn drop(&mut self) {

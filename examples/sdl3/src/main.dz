@@ -20,14 +20,39 @@ fn gl_attribute(attr: sdl::SDL_GLAttr, value: i32) {
     }
 }
 
-on start() {
-    if !sdl::SDL_Init(sdl::SDL_INIT_VIDEO) {
-        eprintln!("SDL_Init: {}", unsafe {
+/// An error with what SDL says of its last call, where that failed.
+#[main_thread]
+fn must(worked: bool, call: &str) !-> void {
+    if !worked {
+        return error("{}: {}", call, unsafe {
             sdl::SDL_GetError() as &str
         })
-        return
     }
-    defer sdl::SDL_Quit()
+}
+
+/// SDL itself, the window and its GL context.
+struct Screen {
+    pub window:  ^mut sdl::SDL_Window
+    pub context: ^mut sdl::SDL_GLContextState
+}
+
+impl Drop for Screen {
+    #[main_thread]
+    fn drop(&mut self) {
+        if context != null {
+            sdl::SDL_GL_DestroyContext(context)
+        }
+        if window != null {
+            sdl::SDL_DestroyWindow(window)
+        }
+        sdl::SDL_Quit()
+    }
+}
+
+#[main_thread]
+fn open_screen() !-> Screen {
+    must(sdl::SDL_Init(sdl::SDL_INIT_VIDEO), "SDL_Init") or return
+    let mut screen: Screen
 
     // A core 3.3 context, as macOS insists, with a depth buffer and 4x multisampling.
     gl_attribute(sdl::SDL_GLAttr::SDL_GL_CONTEXT_MAJOR_VERSION, 3)
@@ -39,80 +64,102 @@ on start() {
     gl_attribute(sdl::SDL_GLAttr::SDL_GL_MULTISAMPLESAMPLES, 4)
 
     let flags: u64 = sdl::SDL_WINDOW_OPENGL | sdl::SDL_WINDOW_RESIZABLE | sdl::SDL_WINDOW_HIGH_PIXEL_DENSITY
-    let window = sdl::SDL_CreateWindow("Dazzle + SDL3", WIDTH, HEIGHT, flags)
-    if window == null {
-        eprintln!("SDL_CreateWindow: {}", unsafe {
-            sdl::SDL_GetError() as &str
-        })
-        return
-    }
-    defer sdl::SDL_DestroyWindow(window)
-    let context = sdl::SDL_GL_CreateContext(window)
-    if context == null {
-        eprintln!("SDL_GL_CreateContext: {}", unsafe {
-            sdl::SDL_GetError() as &str
-        })
-        return
-    }
-    defer sdl::SDL_GL_DestroyContext(context)
+    screen.window = sdl::SDL_CreateWindow("Dazzle + SDL3", WIDTH, HEIGHT, flags)
+    must(screen.window != null, "SDL_CreateWindow") or return
+    screen.context = sdl::SDL_GL_CreateContext(screen.window)
+    must(screen.context != null, "SDL_GL_CreateContext") or return
     sdl::SDL_GL_SetSwapInterval(1)
 
     // OpenGL's functions, asked of the driver now that there is a context to ask.
     if gl::gladLoadGL(sdl::SDL_GL_GetProcAddress) == 0 {
-        eprintln!("no OpenGL 3.3 driver")
-        return
+        return error("no OpenGL 3.3 driver")
     }
-    let mut renderer = Renderer()
-    start_panel(window, context)
-    defer stop_panel()
-    let mut settings: Settings
-    let mut camera: Camera
-    let mut t: f32 = 0
-    let mut fps: f32 = 60
-    let mut last = Instant::now()
+    return screen
+}
 
-    let mut running = true
-    while running {
-        let mut ev: sdl::SDL_Event
-        while sdl::SDL_PollEvent(&mut ev) {
-            // The panel sees every event first; what it takes, the scene does not.
-            let (panel_mouse, panel_keys) = panel_event(&ev)
-            if ev.type == sdl::SDL_EVENT_QUIT {
-                running = false
-            } else if ev.type == sdl::SDL_EVENT_KEY_DOWN && !panel_keys {
-                if ev.key.key == sdl::SDLK_ESCAPE {
-                    running = false
-                } else if ev.key.key == sdl::SDLK_SPACE {
-                    settings.paused = !settings.paused
-                }
-            } else if ev.type == sdl::SDL_EVENT_MOUSE_MOTION && !panel_mouse {
-                if (ev.motion.state & sdl::SDL_BUTTON_LMASK) != 0 {
-                    camera.yaw -= ev.motion.xrel * 0.006
-                    camera.pitch = (camera.pitch + ev.motion.yrel * 0.006).clamp(0.05, 1.4)
-                }
-            } else if ev.type == sdl::SDL_EVENT_MOUSE_WHEEL && !panel_mouse {
-                camera.distance = (camera.distance - ev.wheel.y).clamp(6, 40)
-            }
-        }
-
-        let now = Instant::now()
-        let dt = now.since(last).as_secs_f32().min(0.1)
-        last = now
-        if dt > 0 {
-            fps += (1 / dt - fps) * 0.05
-        }
-        if !settings.paused {
-            t += dt * settings.speed
-            if settings.orbit {
-                camera.yaw += dt * settings.speed * 0.12
-            }
-        }
-
-        let mut width: i32 = 0
-        let mut height: i32 = 0
-        sdl::SDL_GetWindowSizeInPixels(window, &mut width, &mut height)
-        renderer.draw(&build(t, &camera, &settings), width, height)
-        draw_panel(&mut settings, &mut camera, fps)
-        sdl::SDL_GL_SwapWindow(window)
+/// ImGui's panel, from `start_panel` to `stop_panel`.
+struct Panel {
+    #[main_thread]
+    pub Panel(screen: &Screen) {
+        start_panel(screen.window, screen.context)
     }
+}
+
+impl Drop for Panel {
+    #[main_thread]
+    fn drop(&mut self) {
+        stop_panel()
+    }
+}
+
+/// What the program keeps from one frame to the next. They are dropped from the last to the first, so what was made with
+/// the GL context goes before it.
+struct App {
+    pub screen:   Screen
+    pub renderer: Renderer
+    pub panel:    Panel
+    pub settings: Settings
+    pub camera:   Camera
+    pub time:     f32 = 0
+    pub fps:      f32 = 60
+    pub last:     Instant
+}
+
+on start() !-> App {
+    let screen = open_screen() or return
+    let renderer = Renderer(&screen)
+    let panel = Panel(&screen)
+    return App{
+        screen: screen,
+        renderer: renderer,
+        panel: panel,
+        settings: Settings{},
+        camera: Camera{},
+        last: Instant::now(),
+    }
+}
+
+on tick(app: &mut App) -> Flow {
+    let mut ev: sdl::SDL_Event
+    while sdl::SDL_PollEvent(&mut ev) {
+        // The panel sees every event first; what it takes, the scene does not.
+        let (panel_mouse, panel_keys) = panel_event(&ev)
+        if ev.type == sdl::SDL_EVENT_QUIT {
+            return .Stop
+        } else if ev.type == sdl::SDL_EVENT_KEY_DOWN && !panel_keys {
+            if ev.key.key == sdl::SDLK_ESCAPE {
+                return .Stop
+            } else if ev.key.key == sdl::SDLK_SPACE {
+                app.settings.paused = !app.settings.paused
+            }
+        } else if ev.type == sdl::SDL_EVENT_MOUSE_MOTION && !panel_mouse {
+            if (ev.motion.state & sdl::SDL_BUTTON_LMASK) != 0 {
+                app.camera.yaw -= ev.motion.xrel * 0.006
+                app.camera.pitch = (app.camera.pitch + ev.motion.yrel * 0.006).clamp(0.05, 1.4)
+            }
+        } else if ev.type == sdl::SDL_EVENT_MOUSE_WHEEL && !panel_mouse {
+            app.camera.distance = (app.camera.distance - ev.wheel.y).clamp(6, 40)
+        }
+    }
+
+    let now = Instant::now()
+    let dt = now.since(app.last).as_secs_f32().min(0.1)
+    app.last = now
+    if dt > 0 {
+        app.fps += (1 / dt - app.fps) * 0.05
+    }
+    if !app.settings.paused {
+        app.time += dt * app.settings.speed
+        if app.settings.orbit {
+            app.camera.yaw += dt * app.settings.speed * 0.12
+        }
+    }
+
+    let mut width: i32 = 0
+    let mut height: i32 = 0
+    sdl::SDL_GetWindowSizeInPixels(app.screen.window, &mut width, &mut height)
+    app.renderer.draw(&build(app.time, &app.camera, &app.settings), width, height)
+    draw_panel(&mut app.settings, &mut app.camera, app.fps)
+    sdl::SDL_GL_SwapWindow(app.screen.window)
+    return .Continue
 }

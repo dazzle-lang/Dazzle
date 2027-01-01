@@ -71,13 +71,12 @@ pickers change the sun, the sky, each lamp and the knot.
   driver at run time. [glad](https://github.com/Dav1dde/glad), the usual loader, declares
   each one as a macro over a function pointer, `#define glClear glad_glClear`, and Dazzle
   imports those like any other name: `gl::glClear(gl::GL_COLOR_BUFFER_BIT)`. Nothing but
-  glad says what each pointer the driver gave is, so they are called in `unsafe`. `main` hands
-  glad SDL3's lookup function, a C function passed as a value:
+  glad says what each pointer the driver gave is, so they are called in `unsafe`. `open_screen`
+  hands glad SDL3's lookup function, a C function passed as a value:
 
   ```dz
   if gl::gladLoadGL(sdl::SDL_GL_GetProcAddress) == 0 {
-      eprintln!("no OpenGL 3.3 driver")
-      return
+      return error("no OpenGL 3.3 driver")
   }
   ```
 
@@ -89,9 +88,11 @@ pickers change the sun, the sky, each lamp and the knot.
   backticks, with no escapes. `glShaderSource` takes several strings, so the shared code is
   written once and passed as a slice in front of each shader:
   `link(&gl, &[VERSION, LIT_VS], &[VERSION, COMMON, LIT_FS])`.
-- **Cleanup with `Drop` and `defer`.** The `Renderer` deletes its GL objects in `drop`, and
-  `main` closes the context, the window and SDL3 with `defer`. Drops run before defers when a
-  scope ends, so the GL objects are deleted while their context still exists.
+- **Events.** `on start` returns an `App`, all that the program keeps from one frame to the next, and `on tick` is one frame
+  of it. No loop holds the program, so `dz dev` can put new code in between two frames: `dz dev examples/sdl3 --watch`.
+- **Cleanup with `Drop`.** The `Renderer` deletes its GL objects in `drop`, and the `Screen` closes the context, the window
+  and SDL3. The fields of the `App` are dropped from the last to the first, so the GL objects are deleted while their context
+  still exists.
 - **The standard library's math.** `Mat4::perspective`, `look_at`, `orthographic` for the
   sun's shadow map, and `inverse`, which returns an optional because not every matrix has
   one.

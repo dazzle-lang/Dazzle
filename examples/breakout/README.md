@@ -13,12 +13,17 @@ dz run examples/breakout
 Left and right move the paddle, Space launches the ball, and R starts again. The best score
 is kept in `saves/best.txt`.
 
+To change the game while it runs, start it with `dz dev examples/breakout --watch` and save a file: the window stays
+open, and the ball where it was.
+
 ## What it shows
 
 - **A game split into modules.** [`game/`](game) is the rules: `Game`, `Brick`, `Phase` and
   collisions, with only `std` as a dependency. The same module is played headless by
   [`tests/run/breakout_sim`](../../tests/run/breakout_sim), so the rules are tested without
   a window. [`src/main.dz`](src/main.dz) only draws and reads input.
+- **Events.** `on start` opens the window and returns an `App`, the window and the game. `on tick` is one frame of it, and
+  gets that `App` as `&mut`. `dz dev` keeps the `App` and puts new code in between two ticks.
 - **raylib through its binding.** `d.draw_rectangle_rec`, `rl::is_key_down(.LEFT)`
   and `rl::Color::RAYWHITE` come from [`dazzle-lang/raylib`](https://github.com/dazzle-lang/raylib), which
   `dz bind` first wrote from `raylib.h`. raylib's seven `.c` files are compiled by `dz` from the
@@ -27,7 +32,7 @@ is kept in `saves/best.txt`.
   happens, with one `or` clause:
 
   ```dz
-  let saved = save_best(&best_path, g.score) or { e ->
+  let saved = save_best(&app.best_path, app.game.score) or { e ->
       eprintln!("could not save the best score: {}", e.message)
       false
   }

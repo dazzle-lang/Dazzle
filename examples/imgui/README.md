@@ -11,25 +11,23 @@ dz run examples/imgui
 ```
 
 ```dz
-let mut ctx = imgui::Context::create()
-let mut platform = imgui_sdl2::Platform::for_opengl(&mut ctx, &window, &gl) or { e -> panic!("{}", e.message) }
-let mut renderer = imgui_opengl3::Renderer::create(&mut ctx, "#version 150") or { e -> panic!("{}", e.message) }
-while running {
+on tick(app: &mut App) -> Flow {
     loop {
-        let e = platform.poll_event() or break
-        // …quit on `QuitEvent`, or on Escape where ImGui does not want the keyboard
+        let e = app.platform.poll_event() or break
+        // …`return .Stop` on `QuitEvent`, or on Escape where ImGui does not want the keyboard
     }
-    renderer.new_frame()
-    platform.new_frame()
-    ctx.new_frame()
+    app.renderer.new_frame()
+    app.platform.new_frame()
+    app.ctx.new_frame()
     if imgui::begin("Dazzle") {
-        imgui::color_edit3("background", &mut background)
-        imgui::slider_float("stripes", &mut stripes, 1, 24, "%.0f")
+        imgui::color_edit3("background", &mut app.background)
+        imgui::slider_float("stripes", &mut app.stripes, 1, 24, "%.0f")
     }
     imgui::end()
-    let data = ctx.render()
-    renderer.render(&data)
-    window.gl_swap()
+    let data = app.ctx.render()
+    app.renderer.render(&data)
+    app.window.gl_swap()
+    return .Continue
 }
 ```
 
@@ -43,8 +41,10 @@ while running {
   `imgui::slider_float`, calling ImGui's `SliderFloat`.
 - **What a widget changes is `&mut`**: the colour is a `[3]f32` and the slider an `f32` of
   the program's own, and a format that would read past the value is refused.
-- **The backends are values**: made after the context, dropped before it, in that order
-  because Dazzle drops in reverse; dropping the context first would panic, saying so.
+- **The backends are values**, fields of the `App` that `on start` returns. They come after the context in it, so they are
+  dropped before it: a struct drops its fields from the last to the first. Dropping the context first would panic, saying so.
+- **The window is for changing while it runs**: start it with `dz dev examples/imgui --watch`, and each file saved is in the
+  next frame, with the panel as it was left.
 - **The background is ImGui's**: `imgui::background_draw_list()` fills the window under
   every other, so the program makes no OpenGL call of its own.
 
