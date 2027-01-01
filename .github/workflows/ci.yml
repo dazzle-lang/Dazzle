@@ -435,6 +435,11 @@ jobs:
           DZ: target/debug/dz
         run: python3 tools/fuzz_turn.py --seed=1 --count=24 --jobs=4 --flags=--release,--track-memory --work=target/fuzz_turn
 
+      - name: Threads joined by channels, whose ends go at every moment
+        env:
+          DZ: target/debug/dz
+        run: python3 tools/fuzz_channels.py --seed=1 --count=16 --jobs=4 --flags=--release,--track-memory --work=target/fuzz_channels
+
       - name: Each type where another is wanted
         run: python3 tools/fuzz_convert.py target/debug/dz --deep --seed 1 --count 120 --batch 700 --jobs 4 --work target/convert
 
@@ -474,6 +479,13 @@ jobs:
       # The threaded programs, and a fixed seed of the parallel fuzzer (T-0277).
       - name: Run every program that starts a thread under ThreadSanitizer
         run: cargo test -p dz --test run thread_sanitizer -- --ignored
+
+      # A channel's lock, and what it hands from one thread to another (T-1619).
+      - name: Random threads joined by channels under ThreadSanitizer
+        env:
+          DZ: target/debug/dz
+          DZ_CFLAGS: -fsanitize=thread -fno-omit-frame-pointer -g -O1
+        run: python3 tools/fuzz_channels.py --seed=101 --count=6 --runs=3 --jobs=4 --wait=120 --flags=--backend,c --work=target/fuzz_channels
 
   # The Cranelift backend on every system (T-1064): every program of
   # `tests/run`, what a debug build does by default, and `dz dev`. The TCC a release ships is there

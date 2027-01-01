@@ -670,6 +670,9 @@ filed.
 - **`tools/fuzz_turn.py`** (T-0398) writes loops that replace their locals whole, which have two regions
   used in turn, and takes parts out of them in between, in every way there is. The same program with everything on the heap says what
   each must print. Run it after a change to those regions, to what the region check follows, or to an assignment in the lowering. CI runs a fixed seed of it.
+- **`tools/fuzz_channels.py`** (T-1619) writes threads joined by channels: what goes through them, when each end is cloned, moved and given up, and
+  which receiver stops early are random, and what must hold however the threads run is worked out in Python. Run it after a change to `std/sync`, to the
+  runtime's locks and signals, or to how a thread is started. CI runs a fixed seed of it with memory checked, and another under ThreadSanitizer.
 - **`tools/matrix.py`** runs every operation of every container with every kind of element,
   against a model. A type whose program fails is split, one program for each operation.
   `--mode` is `asan`, `ubsan`, `gcc` or `cl`. CI runs it with regions on and off (T-0874).
