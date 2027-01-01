@@ -1,0 +1,47 @@
+// A library written for 0.6 (spec §3.1): what `std` gained since gives way to what it opened.
+
+enum Kind {
+    Orc
+    Elf
+}
+
+fn name(k: Kind) -> const &str {
+    return if k == .Orc { "orc" } else { "elf" }
+}
+
+fn run<T>(f: view fn() -> T) -> T {
+    return f()
+}
+
+fn said() {
+    println!("said")
+}
+
+fn first(words: (^cstr)?) -> bool {
+    return words != none
+}
+
+pub fn all(words: &String) {
+    println!("{} {}", Rng{ seed: 7 }.seed, sha256("four"))
+    let mut d = Deque<i32>()
+    d.push_back(1)
+    d.push_back(2)
+    d.truncate(1)
+    println!("{} {}", d.len(), d.iter_mut())
+    let mut ns: [3]i32 = [3, 1, 2]
+    println!("{}", ns.contains(&1))
+    println!("{}", ns[..].contains(&1))
+    println!("{}", ns.reverse())
+    let s: &mut []i32 = &mut ns
+    println!("{}", s.reverse())
+    println!("{}, {}", "5".parse_i32(), words.parse_i32())
+
+    // A tuple, an arm and a `T` were a `&str`, which takes any text.
+    let mut pair = (name(.Orc), 1)
+    pair.0 = words.as_str()
+    let mut label = if ns[0] == 3 { name(.Elf) } else { name(.Orc) }
+    label = words.as_str()
+    println!("{} {}", pair.0, label)
+    run(said)
+    println!("{}", first(none))
+}

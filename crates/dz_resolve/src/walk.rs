@@ -1442,7 +1442,7 @@ impl<'a, 'w> Walker<'a, 'w> {
         if first.name.name == "Self" {
             self.self_type(first.name.span);
             if let (Some(sym), true) = (self.self_sym, p.segments.len() > 1) {
-                return self.check_members(sym, &p.segments[1..]);
+                return self.check_members(sym, &p.segments, 1);
             }
         }
 
@@ -1483,14 +1483,14 @@ impl<'a, 'w> Walker<'a, 'w> {
                 if use_kind == PathUse::Type {
                     self.check_exported(sym, p.span);
                 }
-                self.check_members(sym, &p.segments[at + 1..]);
+                self.check_members(sym, &p.segments, at + 1);
             }
             Head::Symbol(sym) => {
                 self.check_review(sym, first.name.span);
                 if use_kind == PathUse::Type {
                     self.check_exported(sym, p.span);
                 }
-                self.check_members(sym, &p.segments[1..])
+                self.check_members(sym, &p.segments, 1)
             }
         }
     }
@@ -2016,9 +2016,10 @@ impl<'a, 'w> Walker<'a, 'w> {
         )));
     }
 
-    fn check_members(&mut self, sym: SymbolId, rest: &[PathSegment]) {
+    /// `path[from..]`, the members of `sym`, which the segment before them names.
+    fn check_members(&mut self, sym: SymbolId, path: &[PathSegment], from: usize) {
         let mut current = sym;
-        for seg in rest {
+        for seg in &path[from..] {
             let symbol = self.r.symbol(current);
             // A C++ namespace holds declarations, not members: the path goes on through it
             // for as many segments as it has (spec §15.2).
@@ -2128,10 +2129,20 @@ impl<'a, 'w> Walker<'a, 'w> {
                 // As 0.6 had it (D-0283).
                 let std = symbol.module == self.ws.prelude;
                 if std && (owner.as_str(), seg.name.name.as_str()) == ("Process", "flush") {
-                    self.error(d.with_help(
-                        "it is `io::flush()` now, or `std::io::flush()` where `std` is not opened \
-                         (spec §14.4)",
-                    ));
+                    // After `std::` it is std's `io`, and alone it is what the file calls `io`.
+                    let taken = from == 1
+                        && (self.is_local("io")
+                            || self.module_named("io").is_some()
+                            || self.r.lookup_own(self.module, self.file, "io").is_some());
+                    let text = if taken { "std::io" } else { "io" }.to_owned();
+                    let edit = dz_diag::Edit { file, span: path[from - 1].name.span, text };
+                    self.error(
+                        d.with_help(
+                            "it is `io::flush()` now, or `std::io::flush()` where `std` is not \
+                             opened (spec §14.4)",
+                        )
+                        .with_fix("write `io::flush`", vec![edit]),
+                    );
                     return;
                 }
                 let d = match self.r.cpp_path(current) {

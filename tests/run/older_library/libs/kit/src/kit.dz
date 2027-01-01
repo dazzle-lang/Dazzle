@@ -1,0 +1,51 @@
+/// Each name here is one that `std` has had since 0.7 too.
+pub struct Rng {
+    pub seed: i32
+}
+
+pub fn sha256(text: &str) -> usize {
+    return text.byte_len
+}
+
+pub trait Ends {
+    fn truncate(&mut self, n: usize)
+    fn iter_mut(&self) -> const &str {
+        return "kit's iter_mut"
+    }
+}
+
+impl<T> Ends for Deque<T> {
+    fn truncate(&mut self, n: usize) {
+        println!("kit's truncate, {}", n)
+    }
+}
+
+pub trait Holds {
+    fn contains(&self, n: &i32) -> bool
+    fn reverse(&self) -> const &str {
+        return "kit's reverse"
+    }
+}
+
+impl Holds for &[]i32 {
+    fn contains(&self, n: &i32) -> bool {
+        println!("kit's contains, {}", n)
+        return false
+    }
+}
+
+pub trait Reads {
+    fn parse_i32(&self) -> const &str
+}
+
+impl Reads for &str {
+    fn parse_i32(&self) -> const &str {
+        return "kit's parse_i32"
+    }
+}
+
+impl Reads for String {
+    fn parse_i32(&self) -> const &str {
+        return "kit's parse_i32 of a String"
+    }
+}

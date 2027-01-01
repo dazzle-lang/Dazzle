@@ -233,6 +233,8 @@ pub struct ModuleNames {
     pub exported: HashMap<String, SymbolId>,
     /// Each export by path, `"JPH::EMotionType"`, and the declaration it names.
     pub exported_paths: HashMap<String, SymbolId>,
+    /// Where the module is for an older Dazzle, what `std` had then (spec §3.1).
+    pub older_std: Option<&'static dz_project::compat::StdNames>,
 }
 
 impl ModuleNames {
@@ -543,6 +545,11 @@ impl Resolution {
         keys.first().map(|k| (*k).clone())
     }
 
+    /// What `std` had in the older Dazzle that `module` is for, when it is for one.
+    pub fn older_std(&self, module: ModuleId) -> Option<&'static dz_project::compat::StdNames> {
+        self.names.get(&module)?.older_std
+    }
+
     /// A bare name in the modules a file opened with `::*`, seen from `viewer`: only what
     /// each exports, and never a name the language itself provides (spec §3.2). The one
     /// rule both [`walk`] and the checker use, so they cannot disagree.
@@ -562,6 +569,10 @@ impl Resolution {
             if visible_from(s.vis, s.module, viewer) && !found.contains(&id) {
                 found.push(id);
             }
+        }
+        // What `std` gained since the Dazzle the module is for gives way to a library's (§3.1).
+        if found.len() > 1 && self.older_std(viewer).is_some_and(|had| !had.has(name)) {
+            found.retain(|id| self.symbol(*id).module != self.prelude);
         }
         match found.len() {
             0 => Opened::None,
@@ -933,6 +944,7 @@ fn module_names(r: &mut Resolution, ws: &Workspace, module: ModuleId) {
     }
     export_names(r, m, &mut names);
     lift_namespaces(r, m, &mut names);
+    names.older_std = m.older_std();
     r.names.insert(module, names);
 }
 

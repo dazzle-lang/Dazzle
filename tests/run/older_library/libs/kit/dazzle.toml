@@ -1,0 +1,6 @@
+[module]
+name    = "kit"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

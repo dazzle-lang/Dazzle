@@ -52,7 +52,7 @@ impl Body<'_, '_> {
                 found.push((r.trait_sym, sig));
             }
         }
-        if found.is_empty() {
+        if self.newer_gives_way(peeled, &name.name, &mut found) || found.is_empty() {
             return None;
         }
         let (trait_sym, sig) = if found.len() == 1 {

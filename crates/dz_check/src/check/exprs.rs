@@ -80,7 +80,9 @@ impl Body<'_, '_> {
 
     pub(super) fn expr(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
         let lends_place = std::mem::take(&mut self.lends_place);
-        let keeps_static = std::mem::take(&mut self.keeps_static) || lends_place;
+        // Since r525: in a module for 0.6 a tuple's, an arm's or a `T`'s is a `&str`, as it was.
+        let keeps_static =
+            (std::mem::take(&mut self.keeps_static) && !self.cx.is_before_0_7()) || lends_place;
         // Standing as a statement is the statement's outermost expression's, read by the
         // kinds that ask (`value_wanted`, `or`): anything else clears it, so it never reaches
         // what is inside, as `return unsafe { n[0] } == 0`'s block once was told (T-0731).

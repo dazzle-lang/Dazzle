@@ -1,8 +1,9 @@
 //! `dazzle = "0.5.1"` in `[module]`: the versions of Dazzle a module is for (spec §3.1, D-0195).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use dz_diag::{codes, Diagnostic, Diagnostics, Severity};
 use dz_span::{FileId, SourceMap};
@@ -111,6 +112,50 @@ impl fmt::Display for Wanted {
     }
 }
 
+/// The names `std` had in each release since 0.6, made by `tools/std_names.py` when it is out. A
+/// module for an older one yet goes by the first.
+const STD_IN: &[(Version, &str)] = &[(Version(0, 6, 0), include_str!("std_names/0.6.txt"))];
+
+/// What `std` had in the release that a module is for. What it has gained since gives way, in that
+/// module, to a library's or its own of the same name (spec §3.1, T-0938).
+#[derive(Debug)]
+pub struct StdNames(HashSet<&'static str>);
+
+impl StdNames {
+    /// Whether it had `List`, `List.push`, or a slice had `&[].Search`.
+    pub fn has(&self, name: &str) -> bool {
+        self.0.contains(name)
+    }
+
+    fn of(from: Version, this: Version) -> Option<&'static StdNames> {
+        static READ: OnceLock<Vec<StdNames>> = OnceLock::new();
+        if !from.is_of_an_older_line_than(this) {
+            return None;
+        }
+        let at = STD_IN.iter().position(|(v, _)| !v.is_of_an_older_line_than(from))?;
+        let read = || STD_IN.iter().map(|(_, text)| StdNames(text.lines().collect())).collect();
+        READ.get_or_init(read).get(at)
+    }
+}
+
+impl Module {
+    /// The release before this one that the module is for: none where it says this one, or nothing.
+    pub fn older_release(&self) -> Option<Version> {
+        let (wanted, _) = self.dazzle?;
+        wanted.from.filter(|from| from.is_of_an_older_line_than(Version::this()))
+    }
+
+    /// Whether the module is for a Dazzle older than `major.minor`, which changed something.
+    pub fn is_before(&self, major: u32, minor: u32) -> bool {
+        self.older_release().is_some_and(|v| v.is_of_an_older_line_than(Version(major, minor, 0)))
+    }
+
+    /// What `std` had in that release.
+    pub fn older_std(&self) -> Option<&'static StdNames> {
+        StdNames::of(self.older_release()?, Version::this())
+    }
+}
+
 /// Say, above the first error of each module written for an older Dazzle than `this`, that it
 /// was: what is wrong may only be that the language has changed (D-0196). `diags` is in the order
 /// it is shown in, and has nothing to say of a module with no error.
@@ -208,6 +253,33 @@ mod tests {
 
     fn takes(wanted: &str, v: &str) -> bool {
         Wanted::parse(wanted).unwrap().takes(Version::parse(v).unwrap())
+    }
+
+    /// A release that is out has its list, or nothing would be newer than it: when this fails, make
+    /// it as `tools/std_names.py` says and add it to `STD_IN`.
+    #[test]
+    fn the_release_before_this_has_its_names_kept() {
+        let this = Version::this();
+        let (last, _) = STD_IN.last().unwrap();
+        assert!(last.is_of_an_older_line_than(this) && (last.0, last.1 + 1) == (this.0, this.1));
+        for (at, (_, text)) in STD_IN.iter().enumerate() {
+            assert!(text.lines().count() > 1000, "{at}");
+        }
+    }
+
+    #[test]
+    fn a_module_goes_by_the_release_it_is_for_or_the_next_one_kept() {
+        let this = Version(0, 7, 0);
+        let of = |text: &str| StdNames::of(Version::parse(text).unwrap(), this);
+        assert!(of("0.7").is_none());
+        for older in ["0.6", "0.6.3", "0.5.1"] {
+            let had = of(older).unwrap();
+            assert!(
+                had.has("List") && had.has("List.push") && had.has("Text.parse_i64"),
+                "{older}"
+            );
+            assert!(!had.has("Rng") && !had.has("Deque.truncate") && !had.has("&[].Search"));
+        }
     }
 
     #[test]

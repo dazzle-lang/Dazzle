@@ -252,6 +252,46 @@ fn an_older_library_that_does_not_build_says_so() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What 0.7 removed or refuses and `dz fix` rewrites in a module for 0.6 (D-0196, T-0938).
+#[test]
+fn a_module_for_an_older_dazzle_is_rewritten() {
+    let dir = two_projects("rewritten");
+    let toml = |line: &str| {
+        let deps = "[dependencies]\nstd = { open = true }";
+        let text = format!("[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n{line}\n{deps}\n");
+        std::fs::write(dir.join("a/dazzle.toml"), text).unwrap();
+    };
+    let old = "fn main() {\n    let x: i32 = 5\n    let p: ^i32 = &x\n    let cut = p as i32\n    \
+               println!(\"{}\", cut == p as usize as i32)\n    Process::flush()\n    \
+               std::Process::flush()\n}\n";
+    let main = dir.join("a/src/main.dz");
+
+    // In a newer one `p^` is as likely to be meant, so the cast is left.
+    std::fs::write(&main, old).unwrap();
+    toml("");
+    let _ = dz(&["fix", "a"], &dir);
+    assert!(std::fs::read_to_string(&main).unwrap().contains("let cut = p as i32"));
+
+    std::fs::write(&main, old).unwrap();
+    toml("dazzle = \"0.6\"");
+    let out = dz(&["fix", "a"], &dir);
+    assert!(out.status.success(), "{}", errors(&out));
+    let new = old
+        .replace("fn main", "on start")
+        .replace("p as i32", "p as usize as i32")
+        .replace("std::Process::flush", "std::io::flush")
+        .replace("Process::flush", "io::flush");
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), new);
+    assert!(dz(&["check", "a"], &dir).status.success());
+
+    // `io` is a name of the module's own here, and `std`'s is written whole.
+    std::fs::write(&main, format!("{old}\nstruct io {{}}\n")).unwrap();
+    let _ = dz(&["fix", "a"], &dir);
+    let fixed = std::fs::read_to_string(&main).unwrap();
+    assert_eq!(fixed.matches(" std::io::flush()").count(), 2, "{fixed}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `dz hir | head` ended in a panic: whoever reads may stop, and `dz` then stops quietly
 /// (T-1169).
 #[test]

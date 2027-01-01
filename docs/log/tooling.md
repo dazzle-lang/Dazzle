@@ -5347,3 +5347,12 @@ so all of them run, and whoever asked decides when.
 The user's call (D-0285). A default has to build everything, so what Cranelift refuses goes through C. That is a second build from the
 start rather than C for the parts it refuses: the two do not lay out a thread's statics alike, and an object of each in one program was
 never tried. The program went to `build/clif/bin/`, and which backend made it would have decided where it is, so both put it in `build/c/bin/` now.
+
+## What std gained gives way in a module for 0.6 (T-0938, D-0196, r561; 2027-01-01)
+
+The task asked what a *removed* spelling does. Reading 0.6's own programs with 0.7 showed that 0.7 removes little, and that `std`
+growing is what breaks a library: a new `Rng` beside a library's is an error, and a new method of `Deque`'s own is worse, since it is
+called in place of the library's with nothing said. So the compiler keeps a list of what each release's `std` had, and what is not in it
+counts only where nothing else has the name. A list of what was *added* would have had to be kept by hand with each change to `std`.
+
+Left refused in every module: what was unsafe. That 0.6 took it is no reason to run it.

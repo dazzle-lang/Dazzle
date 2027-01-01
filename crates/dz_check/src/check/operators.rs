@@ -816,13 +816,11 @@ impl Body<'_, '_> {
         } else {
             format!("{builtin} (spec §10.6)")
         };
-        self.cx.error_help(
-            codes::INVALID_CAST,
-            span,
-            format!("cannot cast `{a}` to `{b}`"),
-            "invalid conversion",
-            help,
-        );
+        let d = Diagnostic::error(codes::INVALID_CAST, format!("cannot cast `{a}` to `{b}`"))
+            .at(self.cx.file, span, "invalid conversion")
+            .with_help(help);
+        let d = self.through_usize(d, from, to, span);
+        self.cx.diags.push(d);
     }
 
     /// The left operand of `2.0 * v` as the implementation for a number that accepts `v`

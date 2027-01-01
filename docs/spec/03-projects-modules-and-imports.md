@@ -235,6 +235,14 @@ A module written for an older release than this one, 0.5 read by 0.6, says so on
 when it has any (`DZ0012`): what it needs may only be its newer version. One that builds says
 nothing. (D-0196)
 
+**What is new in `std` gives way in such a module.** A release gives `std` new names and its types new methods, and a library that
+had one already goes on meaning its own: in a module for 0.6, `Rng` is the one of a library it opened, and `deque.truncate(1)` the
+method a library's trait gives a `Deque`, though `std` has both since 0.7. In a module for 0.7 the first is ambiguous (`DZ0310`) and the
+second is `std`'s. Where no other has the name, it is `std`'s in every module.
+
+**What a release refuses or removes** is still taken in such a module, or `dz fix` rewrites it there, as the change's row in §21 says,
+so the line is kept as it is until the module is brought up to date. Code found to be unsafe is refused whatever the line says.
+
 **A program has one module of each name** (`DZ0010`), whichever of its modules depends on it.
 Two libraries that each bring a different `util` cannot be in one program until one is renamed,
 and neither can two versions of one library: every module must depend on the same one. (D-0188)

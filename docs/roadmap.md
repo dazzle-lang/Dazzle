@@ -57,7 +57,7 @@ A debug build makes the machine code inside `dz`, with no C written and no C com
 
 ## Libraries made for an older Dazzle
 
-A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not build with a newer `dz` says so once, above its errors. A release that changes the language is to use that line to help the libraries written before it. Code found to be unsafe is refused whatever the line says.
+A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not build with a newer `dz` says so once, above its errors. A name or a method that the standard library gained since gives way there to the library's own. Code found to be unsafe is refused whatever the line says.
 
 | What | Tasks |
 |---|---|

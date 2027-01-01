@@ -1,0 +1,8 @@
+[module]
+name    = "older"
+sources = ["src/**/*.dz"]
+dazzle  = "0.6"
+
+[dependencies]
+std = { open = true }
+kit = { path = "../kit", open = true }

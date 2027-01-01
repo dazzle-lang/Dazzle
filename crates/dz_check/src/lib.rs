@@ -2307,6 +2307,17 @@ impl<'a> Ctx<'a> {
     /// may hold nothing, which is what lets `if let` and `or` use it as it is. A generic's
     /// own `T?` given such a type is not written, and stays an optional like every other
     /// instance's.
+    /// Whether the module being checked is for a Dazzle older than 0.7, where what 0.7 refuses and
+    /// did no harm is still taken (spec §3.1, T-0938).
+    pub(crate) fn is_before_0_7(&self) -> bool {
+        self.ws.module(self.module).is_before(0, 7)
+    }
+
+    fn is_file_before_0_7(&self, file: FileId) -> bool {
+        let of = self.res.file_module.get(&file);
+        of.is_some_and(|m| self.ws.module(*m).is_before(0, 7))
+    }
+
     fn refuse_written_types(&mut self) {
         let written = std::mem::take(&mut self.written_optionals);
         let nullable = self.prelude_trait("Nullable");
@@ -2331,6 +2342,9 @@ impl<'a> Ctx<'a> {
             }
             // `(^T)?`: a pointer may already be null, so it is not a type (spec §5.6, D-0138
             // point 5), the same rule as a `Nullable` type's, for C's empty case (T-0574).
+            if matches!(inner, Ty::RawCStr) && self.is_file_before_0_7(file) {
+                continue;
+            }
             if matches!(inner, Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr) {
                 let shown = self.name_of(&inner);
                 self.diags.push(

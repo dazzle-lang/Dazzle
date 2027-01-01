@@ -206,6 +206,13 @@ impl Body<'_, '_> {
                     if self.is_special_trait(owner) {
                         return self.special_member_called(name, args, e);
                     }
+                    if self.hides_an_older(&peeled, owner, &name.name) {
+                        if let Some(c) =
+                            self.trait_method_call(&recv, base, &peeled, name, generics, args, e)
+                        {
+                            return c;
+                        }
+                    }
                     let recv_mut = self.receiver_mutable(base, &base_ty);
                     if let Some((sig, key)) = self.method_by_args(
                         owner,

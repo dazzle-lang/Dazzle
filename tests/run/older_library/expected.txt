@@ -1,0 +1,16 @@
+7 4
+kit's truncate, 1
+2 kit's iter_mut
+kit's contains, 1
+false
+kit's contains, 1
+false
+kit's reverse
+kit's reverse
+kit's parse_i32, kit's parse_i32 of a String
+words words
+said
+false
+9
+1
+2

@@ -50,7 +50,7 @@ impl Ctx<'_> {
     /// generic's own body, checked against those bounds, may rely on them.
     pub(crate) fn hold_to_bounds(&mut self, owner: SymbolId, args: &[Ty], given: Vec<Given>) {
         let bounded = self.table.type_params(owner).iter().any(|d| !d.bounds.is_empty())
-            || args.iter().any(gives_nothing);
+            || !self.is_before_0_7() && args.iter().any(gives_nothing);
         // Bounds are filled in by the pass that lowers a declaration's own, so one that names
         // a declaration further down has yet to see that one's.
         if given.is_empty() || (self.bounds_known && !bounded) {
@@ -84,7 +84,9 @@ impl Ctx<'_> {
     fn check_named_generic(&mut self, named: NamedGeneric) {
         let defs = self.table.type_params(named.owner).to_vec();
         let bounded = defs.iter().any(|d| !d.bounds.is_empty());
-        if defs.len() != named.args.len() || !(bounded || named.args.iter().any(gives_nothing)) {
+        if defs.len() != named.args.len()
+            || !(bounded || named.args.iter().any(gives_nothing) && !self.is_before_0_7())
+        {
             return;
         }
         let saved = (self.module, self.file);
@@ -162,8 +164,9 @@ impl Ctx<'_> {
         if chosen.is_wildcard() || chosen.mentions_error() {
             return true;
         }
-        // The body holds, takes and gives back a `T`, and was checked once for all of them.
-        if matches!(chosen, Ty::Void) {
+        // The body holds, takes and gives back a `T`, and was checked once for all of them. It was
+        // taken until r536, so it is in a module for 0.6, where the body may be one it goes well in.
+        if matches!(chosen, Ty::Void) && !self.is_before_0_7() {
             let p = def.name();
             self.error_help(
                 codes::TYPE_MISMATCH,

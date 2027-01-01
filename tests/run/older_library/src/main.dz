@@ -1,0 +1,14 @@
+// A library for 0.6 and a program for 0.7, which open the same library (spec §3.1, T-0938).
+
+on start() {
+    older::all(&String("words"))
+    println!("{}", kit::Rng{ seed: 9 }.seed)
+    let mut d = Deque<i32>()
+    d.push_back(1)
+    d.push_back(2)
+    d.truncate(1)
+    println!("{}", d.len())
+    let mut ns: [3]i32 = [3, 1, 2]
+    ns[..].reverse()
+    println!("{}", ns[0])
+}
