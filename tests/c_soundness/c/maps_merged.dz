@@ -1,0 +1,41 @@
+// Spec §15.2, §22.3, T-1649: `HashMap`'s `merge` calls the values' own, which may run C, and the map is not
+// one of the library's globals whatever its values are: one of them, here, is a struct of the library's.
+// prints: 3 2
+// prints: 11 6
+
+struct Seen {
+    pub at: c::Pt
+}
+
+impl Merge for Seen {
+    fn merge(&mut self, part: Seen) {
+        let o = c::obj_new()
+        defer c::obj_free(o)
+        at.x += part.at.x
+        at.y += part.at.y
+    }
+}
+
+fn seen(x: i32, y: i32) -> Seen {
+    let mut p: c::Pt
+    p.x = x
+    p.y = y
+    return Seen{ at: p }
+}
+
+on start() {
+    let mut all = HashMap<i32, Seen>()
+    all.insert(1, seen(3, 2))
+    let mut part = HashMap<i32, Seen>()
+    part.insert(1, seen(8, 4))
+    part.insert(2, seen(3, 2))
+    all.merge(part)
+    for k in 2..3 {
+        if let &s = all.get(&k) {
+            println!("{} {}", s.at.x, s.at.y)
+        }
+    }
+    if let &s = all.get(&1) {
+        println!("{} {}", s.at.x, s.at.y)
+    }
+}

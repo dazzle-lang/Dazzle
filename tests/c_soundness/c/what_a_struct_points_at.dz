@@ -1,0 +1,210 @@
+// Spec §15.2, T-1649: a struct of Dazzle's is no global of the library's, and what it points at may be: a
+// reference, a pointer or a slice in a struct with a `T`, whose `T` is a struct of the library's.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0420, DZ0420, DZ0420, DZ0420, DZ0420, DZ0420, DZ0420, DZ0420
+
+trait Flagged {
+    fn shown(&self) -> &bool in self
+}
+
+impl Flagged for c::Val {
+    fn shown(&self) -> &bool in self {
+        switch self {
+            case flag(&b) {
+                return b
+            }
+            default {
+                panic!("none is shown")
+            }
+        }
+    }
+}
+
+view struct Holder<T: Flagged> {
+    pub at: &T
+
+    #[main_thread]
+    pub fn by_its_method(&self) {
+        let p = at.shown()
+        c::set_whole(2)
+        println!("{}", p)
+    }
+}
+
+view struct Twice<T: Flagged> {
+    pub in_it: Holder<T>
+}
+
+view struct Maybe<T> {
+    pub at: (&T)?
+}
+
+view struct Several<T> {
+    pub at: &[]T
+}
+
+struct Points<T> {
+    pub at: ^T = null
+}
+
+view struct Writes<T> {
+    pub at: &mut T
+}
+
+struct Keeps<T> {
+    pub value: T
+}
+
+#[main_thread]
+fn alone<T: Flagged>(v: &T) {
+    let p = v.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn by_a_reference<T: Flagged>(h: &Holder<T>) {
+    let p = h.at.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn kept_first<T: Flagged>(h: &Holder<T>) {
+    let at = h.at
+    let p = at.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn by_value<T: Flagged>(h: Holder<T>) {
+    let p = h.at.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn two_down<T: Flagged>(h: &Twice<T>) {
+    let p = h.in_it.at.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn one_that_may_be_none<T: Flagged>(h: &Maybe<T>) {
+    if let v = h.at {
+        let p = v.shown()
+        c::set_whole(2)
+        println!("{}", p)
+    }
+}
+
+#[main_thread]
+fn by_a_slice<T: Flagged>(h: &Several<T>) {
+    let p = h.at[0].shown()
+    c::set_all(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn by_a_slice_s_loop<T: Flagged>(h: &Several<T>) {
+    for &v in h.at {
+        let p = v.shown()
+        c::set_all(2)
+        println!("{}", p)
+    }
+}
+
+// Accepted: the `unsafe` vouches for what the pointer points at.
+#[main_thread]
+fn by_a_pointer<T: Flagged>(h: &Points<T>) {
+    let v = unsafe {
+        &h.at^
+    }
+    let p = v.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn by_one_that_writes<T: Flagged>(h: &mut Writes<T>) {
+    let p = h.at.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn in_a_list<T: Flagged>(hs: &List<&T>) {
+    let p = hs[0].shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn in_a_map<T: Flagged>(hs: &HashMap<i32, &T>) {
+    if let &v = hs.get(&1) {
+        let p = v.shown()
+        c::set_whole(2)
+        println!("{}", p)
+    }
+}
+
+// Accepted: a value in the struct itself is the struct's own, and in no global.
+#[main_thread]
+fn in_a_struct_by_value<T: Flagged>(k: &Keeps<T>) {
+    let p = k.value.shown()
+    c::set_whole(2)
+    println!("{}", p)
+}
+
+#[main_thread]
+fn told_after(b: &bool) {
+    c::set_whole(2)
+    println!("{}", b)
+}
+
+#[main_thread]
+fn given_alone<T: Flagged>(v: &T) {
+    told_after(v.shown())
+}
+
+#[main_thread]
+fn given_by_a_reference<T: Flagged>(h: &Holder<T>) {
+    told_after(h.at.shown())
+}
+
+#[main_thread]
+fn given_by_value<T: Flagged>(h: Holder<T>) {
+    told_after(h.at.shown())
+}
+
+#[main_thread]
+fn given_two_down<T: Flagged>(h: &Twice<T>) {
+    told_after(h.in_it.at.shown())
+}
+
+#[main_thread]
+fn given_by_a_slice<T: Flagged>(h: &Several<T>) {
+    told_after(h.at[0].shown())
+}
+
+#[main_thread]
+fn given_by_one_that_writes<T: Flagged>(h: &mut Writes<T>) {
+    told_after(h.at.shown())
+}
+
+#[main_thread]
+fn given_from_a_list<T: Flagged>(hs: &List<&T>) {
+    told_after(hs[0].shown())
+}
+
+// Accepted, as the same.
+#[main_thread]
+fn given_from_a_struct<T: Flagged>(k: &Keeps<T>) {
+    told_after(k.value.shown())
+}
+
+#[main_thread]
+on start() {
+    by_a_reference(&Holder<c::Val>{ at: &c::g_val })
+}

@@ -1983,3 +1983,9 @@ T-0521 left lanes for a program that showed the need. The program came from a qu
 - The padding tried first, for lanes written by two cores at once, changed nothing and was taken out. What looked like false sharing was the machine still being busy from the run before.
 - Counting the waits costs nothing where nobody waits, since a lock that is free is taken without a count. So no region pays for lanes it does not need, and no program has to ask for them.
 - The test for blocks that cross lanes grew without end, and so did the old region on the same program. Its classes were one for each power of two, and a block given to a smaller request came back as one.
+
+## A map is no global of C's (T-1649; 2027-01-01)
+
+`HashMap`'s `merge` (T-0443) is the first of `std`'s generic functions to call a method of its `T` while it has a `&mut` into itself, and over
+a C library with a struct among its globals it was refused, in `std`: a type with a `T` in it was taken to be anything, the library's struct too. Only
+a `T` alone may be that. The suite said so, and the tests of T-0443 had not, as none has such a library.

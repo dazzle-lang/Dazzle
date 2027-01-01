@@ -417,6 +417,14 @@ impl Analysis<'_> {
                 may_be.extend(self.place_ty(&p.whole).map(|t| (t, p.whole.clone())));
             }
         }
+        // A struct of Dazzle's is in none of them, whatever its `T` is: a `HashMap<K, V>` is its
+        // own, where a `T` alone may be the library's struct.
+        let is_dazzle_s = |t: &Ty| {
+            let Some(sym) = t.peeled_refs().named() else { return false };
+            matches!(self.table.get(sym), Some(ItemSig::Struct(_)))
+                && self.res.cpp_path(sym).is_none()
+        };
+        may_be.retain(|(t, _)| !is_dazzle_s(t));
         self.assumed.writes.as_ref()?.c_globals.iter().find_map(|g| {
             let global = Place::local(crate::ties::static_local(*g));
             if origin.ended_within(&global, 0, Reach::Owned) {
