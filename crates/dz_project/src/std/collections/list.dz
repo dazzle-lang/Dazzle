@@ -1103,6 +1103,22 @@ impl<view T> Iterable for List<T> {
     }
 }
 
+/// `[1, 2, 3]`: each element by its own `Format`, given the placeholder's spec (spec §12.9).
+impl<view T: Format> Format for List<T> {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("[")
+        let mut first = true
+        for &v in self {
+            if !first {
+                f.write_str(", ")
+            }
+            first = false
+            v.format(f)
+        }
+        f.write_str("]")
+    }
+}
+
 /// `for &mut e in list`, in order.
 impl<view T> IterableMut for List<T> {
     type IterMut = SliceIterMut<T>

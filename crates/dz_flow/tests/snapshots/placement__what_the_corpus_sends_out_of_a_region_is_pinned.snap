@@ -142,6 +142,9 @@ tests/run/consumed_tuples
   src/main.dz:94:16 note  heap: consumed by a `for` (line 96)
   src/main.dz:94:30 note  heap: consumed by a `for` (line 96)
   src/main.dz:112:18 String  heap: assigned to `a.name` on every pass of a loop
+tests/run/containers_written
+  src/main.dz:57:28 String  heap: passed to `list_of`
+  src/main.dz:57:41 String  heap: passed to `list_of`
 tests/run/ctor_wanted
   src/main.dz:14:30 List<String>  heap: a static's value
   src/main.dz:41:17 List<Counted>  heap: assigned to `self.units`, which is not a local of this body nor a field of one
@@ -1374,4 +1377,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-456 programs, 52 importing C++ or fetching with git left out
+457 programs, 52 importing C++ or fetching with git left out

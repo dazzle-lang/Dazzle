@@ -1,0 +1,30 @@
+// expect: DZ0527, DZ0527, DZ0527, DZ0527, DZ0527, DZ0531
+// says: `List<Plain>` implements `Format` only where `Plain` implements `Format`
+//
+// A container is written by the `Format` of what it holds (spec §12.9), so one of a type with none is not, however
+// deep that is, and the error names the type that lacks it.
+
+struct Plain {
+    pub n: i32 = 0
+}
+
+fn generic<T>(xs: &List<T>) -> String {
+    return format!("{}", xs)
+}
+
+fn shown<T: Format>(v: &T) -> String {
+    return format!("{}", v)
+}
+
+on start() {
+    let xs: List<Plain> = [Plain{}]
+    println!("{}", xs)
+    let nested: HashMap<i32, List<Plain>> = [1: [Plain{}]]
+    println!("{}", nested)
+    let maybe: List<i32?> = [none, 1]
+    println!("{}", maybe)
+    let pairs: HashMap<(i32, i32), i32> = [(1, 2): 3]
+    println!("{}", pairs)
+    println!("{}", generic(&xs))
+    println!("{}", shown(&xs))
+}

@@ -296,12 +296,8 @@ impl Ctx<'_> {
                      thread's never is; share through a `Mutex` or an atomic instead (spec \
                      §22.2){recipe}"
                 )
-            } else if let Some(part) = self.part_without(chosen, &wanted) {
-                format!(
-                    "a tuple implements `{shown}` where each of its parts does, and `{}` does not \
-                     (spec §11.2)",
-                    self.name_of(&part)
-                )
+            } else if let Some(help) = self.by_what_it_holds(chosen, &wanted) {
+                help
             } else if chosen.named().is_some() {
                 format!("implement it: `impl {shown} for {t} {{ … }}` (spec §7.6)")
             } else {
@@ -334,12 +330,20 @@ impl Ctx<'_> {
         ok
     }
 
-    /// The first part of a tuple that lacks what `wanted` asks, where tuples have it by their parts.
-    fn part_without(&self, t: &Ty, wanted: &TraitRef) -> Option<Ty> {
-        let Ty::Tuple(parts) = t else { return None };
-        let by_parts = self.table.implements(&Ty::Tuple(Vec::new()), wanted);
-        let lacks = |p: &&Ty| !self.table.implements(p, wanted);
-        parts.iter().find(lacks).filter(|_| by_parts).cloned()
+    /// What to do where `t` would implement `wanted` but for something it holds.
+    pub(crate) fn by_what_it_holds(&self, t: &Ty, wanted: &TraitRef) -> Option<String> {
+        let (part, asked) = self.table.bound_unmet(t, wanted)?;
+        let (shown, needs) = (self.name_of(&part), self.trait_ref_name(&asked));
+        let how = match &part {
+            Ty::Param(_) => format!(": bound it, `{shown}: {needs}` (spec §8.1)"),
+            Ty::Named { .. } => format!(": `impl {needs} for {shown} {{ … }}` (spec §7.6)"),
+            _ => ", which it does not (spec §7.6)".to_owned(),
+        };
+        Some(format!(
+            "`{}` implements `{}` only where `{shown}` implements `{needs}`{how}",
+            self.name_of(t),
+            self.trait_ref_name(wanted)
+        ))
     }
 
     /// Does the type chosen for a trait's associated type meet the bounds the trait declares it

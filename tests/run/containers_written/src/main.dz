@@ -1,0 +1,133 @@
+// Lists, deques, sets and maps write what they hold, each element by its own `Format` (spec §12.9, §14.4).
+
+struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+impl Format for Point {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("<")
+        x.format(f)
+        f.write_str(" ")
+        y.format(f)
+        f.write_str(">")
+    }
+}
+
+struct Team {
+    pub name:   String
+    pub scores: List<i32>
+}
+
+impl Format for Team {
+    fn format(&self, f: &mut Formatter) {
+        name.format(f)
+        f.write_str(": ")
+        scores.format(f)
+    }
+}
+
+fn shown<T: Format>(v: &T) -> String {
+    return format!("{}", v)
+}
+
+fn list_of<T: Format>(one: T, other: T) -> String {
+    let mut xs = List<T>()
+    xs.push(one)
+    xs.push(other)
+    return format!("{}", xs)
+}
+
+fn lists() {
+    let xs: List<i32> = [1, 2, 3]
+    println!("{}", xs)
+    println!("{}", List<i32>())
+    let one: List<String> = [String("a, b")]
+    println!("{} {}", one, one.len())
+    let words: List<&str> = ["to", "be"]
+    println!("{}", words)
+    let nested: List<List<i32>> = [[1, 2], [], [3]]
+    println!("{}", nested)
+    let points: List<Point> = [Point{ x: 1, y: 2 }, Point{ x: 3, y: 4 }]
+    println!("{}", points)
+    println!("{}", &xs)
+    println!("{}", shown(&nested))
+    println!("{}", list_of(true, false))
+    println!("{}", list_of(String("x"), String("y")))
+}
+
+fn specs() {
+    let xs: List<f64> = [1.0, 2.345, -3.5]
+    println!("{:.2}", xs)
+    let ns: List<i32> = [10, 255]
+    println!("{:x} {:X}", ns, ns)
+    // A width is the whole list's.
+    println!("|{:12}|{:>12}|{:^12}|", ns, ns, ns)
+    println!("|{:>24.1}|", xs)
+    println!("|{:3}|", ns)
+}
+
+fn others() {
+    let mut d = Deque<i32>()
+    d.push_back(2)
+    d.push_back(3)
+    d.push_front(1)
+    println!("{}", d)
+    let s: HashSet<i32> = [7]
+    println!("{} {}", s, HashSet<i32>())
+    let m: HashMap<&str, i32> = ["sword": 10]
+    println!("{} {}", m, HashMap<i32, i32>())
+    let mut bits = BitSet()
+    bits.insert(5)
+    bits.insert(70)
+    bits.insert(6)
+    println!("{}", bits)
+    let mut by_name = HashMap<String, List<Point>>()
+    by_name.insert(String("home"), [Point{ x: 1, y: 1 }])
+    println!("{}", by_name)
+    println!("{:.1}", HashMap<i32, f32>([1: 2.25]))
+}
+
+/// A map and a set are written in the order a loop over them walks.
+fn in_order() {
+    let mut m = HashMap<i32, i32>()
+    let mut s = HashSet<i32>()
+    for i in 0..40 {
+        m.insert(i * 7, i)
+        s.insert(i * 11)
+    }
+    let mut want = String("{")
+    for k, v in m {
+        if want.byte_len() > 1 {
+            want += ", "
+        }
+        want += format!("{}: {}", k, v)
+    }
+    want += "}"
+    println!("{}", format!("{}", m) == want)
+    want = String("{")
+    for &v in s {
+        if want.byte_len() > 1 {
+            want += ", "
+        }
+        want += format!("{}", v)
+    }
+    want += "}"
+    println!("{}", format!("{}", s) == want)
+}
+
+on start() {
+    lists()
+    specs()
+    others()
+    in_order()
+    println!("{}", Team{ name: String("Reds"), scores: [3, 1] })
+    // Longer than what a line is gathered in.
+    let mut long = List<i32>()
+    for i in 0..400 {
+        long.push(i)
+    }
+    println!("{}", format!("{}", long).byte_len())
+    println!("{}", long)
+}

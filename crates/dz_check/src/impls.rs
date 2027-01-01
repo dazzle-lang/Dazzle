@@ -665,6 +665,28 @@ impl TypeTable {
         Some(map)
     }
 
+    /// Why no implementation of `r` applies to `t` where one is written for types of its shape: what in `t` lacks
+    /// what, however deep. `List<List<Plain>>` is no `Format` for `Plain` is none.
+    pub fn bound_unmet(&self, t: &Ty, r: &TraitRef) -> Option<(Ty, TraitRef)> {
+        let of_trait = |i: &usize| self.impls[*i].trait_ref.trait_sym == r.trait_sym;
+        let (part, wanted) =
+            self.impls_that_might_apply(t).into_iter().filter(of_trait).find_map(|i| {
+                let imp = &self.impls[i];
+                let params: Vec<u32> = imp.generics.iter().map(|g| g.param.id).collect();
+                let mut map = HashMap::new();
+                if !match_ty(&imp.self_ty, t, &params, &mut map) {
+                    return None;
+                }
+                imp.generics.iter().find_map(|g| {
+                    bounded(g, map.get(&g.param.id)?).into_iter().find_map(|one| {
+                        let mut asked = g.bounds.iter().map(|b| subst_ref(b, &map, t));
+                        asked.find(|b| !self.implements(&one, b)).map(|b| (one, b))
+                    })
+                })
+            })?;
+        self.bound_unmet(&part, &wanted).or(Some((part, wanted)))
+    }
+
     /// Every implementation that applies to `ty`, with the trait as seen from `ty`.
     ///
     /// A base's implementations are the derived type's too — a `Button` is `Inspect` if

@@ -109,6 +109,22 @@ impl<view T: Hash + Eq> Iterable for HashSet<T> {
     }
 }
 
+/// `{1, 2, 3}`, in the order a loop walks them, which is none in particular.
+impl<view T: Hash + Eq + Format> Format for HashSet<T> {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("{")
+        let mut first = true
+        for &v in self {
+            if !first {
+                f.write_str(", ")
+            }
+            first = false
+            v.format(f)
+        }
+        f.write_str("}")
+    }
+}
+
 /// The same elements, in whatever order each set has them.
 impl<view T: Hash + Eq> Eq for HashSet<T> {
     fn eq(&self, rhs: &HashSet<T>) -> bool {

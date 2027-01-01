@@ -1,0 +1,9 @@
+[module]
+name    = "containers_written"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

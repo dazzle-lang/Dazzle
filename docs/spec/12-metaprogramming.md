@@ -681,6 +681,24 @@ on start() {
 }
 ```
 
+**`std`'s containers write what they hold**, each element by its own `Format`, so one is an argument where its
+elements could be (r556):
+
+| Written | What |
+|---|---|
+| `[1, 2, 3]` | a `List` and a `Deque`, in order |
+| `{1, 2, 3}` | a `HashSet`, in the order a loop walks it, which is none in particular, and a `BitSet`, in increasing order |
+| `{sword: 10, bow: 7}` | a `HashMap`, in the order a loop walks it |
+
+- A text in one is written as it is, with no quotes: a list of `"a, b"` is `[a, b]`.
+- A width is the whole container's, as for any type with its own `Format`, and the rest of a spec is given to
+  each element: `{:.1}` of a list of floats is `[1.0, 2.5]`.
+
+```dz
+let wave: List<i32> = [3, 5, 8]
+println!("wave {}", wave)          // "wave [3, 5, 8]"
+```
+
 A `Formatter` takes text with `write_str` and `write_char`, and says what the placeholder
 asked for: `hex()` and `upper()` for `{:x}` and `{:X}`, `precision()` for `{:.N}`, and
 `width()` and `fill()` for `{:N}` and `{:0N}`.

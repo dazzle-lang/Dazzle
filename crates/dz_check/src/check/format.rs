@@ -761,7 +761,12 @@ impl Body<'_, '_> {
             .cx
             .prelude_trait("Format")
             .and_then(|tr| Some((tr, self.cx.table.not_inherited_from(t, tr)?)));
+        let by_what_it_holds = self.cx.prelude_trait("Format").and_then(|trait_sym| {
+            let wanted = TraitRef { trait_sym, args: Vec::new(), span: at };
+            self.cx.by_what_it_holds(t.peeled_refs(), &wanted)
+        });
         let help = match t {
+            _ if by_what_it_holds.is_some() => by_what_it_holds.unwrap_or_default(),
             _ if skipped.is_some() => {
                 let (tr, base) = skipped.expect("tested");
                 self.cx.not_inherited_help(t, tr, base)
@@ -784,8 +789,8 @@ impl Body<'_, '_> {
             Ty::Param(p) if p.is_field() => "say so of every field, `#for f: Format in …` \
                                              (spec §13.6)"
                 .to_owned(),
-            _ => "the numbers, `bool`, `char`, `str`, `cstr`, `String` and every type with \
-                  `impl Format` can be formatted (spec §12.9)"
+            _ => "the numbers, `bool`, `char`, `str`, `cstr`, `String`, the containers and every \
+                  type with `impl Format` can be formatted (spec §12.9)"
                 .to_owned(),
         };
         self.cx.error_help(

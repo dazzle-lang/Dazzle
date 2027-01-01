@@ -168,6 +168,22 @@ impl Iterable for BitSet {
     }
 }
 
+/// `{1, 2, 3}`, in increasing order.
+impl Format for BitSet {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("{")
+        let mut first = true
+        for v in self {
+            if !first {
+                f.write_str(", ")
+            }
+            first = false
+            v.format(f)
+        }
+        f.write_str("}")
+    }
+}
+
 /// How many words hold the integers below `capacity`: rounded up with no sum that wraps.
 fn words_for(capacity: usize) -> usize {
     return capacity / 64 + if capacity % 64 == 0 { 0 } else { 1 }

@@ -434,6 +434,22 @@ impl<view T> Iterable for Deque<T> {
     }
 }
 
+/// `[1, 2, 3]`, front to back, as a `List` is written.
+impl<view T: Format> Format for Deque<T> {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("[")
+        let mut first = true
+        for &v in self {
+            if !first {
+                f.write_str(", ")
+            }
+            first = false
+            v.format(f)
+        }
+        f.write_str("]")
+    }
+}
+
 /// `for &mut v in d`, front to back.
 impl<view T> IterableMut for Deque<T> {
     type IterMut = DequeIterMut<T>

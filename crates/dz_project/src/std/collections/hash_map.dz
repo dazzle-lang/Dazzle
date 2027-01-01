@@ -847,6 +847,25 @@ impl<view K: Hash + Eq, view V> Iterable for HashMap<K, V> {
     }
 }
 
+/// `{1: a, 2: b}`, in the order a loop walks them, which is none in particular. The placeholder's spec is
+/// given to the keys and the values alike.
+impl<view K: Hash + Eq + Format, view V: Format> Format for HashMap<K, V> {
+    fn format(&self, f: &mut Formatter) {
+        f.write_str("{")
+        let mut first = true
+        for &k, &v in self {
+            if !first {
+                f.write_str(", ")
+            }
+            first = false
+            k.format(f)
+            f.write_str(": ")
+            v.format(f)
+        }
+        f.write_str("}")
+    }
+}
+
 impl<view K: Hash + Eq, view V> IterableMut for HashMap<K, V> {
     type IterMut = HashMapIterMut<K, V>
 
