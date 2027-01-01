@@ -121,6 +121,9 @@ pub enum NameKind {
     Literal(Option<i128>),
     /// Made here, and taken by the one instruction that uses it as an operand.
     Temp,
+    /// Where a closure written here keeps what it captured: in the function's own frame, or in the
+    /// pass's of a `parallel for`, whichever block it is written in, so it goes as that does.
+    Captures,
 }
 
 /// A place: a root, and every step from it. No two spellings name one place, but through a

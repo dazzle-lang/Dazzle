@@ -336,7 +336,7 @@ def environment(work):
     for k in ("DZ_CC", "DZ_CXX"):
         env.pop(k, None)
     env.update(
-        ASAN_OPTIONS="detect_leaks=0",
+        ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=1",
         DZ_REGIONS="0",
         DZ_CACHE_DIR=str(work / "cache"),
         DZ_CFLAGS="-g -fsanitize=address,undefined -fno-sanitize-recover=undefined",

@@ -14,7 +14,7 @@ use super::place::{Hop, Place, Root};
 use super::state::View;
 use super::{Finding, OfDefault, Program, Walk};
 use crate::steps::print::owner_name;
-use crate::steps::{Element, NameId, NameKind};
+use crate::steps::{Element, NameId, NameKind, Op};
 use crate::ties::report::kills_fix;
 
 /// What a clause should say, whole, and where the one written is.
@@ -29,6 +29,9 @@ pub struct Clause {
 pub enum Told {
     /// A view of `of` is used. `ended` is where that ended, and how.
     Used { of: Option<String>, ended: Option<Span>, how: &'static str },
+    /// A closure written at `made` is used, or the caller is given back `to` with it in, when what it captured is gone,
+    /// which was kept in the function, or in the pass of a `parallel for`.
+    Closure { made: Span, to: Option<String>, pass: bool, ended: Option<Span> },
     /// What the caller lent as `of` goes back with a view of `from`, which ended.
     GivenBack { of: Option<String>, from: Option<String>, ended: Option<Span> },
     /// The same, where that is in what an `rc` keeps, and may have ended through another handle.
@@ -95,6 +98,7 @@ pub fn tell(
     let end_of = |f: &Finding| match &f.told {
         Told::Used { ended, .. }
         | Told::Freed { ended, .. }
+        | Told::Closure { ended, .. }
         | Told::Unheld { ended, .. }
         | Told::NextPass { ended, .. } => Some(*ended),
         _ => None,
@@ -265,6 +269,28 @@ fn one(body: &Body, table: &TypeTable, res: &Resolution, f: &Finding) -> Diagnos
             d.with_help(
                 "a loop walks its container's memory, so moving that memory ends the loop: `break` right \
                  after the call, or collect what to do and do it once the loop is over (spec §6.7)",
+            )
+        }
+        Told::Closure { made, to, pass, .. } => {
+            let of = match pass {
+                true => "the pass of `parallel for`",
+                false => "the function",
+            };
+            let kept = format!("what it captured is kept in {of}, and goes with it");
+            let d = error(format!("this closure outlives {of} it is written in"));
+            let d = match made.start < f.span.end && f.span.start < made.end {
+                true => d.at(file, *made, kept),
+                false => {
+                    let leaves = match to {
+                        Some(to) => format!("the caller gets {to} back with it"),
+                        None => "it is still in use here".to_owned(),
+                    };
+                    d.at(file, f.span, leaves).with_secondary(file, *made, kept)
+                }
+            };
+            d.with_help(
+                "a closure that captures anything, `self` and its fields too, is a view of where it is written: \
+                 pass it down and call it there, or give a function that captures nothing (spec §7.8)",
             )
         }
         Told::Freed { of: what, rc, ended } => {
@@ -572,16 +598,45 @@ impl Walk<'_> {
             let rc = rc.unwrap_or_else(|| "Rc".to_owned());
             return Told::Freed { of: self.spelled(v.at), rc, ended: self.span_of(site) };
         }
+        if let Some(made) = self.closure_at(v) {
+            let pass = self.is_of_a_pass(site);
+            return Told::Closure { made, to: None, pass, ended: self.span_of(site) };
+        }
         Told::Used { of: self.spelled(v.at), ended: self.span_of(site), how }
     }
 
     pub(super) fn told_given_back(&self, slot: Place, v: View) -> Told {
         let (site, _) = self.reasons.borrow()[v.dead as usize];
+        if let Some(made) = self.closure_at(v) {
+            // The slot is in the function value.
+            let value = self.places.parent(slot).map_or(slot, |(up, _)| up);
+            let to = match self.spelled(value) {
+                Some(slot) => Some(format!("`{slot}`")),
+                None => Some("what it lent".to_owned()),
+            };
+            let pass = self.is_of_a_pass(site);
+            return Told::Closure { made, to, pass, ended: self.span_of(site) };
+        }
         Told::GivenBack {
             of: self.spelled(slot),
             from: self.spelled(v.at),
             ended: self.span_of(site),
         }
+    }
+
+    /// Whether what ends at `site` does with the passes of a `parallel for`, and not with the function.
+    fn is_of_a_pass(&self, (block, at): (u32, u32)) -> bool {
+        let Some(block) = self.steps.blocks.get(block as usize) else { return false };
+        let after = block.instrs.get(at as usize..).unwrap_or_default();
+        let next = after.iter().find(|i| !matches!(i.op, Op::End { .. }));
+        matches!(next.map(|i| &i.op), Some(Op::Parallel { begins: false, passes: true }))
+    }
+
+    /// Where the closure is written that keeps what it captured at `v`, if one does.
+    fn closure_at(&self, v: View) -> Option<Span> {
+        let Root::Name(n) = self.places.root_of(v.at) else { return None };
+        let name = &self.steps.names[n.index()];
+        (name.kind == NameKind::Captures).then_some(name.span)
     }
 
     /// `ty` as this file writes it, if it is a handle's.
@@ -676,7 +731,7 @@ impl Walk<'_> {
         match &self.steps.names[n.index()].kind {
             NameKind::Local(l) | NameKind::Param(l) => Some(self.body.local(*l).name.clone()),
             NameKind::Static(s) => Some(self.places.res.symbol(*s).name.clone()),
-            NameKind::Const(_) | NameKind::Literal(_) | NameKind::Temp => None,
+            NameKind::Const(_) | NameKind::Literal(_) | NameKind::Temp | NameKind::Captures => None,
         }
     }
 

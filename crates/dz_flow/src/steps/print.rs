@@ -173,6 +173,7 @@ impl Printer<'_> {
             },
             NameKind::Literal(Some(v)) => v.to_string(),
             NameKind::Literal(None) => "lit".into(),
+            NameKind::Captures => unique("captures".into()),
             NameKind::Temp => {
                 temps += 1;
                 format!("%{}", temps - 1)

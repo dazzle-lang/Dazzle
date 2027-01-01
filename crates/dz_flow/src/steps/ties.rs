@@ -67,6 +67,17 @@ pub struct Finding {
     pub told: Told,
 }
 
+impl Finding {
+    /// Of one that a closure outlives where it keeps what it captured: where that is found, and where the
+    /// closure is written. What else is said of either is that mistake again.
+    pub fn of_a_closure(&self) -> Option<[Span; 2]> {
+        match self.told {
+            Told::Closure { made, .. } => Some([self.span, made]),
+            _ => None,
+        }
+    }
+}
+
 /// The codes that this check says, and so those whose mistakes it answers for.
 pub const SAID: [&str; 15] = [
     codes::ALIASED_KILL,
@@ -586,9 +597,9 @@ impl<'a> Walk<'a> {
             }
         }
         if let Made::Closure(index) = what {
-            let given = parts.iter().filter_map(|(_, g)| match g {
-                Given::Value(n) => Some(*n),
-                Given::Later => None,
+            let given = parts.iter().filter_map(|part| match part {
+                (None, Given::Value(n)) => Some(*n),
+                _ => None,
             });
             let given: Vec<NameId> = given.collect();
             if self.telling.get() {

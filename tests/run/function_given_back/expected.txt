@@ -1,0 +1,9 @@
+4 4
+false false
+3 true
+4 1
+false true
+4 0 1 0 
+2 20
+22
+3 6 9 12 15 18 

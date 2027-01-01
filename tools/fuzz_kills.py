@@ -159,7 +159,7 @@ def sanitizer_folder(cc):
 
 
 def run(dz, file, cc):
-    env = dict(os.environ, DZ_CC=cc, DZ_REGIONS="0", ASAN_OPTIONS="detect_leaks=0",
+    env = dict(os.environ, DZ_CC=cc, DZ_REGIONS="0", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=1",
                DZ_CFLAGS="-fsanitize=address,undefined -g -O1")
     env["PATH"] = sanitizer_folder(cc) + os.pathsep + env["PATH"]
     env.pop("DZ_FIRST_CHECK", None)

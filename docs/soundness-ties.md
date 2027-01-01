@@ -146,7 +146,9 @@ names. There are no hidden paths into a caller's memory:
 - **A closure is a view** (§7.8). It captures by reference, its captures are views placed by
   the same rule, and it kills nothing it captured (`DZ0438`). What it captured is kept in the frame that made
   it, so one that captured anything is never returned: a `view fn` a call gives is one the call was
-  given, or a plain function. So `in xs@*` says of a `view fn` in a result only which of those that are in `xs`
+  given, or a plain function. The check is told so by a name of its own for each such closure, `NameKind::Captures`, that the function value
+  views beside what it captured, and that ends on each way out of the function, or as the passes of a `parallel for` do (T-1633). Without
+  it only what was captured was asked about, and `self` outlives the call. So `in xs@*` says of a `view fn` in a result only which of those that are in `xs`
   it may be, and not that it may be a new one of what is in `xs` (T-1385, `Walk::shows_its_closures`). Where a type does not
   show each that is in it, a parameter's, a trait's, a base's, it may still be of anything there.
 - **A function value is any that fits its type** (T-1368), a parameter's too. Its caller counts what the one it

@@ -1104,9 +1104,13 @@ units.sort_by(fn(a, b) { return a.at.distance(target) < b.at.distance(target) })
 - **What it captures is worked out from use.** A local the body reads is captured as `&`,
   one it writes as `&mut`. Nothing is copied. The editor shows the captures on hover.
 - **It is a view** (§6.7). It may be passed down and called, and is placed as a reference is.
-  So it is never stored in a field of a struct that is not a view, never returned past what
-  it captures, and never handed to a thread that outlives it. A kill of anything it
-  captured ends it, as a kill ends a reference.
+  So it is never stored in a field of a struct that is not a view, and never handed to a thread
+  that outlives it. A kill of anything it captured ends it, as a kill ends a reference.
+- **One that captures anything stays in the function it is written in** (`DZ0413`, T-1633), or in
+  the pass of a `parallel for`. What it captured is kept in that function's own frame, so it is not
+  returned and not put in what the caller lent, even where what it captured is the caller's, `self`
+  or a field of it. One that captures nothing goes anywhere, and so does a function value that this
+  function was given.
 - **It kills nothing it captured** (`DZ0438`). A body that would, such as one pushing onto a
   captured list, is an error; a write that kills nothing, `total += x`, is fine. The body's
   kills through its own parameters, and of a static, are what its type's `kills` clause says, as

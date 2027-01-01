@@ -1,0 +1,123 @@
+// What a closure captured is kept in the frame of the function that makes it, so one that captured anything, `self`
+// and what a caller lent among it, leaves that function by no way: what it captured is alive, and the record of it is not
+// (spec §7.8, T-1633). Nor does one made in a pass of a `parallel for` leave the pass.
+//
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+view struct Rule {
+    pub least: i32
+    pub test:  view fn(i32) -> bool
+
+    fn passes(&self, x: i32) -> bool {
+        return x > least
+    }
+
+    pub fn of_a_field(&self) -> (view fn(i32) -> bool) in self@* {
+        return fn(x) { return x > least }
+    }
+
+    pub fn of_self(&self) -> (view fn(i32) -> bool) in self@* {
+        return fn(x) { return self.passes(x) }
+    }
+
+    pub fn that_writes(&mut self) -> (view fn(i32) -> bool) in self@* {
+        return fn(x) {
+            least += 1
+            return x > least
+        }
+    }
+
+    pub fn of_its_function(&self) -> (view fn(i32) -> bool) in self@* {
+        return fn(x) { return !test(x) }
+    }
+
+    pub fn by_a_local(&self) -> (view fn(i32) -> bool) in self@* {
+        let f = fn(x: i32) -> bool { return x > least }
+        let g = f
+        return g
+    }
+
+    pub fn maybe(&self) -> (view fn(i32) -> bool)? in self@* {
+        return fn(x) { return x > least }
+    }
+
+    pub fn with_a_number(&self) -> (view fn(i32) -> bool, i32) in self@* {
+        return (fn(x) { return x > least }, least)
+    }
+
+    pub fn in_a_struct(&self) -> Rule in self@* {
+        return Rule{ least: 0, test: fn(x) { return x > least } }
+    }
+
+    pub fn in_a_list(&self) -> List<view fn(i32) -> bool> in self@* {
+        let mut all = List<view fn(i32) -> bool>()
+        all.push(fn(x) { return x > least })
+        return all
+    }
+
+    pub fn through_another(&self) -> (view fn(i32) -> bool) in self@* {
+        return same(fn(x) { return x > least })
+    }
+
+    // The way out is written before what makes it, and is taken after.
+    pub fn in_a_loop(&self) -> (view fn(i32) -> bool) in self@* {
+        let mut f = test
+        for i in 0..2 {
+            if i == 1 {
+                return f
+            }
+            f = fn(x) { return x > least }
+        }
+        return test
+    }
+
+    pub fn of_a_closure(&self) -> (view fn(i32) -> bool) in self@* {
+        let f = fn(x: i32) -> bool { return x > least }
+        return fn(x) { return f(x) }
+    }
+
+    pub fn into_itself(&mut self) {
+        test = fn(x) { return x > least }
+    }
+
+    pub fn into_what_is_lent(&mut self, f: &mut (view fn(i32) -> bool)) sends self to f {
+        f = fn(x) { return x > least }
+    }
+}
+
+fn same(t: view fn(i32) -> bool) -> (view fn(i32) -> bool) in t {
+    return t
+}
+
+// A closure is a function too, and what one made in it captured ends with it.
+fn made_in_a_closure(least: i32) -> bool {
+    let make = fn() -> (view fn(i32) -> bool) { return fn(x) { return x > least } }
+    return make()(3)
+}
+
+trait Least {
+    fn least(&self) -> i32
+
+    fn rule(&self) -> (view fn(i32) -> bool) in self@* {
+        return fn(x) { return x > self.least() }
+    }
+}
+
+// `rules` is the loop's own function's, and a pass is another.
+fn in_a_pass(least: &i32) -> bool {
+    let mut rules = [Rule{ least: 0, test: positive }, Rule{ least: 0, test: positive }]
+    parallel for &mut r in rules {
+        r.test = fn(x) { return x > least }
+    }
+    return rules[1].test(3)
+}
+
+fn positive(x: i32) -> bool {
+    return x > 0
+}
+
+on start() {
+    let mut r = Rule{ least: 2, test: positive }
+    println!("{} {}", r.of_a_field()(3), r.of_self()(3))
+    println!("{} {}", made_in_a_closure(2), in_a_pass(&2))
+}

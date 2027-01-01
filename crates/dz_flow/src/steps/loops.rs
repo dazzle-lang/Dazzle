@@ -173,6 +173,9 @@ impl Lower<'_> {
     /// One pass after another, `bind` making each one's bindings.
     fn passes(&mut self, f: &ForStmt<'_>, mut bind: impl FnMut(&mut Self, &ForStmt<'_>)) {
         self.together(f.parallel, true, true);
+        let start = self.block.filter(|_| f.parallel);
+        let start = start.map(|b| (b, self.out.blocks[b.index()].instrs.len()));
+        let before = start.map(|at| (at, std::mem::take(&mut self.captures)));
         let (head, inside, after) = (self.new_block(), self.new_block(), self.new_block());
         self.go(head);
         self.start(head);
@@ -181,6 +184,13 @@ impl Lower<'_> {
         self.pass(f, head, after, &mut bind);
         self.go(head);
         self.start(after);
+        if let Some((start, before)) = before {
+            let of_the_passes = std::mem::replace(&mut self.captures, before);
+            for n in &of_the_passes {
+                self.end_name(*n, Ending::Gone);
+            }
+            self.captures_from(start, &of_the_passes);
+        }
         self.together(f.parallel, false, true);
     }
 

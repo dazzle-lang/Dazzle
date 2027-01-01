@@ -14,8 +14,8 @@ use dz_span::Span;
 use super::ties::known::Known;
 use super::types::{self, is_pointer};
 use super::{
-    settle, tidy, Block, BlockId, Callee, Element, Given, Instr, Made, Name, NameId, NameKind, Old,
-    Op, Origin, Part, Path, Step, Steps, Terminator, Why,
+    settle, tidy, Block, BlockId, Callee, Element, Ending, Given, Instr, Made, Name, NameId,
+    NameKind, Old, Op, Origin, Part, Path, Step, Steps, Terminator, Why,
 };
 
 /// Lowers `body`, or a part of it.
@@ -35,6 +35,7 @@ pub(super) fn run(
             }
         }
     }
+    l.captures_last_as_the_function();
     let mut out = l.out;
     settle::settle(&mut out, table);
     tidy::tidy(&mut out);
@@ -122,6 +123,9 @@ pub(super) struct Lower<'a> {
     /// The calls being lowered, the innermost last: whose parameter a default is.
     pub calls: Vec<ExprId>,
     pub at: (Span, Origin),
+    /// Where each closure written so far in the function, or in the pass of a `parallel for` that this is in,
+    /// keeps what it captured.
+    pub captures: Vec<NameId>,
     /// The `defer`s being written out here.
     pub deferring: Vec<StmtId>,
     /// The signature each call is of: asked for by whoever needs its type, and by the call.
@@ -170,6 +174,7 @@ impl<'a> Lower<'a> {
             in_format: false,
             calls: Vec::new(),
             at: (body.span, Origin::Body),
+            captures: Vec::new(),
             deferring: Vec::new(),
             sigs: RefCell::new(HashMap::new()),
             known: Known::of(table),
@@ -219,6 +224,33 @@ impl<'a> Lower<'a> {
             self.stmts(body.root, &Dest::Return);
         }
         self.scopes.pop();
+    }
+
+    /// Each way out of the function ends what its closures captured: one may have been written before a closure that
+    /// a loop makes before it is taken.
+    fn captures_last_as_the_function(&mut self) {
+        for b in &mut self.out.blocks {
+            if !matches!(b.end, Terminator::Return(_)) {
+                continue;
+            }
+            let (span, from) = (b.instrs.last()).map_or(self.at, |i| (i.span, i.from));
+            for n in &self.captures {
+                let op = Op::End { place: Path::of(*n), how: Ending::Gone, maybe: false };
+                b.instrs.push(Instr { op, span, from, is_unsafe: false, index: None });
+            }
+        }
+        let all = std::mem::take(&mut self.captures);
+        self.captures_from((BlockId(0), 0), &all);
+    }
+
+    /// Where the closures `all` keep what they captured is there from instruction `at` on.
+    pub fn captures_from(&mut self, (block, at): (BlockId, usize), all: &[NameId]) {
+        let (span, from) = self.at;
+        let made = all.iter().map(|n| {
+            let op = Op::Make { to: *n, what: Made::Tuple, parts: Vec::new() };
+            Instr { op, span, from, is_unsafe: false, index: None }
+        });
+        self.out.blocks[block.index()].instrs.splice(at..at, made);
     }
 
     fn is_unsafe_fn(&self) -> bool {

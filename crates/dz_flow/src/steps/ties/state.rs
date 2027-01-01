@@ -339,7 +339,10 @@ impl Walk<'_> {
                         Some(View::of(self.places.forever()))
                     }
                     NameKind::Static(_) => Some(View::of(self.caller(s))),
-                    NameKind::Local(_) | NameKind::Param(_) | NameKind::Temp => None,
+                    NameKind::Local(_)
+                    | NameKind::Param(_)
+                    | NameKind::Temp
+                    | NameKind::Captures => None,
                 }
             }
             Root::Static(_) | Root::Caller(_) | Root::Declared(_) => Some(View::of(self.caller(s))),

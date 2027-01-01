@@ -6,7 +6,7 @@ use dz_hir::{BinaryOp, ExprId, ExprKind, UnaryOp};
 
 use super::lower::{Dest, Lower, Place};
 use super::types::{self, is_pointer};
-use super::{Callee, Element, Ending, Given, Made, NameId, NameKind, Op, Origin, Step, Why};
+use super::{Callee, Element, Ending, Given, Made, NameId, NameKind, Op, Origin, Path, Step, Why};
 
 impl Lower<'_> {
     pub fn value(&mut self, e: ExprId) -> NameId {
@@ -205,8 +205,19 @@ impl Lower<'_> {
             ExprKind::Call { callee, args } => self.call_expr(e, callee, args, want).0,
             ExprKind::Closure { index, env } => {
                 let parts: Vec<NameId> = env.iter().map(|c| self.captured(*c)).collect();
+                let mut parts: Vec<_> =
+                    parts.into_iter().map(|p| (None, Given::Value(p))).collect();
+                if !env.is_empty() {
+                    let span = self.body.expr(e).span;
+                    let none = Ty::Tuple(Vec::new());
+                    let kept = self.name(NameKind::Captures, none.clone(), span);
+                    self.captures.push(kept);
+                    let at = self.borrow(None, Ty::reference(false, none), Path::of(kept), false);
+                    // It reads where they are, and never writes that.
+                    parts.push((Some(Step::Part(1)), Given::Value(at)));
+                }
                 let to = self.want(want, ty);
-                self.make(to, Made::Closure(*index), &parts);
+                self.op(Op::Make { to, what: Made::Closure(*index), parts });
                 to
             }
             ExprKind::Builtin { name, args } => self.builtin(e, name, args, ty, want),

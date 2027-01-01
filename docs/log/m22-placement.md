@@ -1960,6 +1960,14 @@ CI's mutation fuzzer would have found it, at whichever seed picked the program o
 once for each slot that held it, and the slots of a chain all hold the same ones. Following each once gives the same answer, twenty to forty times sooner. Three adaptors in a row in a generic function
 are slow for a reason that is not repetition, so T-1631 is open for them.
 
+## A closure that captured something left the function that made it (T-1633; 2027-01-01)
+
+Found by the programs written to attack T-1631, which a claim in `soundness-ties.md` rests on: "one that captured anything is never returned". Nothing asked it. The first reference checker had refused it by
+accident, since it takes a closure for a place of its own, and when the second one came to decide (T-1452, after 0.6) what it knew of a closure was what it captured, and `self` outlives the call.
+
+So the lowering now says where a closure keeps what it captured, as a name that ends with the function. It is no thing with a type or a size, and only the check reads it. It had to end on every way out, and after the loop for a pass
+of a `parallel for`, which in C is a function of its own. The same attack as a family of `fuzz_closures` found both.
+
 ## A shared region has lanes once threads wait for it (T-1632; 2027-01-01)
 
 T-0521 left lanes for a program that showed the need. The program came from a question about merging results: the same work was six times slower in a shared region than in C++'s shape of it. Three things were learnt on the way:

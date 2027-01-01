@@ -403,7 +403,17 @@ fn decide(cx: &Program, body: &hir::Body, found: &mut Diagnostics, mut views: Di
         found.extend(views);
         return;
     }
-    let second = steps::ties::check(body, cx.second);
+    let mut second = steps::ties::check(body, cx.second);
+    // The first has no word for where a closure keeps what it captured.
+    let closures: Vec<_> = second.iter().filter_map(|f| f.of_a_closure()).flatten().collect();
+    let is_of_one = |code: Option<&str>, at: Span| {
+        matches!(
+            code,
+            Some(codes::USE_AFTER_KILL | codes::RETURN_OUTSIDE_TIE | codes::SEND_NOT_DECLARED)
+        ) && closures.iter().any(|c| c.start < at.end && at.start < c.end)
+    };
+    views.retain(|d| !d.labels.first().is_some_and(|l| is_of_one(d.code, l.span)));
+    second.retain(|f| f.of_a_closure().is_some() || !is_of_one(Some(f.code), f.span));
     let is_refused = views.iter().any(|d| is_error(d) && !is_unfollowed(d));
     if second.is_empty() && !cx.first_too {
         views.retain(|d| !is_error(d));
@@ -412,6 +422,8 @@ fn decide(cx: &Program, body: &hir::Body, found: &mut Diagnostics, mut views: Di
         || second.iter().any(|f| f.code == codes::UNFOLLOWED) && views.iter().any(is_unfollowed)
     {
         found.extend(views);
+        second.retain(|f| f.of_a_closure().is_some());
+        found.extend(steps::ties::tell(body, cx.table, cx.res, &second));
         return;
     }
     views.retain(|d| !is_unfollowed(d));

@@ -69,7 +69,8 @@ fn find_kept(steps: &mut Steps) {
         }
     }
     for (n, kept) in steps.names.iter_mut().zip(kept) {
-        let ends = matches!(n.kind, NameKind::Local(_) | NameKind::Param(_) | NameKind::Temp);
+        let ends =
+            !matches!(n.kind, NameKind::Static(_) | NameKind::Const(_) | NameKind::Literal(_));
         n.kept = ends && kept;
     }
 }

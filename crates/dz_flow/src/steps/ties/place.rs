@@ -278,9 +278,11 @@ impl<'a> Places<'a> {
         match name.kind {
             NameKind::Static(sym) => self.root(Root::Static(sym), &name.ty, false),
             NameKind::Const(_) => self.root(Root::Name(n), &name.ty, false),
-            NameKind::Local(_) | NameKind::Param(_) | NameKind::Literal(_) | NameKind::Temp => {
-                self.root(Root::Name(n), &name.ty, false)
-            }
+            NameKind::Local(_)
+            | NameKind::Param(_)
+            | NameKind::Literal(_)
+            | NameKind::Temp
+            | NameKind::Captures => self.root(Root::Name(n), &name.ty, false),
         }
     }
 

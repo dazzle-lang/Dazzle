@@ -862,7 +862,7 @@ def build(path, cc, allow=None):
 
 def run_case(exe, k):
     """Run one case: `report`, `panic`, `crash`, `timeout` or `clean`, and the telling line."""
-    env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0", UBSAN_OPTIONS="print_stacktrace=1")
+    env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=1", UBSAN_OPTIONS="print_stacktrace=1")
     try:
         # A refused program built anyway may print bytes that are not text: a view read
         # after `clear()` sees a dropped `String` that was never freed.

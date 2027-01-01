@@ -1,6 +1,6 @@
 """fuzz_closures.py: what a call of a closure does to what is in use around it (T-1365, T-1366).
 
-A closure's type says only what it kills, and a call of one says nothing of what the closure captured. Four
+A closure's type says only what it kills, and a call of one says nothing of what the closure captured. Five
 families of program are made of the ways that could matter:
 
 - `rc`: a closure replaces an `Rc` while a block uses its value, by each way to replace one, each way to
@@ -11,6 +11,8 @@ families of program are made of the ways that could matter:
   freed after. A `bad` one is refused, and a `good` one, which views what nothing frees, is accepted.
 - `given`: a function gives a view of an `Rc`'s value, or of a static, to a function value it was given, a closure or a plain
   function, that frees it through another handle and reads on.
+- `leaves`: a function gives away a closure it made, by each way out of it and with each thing it may have captured (T-1633).
+  Refused, unless it captured nothing, was given, or is called where it was made.
 - `kill`: a closure ends what is in use around its call, a payload, an element or a `Box`'s value. Refused, or
   right.
 
@@ -490,7 +492,40 @@ def given_cases():
                text + fn("@", SET_UP + decl + "\n" + call.format(c=c), "", " kills NAMES"), None, True)
 
 
-HELPERS = """fn let_kept_go() {
+HELPERS = """fn three_fn() -> i32 {
+    return 3
+}
+
+fn zero_fn() -> i32 {
+    return 0
+}
+
+fn called(f: view fn() -> i32) -> i32 {
+    return f()
+}
+
+fn through(f: view fn() -> i32) -> (view fn() -> i32) in f {
+    return f
+}
+
+fn any<view T>(t: T) -> T in t {
+    return t
+}
+
+/// Writes over what the functions that ended had of the stack.
+fn deep(n: i32) -> i32 {
+    let mut xs = [n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n]
+    if n > 0 {
+        xs[n as usize] = deep(n - 1)
+    }
+    let mut all = 0
+    for x in xs {
+        all += x
+    }
+    return all
+}
+
+fn let_kept_go() {
     KEPT = null
 }
 
@@ -506,7 +541,110 @@ fn keep_(t: &mut &str, s: &String) sends s to t {
 }
 
 """
-FAMILIES = {"rc": rc_cases, "view": view_cases, "kill": kill_cases, "given": given_cases}
+# What a closure captures that its function did not make: who it is given to, the closure's body, and the place a clause names.
+FN = "(view fn() -> i32)"
+CAPTURES = {
+    "field": ("&self", "", "", "return n", "self%*"),
+    "field_mut": ("&mut self", "", "", "n += 0\nreturn n", "self%*"),
+    "self": ("&self", "", "", "return self.val()", "self%*"),
+    "self_fn": ("&self", "", "", "return f() + 3", "self%*"),
+    "ref": ("&self", "a: &i32", "&n_", "return a + 0", "a"),
+    "ref_mut": ("&self", "a: &mut i32", "&mut n_", "a += 0\nreturn a + 0", "a"),
+    "struct": ("&self", "a: &@S", "&s2_", "return a.n", "a"),
+    "view": ("&self", "a: @G", "@G{ f: three_fn }", "return a.f()", "a"),
+    "slice": ("&self", "a: &[]i32", "xs_[..]", "return a[0]", "a"),
+    "str": ("&self", "a: &str", "\"abc\"", "return a.len() as i32", "a"),
+    "fn": ("&self", f"a: {FN}", "three_fn", "return a()", "a"),
+    "item": ("&self", "a: &List<i32>", "&xs_", "return a[0]", "a"),
+    "two": ("&self", "a: &i32", "&n_", "return a + n - 3", "(a, self%*)"),
+    "nothing": ("&self", "", "", "return 3", "self%*"),
+    "static": ("&self", "", "", "return NAMES.len() as i32 + 3", "self%*"),
+}
+# Ways for one to leave the function, or the pass, that it is written in: more that the function takes, what it gives, what it
+# does, its clause, what is passed for more, and how its caller calls the closure.
+LEAVES = {
+    "return": ("", FN, "return {c}", "in", "", "r_()"),
+    "local": ("", FN, "let c_ = {c}\nlet d_ = c_\nreturn d_", "in", "", "r_()"),
+    "typed": ("", FN, f"let mut c_: {FN} = three_fn\nc_ = {{c}}\nreturn c_", "in", "", "r_()"),
+    "block": ("", FN, f"let mut c_: {FN} = three_fn\nif n > 0 {{{{\nc_ = {{c}}\n}}}}\nreturn c_", "in", "", "r_()"),
+    "loop": ("", FN, f"let mut c_: {FN} = three_fn\nfor i_ in 0..3 {{{{\nif i_ == 2 {{{{\nreturn c_\n}}}}\nc_ = {{c}}\n}}}}\nreturn three_fn",
+             "in", "", "r_()"),
+    "either": ("", FN, "return if n > 0 {{\n{c}\n}} else {{\nf\n}}", "in", "", "r_()"),
+    "optional": ("", f"{FN}?", "return {c}", "in", "", "(r_ or three_fn)()"),
+    "tuple": ("", f"({FN}, i32)", "return ({c}, 1)", "in", "", "r_.0()"),
+    "view_struct": ("", "@G", "return @G{{ f: {c} }}", "in", "", "r_.f()"),
+    "fallible": ("", f"!{FN}", "return {c}", "in", "", "r_()"),
+    "through": ("", FN, "return through({c})", "in", "", "r_()"),
+    "any": ("", FN, "return any({c})", "in", "", "r_()"),
+    "list": ("", f"List<{FN}>", f"let mut l_ = List<{FN}>()\nl_.push({{c}})\nreturn l_", "in", "", "r_[0]()"),
+    "array": ("", f"[2]{FN}", "return [{c}, three_fn]", "in", "", "r_[0]()"),
+    "inner": ("", FN, f"let m_ = fn() -> {FN} {{{{ return {{c}} }}}}\nreturn m_()", "in", "", "r_()"),
+    "inner_used": ("", "i32", f"let m_ = fn() -> {FN} {{{{ return {{c}} }}}}\nlet c_ = m_()\ndeep(9)\nreturn c_()", "", "", "r_"),
+    "captured": ("", FN, "let c_ = {c}\nreturn fn() {{ return c_() }}", "in", "", "r_()"),
+    "out": (f"o_: &mut {FN}", "", "o_ = {c}", "sends", f"let mut o_: {FN} = three_fn", "o_()"),
+    "out_deferred": (f"o_: &mut {FN}", "", "defer {{\no_ = {c}\n}}", "sends", f"let mut o_: {FN} = three_fn", "o_()"),
+    "out_struct": ("o_: &mut @G", "", "o_.f = {c}", "sends", "let mut o_ = @G{ f: three_fn }", "o_.f()"),
+    "out_list": (f"o_: &mut List<{FN}>", "", "o_.push({c})", "push", f"let mut o_ = List<{FN}>()", "o_[0]()"),
+    "field": ("", "", "f = {c}", "self", "", "s_.f()"),
+    "pass": ("o_: &mut List<@G>", "", "parallel for &mut g_ in o_ {{\ng_.f = {c}\n}}", "sends",
+             "let mut o_ = List<@G>()\nfor _ in 0..4 {\no_.push(@G{ f: three_fn })\n}", "o_[2].f()"),
+    "pass_used": ("", "i32", "let mut o_ = [@G{{ f: three_fn }}, @G{{ f: three_fn }}, @G{{ f: three_fn }}]\nparallel for &mut g_ in o_ {{\n"
+                  "g_.f = {c}\n}}\ndeep(9)\nreturn o_[1].f()", "", "", "r_"),
+    "used": ("", "i32", "let c_ = {c}\ndeep(9)\nreturn c_()", "", "", "r_"),
+    "used_block": ("", "i32", f"let mut c_: {FN} = three_fn\nfor _ in 0..2 {{{{\nc_ = {{c}}\n}}}}\ndeep(9)\nreturn c_()", "", "", "r_"),
+    "used_list": ("", "i32", f"let mut l_ = List<{FN}>()\nfor _ in 0..4 {{{{\nl_.push({{c}})\n}}}}\ndeep(9)\nreturn l_[1]()", "", "", "r_"),
+    "down": ("", "i32", "return called({c})", "", "", "r_"),
+}
+
+
+def leaves_cases():
+    """A closure that captured what outlives its function, and leaves it by each way there is: what it captured is
+    still there, and the record of it is not, which is in the function's frame (T-1633)."""
+    types = f"""view struct @G {{
+    pub f: {FN}
+}}
+
+"""
+    for (cap, (this, param, arg, does, of)), (way, (more, ret, body, clause, held, got)) in itertools.product(
+            CAPTURES.items(), LEAVES.items()):
+        if way == "field":
+            this = "&mut self"
+        # What the passes share is only read, and holds no function.
+        if way.startswith("pass") and cap not in ("ref", "slice", "str", "item"):
+            continue
+        c = f"fn() -> i32 {{ {does} }}"
+        # What a function sends it takes by a `&mut`, and one that captured nothing sends nothing.
+        if clause in ("sends", "push") and "self" in of:
+            this = "&mut self"
+        to = {"self%*": "self", "(a, self%*)": "self"}.get(of, of)
+        sends = f" sends {to} to o_" if cap not in ("nothing", "static") else ""
+        said = {"in": f" in {of}", "sends": sends, "push": " kills o_%items" + sends, "self": "", "": ""}[clause]
+        if clause == "self" and not of.startswith("self"):
+            said = " sends a to self"
+        sig = ", ".join(x for x in (this, param, more) if x)
+        args = ", ".join(x for x in (arg, "&mut o_" if more else "") if x)
+        call = f"s_.go({args})" + (" or three_fn" if ret[:1] == "!" else "")
+        text = (types + f"view struct @S {{\n    pub n: i32\n    pub f: {FN}\n\n    pub fn val(&self) -> i32 {{\n        return n\n    }}\n\n"
+                f"    pub fn go({sig}){' !-> ' + ret[1:] if ret[:1] == '!' else ' -> ' + ret if ret else ''}{said} {{\n{body.format(c=c)}\n}}\n}}\n\n")
+        main = ("let mut n_ = 3\nlet xs_ = three()\nlet s2_ = @S{ n: 3, f: zero_fn }\nlet mut s_ = @S{ n: 3, f: zero_fn }\nassert(xs_[0] == n_ && s2_.n == 3)\nn_ = 3\n"
+                + (held + "\n" if held else "") + (f"let r_ = {call}" if ret else call)
+                + f"\ndeep(20)\nprintln!(\"{{}}\", {got})")
+        good = cap in ("nothing", "static") or way in ("used", "used_block", "used_list", "down")
+        yield f"leaves_{'good' if good else 'bad'}_{cap}_{way}", text + fn("@", main), "3\n" if good else None, True
+    # A default of a trait, whose `self` is any type, by itself and through a type parameter.
+    for bad, kept in itertools.product((True, False), ("self", "given")):
+        c = "fn() { return self.n_() }" if bad else "g"
+        for by in ("type", "parameter"):
+            text = (f"trait @D {{\n    fn n_(&self) -> i32\n    fn go(&self, g: {FN}) -> {FN} in (self%*, g) {{\n"
+                    + (f"        return {c}\n" if kept == "self" else f"        let l_: [2]{FN} = [{c}, g]\n        return l_[0]\n")
+                    + "    }\n}\n\nstruct @S {\n    pub n: i32\n}\n\nimpl @D for @S {\n    fn n_(&self) -> i32 {\n        return n\n    }\n}\n\n"
+                    f"fn @any<T: @D>(t: &T, g: {FN}) -> {FN} in (t%*, g) {{\n    return t.go(g)\n}}\n\n")
+            call = "s_.go(three_fn)" if by == "type" else "@any(&s_, three_fn)"
+            yield (f"leaves_{'bad' if bad else 'good'}_default_{kept}_{by}",
+                   text + fn("@", f"let s_ = @S{{ n: 3 }}\nlet r_ = {call}\ndeep(20)\nprintln!(\"{{}}\", r_())"), None if bad else "3\n", True)
+
+
+FAMILIES = {"rc": rc_cases, "view": view_cases, "kill": kill_cases, "given": given_cases, "leaves": leaves_cases}
 
 
 def whole(cases):
@@ -524,7 +662,7 @@ def environment(work):
     env = dict(os.environ)
     for k in ("DZ_CC", "DZ_CXX"):
         env.pop(k, None)
-    env.update(ASAN_OPTIONS="detect_leaks=0", DZ_REGIONS="0", DZ_CACHE_DIR=str(work / "cache"),
+    env.update(ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=1", DZ_REGIONS="0", DZ_CACHE_DIR=str(work / "cache"),
                DZ_CFLAGS="-g -fsanitize=address,undefined -fno-sanitize-recover=undefined")
     clang = shutil.which("clang")
     if os.name == "nt" and clang:
@@ -625,7 +763,8 @@ def main():
     for (name, _, _, may), codes in results:
         kind = "_".join(name.split("_")[:2]) if name.startswith(("view", "given")) else name.split("_")[0]
         counts[kind]["+".join(codes) or "accepted"] += 1
-        if set(codes) - ownership:
+        # What lets a closure of a pass go is told beside what the pass does to what it is given.
+        if set(codes) - ownership and not (name.startswith("leaves_bad") and "DZ0413" in codes):
             print("NOT A TEST", name, codes)
         elif codes and (not may or name.startswith(("view_good", "given_good"))):
             print("REFUSED", name, codes)

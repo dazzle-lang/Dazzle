@@ -1,0 +1,116 @@
+// A function value goes back to whoever gave it, by every way a closure made here may not (spec §7.8, T-1633;
+// `tests/errors/closure_outlives_its_function.dz` has those), and one that captured nothing goes anywhere.
+
+view struct Rule {
+    pub least: i32
+    pub test:  view fn(i32) -> bool
+
+    // What it was given, and not a closure of its own.
+    pub fn kept(&self) -> (view fn(i32) -> bool) in self@* {
+        return test
+    }
+
+    pub fn maybe(&self, is_wanted: bool) -> (view fn(i32) -> bool)? in self@* {
+        return if is_wanted { test } else { none }
+    }
+
+    pub fn again(&self) -> Rule in self@* {
+        return Rule{ least: least + 1, test: test }
+    }
+
+    pub fn swapped(&mut self, other: view fn(i32) -> bool) -> (view fn(i32) -> bool) in self@* sends other to self {
+        let old = test
+        test = other
+        return old
+    }
+
+    // It reads nothing of `self`.
+    pub fn of_nothing(&self) -> (view fn(i32) -> bool) in self@* {
+        return fn(x) { return x % 2 == 0 }
+    }
+
+    // One made here is called here, and handed down.
+    pub fn count(&self, all: &[]i32) -> i32 {
+        let passes = fn(x: i32) -> bool { return x > least && test(x) }
+        return counted(all, passes) + counted(all, same(passes))
+    }
+
+    // A closure of an inner block, and of a loop's pass, is the function's.
+    pub fn last(&self) -> i32 {
+        let mut f = fn() -> i32 { return 0 }
+        {
+            let n = least * 10
+            f = fn() { return least }
+            println!("{} {}", f(), n)
+        }
+        let mut sum = f()
+        for i in 0..3 {
+            let g = f
+            f = fn() { return least + 1 }
+            sum += g() * (i + 1)
+        }
+        return sum + f()
+    }
+}
+
+fn same(t: view fn(i32) -> bool) -> (view fn(i32) -> bool) in t {
+    return t
+}
+
+fn either(a: view fn(i32) -> bool, b: view fn(i32) -> bool, first: bool) -> (view fn(i32) -> bool) in (a, b) {
+    return if first { a } else { b }
+}
+
+fn counted(all: &[]i32, test: view fn(i32) -> bool) -> i32 {
+    let mut n = 0
+    for &x in all {
+        if test(x) {
+            n += 1
+        }
+    }
+    return n
+}
+
+fn put(to: &mut List<view fn(i32) -> bool>, f: view fn(i32) -> bool) kills to@items sends f to to {
+    to.push(f)
+    to.push(fn(x) { return x < 0 })
+}
+
+// Each pass has closures of its own, and calls them.
+fn in_passes(all: &mut []i32, by: i32) lends all {
+    parallel for &mut x in all {
+        let was = x
+        let scaled = fn() -> i32 { return was * by }
+        x = scaled()
+    }
+}
+
+on start() {
+    let xs = [1, 2, 3, 4, 5, 6]
+    let most = 5
+    let mut rule = Rule{ least: 2, test: fn(x) { return x < most } }
+    println!("{} {}", counted(&xs, rule.kept()), rule.count(&xs))
+    println!("{} {}", (rule.maybe(true) or rule.of_nothing())(5), (rule.maybe(false) or rule.of_nothing())(5))
+    println!("{} {}", rule.again().least, rule.again().test(4))
+
+    let above = fn(x: i32) -> bool { return x > most }
+    let old = rule.swapped(above)
+    println!("{} {}", counted(&xs, old), counted(&xs, rule.kept()))
+    println!("{} {}", either(old, above, true)(6), either(old, above, false)(6))
+
+    let mut all = List<view fn(i32) -> bool>()
+    put(&mut all, old)
+    put(&mut all, same(above))
+    for f in all {
+        print!("{} ", counted(&xs, f))
+    }
+    println!("")
+    println!("{}", rule.last())
+
+    let mut ys = List<i32>([1, 2, 3, 4, 5, 6])
+    in_passes(ys[..], 3)
+    for y in ys {
+        print!("{} ", y)
+    }
+    println!("")
+}
