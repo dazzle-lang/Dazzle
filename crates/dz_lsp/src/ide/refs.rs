@@ -4,7 +4,7 @@ use super::*;
 
 impl<'a> Query<'a> {
     /// What an expression names, most specific first.
-    fn expr_refs(&self, body: &'a Body, e: ExprId) -> Vec<Ref<'a>> {
+    pub(super) fn expr_refs(&self, body: &'a Body, e: ExprId) -> Vec<Ref<'a>> {
         match &body.expr(e).kind {
             ExprKind::Local(l) => vec![Ref::Local(body, *l)],
             // The loop may be in the body around a closure's.

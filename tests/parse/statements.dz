@@ -139,6 +139,14 @@ fn systems(w: &mut World) kills w.positions@items lends w {
         continue cells
     }
 
+    parallel for &e in w.enemies into totals {
+        totals.hits += e.hits
+    }
+
+    parallel(2)   for i, &e in w.enemies.indexed()   into   names {
+        names.push(e.name.clone())
+    }
+
     parallel(cores()) {
         w.animator.step(dt)
     }

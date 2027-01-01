@@ -1,0 +1,24 @@
+// expect: DZ0590
+// Each thread starts with a value of its own at its type's default, which this one has none of (spec §22.3, D-0289).
+
+struct Report {
+    pub lines: List<String>
+
+    pub Report(first: &str) {
+        lines = List<String>([String::from(first)])
+    }
+}
+
+impl Merge for Report {
+    fn merge(&mut self, part: Report) kills self.lines@items {
+        lines.merge(part.lines)
+    }
+}
+
+on start() {
+    let mut report = Report("units")
+    parallel for i in 0..10 into report {
+        report.lines.push(format!("{}", i))
+    }
+    println!("{}", report.lines.len())
+}

@@ -214,6 +214,11 @@
           "match": "\\b(?:if|else|for|while|loop|switch|case|default|break|continue|return|defer|parallel|unreachable|in|ignore)\\b"
         },
         {
+          "comment": "`parallel for &u in units into totals {` (spec §22.3); a name anywhere else.",
+          "name": "keyword.control.dazzle",
+          "match": "\\binto\\b(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*\\{)"
+        },
+        {
           "comment": "`or` decides where control goes when something fails (spec §9.4).",
           "name": "keyword.control.or.dazzle",
           "match": "\\bor\\b"

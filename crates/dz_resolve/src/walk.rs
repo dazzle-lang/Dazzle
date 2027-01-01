@@ -1209,11 +1209,20 @@ impl<'a, 'w> Walker<'a, 'w> {
                     self.expr(n);
                 }
                 self.expr(&f.iter);
+                // The body's is another of the same name and type.
+                self.push_scope();
+                if let Some(all) = &f.into {
+                    self.expr(all);
+                    if let ExprKind::Path(name) = &all.kind {
+                        name.segments.iter().for_each(|s| self.bind(&s.name.name, all.span));
+                    }
+                }
                 self.push_scope();
                 for b in &f.bindings {
                     self.bind_pattern(&b.pat);
                 }
                 self.block(&f.body);
+                self.pop_scope();
                 self.pop_scope();
             }
             StmtKind::FieldFor(f) => {

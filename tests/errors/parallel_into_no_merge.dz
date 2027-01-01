@@ -1,0 +1,14 @@
+// expect: DZ0531
+// Nothing says how two `Score`s are made one (spec §22.3, D-0289).
+
+struct Score {
+    pub points: i32
+}
+
+on start() {
+    let mut score = Score{}
+    parallel for i in 0..10 into score {
+        score.points += i
+    }
+    println!("{}", score.points)
+}

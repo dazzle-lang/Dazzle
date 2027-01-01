@@ -100,6 +100,28 @@ impl Body<'_, '_> {
         }
     }
 
+    /// A thread's own `all` is given to the one that merges it, so its type is `Send` (spec §22.2).
+    pub(super) fn parallel_given(&mut self, own: LocalId, span: Span) {
+        let ty = self.hir.local_ty(own).clone();
+        if ty.is_wildcard() {
+            return;
+        }
+        let Some(blocker) = self.cx.table.parallel_crossing_blocker(&ty, Crossing::Send) else {
+            return;
+        };
+        let (name, held) = (self.cx.name_of(&ty), self.cx.describe_blocker(&blocker));
+        self.cx.error_help(
+            codes::PARALLEL_NOT_SEND,
+            span,
+            format!("`{name}` may not cross from the threads of `parallel for`"),
+            format!("`{name}` is not `Send`"),
+            format!(
+                "each thread makes one of its own, and one thread merges them all, so its type is \
+                 `Send`; `{name}` is not, since {held} (spec §22.2, §22.3)"
+            ),
+        );
+    }
+
     /// Two elements of a container may be one `&mut`, or hold it: it copies as any reference
     /// does. So being two elements does not make them two places, and two passes given them may
     /// write one at once (spec §22.3, T-0801). What an iterator hands out itself, a query's
@@ -205,8 +227,9 @@ impl Body<'_, '_> {
         .at(self.cx.file, span, format!("{how} by every pass at once"))
         .with_help(
             "the passes run at the same time, so each writes only the element it is given; \
-             change what the loop needs before or after it, or keep it in the element \
-             (spec §22.3)",
+             change what the loop needs before or after it, or keep it in the element; to add \
+             something up over the passes, or to make a list of it, loop `into` a variable, which \
+             each thread then has one of (spec §22.3)",
         );
         self.cx.diags.push(d);
     }

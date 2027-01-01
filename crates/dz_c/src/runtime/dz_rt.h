@@ -637,6 +637,9 @@ void dz_native_parallel_run(dz_parallel_job* jobs, size_t count, uint64_t at_mos
 /* `parallel for` (spec §22.3): `run(context, lo, hi)` walks the passes `lo..hi`, and every
    range of `0..count` is walked once, by one thread. */
 void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context, uint64_t at_most);
+size_t dz_native_parallel_ranges(size_t count, uint64_t at_most);
+// One of the `parts` ranges of `0..count`, walked on this thread (`parallel for … into`).
+void dz_parallel_one(size_t count, void (*run)(void*, size_t, size_t), void* context, size_t part, size_t parts);
 // Marks this thread as one whose `#[thread_local]` statics are dropped as it ends (spec
 // §7.7); `dz_thread_statics_drop`, in `dz_glue.c`, drops them.
 void dz_thread_statics_register(void);

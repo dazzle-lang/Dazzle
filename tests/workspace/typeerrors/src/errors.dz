@@ -2189,6 +2189,10 @@ fn parallel_for_mistakes(xs: &mut [4]i32) {
             v += 1
         }
     }
+    // §22.3 (D-0289): a number has no one way to be merged, which its message says (DZ0531).
+    parallel for &x in xs into total {
+        total += x
+    }
 }
 
 // §22.12: `lends` names a whole parameter the function can change its caller's memory

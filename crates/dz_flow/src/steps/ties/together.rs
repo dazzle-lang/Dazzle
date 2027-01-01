@@ -99,7 +99,8 @@ impl Walk<'_> {
         let mut sites = HashSet::new();
         let mut seen = HashSet::from([begins.0]);
         let mut todo = vec![(begins.0, begins.1 as usize + 1, 0u32)];
-        let mut part = None;
+        // Of the loop itself, and of one in it that walks a range (`into`).
+        let mut parts = HashSet::new();
         let (mut counts, mut gets) = (HashSet::new(), HashSet::new());
         while let Some((b, from, mut depth)) = todo.pop() {
             let block = &self.steps.blocks[b as usize];
@@ -113,7 +114,7 @@ impl Walk<'_> {
                     }
                     Op::Parallel { begins: false, .. } => depth -= 1,
                     Op::Call { to: Some(to), callee: Callee::Loop("part"), .. } if depth == 0 => {
-                        part = part.or(Some(*to));
+                        parts.insert(*to);
                     }
                     _ => {}
                 }
@@ -143,7 +144,7 @@ impl Walk<'_> {
         }
         let of_part: HashSet<NameId> = (sites.iter())
             .filter_map(|s| match &at(s).op {
-                Op::Borrow { to, place, .. } if Some(place.root) == part => Some(*to),
+                Op::Borrow { to, place, .. } if parts.contains(&place.root) => Some(*to),
                 _ => None,
             })
             .collect();

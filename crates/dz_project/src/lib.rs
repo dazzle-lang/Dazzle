@@ -2800,6 +2800,11 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/sync/atomic.dz", include_str!("std/sync/atomic.dz")),
     ("<std>/sync/mutex.dz", include_str!("std/sync/mutex.dz")),
     ("<std>/sync/parallel_iterate.dz", include_str!("std/sync/parallel_iterate.dz")),
+    ("<std>/sync/merge.dz", include_str!("std/sync/merge.dz")),
+    (
+        "<std>/collections/merge_collections.dz",
+        include_str!("std/collections/merge_collections.dz"),
+    ),
     ("<std>/sync/mutex_guard.dz", include_str!("std/sync/mutex_guard.dz")),
     ("<std>/sync/unlockable.dz", include_str!("std/sync/unlockable.dz")),
     ("<std>/sync/thread.dz", include_str!("std/sync/thread.dz")),

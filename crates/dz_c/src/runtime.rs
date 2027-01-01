@@ -96,6 +96,9 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "mutex_unlock" => "void dz_native_mutex_unlock(size_t* state);",
         "signal_wait" => "void dz_native_signal_wait(size_t* signal, size_t* lock);",
         "signal_notify" => "void dz_native_signal_notify(size_t* signal);",
+        "parallel_ranges" => {
+            "size_t dz_native_parallel_ranges(size_t count, uint64_t at_most);"
+        }
         "thread_start" => {
             "size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context);"
         }

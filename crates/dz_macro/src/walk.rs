@@ -318,6 +318,9 @@ fn stmt<H: Hooks>(h: &mut H, s: &mut Stmt) {
                 expr(h, n);
             }
             expr(h, &mut f.iter);
+            if let Some(all) = &mut f.into {
+                expr(h, all);
+            }
             h.open();
             for b in &mut f.bindings {
                 pat(h, &mut b.pat);

@@ -1,0 +1,144 @@
+// The shapes of `parallel for … into` (spec §22.3, D-0289): any type in a generic function, a loop of an array of arrays, of a
+// slice, of a value made for it, in a method, in a closure, with a label, and with fewer threads than one.
+
+struct Totals {
+    pub hp:        i32
+    pub strongest: i32
+
+    pub fn note(&mut self, n: i32) {
+        hp += n
+        strongest = strongest.max(n)
+    }
+}
+
+impl Merge for Totals {
+    fn merge(&mut self, part: Totals) {
+        hp += part.hp
+        strongest = strongest.max(part.strongest)
+    }
+}
+
+struct Unit {
+    pub hp:   i32
+    pub name: String
+}
+
+/// One gathered by any type.
+fn gather<T: Merge + Send>(n: i32, all: &mut T, add: fn(t: &mut T, n: i32) kills t) kills all {
+    parallel for i in 0..n into all {
+        add(&mut all, i)
+    }
+}
+
+fn add_up(t: &mut Totals, n: i32) {
+    t.note(n)
+}
+
+trait Team {
+    fn strong(&self) -> List<String>
+}
+
+impl Team for List<Unit> {
+    fn strong(&self) -> List<String> {
+        let mut found = List<String>()
+        parallel for &u in self into found {
+            if u.hp > 4 {
+                found.push(u.name.clone())
+            }
+        }
+        return found
+    }
+}
+
+fn by_row(grid: &[4][5]i32) -> i32 {
+    let mut all = Totals{}
+    parallel for y, &row in grid.indexed() into all {
+        for &cell in row {
+            all.note(cell * y as i32)
+        }
+    }
+    return all.hp
+}
+
+fn made() -> List<i32> {
+    return List<i32>([5, 6, 7])
+}
+
+on start() {
+    let mut whole = Totals{}
+    gather(10, &mut whole, add_up)
+    println!("{}", whole.hp)
+    let mut units = List<Unit>()
+    for i in 0..10 {
+        units.push(Unit{ hp: i, name: format!("unit {}", i) })
+    }
+    println!("{}", units.strong())
+
+    let mut all = Totals{}
+    parallel for &u in units into all {
+        all.hp += u.hp
+        all.strongest = all.strongest.max(u.hp)
+    }
+    println!("{} {}", all.hp, all.strongest)
+
+    let mut names = List<String>()
+    parallel for &u in units into names {
+        if u.hp > 5 {
+            names.push(u.name.clone())
+        }
+    }
+    println!("{}", names)
+
+    let mut grid: [4][5]i32
+    for y in 0..4 {
+        for x in 0..5 {
+            grid[y][x] = y * 10 + x
+        }
+    }
+    println!("{}", by_row(&grid))
+
+    // Of a value made for it, a slice, and a string's text.
+    let mut out = List<i32>()
+    parallel for &n in made() into out {
+        out.push(n)
+    }
+    parallel for &mut n in out[1..] into all {
+        n += 1
+        all.note(n)
+    }
+    println!("{} {} {}", out, all.hp, all.strongest)
+
+    // In a closure.
+    let mut count = Totals{}
+    let mut run = fn(n: i32) {
+        parallel for i in 0..n into count {
+            count.note(i)
+        }
+    }
+    run(5)
+    run(3)
+    println!("{}", count.hp)
+
+    // A `continue` of the pass, by a label; a loop of its own; a block clause.
+    let mut odd = List<i32>()
+    each: parallel(3) for i in 0..20 into odd {
+        for j in 0..3 {
+            if i % 2 == 0 {
+                continue each
+            }
+            if j == 1 {
+                break
+            }
+        }
+        let n = format!("{}", i).as_str().parse_i32() or continue
+        odd.push(n)
+    }
+    println!("{}", odd)
+
+    // None, and fewer threads than one.
+    let none_of = 0
+    parallel(none_of - 3) for i in 0..4 into odd {
+        odd.push(i)
+    }
+    println!("{}", odd.len())
+}

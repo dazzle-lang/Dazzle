@@ -1,0 +1,14 @@
+// expect: DZ0201
+// The name after `into` is the thread's own in the body, so it is one name and no part of a value (spec §22.3, D-0289).
+
+struct Squad {
+    pub names: List<String>
+}
+
+on start() {
+    let mut squad = Squad{}
+    parallel for i in 0..10 into squad.names {
+        println!("{}", i)
+    }
+    println!("{}", squad.names.len())
+}

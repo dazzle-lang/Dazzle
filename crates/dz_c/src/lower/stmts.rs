@@ -1,5 +1,6 @@
 //! Statements and `let` (spec §10).
 
+use super::parallel::Threads;
 use super::*;
 
 impl<'g, 'a> Lower<'g, 'a> {
@@ -168,13 +169,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                     cont: info.cont_used.then_some(info.cont),
                 });
             }
-            StmtKind::For { bindings, subject, body, shape, label, parallel, at_most } => {
+            StmtKind::For { bindings, subject, body, shape, label, parallel, at_most, one_of } => {
                 // The loop sits in a scope of its own, which drops the temporaries its subject
                 // made once the loop is over (`for x in make_list()`).
                 self.open_scope(None);
                 let label = label.as_ref().map(|l| l.id);
                 if *parallel {
-                    self.parallel_for(bindings, *subject, *body, *shape, label, *at_most);
+                    let threads = match one_of {
+                        Some((part, of)) => Threads::OneOf(*part, *of),
+                        None => Threads::AtMost(*at_most),
+                    };
+                    self.parallel_for(bindings, *subject, *body, *shape, label, threads);
                 } else {
                     self.for_loop(bindings, *subject, *body, *shape, label);
                 }

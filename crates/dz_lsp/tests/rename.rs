@@ -255,3 +255,13 @@ fn declared(a: &Analysis, dir: &Path) -> Vec<(FileId, Span, String)> {
     out.dedup_by_key(|(f, s, _)| (*f, *s));
     out
 }
+
+/// A thread's own, and what it is merged into, are one name (spec §22.3, D-0289).
+#[test]
+fn what_a_loop_gathers_into_is_renamed_in_its_body() {
+    all_renamed(
+        "gathered",
+        "struct Found {\n    pub ids: List<i32>\n\n    pub fn look(&mut self, n: i32) kills self.ids@items {\n        parallel for i in 0..n into ids {\n            ids.push(i)\n        }\n    }\n}\n\nfn fill(given: &mut List<i32>) kills given@items {\n    parallel for i in 0..9 into given {\n        given.push(i)\n    }\n}\n\non start() {\n    let mut names = List<i32>([1])\n    let n = names.len()\n    parallel for i in 0..9 into names {\n        names.push(i)\n        names.push(i)\n    }\n    fill(&mut names)\n    let mut f = Found{ ids: List<i32>() }\n    f.look(3)\n    println!(\"{} {} {}\", names, n, f.ids)\n}\n",
+        &["names", "given", "ids"],
+    );
+}

@@ -1564,3 +1564,16 @@ Found while planning `parallel(n)`. `dz` looked for two of the three ways genera
 ## `parallel(n)` (T-0474; 2027-01-01)
 
 r560, D-0288. The number is a local that the checker puts before the statement, so the analyses see a `let`; a `For` and a `Parallel` keep the local, and only the lowering reads it. In the run time a limited block is `n` jobs that share a counter of the calls left.
+
+## `parallel for … into` (T-0443; 2027-01-01)
+
+r565, D-0289. The checker writes it out as loops and calls that the later phases know (`check/parallel_into.rs`, whose head shows what):
+a `parallel for` over a list of one place for each range of the passes, whose body makes the thread's own, walks one range, and puts what
+it made in its place; then a call that merges them in order. So the two reference checkers, placement and both backends needed one thing
+between them, `For.one_of`: the inner loop's passes are one range of several, walked on this thread.
+
+- **The thread's own is a local**, not the place in the list: two threads adding to neighbours in an array would share a cache line.
+- **The number of ranges is asked once**, by `parallel_ranges`, before the list is made, and the inner loop cuts its passes as
+  `dz_parallel_range` does.
+- **Measured** on Windows, a million units: a loop that computes is about five times faster than the plain one, and one that clones
+  names into a list is no faster, for their memory (T-1643).

@@ -1,0 +1,10 @@
+// expect: DZ0507
+// What the threads made is merged into it, so it is a `let mut` (spec §22.3, D-0289).
+
+on start() {
+    let ids = List<i32>()
+    parallel for i in 0..10 into ids {
+        ids.push(i)
+    }
+    println!("{}", ids.len())
+}

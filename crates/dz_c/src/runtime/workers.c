@@ -295,11 +295,24 @@ static void dz_run_parallel_part(void* raw) {
     part->run(part->context, part->lo, part->hi);
 }
 
-void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context, uint64_t at_most) {
-    if (count == 0) { return; }
+// How many ranges `count` passes are cut into: none for no passes.
+size_t dz_native_parallel_ranges(size_t count, uint64_t at_most) {
     size_t parts = dz_core_count();
     if (at_most != 0 && at_most < parts) { parts = (size_t)at_most; }
-    if (parts > count) { parts = count; }
+    return parts > count ? count : parts;
+}
+
+// Range `part` of `parts`, on this thread: the loop in a `parallel for … into`.
+void dz_parallel_one(size_t count, void (*run)(void*, size_t, size_t), void* context, size_t part, size_t parts) {
+    const size_t each = count / parts;
+    const size_t extra = count % parts;
+    const size_t lo = part * each + (part < extra ? part : extra);
+    run(context, lo, lo + each + (part < extra ? 1 : 0));
+}
+
+void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context, uint64_t at_most) {
+    if (count == 0) { return; }
+    const size_t parts = dz_native_parallel_ranges(count, at_most);
     dz_parallel_part* ranges = NULL;
     dz_parallel_job* jobs = NULL;
     if (parts > 1) {

@@ -1,0 +1,11 @@
+// expect: DZ0599
+// A list of views stays with one thread, and each thread's is given to the one that merges them (spec §22.2, §22.3, D-0289).
+
+on start() {
+    let mut all = List<&str>()
+    parallel for i in 0..10 into all {
+        let name = format!("unit {}", i)
+        all.push(name.as_str())
+    }
+    println!("{}", all)
+}

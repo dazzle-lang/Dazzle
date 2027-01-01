@@ -317,7 +317,8 @@ map`. A generic function can take `C: Iterable` and loop over it. (D-0051)
 for _, &mut p, &v in w.query<&mut Position, &Velocity>()`. The head is written as above, over
 anything whose iterator implements `ParallelIterate`. Each pass gets an element no other pass
 gets, the body may only read what it uses from outside the loop, and `break` and `return` are
-errors (§22.3). (D-0096, D-0120)
+errors (§22.3). `parallel for &u in units into totals` gives each thread a `totals` of its own and merges them at the
+end. (D-0096, D-0120, D-0289)
 
 ## 10.5 `defer`
 

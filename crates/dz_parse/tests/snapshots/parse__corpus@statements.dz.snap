@@ -279,6 +279,34 @@ fn systems(w: &mut World) kills w.positions@items lends w
       path grid
       block
         continue 'cells
+    parallel for &e
+      field .enemies
+        path w
+      into
+        path totals
+      block
+        assign +=
+          field .hits
+            path totals
+          field .hits
+            path e
+    parallel for i, &e
+      at most
+        int 2
+      call
+        field .indexed
+          field .enemies
+            path w
+      into
+        path names
+      block
+        call
+          field .push
+            path names
+          call
+            field .clone
+              field .name
+                path e
     parallel
       at most
         call

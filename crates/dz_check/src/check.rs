@@ -47,6 +47,7 @@ mod overloads;
 mod packs;
 mod parallel;
 mod parallel_for;
+mod parallel_into;
 mod paths;
 mod patterns;
 mod places;

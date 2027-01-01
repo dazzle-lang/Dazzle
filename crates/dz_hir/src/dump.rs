@@ -171,7 +171,16 @@ impl<'a> Dumper<'a> {
                     d.block(b);
                 });
             }
-            StmtKind::For { bindings, subject, body: b, shape, label, parallel, at_most } => {
+            StmtKind::For {
+                bindings,
+                subject,
+                body: b,
+                shape,
+                label,
+                parallel,
+                at_most,
+                one_of,
+            } => {
                 let names: Vec<String> = bindings.iter().map(|l| self.opt_local(l)).collect();
                 let shape = match shape {
                     ForShape::Single => "",
@@ -190,6 +199,13 @@ impl<'a> Dumper<'a> {
                     label_str(&label)
                 ));
                 self.nest(|d| {
+                    if let Some((part, of)) = one_of {
+                        d.line(format_args!("range"));
+                        d.nest(|d| {
+                            d.expr(part);
+                            d.expr(of);
+                        });
+                    }
                     d.expr(subject);
                     d.block(b);
                 });

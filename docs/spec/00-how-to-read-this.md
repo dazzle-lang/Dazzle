@@ -65,7 +65,7 @@ impl<T: Clone> Clone for Buffer<T> {            // copy constructor -> `b.clone(
 | Generics | `fn f<T: Ord>(…)` | checked once at the definition, then monomorphized by Dazzle (§8) |
 | Packs | `fn call<..A>(f: fn(..A), args: ..A) { f(..args) }` | any number of types, as C++'s `Ts...`; the body sees a tuple, `..t` spreads one, `..g(args)` repeats a pattern per element, `countof(A)` counts them (§8.7) |
 | Closures | `xs.sort_by(fn(a, b) { return a.hp < b.hp })` | a function without a name; captures what it uses by reference, worked out from use; a view, never stored (§7.8) |
-| Threads | `parallel for &mut e in xs { … }`, `parallel { a(…) b(…) }` | passes and calls run at once; what one writes no other touches, checked at compile time; `Send`/`Share` say what crosses; statics and C are `#[main_thread]`; a function that gives a parameter to a block says `lends` (§22) |
+| Threads | `parallel for &mut e in xs { … }`, `parallel for &e in xs into all { … }`, `parallel { a(…) b(…) }` | passes and calls run at once, and `into` gathers what the passes make; what one writes no other touches, checked at compile time; `Send`/`Share` say what crosses; statics and C are `#[main_thread]`; a function that gives a parameter to a block says `lends` (§22) |
 | Module | one `dazzle.toml` = one module | folders mean nothing; a dependency's key is the name every file writes, `rl::DrawLine`, and `open = true` writes its exports bare (§3) |
 | Metaprogramming | `macro m -> decl { … }`, invoked `#m …`; an `expr` or `stmt` macro `m!(…)` | declarative pattern → expand, so the LSP can complete inside it (§12) |
 | Reflection | `typeof<T>()` | one static table; your structs carry zero extra bytes (§13) |

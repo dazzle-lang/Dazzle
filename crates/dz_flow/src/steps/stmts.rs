@@ -33,7 +33,7 @@ impl Lower<'_> {
             StmtKind::While { cond, body, label, forever: _ } => {
                 self.while_loop(*cond, *body, label.as_ref().map(|l| l.id));
             }
-            StmtKind::For { bindings, subject, body, shape, label, parallel, .. } => {
+            StmtKind::For { bindings, subject, body, shape, label, parallel, one_of, .. } => {
                 self.for_loop(&ForStmt {
                     bindings,
                     subject: *subject,
@@ -41,6 +41,7 @@ impl Lower<'_> {
                     shape: *shape,
                     label: label.as_ref().map(|l| l.id),
                     parallel: *parallel,
+                    one_of: one_of.is_some(),
                 });
             }
             // Where its scope ends, however it ends (spec §10.5).

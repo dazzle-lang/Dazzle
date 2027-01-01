@@ -568,6 +568,19 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         return value
     }
 
+    /// The entry of a slot, or `none` when it has none, for a walk that empties the map.
+    pub(module) fn take_slot(&mut self, slot: usize) -> (K, V)? in self@home kills self@items, self[*] {
+        if !self.full(slot) {
+            return none
+        }
+        let key = unsafe { move_out(m_keys[slot]) }
+        let value = unsafe { move_out(m_values[slot]) }
+        self.hide(slot, 1)
+        self.set_ctrl(slot, CTRL_DELETED)
+        m_len -= 1
+        return (key, value)
+    }
+
     /// Enough slots for `wanted` entries at seven eighths full, never fewer than there are —
     /// a power of two, so a hash picks its slot with a mask — with every entry moved over and
     /// the markers of removed ones gone. Each key is hashed again: a slot keeps only seven

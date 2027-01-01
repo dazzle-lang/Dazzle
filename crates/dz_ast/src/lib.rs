@@ -1056,6 +1056,8 @@ pub struct ForStmt {
     /// `for entity, btn, state in query` binds one name per part of a tuple element.
     pub bindings: Vec<ForBinding>,
     pub iter: Expr,
+    /// The name in `parallel for … into all`: what each thread's own `all` is merged into.
+    pub into: Option<Box<Expr>>,
     pub body: Block,
 }
 

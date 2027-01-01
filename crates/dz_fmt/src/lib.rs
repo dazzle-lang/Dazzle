@@ -1079,8 +1079,12 @@ impl<'a> Printer<'a> {
                     Some(_) => format!("{} ", self.parallel_word(&f.at_most)),
                     None => String::new(),
                 };
+                let into = match &f.into {
+                    Some(all) => format!(" into {}", self.expr(all)),
+                    None => String::new(),
+                };
                 let text = format!(
-                    "{label}{parallel}for {} in {} {{",
+                    "{label}{parallel}for {} in {}{into} {{",
                     binds.join(", "),
                     self.head(&f.iter)
                 );

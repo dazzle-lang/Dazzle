@@ -410,7 +410,9 @@ impl Analysis<'_> {
             hir::StmtKind::While { cond, body, label, .. } => {
                 self.loop_body(Some(cond), body, label.map(|l| l.id), None);
             }
-            hir::StmtKind::For { bindings, subject, body, label, parallel, shape, .. } => {
+            hir::StmtKind::For {
+                bindings, subject, body, label, parallel, shape, one_of, ..
+            } => {
                 let span = self.body.stmt(id).span;
                 // A container is walked through the `iter()` its loop calls, whose result
                 // is a struct holding a view. Its elements are the container's `[*]`
@@ -681,7 +683,7 @@ impl Analysis<'_> {
                         "a loop's element, from a value whose views are not followed",
                     );
                 }
-                if parallel {
+                if parallel && one_of.is_none() {
                     let first = bindings.iter().flatten().map(|l| l.index()).min();
                     let first_local = first.unwrap_or_else(|| self.next_local());
                     let subject_root = self.place_root(subject);
@@ -694,7 +696,7 @@ impl Analysis<'_> {
                     });
                 }
                 self.loop_body(None, body, label.map(|l| l.id), Some(walk));
-                if parallel {
+                if parallel && one_of.is_none() {
                     let mut frame = self.passes.pop().expect("pushed above");
                     let reads = std::mem::take(&mut frame.reads);
                     self.pass_alias_reads(&bindings, &element, reads, self.body.expr(subject).span);

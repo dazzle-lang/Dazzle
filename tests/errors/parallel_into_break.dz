@@ -1,0 +1,13 @@
+// expect: DZ0431
+// No pass can stop the others, with an `into` too (spec §22.3, D-0289).
+
+on start() {
+    let mut all = List<i32>()
+    parallel for i in 0..10 into all {
+        if i == 5 {
+            break
+        }
+        all.push(i)
+    }
+    println!("{}", all.len())
+}

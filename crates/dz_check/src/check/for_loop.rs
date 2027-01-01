@@ -74,6 +74,26 @@ impl Body<'_, '_> {
                  deferral register in docs/tasks/",
             );
         }
+        if let (true, Some(all)) = (consuming, &f.into) {
+            self.cx.error_help(
+                codes::CODEGEN_UNSUPPORTED,
+                f.iter.span,
+                "a consuming loop with `into` is not supported yet",
+                "its elements are moved out",
+                format!(
+                    "loop by reference, with `&e` or `&mut e`, and take what `{}` keeps of each with \
+                     `take(&mut e.name)` or `.clone()` (spec §10.4, §22.3)",
+                    self.name_of_into(all)
+                ),
+            );
+        }
+        let mut asked = match &f.into {
+            Some(all) if !consuming => self.gather_asked(all),
+            _ => None,
+        };
+        if let Some(asked) = &mut asked {
+            subject = self.gather_keeps(f, asked, subject);
+        }
         // What a `parallel for` iterates, before it is an iterator, as a place: what its passes
         // write if they write their elements.
         let container = self.field_path(subject.id);
@@ -87,6 +107,28 @@ impl Body<'_, '_> {
         if let Some(at) = f.parallel {
             self.parallel_subject(at, subject.id);
         }
+        let at_most = at_most.map(|(n, before)| {
+            self.parallel_before = Some(before);
+            n
+        });
+        let first = self.hir.local_count();
+        let before = self.parallel_before.take();
+        if f.into.is_some() {
+            self.push();
+        }
+        let into = f.into.as_deref().zip(asked).and_then(|(all, asked)| {
+            let writes = f.bindings.iter().any(|b| b.mode == BindMode::RefMut);
+            let at = Checked { ty: subject.ty.clone(), id: subject.id };
+            self.gather_begins(f, all, asked, at, writes, at_most)
+        });
+        let into = into.map(|(into, ty)| {
+            subject = Checked { ty, id: into.walked };
+            into
+        });
+        if let (Some(all), None) = (&f.into, &into) {
+            // Said to be wrong, and the body is not told of it again.
+            self.gather_named(all, Ty::Error);
+        }
         let item = self.for_item(subject_ast, &subject.ty, consuming);
         let held_twice = f.parallel.is_some_and(|at| self.parallel_held(&item, at));
 
@@ -94,7 +136,11 @@ impl Body<'_, '_> {
         // What the body makes from here on is a pass's own; anything before is shared by
         // every pass (spec §22.3).
         let pass = parallel_for::ParallelLoop {
-            first_local: self.hir.local_count(),
+            first_local: match (&into, &f.into) {
+                (Some(into), _) => into.first_local,
+                (None, Some(_)) => first,
+                (None, None) => self.hir.local_count(),
+            },
             first_expr: self.hir.expr_count(),
             closures: self.closure_frames.len(),
         };
@@ -151,9 +197,19 @@ impl Body<'_, '_> {
             self.parallel_body(pass, container.filter(|_| writes));
         }
         self.pop();
-        self.parallel_before = at_most.map(|(_, before)| before);
-        let at_most = at_most.map(|(n, _)| n);
-        hir::StmtKind::For { bindings, subject: subject.id, body, shape, label, parallel, at_most }
+        if f.into.is_some() {
+            self.pop();
+        }
+        self.parallel_before = before;
+        let one_of = into.as_ref().map(|i| i.one_of);
+        let at_most = at_most.filter(|_| into.is_none());
+        let (shape, subject) = (shape, subject.id);
+        let inner =
+            hir::StmtKind::For { bindings, subject, body, shape, label, parallel, at_most, one_of };
+        match into {
+            Some(into) => self.gather_ends(f, into, inner),
+            None => inner,
+        }
     }
 
     /// Is the node a place this function owns — a local, a by-value parameter, or a field of
@@ -180,7 +236,7 @@ impl Body<'_, '_> {
     /// when its subject is a container rather than an iterator (spec §10.4, 18.51). `None`
     /// for what `for` already walks itself — a range, an array or slice, an `Iterate` — and
     /// for what is not a container at all, which `for_item` then reports.
-    fn container_iterator(
+    pub(super) fn container_iterator(
         &mut self,
         ast: &Expr,
         subject: &Checked,

@@ -6,6 +6,11 @@ impl<'a> Query<'a> {
     /// One identity per thing a name can mean: its declaration, with a constructor standing
     /// for its struct and an implementing method for the trait method it implements.
     pub(super) fn key(&self, t: &Target<'a>) -> Option<(FileId, Span)> {
+        if let Target::Ref(Ref::Local(body, l)) = t {
+            if let Some(outside) = self.gathered_in(body, *l) {
+                return self.key(&Target::Ref(outside));
+            }
+        }
         // A variant that carries the struct of its name is written with that name alone, so the
         // two are one name (spec §7.5).
         let carried = match t {
@@ -60,6 +65,28 @@ impl<'a> Query<'a> {
             }
             _ => Some((file, span)),
         }
+    }
+
+    /// What `into` names, of the local each thread has by that name: they are one name, written once
+    /// (spec §22.3).
+    fn gathered_in(&self, body: &'a Body, l: LocalId) -> Option<Ref<'a>> {
+        let local = body.local(l);
+        for (b, e) in self.exprs_at(body.file, local.span.start) {
+            if b.expr(e).span != local.span {
+                continue;
+            }
+            let other = |r: &Ref<'a>| match r {
+                Ref::Local(b, o) => !(std::ptr::eq(*b, body) && *o == l),
+                _ => true,
+            };
+            let mut named = self.expr_refs(b, e).into_iter();
+            if let Some(r) =
+                named.find(|r| other(r) && self.name(r).as_deref() == Some(local.name.as_str()))
+            {
+                return Some(r);
+            }
+        }
+        None
     }
 
     /// The struct the variant declared by `d` carries.

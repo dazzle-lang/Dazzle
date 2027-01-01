@@ -722,6 +722,9 @@ pub enum StmtKind {
         /// `parallel(n) for`: the local the checker made before this statement to hold `n`, of
         /// an integer type, the most threads that run the passes (D-0288).
         at_most: Option<LocalId>,
+        /// The loop inside a `parallel for … into` (D-0289): this thread walks range `.0` of the `.1`
+        /// that the passes are cut into, one pass after another, beside the other ranges on theirs.
+        one_of: Option<(ExprId, ExprId)>,
     },
     /// Runs at scope exit in reverse order, after drops (spec §6.5).
     Defer(StmtId),

@@ -1,0 +1,8 @@
+// expect: DZ0301
+// One mistake, and the body is not told of it again (spec §22.3, D-0289).
+
+on start() {
+    parallel for i in 0..10 into found {
+        found.push(i)
+    }
+}

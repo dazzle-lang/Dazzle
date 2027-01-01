@@ -1,0 +1,11 @@
+// expect: DZ0801
+// Not supported yet: a loop that takes each element out of an array it owns (spec §22.3, D-0289).
+
+on start() {
+    let names = [String::from("archer"), String::from("knight")]
+    let mut all = List<String>()
+    parallel for name in names into all {
+        all.push(name)
+    }
+    println!("{}", all)
+}

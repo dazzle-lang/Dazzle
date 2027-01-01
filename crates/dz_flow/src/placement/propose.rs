@@ -35,9 +35,9 @@ impl<'a> Cx<'a> {
                 self.walk_expr(*cond, up, b);
                 self.walk_block(*body, Kind::Loop, Some(b), None);
             }
-            hir::StmtKind::For { subject, body, parallel, .. } => {
+            hir::StmtKind::For { subject, body, parallel, one_of, .. } => {
                 self.walk_expr(*subject, up, b);
-                if *parallel {
+                if *parallel && one_of.is_none() {
                     self.passes.insert(*body, self.body.stmt(s).span);
                 }
                 self.walk_block(*body, Kind::Loop, Some(b), None);

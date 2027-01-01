@@ -729,6 +729,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                         self.run(inner);
                         Expr::raw(format!("{len}"))
                     }
+                    // Asked only by a `parallel for … into` of the range it goes over.
+                    Ty::Range(_) => {
+                        let v = self.expr(inner);
+                        let v = if matches!(it, Ty::Ref { .. }) { v.deref() } else { v };
+                        let r = self.temp_of(it.peeled_refs(), v).text();
+                        Expr::raw(super::parallel::range_passes(&r))
+                    }
                     _ => {
                         let v = self.expr(inner);
                         self.viewed(v, &it).field("len")

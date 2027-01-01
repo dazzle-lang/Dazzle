@@ -12,10 +12,6 @@ on every core**, and **systems that do not interfere run side by side**. A singl
 program becomes a parallel one by writing those two things where it wants them, never by
 changing its types.
 
-**Not built yet**, and not designed: a `parallel for` whose passes add to one result; jobs a
-program hands the pool of workers itself, with dependencies between them; and a choice of how
-many workers run. §22.3 says what a program does without them.
-
 ## 22.1 What another thread may see
 
 This section's one rule says what memory another thread may see. Memory another thread can
@@ -156,9 +152,57 @@ writes.
 - **No pass may need the main thread** (DZ0598, §22.5). What a pass makes is placed as §22.6
   says.
 
-**A loop that must collect**, such as two units striking one target, writes into memory of
-its own per pass, and merges it after the loop. How `std` helps with that is not designed
-yet.
+A loop that adds something up, or makes a list, loops **`into`** it, below. One whose passes write what each other
+made, such as two units striking one target, gathers the strikes so and applies them in a plain loop after it.
+
+### `parallel for … into`
+
+**`into all`** after what a `parallel for` goes over gives each thread an `all` of its own, and puts them together when
+the loop ends. (D-0289)
+
+```dz
+struct Totals {
+    pub hits:  i32
+    pub worst: i32
+}
+
+impl Merge for Totals {
+    fn merge(&mut self, part: Totals) {
+        hits += part.hits
+        worst = worst.max(part.worst)
+    }
+}
+
+let mut all = Totals{}
+parallel for &u in units into all {
+    all.hits += u.hits
+    all.worst = all.worst.max(u.hits)
+}
+let mut names = List<String>()
+parallel for &u in units into names {
+    names.push(u.name.clone())
+}
+```
+
+- **In the body `all` is the thread's own.** It starts as `let all: Totals` would (§6.2), so a type with no default is an
+  error (DZ0590). The `all` outside cannot be named there.
+- **At the end each is merged into the `all` outside**, in the order of the passes, by `std`'s trait **`Merge`**:
+  `fn merge(&mut self, part: Self)`, where `part` comes after what `self` holds. What `all` held before the loop
+  stays, and comes first. So a list ends up as a plain `for` would have made it. A loop of no passes merges nothing.
+- **Any type may implement `Merge`**, and the compiler knows none by name. `std` does for `List`, `Deque` and `String`, which put
+  the part at the end; for `HashSet`, `BitSet` and `BinaryHeap`, which hold what was in either; and for `HashMap`, whose values are
+  `Merge` too: a key that is in both keeps one value, the two merged.
+- **A number is not `Merge`** (DZ0531), since nothing says whether two are added up or the biggest is kept. A struct with a
+  `merge` of its own does.
+- **`all` is a name**, a `let mut`, a parameter lent as `&mut`, or a field of `self`. It may be what the loop goes over, since nothing
+  is merged into it before every pass has ended. Merging ends what its type's `merge` says it `kills`, as any call does.
+- **Its type is `Send`** (DZ0599), since one thread merges what the others made. A list of references is not (§22.2), so a loop gathers
+  copies, or places in the list it goes over.
+- **How many parts there are is the machine's.** Each thread that runs the loop makes one, so a `merge` is to give the same however
+  the passes were cut. Sums of `f32` and `f64` do not quite: they round differently in another order, so a total may differ in its last
+  digits from one machine to another, and from a plain `for`'s. So may the order a `HashSet` or a `HashMap` is walked in.
+- The rest is a `parallel for`'s, `parallel(n) for` and one inside another included. A loop that consumes an array it owns is not
+  supported with `into` yet (DZ0801).
 
 ### The workers
 

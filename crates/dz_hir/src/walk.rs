@@ -64,9 +64,12 @@ fn under(body: &Body, mut next: Vec<Next>) -> Vec<ExprId> {
                 StmtKind::Assign { target, value, .. } => {
                     next.extend([Next::Expr(*value), Next::Expr(*target)])
                 }
-                StmtKind::While { cond: e, body: b, .. }
-                | StmtKind::For { subject: e, body: b, .. } => {
+                StmtKind::While { cond: e, body: b, .. } => {
                     next.extend([Next::Block(*b), Next::Expr(*e)])
+                }
+                StmtKind::For { subject, body: b, one_of, .. } => {
+                    next.extend([Next::Block(*b), Next::Expr(*subject)]);
+                    next.extend(one_of.iter().flat_map(|(a, b)| [Next::Expr(*a), Next::Expr(*b)]));
                 }
                 StmtKind::Defer(inner) => next.push(Next::Stmt(*inner)),
                 StmtKind::Parallel { calls, .. } => {

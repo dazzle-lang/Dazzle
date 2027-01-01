@@ -745,7 +745,18 @@ impl<'a> Parser<'a> {
 
     fn parse_for(&mut self, label: Option<Ident>) -> ForStmt {
         let start = label.as_ref().map(|l| l.span.start).unwrap_or_else(|| self.start());
-        self.parse_for_from(label, start)
+        let mut f = self.parse_for_from(label, start);
+        if let Some(all) = f.into.take() {
+            self.report_help(
+                codes::EXPECTED_TOKEN,
+                all.span,
+                "`into` is for a `parallel for`",
+                "the passes of a plain `for` run one after another",
+                "write to it in the body, or split the passes between threads with `parallel for` \
+                 (spec §22.3)",
+            );
+        }
+        f
     }
 
     /// A `for` from its keyword on, in a statement that began at `start`.
@@ -757,6 +768,7 @@ impl<'a> Parser<'a> {
         }
         self.expect_in(TokenKind::In, "in a `for` loop");
         let iter = self.parse_expr_no_struct();
+        let into = self.parse_for_into();
         let body = self.parse_block();
         ForStmt {
             span: self.span_from(start),
@@ -765,8 +777,46 @@ impl<'a> Parser<'a> {
             at_most: None,
             bindings,
             iter,
+            into,
             body,
         }
+    }
+
+    /// `into all` after what a `parallel for` goes over (spec §22.3, D-0289). `into` is a keyword
+    /// only there.
+    fn parse_for_into(&mut self) -> Option<Box<Expr>> {
+        if !(self.at(TokenKind::Ident) && self.cur_text() == "into") {
+            return None;
+        }
+        let word = self.bump().span;
+        let Some(name) = self.at(TokenKind::Ident).then(|| self.parse_ident()).flatten() else {
+            let t = self.peek_token().span;
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                if self.at(TokenKind::LBrace) { word } else { t },
+                "expected a name after `into`",
+                "what is each thread's put together in?",
+                "`into` names a variable that the body adds to, `parallel for &u in units into \
+                 totals { totals.hits += u.hits }` (spec §22.3)",
+            );
+            return None;
+        };
+        let span = name.span;
+        if self.at(TokenKind::Dot) || self.at(TokenKind::LBracket) {
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                self.peek_token().span,
+                "`into` takes a name",
+                "a part of a value",
+                "the body has one of its own by that name: gather in a variable, and put it here after \
+                 the loop, or loop in a function that is given this as a `&mut` (spec §22.3)",
+            );
+            use TokenKind::{Dot, Ident, Int, LBracket, RBracket};
+            while [Dot, Ident, Int, LBracket, RBracket].into_iter().any(|k| self.at(k)) {
+                self.bump();
+            }
+        }
+        Some(Box::new(Expr { span, kind: ExprKind::Path(name.into()) }))
     }
 
     /// `#for f: Serialize in Self::fields { … }` (spec §13.6, D-0197).

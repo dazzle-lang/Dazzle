@@ -1,0 +1,64 @@
+// How many ranges `passes` passes are cut into, on `at_most` threads or, for 0, on every core: none for no
+// passes.
+extern fn parallel_ranges(passes: usize, at_most: u64) -> usize
+
+/// What the threads of a `parallel for … into` made, put together (spec §22.3, D-0289):
+///
+/// ```dz
+/// struct Totals {
+///     pub hits:  i32
+///     pub worst: i32
+/// }
+///
+/// impl Merge for Totals {
+///     fn merge(&mut self, part: Totals) {
+///         hits += part.hits
+///         worst = worst.max(part.worst)
+///     }
+/// }
+///
+/// let mut all = Totals{}
+/// parallel for &u in units into all {
+///     all.hits += u.hits
+///     all.worst = all.worst.max(u.hits)
+/// }
+/// ```
+///
+/// A `List` has it, so `parallel for &u in units into names { names.push(u.name.clone()) }` needs nothing more.
+///
+/// In the body `all` is the thread's own, which starts as its type's default. At the end each is merged into
+/// the `all` outside, in the order of the passes.
+///
+/// How many there are depends on the machine, and one may be of few passes, so `merge` is to give the same
+/// however the passes were cut: merging with a default changes nothing, and it does not matter which two of
+/// three in a row are merged first.
+pub trait Merge {
+    /// Take in what a later part of the work made.
+    /// @param part the other, which comes after what `self` holds
+    fn merge(&mut self, part: Self) kills self sends part to self
+}
+
+/// A place for what each of `n` threads makes, empty until it has.
+fn merge_parts<T>(n: usize) -> List<T?> {
+    let mut parts = List<T?>(n)
+    for _ in 0..n {
+        parts.push(none)
+    }
+    return parts
+}
+
+/// What a thread made, kept until every pass has ended.
+fn merge_keep<T>(slot: &mut T?, part: T) kills slot sends part to slot {
+    slot = part
+}
+
+/// What each thread made, merged in the order of the passes.
+fn merge_into<T: Merge>(all: &mut T, parts: List<T?>) kills all sends parts to all {
+    let mut left = parts
+    left.reverse()
+    loop {
+        let made = left.pop() or break
+        let part = made or continue
+        all.merge(part)
+    }
+}

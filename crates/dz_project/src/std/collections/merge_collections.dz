@@ -1,0 +1,76 @@
+// `std`'s collections under a `parallel for … into` (spec §22.3, D-0289): each ends up with what the plain
+// loop would have given it. A `SlotMap` has no `merge`: an element's key is where it is, which a merge
+// would change.
+
+/// The part's elements after these, in order.
+impl<view T> Merge for List<T> {
+    fn merge(&mut self, part: List<T>) kills self@items sends part to self {
+        let mut more = part
+        self.append(&mut more)
+    }
+}
+
+/// The part's elements at the back, in order.
+impl<view T> Merge for Deque<T> {
+    fn merge(&mut self, part: Deque<T>) kills self@items sends part to self {
+        let mut more = part
+        self.reserve(more.len())
+        loop {
+            let v = more.pop_front() or break
+            self.push_back(v)
+        }
+    }
+}
+
+/// The part's text at the end.
+impl Merge for String {
+    fn merge(&mut self, part: String) kills self@text {
+        self.push_str(part.as_str())
+    }
+}
+
+/// What is in either.
+impl<view T: Hash + Eq> Merge for HashSet<T> {
+    fn merge(&mut self, part: HashSet<T>) kills self@items, self[*] sends part to self {
+        let mut more = part
+        for i in 0..more.m_map.slot_count() {
+            let (v, _) = more.m_map.take_slot(i) or continue
+            let _ = self.insert(v)
+        }
+    }
+}
+
+/// What is in either.
+impl Merge for BitSet {
+    fn merge(&mut self, part: BitSet) kills self@items {
+        self.union_with(&part)
+    }
+}
+
+/// The elements of both.
+impl<T: Ord> Merge for BinaryHeap<T> {
+    fn merge(&mut self, part: BinaryHeap<T>) kills self@items sends part to self {
+        let mut more = part
+        self.reserve(more.len())
+        loop {
+            let v = more.m_items.pop() or break
+            self.push(v)
+        }
+    }
+}
+
+/// The entries of both. A key that is in both keeps one value, the two merged, which is why a map's values have
+/// to have a `merge` of their own: `HashMap<String, List<Unit>>`, and not one of numbers.
+impl<K: Hash + Eq, V: Merge> Merge for HashMap<K, V> {
+    fn merge(&mut self, part: HashMap<K, V>) kills self sends part to self {
+        let mut more = part
+        for i in 0..more.slot_count() {
+            let (key, value) = more.take_slot(i) or continue
+            if let &mut mine = self.get_mut(&key) {
+                mine.merge(value)
+            } else {
+                self.insert(key, value)
+            }
+        }
+    }
+}

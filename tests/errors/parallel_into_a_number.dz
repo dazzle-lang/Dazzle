@@ -1,0 +1,12 @@
+// expect: DZ0531
+// The compiler cannot know whether two counts are added up or the biggest is kept, so a number is merged
+// by a struct that says so (spec §22.3, D-0289).
+
+on start() {
+    let hits = [3, 1, 4]
+    let mut total = 0
+    parallel for &h in hits into total {
+        total += h
+    }
+    println!("{}", total)
+}

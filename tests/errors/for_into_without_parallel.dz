@@ -1,0 +1,10 @@
+// expect: DZ0201
+// The passes of a plain `for` run one after another, so there is nothing to merge (spec §22.3, D-0289).
+
+on start() {
+    let mut all = List<i32>()
+    for i in 0..10 into all {
+        all.push(i)
+    }
+    println!("{}", all.len())
+}

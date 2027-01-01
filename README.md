@@ -228,7 +228,8 @@ on start() {
 ```
 
 `parallel for` runs a loop's passes on a pool of workers, and `parallel { … }` runs calls
-side by side. The same analysis that checks references refuses a pass that writes what
+side by side. With `into all`, each thread gathers in an `all` of its own, and they are merged when the
+loop ends. The same analysis that checks references refuses a pass that writes what
 another reads, at compile time. `spawn`, `Mutex<T>` and `Atomic<T>` are there for the rest.
 
 ## Use C libraries directly

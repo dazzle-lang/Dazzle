@@ -494,6 +494,9 @@ impl Stripper<'_> {
                     self.expr(n);
                 }
                 self.expr(&mut f.iter);
+                if let Some(all) = &mut f.into {
+                    self.expr(all);
+                }
                 self.block(&mut f.body);
             }
             StmtKind::FieldFor(f) => self.block(&mut f.body),

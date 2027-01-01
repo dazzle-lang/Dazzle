@@ -19,14 +19,16 @@ One case in four is a **query** (§22.8) instead: a `parallel` block of two call
 keyed by type, each a `Query` over one or both of two components, each `&` or `&mut`, or a
 part read or written directly, or the part grown.
 
-Three kinds more (T-0876), a case in ten each:
+Four kinds more (T-0876), a case in ten each:
 
 - a **thread-local** one: a list of a `#[thread_local]` static, or something made of it, given to
   another thread by a `parallel` block, a loop or a function that does so, beside a call that
   changes the static by its name, on the thread whose it is;
 - one `&mut` **twice** in a list, an array or a view struct, whose passes write through each;
 - a pass that **ends early**, by an `or return`, `or continue` or `or break` in it or in a loop of
-  it: the passes left are to run all the same, so the sum is compared with a plain loop's.
+  it: the passes left are to run all the same, so the sum is compared with a plain loop's;
+- one that gathers **`into`** a list, a deque, a text, a set, a map or a struct of them (§22.3, T-0443),
+  which reads or adds something that may be the same memory, and is compared with a plain loop's too.
 
 Every case goes through `dz check`, and
 
@@ -337,6 +339,23 @@ fn grow_mine() kills MINE@items, PAIR.items@items {
     }
 }
 
+struct Gathered {
+    pub sum: i64
+    pub all: List<i32>
+
+    pub fn add(&mut self, v: i32) kills self.all@items {
+        sum += v as i64
+        all.push(v)
+    }
+}
+
+impl Merge for Gathered {
+    fn merge(&mut self, part: Gathered) kills self.all@items sends part to self {
+        sum += part.sum
+        all.merge(part.all)
+    }
+}
+
 fn part_of(w: &World) -> &List<i32> in w {
     return &w.items
 }
@@ -550,6 +569,86 @@ def gen_early_case(rng, k):
     return lines, f"early: or {end}{' in a loop' if inner else ''}"
 
 
+# What an `into` gathers in: its type, what it starts as, what a pass adds of the number `v`, and what
+# is compared with the plain loop's.
+GATHERED = [
+    ("List<i32>", "filled()", "G.push(v)", "G == H"),
+    ("List<String>", "List<String>()", 'G.push(format!("a text that is no short one {}", v))', "G == H"),
+    ("List<List<i32>>", "List<List<i32>>()", "G.push(List<i32>([v, v + 1]))", "G == H"),
+    ("Deque<i32>", "Deque<i32>()", "G.push_back(v)", "G.len() == H.len() && (G.pop_front() or -1) == (H.pop_front() or -1)"),
+    ("String", 'String::from("s")', 'G.push_str(format!("{},", v).as_str())', "G == H"),
+    ("HashSet<i32>", "HashSet<i32>()", "G.insert(v % 9)", "G.len() == H.len()"),
+    ("HashMap<i32, List<i32>>", "HashMap<i32, List<i32>>()",
+     "G.get_or_insert(v % 5, List<i32>()).push(v)",
+     "G.get_or_insert(3, List<i32>()).clone() == H.get_or_insert(3, List<i32>()).clone()"),
+    ("Gathered", "Gathered{}", "G.add(v)", "G.sum == H.sum && G.all == H.all"),
+]
+# What a pass adds instead, which may be a view of something that ends, or of what is written.
+GATHERED_VIEWS = [
+    ("List<&List<i32>>", "G.push(&l)"),
+    ("List<&List<i32>>", "let mine = filled()\nG.push(&mine)"),
+    ("List<&List<i32>>", "G.push(&w.items)"),
+    ("List<&mut List<i32>>", "G.push(&mut l)"),
+    ("List<&mut List<i32>>", "G.push(&mut w.items)"),
+]
+
+
+def gen_into_case(rng, k):
+    """A loop whose passes gather into one thing, compared with a plain loop's."""
+    most = rng.choice(["", "", "(1)", "(3)", "(l.len())"])
+    head = rng.choice(["i in 0..90", "i in 0..0", "i in 0..1", "i, &e in l.indexed()", "&e in l",
+                       "&mut e in l", "&mut e in w.items", "i, &mut e in l[..].indexed()"])
+    v = "i as i32" if "i in" in head else "e"
+    if rng.random() < 0.25:
+        of, add = rng.choice(GATHERED_VIEWS)
+        body = ["let mut w = World{ items: filled(), others: filled() }", "let mut l = filled()",
+                f"let mut g = {of}()", f"parallel{most} for {head} into g {{"]
+        body += indent(add.replace("G", "g")).splitlines() + ["}", "let mut n = 0"]
+        body += rng.choice([[], ["l.push(1)"], ["w.items.push(1)"]])
+        body += ["for &x in g {", "    let mut m = 0", "    read_list(x, &mut m)", "    n += m", "}",
+                 "println!(\"{}\", n)"]
+        lines = [f"fn case_{k}() {{"] + indent("\n".join(body)).splitlines() + ["}"]
+        return lines, f"into: views, {of}, parallel{most} for {head}, {' '.join(add.split())}"
+    of, start, add, same = rng.choice(GATHERED)
+    where = rng.choice(["g", "g", "g", "l", "w.others"]) if of == "List<i32>" else "g"
+    name = "gathers" if where == "w.others" else where
+    extra = rng.choice([""] * 6 + [
+        "if v % 7 == 3 {\n    continue\n}\n",
+        "let mut n = 0\nread_list(&w.others, &mut n)\n",
+        "let mut n = 0\nread_list(&l, &mut n)\n",
+        "let mut n = 0\nread_list(&w.items, &mut n)\n",
+        "w.others.push(1)\n",
+        "let mut in_it = List<i32>()\nparallel for j in 0..3 into in_it {\n    in_it.push(j)\n}\n",
+    ])
+    step = "e += 1\n" if "&mut" in head else ""
+    made = ["let mut w = World{ items: filled(), others: filled() }", "let mut l = filled()"]
+
+    def loop(parallel, into):
+        text = f"{step}let v = {v}\n{extra}{add}".replace("G", into)
+        if not parallel:
+            text = text.replace("parallel for j in 0..3 into in_it", "for j in 0..3")
+        word = f"parallel{most} for {head} into {into}" if parallel else f"for {head}"
+        return [f"{word} {{"] + indent(text).splitlines() + ["}"]
+
+    both = []
+    for parallel, mine in ((True, "first"), (False, "second")):
+        body = list(made)
+        target = name
+        if where == "g":
+            body.append(f"let mut g = {start}")
+        elif where == "w.others":
+            body.append("let gathers = &mut w.others")
+        body += loop(parallel, target)
+        body.append(f"return {'g' if where == 'g' else 'move(l)' if where == 'l' else 'gathers.clone()'}"
+                    .replace("move(l)", "l"))
+        both += [f"fn {mine}_{k}() -> {of} {{"] + indent("\n".join(body)).splitlines() + ["}", ""]
+    test = same.replace("G", "g").replace("H", "h")
+    body = [f"let mut g = first_{k}()", f"let mut h = second_{k}()", f"if !({test}) {{",
+            "    println!(\"not what a plain loop gives\")", "    Process::exit(3)", "}"]
+    both += [f"fn case_{k}() {{"] + indent("\n".join(body)).splitlines() + ["}"]
+    return both, f"into: {of} in {where}, parallel{most} for {head}; {' '.join(extra.split())}"
+
+
 def gen_case(rng, k):
     """One case: the helper it declares, if any, then `fn case_k()`; and what it is."""
     kind = rng.random()
@@ -559,7 +658,9 @@ def gen_case(rng, k):
         return gen_twice_case(rng, k)
     if kind < 0.3:
         return gen_early_case(rng, k)
-    if kind < 0.5:
+    if kind < 0.45:
+        return gen_into_case(rng, k)
+    if kind < 0.6:
         return gen_query_case(rng, k)
     place, opener = rng.choice(WRITTEN)
     make, arg, reader, rt = rng.choice(READ)
@@ -620,7 +721,7 @@ def write_project(path, cases):
     (path / "src" / "main.dz").write_text(text, encoding="utf-8")
     starts = {}
     for n, line in enumerate(text.splitlines(), 1):
-        m = re.match(r"fn (?:case|writer)_(\d+)\(", line)
+        m = re.match(r"fn (?:case|writer|first|second)_(\d+)\(", line)
         if m and int(m.group(1)) not in starts:
             starts[int(m.group(1))] = n
         if line.startswith("on start()"):

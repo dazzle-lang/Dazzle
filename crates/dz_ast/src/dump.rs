@@ -463,6 +463,10 @@ impl<'a> Dumper<'a> {
                 self.nest(|d| {
                     d.at_most(&f.at_most);
                     d.expr(&f.iter);
+                    if let Some(all) = &f.into {
+                        d.line(format_args!("into"));
+                        d.nest(|d| d.expr(all));
+                    }
                     d.block(&f.body);
                 });
             }

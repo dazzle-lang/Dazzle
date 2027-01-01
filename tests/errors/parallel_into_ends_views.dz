@@ -1,0 +1,11 @@
+// expect: DZ0413
+// What the threads made is pushed onto the list, which may move it (spec §6.7, §22.3, D-0289).
+
+on start() {
+    let mut ids = List<i32>([1, 2, 3])
+    let first = &ids[0]
+    parallel for i in 0..100 into ids {
+        ids.push(i)
+    }
+    println!("{}", first)
+}

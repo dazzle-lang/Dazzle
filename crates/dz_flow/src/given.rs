@@ -178,7 +178,7 @@ impl<'a> Web<'a> {
                         self.inputs(body, *c).into_iter().for_each(&mut give);
                     }
                 }
-                StmtKind::For { parallel: true, subject, body: passes, .. } => {
+                StmtKind::For { parallel: true, subject, body: passes, one_of: None, .. } => {
                     if self.holds(body.ty(*subject)) {
                         give(*subject);
                     }

@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// Who runs the passes of a `parallel for`.
+pub(super) enum Threads {
+    /// Every worker, or no more than the local says.
+    AtMost(Option<LocalId>),
+    /// This thread, a range of them: the loop in a `parallel for … into` (D-0289).
+    OneOf(ExprId, ExprId),
+}
+
 impl<'g, 'a> Lower<'g, 'a> {
     /// `parallel for` (spec §22.3). The subject is evaluated here, once, and its passes
     /// counted; the body becomes a function of its own, `(context, lo, hi)`, that walks the
@@ -17,7 +25,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         body: BlockId,
         shape: hir::ForShape,
         label: Option<u32>,
-        at_most: Option<LocalId>,
+        threads: Threads,
     ) {
         let subject_ty = self.ty(subject).clone();
         let looked = match &subject_ty {
@@ -84,9 +92,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let rc = self.g.c_ty(&looked);
                 let r = self.temp_of(&looked, v).text();
                 held.push((r.clone(), rc));
-                let count = format!(
-                    "({r}.end > {r}.start || ({r}.inclusive && {r}.end == {r}.start) ? ({r}.inclusive ? dz_passes_inclusive((uint64_t){r}.end - (uint64_t){r}.start) : (size_t)((uint64_t){r}.end - (uint64_t){r}.start)) : 0)"
-                );
+                let count = range_passes(&r);
                 let item = Expr::raw(format!("({c})({r}.start + {k})"));
                 (Expr::raw(count), Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
             }
@@ -366,11 +372,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         def.push_str(&text);
         def.push_str("}\n\n");
         self.lift_text(&def);
-        let at_most = self.parallel_at_most(at_most);
-        self.push(Stmt::Expr(Expr::call(
-            "dz_parallel_range",
-            vec![count, Expr::raw(fname), Expr::raw(ctx), at_most],
-        )));
+        let (run, last) = match threads {
+            Threads::AtMost(n) => ("dz_parallel_range", vec![self.parallel_at_most(n)]),
+            Threads::OneOf(part, of) => ("dz_parallel_one", vec![self.expr(part), self.expr(of)]),
+        };
+        let args = [count, Expr::raw(fname), Expr::raw(ctx)].into_iter().chain(last).collect();
+        self.push(Stmt::Expr(Expr::call(run, args)));
     }
 
     /// `parallel { … }` (spec §22.3, D-0118). Every argument of every call is evaluated
@@ -590,4 +597,11 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         Some(format!("{{{job}_run, &{ctx}}}"))
     }
+}
+
+/// How many passes a loop over the range `r` has, a C name.
+pub(super) fn range_passes(r: &str) -> String {
+    format!(
+        "({r}.end > {r}.start || ({r}.inclusive && {r}.end == {r}.start) ? ({r}.inclusive ? dz_passes_inclusive((uint64_t){r}.end - (uint64_t){r}.start) : (size_t)((uint64_t){r}.end - (uint64_t){r}.start)) : 0)"
+    )
 }

@@ -1,14 +1,13 @@
 # The Dazzle Language Specification
 
-**Version:** 0.6 (released 2026-12-27), revision 564
+**Version:** 0.6 (released 2026-12-27), revision 565
 **Status:** Dazzle programs compile to C and run, on the desktop and, through Emscripten, in
 a browser. They own, move and drop their resources
 deterministically, have no undefined behaviour outside `unsafe`, data races included (§1.1,
 §22), and get their memory where the compiler places it (§14.6). The language has generics,
 traits, unions, macros, closures, reflection and threads, and calls C libraries, and C++ ones
 through C wrappers, which `dz` fetches and builds from source. A language server analyses a
-program as it is edited. Still to come: a `parallel for` whose passes add to one result and
-jobs with dependencies (§22), and some editor features (§17.4). The language is young and still changes. Open work is the backlog,
+program as it is edited. Still to come: some editor features (§17.4). The language is young and still changes. Open work is the backlog,
 `docs/tasks.md`; what was built, and why, is in `docs/log/`.
 **Releases:** 0.1 on 2026-11-04 (revision 117), 0.2 on 2026-11-17 (revision 143), 0.3 on
 2026-12-02 (revision 186), 0.4 on 2026-12-07 (revision 230), 0.4.1 on 2026-12-12

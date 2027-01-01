@@ -25,6 +25,16 @@ pub(super) struct ForStmt<'a> {
     pub shape: ForShape,
     pub label: Option<u32>,
     pub parallel: bool,
+    /// It walks one range of its passes, the others being walked by other threads: it is in a loop
+    /// of `parallel: true` whose passes are the ranges (spec §22.3, D-0289).
+    pub one_of: bool,
+}
+
+impl ForStmt<'_> {
+    /// Whether its passes run beside one another.
+    fn together(&self) -> bool {
+        self.parallel && !self.one_of
+    }
 }
 
 impl Lower<'_> {
@@ -172,8 +182,8 @@ impl Lower<'_> {
 
     /// One pass after another, `bind` making each one's bindings.
     fn passes(&mut self, f: &ForStmt<'_>, mut bind: impl FnMut(&mut Self, &ForStmt<'_>)) {
-        self.together(f.parallel, true, true);
-        let start = self.block.filter(|_| f.parallel);
+        self.together(f.together(), true, true);
+        let start = self.block.filter(|_| f.together());
         let start = start.map(|b| (b, self.out.blocks[b.index()].instrs.len()));
         let before = start.map(|at| (at, std::mem::take(&mut self.captures)));
         let (head, inside, after) = (self.new_block(), self.new_block(), self.new_block());
@@ -191,7 +201,7 @@ impl Lower<'_> {
             }
             self.captures_from(start, &of_the_passes);
         }
-        self.together(f.parallel, false, true);
+        self.together(f.together(), false, true);
     }
 
     /// A pass: its bindings are a scope inside the loop's, so a jump ends them as it does the
@@ -253,7 +263,7 @@ impl Lower<'_> {
             let n = self.bare(count.clone());
             self.call(Some(n), Callee::Loop("passes"), vec![of], Why::Loop);
             self.used(n);
-            self.together(true, true, true);
+            self.together(f.together(), true, true);
             self.open(None);
             let of = self.borrow(None, Ty::reference(false, walked.clone()), Path::of(it), false);
             let bounds = [self.literal(&count, None), self.literal(&count, None)];
@@ -263,7 +273,7 @@ impl Lower<'_> {
             self.holds(part);
             self.walk(f, part, walked);
             self.close();
-            self.together(true, false, true);
+            self.together(f.together(), false, true);
         } else {
             self.walk(f, it, walked);
         }

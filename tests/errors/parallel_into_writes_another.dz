@@ -1,0 +1,12 @@
+// expect: DZ0430
+// The passes add to `all` alone: `count` is still one place for every pass (spec §22.3, D-0289).
+
+on start() {
+    let mut all = List<i32>()
+    let mut count = 0
+    parallel for i in 0..10 into all {
+        all.push(i)
+        count += 1
+    }
+    println!("{} {}", all.len(), count)
+}

@@ -61,3 +61,33 @@ fn typed_handles_only_read(skin: &Rc<Skin>) -> i32 {
     }
     return a.steps + b.steps
 }
+
+// §22.3 (D-0289): what the passes gather `into`: any `Merge` type, in a generic function too.
+struct Strength {
+    pub total: i32
+    pub names: List<String>
+}
+
+impl Merge for Strength {
+    fn merge(&mut self, part: Strength) kills self.names@items sends part to self {
+        total += part.total
+        names.merge(part.names)
+    }
+}
+
+fn typed_gathered(puppets: &List<Puppet>) -> i32 {
+    let mut all = Strength{}
+    parallel for i, &p in puppets.indexed() into all {
+        all.total += p.steps
+        if p.steps > 3 {
+            all.names.push(format!("puppet {}", i))
+        }
+    }
+    return all.total + all.names.len() as i32
+}
+
+fn typed_gathered_in_any<T: Merge + Send>(all: &mut T, add: fn(t: &mut T, n: i32) kills t) kills all {
+    parallel(2) for i in 0..8 into all {
+        add(&mut all, i)
+    }
+}

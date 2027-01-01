@@ -1,0 +1,222 @@
+// `parallel for … into all` (spec §22.3, D-0289): each thread has an `all` of its own, and they are merged in the order of
+// the passes, so what a program prints does not depend on how many cores it has.
+
+struct Unit {
+    pub id:   i32
+    pub hp:   i32
+    pub name: String
+}
+
+struct Totals {
+    pub alive:  i32
+    pub lowest: i32 = i32::MAX
+    pub names:  List<String>
+}
+
+impl Merge for Totals {
+    fn merge(&mut self, part: Totals) kills self.names@items sends part to self {
+        alive += part.alive
+        lowest = lowest.min(part.lowest)
+        names.merge(part.names)
+    }
+}
+
+static MADE: Atomic<i32> = Atomic<i32>(0)
+
+static DROPPED: Atomic<i32> = Atomic<i32>(0)
+
+struct Counted {
+    pub held: List<i32>
+    pub live: bool = false
+
+    pub fn add(&mut self, n: i32) kills self.held@items {
+        if !live {
+            live = true
+            MADE.add(1)
+        }
+        held.push(n)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        if live {
+            DROPPED.add(1)
+        }
+    }
+}
+
+impl Merge for Counted {
+    fn merge(&mut self, part: Counted) kills self.held@items {
+        for &n in part.held {
+            self.add(n)
+        }
+    }
+}
+
+fn units(n: i32) -> List<Unit> {
+    let mut all = List<Unit>()
+    for i in 0..n {
+        all.push(Unit{ id: i, hp: i * 37 % 100, name: format!("a unit with a long name, {}", i) })
+    }
+    return all
+}
+
+/// Into what a caller lent, which keeps what it held, first.
+fn strong(us: &List<Unit>, least: i32, into_: &mut List<String>) kills into_@items {
+    parallel for &u in us into into_ {
+        if u.hp < least {
+            continue
+        }
+        into_.push(u.name.clone())
+    }
+}
+
+struct World {
+    pub units: List<Unit>
+    pub found: Totals
+    pub ids:   List<i32>
+
+    /// Into a field, while a pass changes its own element and reads another field.
+    pub fn step(&mut self, by: i32) kills self.found.names@items, self.ids@items lends self {
+        parallel for &mut u in units into found {
+            u.hp -= by
+            if u.hp > 0 {
+                found.alive += 1
+                found.lowest = found.lowest.min(u.hp)
+                found.names.push(format!("{} {}", u.id, u.hp))
+            }
+        }
+        parallel(2) for i, &u in units.indexed() into ids {
+            if u.id % 100 == 0 {
+                ids.push(i as i32)
+            }
+        }
+    }
+}
+
+fn is_the_plain_loops(us: &List<Unit>) -> bool {
+    let mut all = List<String>()
+    strong(us, 50, &mut all)
+    let mut plain = List<String>()
+    for &u in us {
+        if u.hp >= 50 {
+            plain.push(u.name.clone())
+        }
+    }
+    return all == plain
+}
+
+fn grouped(words: &[]&str) {
+    let mut by_length = HashMap<usize, List<String>>()
+    by_length.insert(3, List<String>([String::from("yes")]))
+    parallel for &w in words into by_length {
+        by_length.get_or_insert(w.byte_len, List<String>()).push(String::from(w))
+    }
+    for n in 0usize..9 {
+        if let &ws = by_length.get(&n) {
+            println!("{}: {}", n, ws)
+        }
+    }
+}
+
+fn collections(n: i32) {
+    let mut line = Deque<i32>()
+    parallel for i in 0..n into line {
+        line.push_back(i)
+    }
+    let mut text = String::from("text:")
+    parallel for i in 0..=9 into text {
+        text.push_str(" ")
+        text.push_str(format!("{}", i).as_str())
+    }
+    let mut seen = HashSet<i32>()
+    parallel for i in 0..n into seen {
+        seen.insert(i % 7)
+    }
+    let mut bits = BitSet()
+    parallel for i in 0usize..100 into bits {
+        bits.insert(i * 3)
+    }
+    let mut best = BinaryHeap<i32>()
+    parallel for i in 0..n into best {
+        best.push(i * 31 % n)
+    }
+    let mut ordered = true
+    let mut before = -1
+    loop {
+        let i = line.pop_front() or break
+        ordered = ordered && i == before + 1
+        before = i
+    }
+    println!("{} {} | {} | {} {} | {} {}", ordered, before, text, seen.len(), seen.contains(&6), bits.len(), bits.contains(297))
+    println!("{} {}", best.pop() or -1, best.pop() or -1)
+}
+
+on start() {
+    let us = units(500)
+    let mut all = Totals{}
+    parallel for &u in us into all {
+        all.alive += (u.hp > 0) as i32
+        all.lowest = all.lowest.min(u.hp + 1)
+        all.names.push(u.name.clone())
+    }
+    println!("{} {} {} {}", all.alive, all.lowest, all.names.len(), all.names[499])
+
+    let mut names = List<String>([String::from("before")])
+    strong(&us, 97, &mut names)
+    println!("{}", names)
+    println!("{}", is_the_plain_loops(&us))
+
+    // However the passes are cut.
+    let mut same = true
+    for cut in 1..12 {
+        let mut ids = List<i32>()
+        parallel(cut) for &u in us into ids {
+            ids.push(u.id)
+        }
+        for i, &id in ids.indexed() {
+            same = same && id == i as i32
+        }
+        same = same && ids.len() == us.len()
+    }
+    println!("{}", same)
+
+    // Of no passes nothing is made, and nothing is merged.
+    strong(&List<Unit>(), 0, &mut names)
+    println!("{}", names.len())
+
+    let mut w = World{ units: units(300), found: Totals{}, ids: List<i32>() }
+    w.step(90)
+    println!("{} {} {}", w.found.alive, w.found.lowest, w.found.names)
+    println!("{}", w.ids)
+
+    grouped(&["one", "two", "three", "four", "five", "six", "seven", "eight"])
+    collections(1000)
+
+    let mut counted = Counted{}
+    parallel for i in 0..64 into counted {
+        counted.add(i)
+    }
+    println!("{} {}", counted.held.len(), MADE.load() == DROPPED.load() + 1)
+
+    // Into what it goes over, which nothing is merged into before the last pass.
+    let mut twice = List<i32>([1, 2, 3])
+    parallel for &n in twice into twice {
+        twice.push(n * 2)
+    }
+    println!("{}", twice)
+
+    // One in another.
+    let mut sums = List<i64>()
+    parallel for i in 0..4 into sums {
+        let mut row = List<i64>()
+        parallel for j in 0..=i into row {
+            row.push((i * 10 + j) as i64)
+        }
+        for &n in row {
+            sums.push(n)
+        }
+    }
+    println!("{}", sums)
+}
