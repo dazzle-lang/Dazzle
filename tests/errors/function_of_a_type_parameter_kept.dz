@@ -1,0 +1,177 @@
+// A generic function knows nothing of its `T`, so a function value it got out of one may be any that `T` was given, and what
+// that one captured has to be there still (spec §6.7, §7.8, T-1631): given by the trait's method, kept in a list of them,
+// one `T` deep or two, got as a function value, in a view struct, as an optional or in the trait's own type, and over a slice
+// of what the value of `T` owns.
+//
+// Two to most of them, since a `T` may have a `drop` too, which would read what is gone.
+//
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+fn two() -> i32 {
+    return 2
+}
+
+fn numbers() -> List<i32> {
+    return List<i32>([1, 2, 3])
+}
+
+fn gone<view T>(_t: T) {}
+
+view struct Given {
+    pub f: view fn() -> i32
+}
+
+trait Has {
+    fn has(&self) -> (view fn() -> i32) in self@*
+}
+
+impl Has for Given {
+    fn has(&self) -> (view fn() -> i32) in self@* {
+        return f
+    }
+}
+
+trait Keeps {
+    view type Out: Has
+
+    fn new() -> Self
+    fn give(&mut self, f: view fn() -> i32) sends f to self
+    fn pick(&self) -> (view fn() -> i32) in self@*
+    fn given(&self) -> Given in self@*
+    fn maybe(&self) -> (view fn() -> i32)? in self@*
+    fn out(&self) -> Out in self@*
+    fn items(&self) -> &[]i32 in self@*
+}
+
+/// It owns memory beside what it was given.
+view struct Owner {
+    xs: List<i32>
+    fs: List<view fn() -> i32>
+}
+
+impl Keeps for Owner {
+    type Out = Given
+
+    fn new() -> Owner {
+        let mut fs = List<view fn() -> i32>()
+        fs.push(two)
+        return Owner{ xs: numbers(), fs: fs }
+    }
+
+    fn give(&mut self, f: view fn() -> i32) sends f to self {
+        fs[0] = f
+    }
+
+    fn pick(&self) -> (view fn() -> i32) in self@* {
+        return fs[0]
+    }
+
+    fn given(&self) -> Given in self@* {
+        return Given{ f: fs[0] }
+    }
+
+    fn maybe(&self) -> (view fn() -> i32)? in self@* {
+        return fs[0]
+    }
+
+    fn out(&self) -> Given in self@* {
+        return Given{ f: fs[0] }
+    }
+
+    fn items(&self) -> &[]i32 in self@* {
+        return &[]
+    }
+}
+
+view struct Beside<view T: Keeps> {
+    pub of: T
+    pub f:  view fn() -> i32
+
+    pub fn within(&self) -> (view fn() -> i32) in self@* {
+        return of.pick()
+    }
+}
+
+fn picked<view T: Keeps>(_t: &T) -> i32 {
+    let mut own_ = numbers()
+    let mut k = T::new()
+    let xs = own_[..]
+    k.give(fn() { return xs[0] })
+    let f = k.pick()
+    own_ = numbers()
+    return f()
+}
+
+fn in_a_struct<view T: Keeps>(_t: &T) -> i32 {
+    let mut g = Given{ f: two }
+    {
+        let n = 3
+        let mut k = T::new()
+        k.give(fn() { return n })
+        g = k.given()
+    }
+    return g.f()
+}
+
+fn in_an_optional<view T: Keeps>(_t: &T) -> i32 {
+    let own_ = numbers()
+    let mut k = T::new()
+    k.give(fn() { return own_[0] })
+    let f = k.maybe() or two
+    gone(own_)
+    return f()
+}
+
+fn in_its_own_type<view T: Keeps>(_t: &T) -> i32 {
+    let own_ = numbers()
+    let mut k = T::new()
+    k.give(fn() { return own_[0] })
+    let o = k.out()
+    gone(own_)
+    return o.has()()
+}
+
+fn in_a_list<view T: Keeps>(_t: &T) -> i32 {
+    let own_ = numbers()
+    let mut ks = List<T>()
+    ks.push(T::new())
+    ks[0].give(fn() { return own_[0] })
+    let f = ks[0].pick()
+    gone(own_)
+    return f()
+}
+
+fn in_one_beside<view T: Keeps>(_t: &T) -> i32 {
+    let own_ = numbers()
+    let mut b = Beside<T>{ of: T::new(), f: two }
+    b.of.give(fn() { return own_[0] })
+    let f = b.within()
+    gone(own_)
+    return f()
+}
+
+fn two_deep<view T: Keeps>(_t: &T) -> i32 {
+    let own_ = numbers()
+    let mut b = Beside<T>{ of: T::new(), f: two }
+    b.of.give(fn() { return own_[0] })
+    let bs = List<Beside<T>>([b])
+    let f = bs[0].within()
+    gone(own_)
+    return f()
+}
+
+fn of_what_it_owns<view T: Keeps>(_t: &T) -> i32 {
+    let k = T::new()
+    let xs = k.items()
+    let f = fn() -> i32 { return xs.len() as i32 }
+    let b = Given{ f: f }
+    gone(k)
+    return b.f()
+}
+
+on start() {
+    let o = Owner::new()
+    println!("{} {} {}", picked(&o), in_a_struct(&o), in_an_optional(&o))
+    println!("{} {} {}", in_its_own_type(&o), in_a_list(&o), in_one_beside(&o))
+    println!("{} {}", two_deep(&o), of_what_it_owns(&o))
+}

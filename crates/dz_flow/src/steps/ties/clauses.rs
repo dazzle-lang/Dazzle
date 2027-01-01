@@ -1229,7 +1229,9 @@ impl Walk<'_> {
                 let is_that = is_one
                     && (is_closed || is_fn || !self.types.nests(&seen))
                     && !self.places.is_a_class(v.at);
-                if (holds_any || is_that) && !is_beside {
+                // One in a value of a type parameter's captured what that value has views of.
+                let is_in_it = is_fn && matches!(s.ty, Ty::Param(_) | Ty::Assoc(_));
+                if (holds_any || is_that || is_in_it) && !is_beside {
                     done.find(*v, out);
                     is_there = true;
                 }
@@ -1252,7 +1254,8 @@ impl Walk<'_> {
     }
 
     /// Whether every function value that is at `p` is in a slot of it: it has none, or it is a view
-    /// struct whose fields are all known, and no base that something derives from.
+    /// struct whose fields are all known, or of a type parameter, and no base that something derives
+    /// from.
     fn shows_its_closures(&self, p: Place, want: &Ty) -> bool {
         let (t, memory) = (self.places.ty(p), self.places.memory(p));
         if !self.types.holds(&(t.clone(), memory), &(want.clone(), false)) {
@@ -1263,7 +1266,7 @@ impl Walk<'_> {
         table.is_view_struct(sym)
             && table.struct_sig(sym).is_some_and(|s| !s.polymorphic)
             && (self.types.slots(&t, memory).iter())
-                .all(|s| !s.rest && s.ty != Ty::Error && !super::slots::is_open(&s.ty))
+                .all(|s| !s.rest && !matches!(s.ty, Ty::Error | Ty::SelfTy | Ty::Each(_)))
     }
 
     /// Whether what is at `written` is in no `V` that the body was given, where a view in one is wanted:

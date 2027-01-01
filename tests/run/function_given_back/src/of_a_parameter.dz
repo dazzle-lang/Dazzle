@@ -1,0 +1,113 @@
+// A function value got out of a value of a type parameter, which may be anything: a view struct, one that owns memory and
+// has a `drop`, one that has a type parameter of its own, a held `Mutex`, an `Rc` (spec §6.7, §7.8, T-1631). It is called
+// while what it captured is there; `tests/errors/function_of_a_type_parameter_kept.dz` has the ones called after.
+
+trait Keeps {
+    fn chosen(&self) -> (view fn(i32) -> bool) in self@*
+    fn rule(&self) -> Rule in self@*
+}
+
+fn is_odd(x: i32) -> bool {
+    return x % 2 != 0
+}
+
+impl Keeps for Rule {
+    fn chosen(&self) -> (view fn(i32) -> bool) in self@* {
+        return self.test
+    }
+
+    fn rule(&self) -> Rule in self@* {
+        return self.again()
+    }
+}
+
+view struct Many {
+    pub tests: List<view fn(i32) -> bool>
+}
+
+impl Keeps for Many {
+    fn chosen(&self) -> (view fn(i32) -> bool) in self@* {
+        return tests[0]
+    }
+
+    fn rule(&self) -> Rule in self@* {
+        return Rule{ least: tests.len() as i32, test: tests[tests.len() - 1] }
+    }
+}
+
+impl Drop for Many {
+    fn drop(&mut self) {
+        println!("{} let go", tests.len())
+    }
+}
+
+view struct Beside<view T: Keeps> {
+    pub of:    T
+    pub other: view fn(i32) -> bool
+
+    pub fn both(&self, x: i32) -> bool {
+        return of.chosen()(x) && other(x)
+    }
+}
+
+impl<view T: Keeps> Keeps for Beside<T> {
+    fn chosen(&self) -> (view fn(i32) -> bool) in self@* {
+        return other
+    }
+
+    fn rule(&self) -> Rule in self@* {
+        return of.rule()
+    }
+}
+
+struct Settings {
+    pub test: fn(i32) -> bool
+    pub most: i32
+}
+
+impl Keeps for MutexGuard<Settings> {
+    fn chosen(&self) -> (view fn(i32) -> bool) in self@* {
+        return self.get().test
+    }
+
+    fn rule(&self) -> Rule in self@* {
+        return Rule{ least: self.get().most, test: self.get().test }
+    }
+}
+
+impl Keeps for Rc<Settings> {
+    fn chosen(&self) -> (view fn(i32) -> bool) in self@* {
+        return if let &s = self {
+            s.test
+        } else {
+            is_odd
+        }
+    }
+
+    fn rule(&self) -> Rule in self@* {
+        return Rule{ least: 0, test: self.chosen() }
+    }
+}
+
+// Beside a `T` goes a closure of this function, over a list of its own.
+fn asked<view T: Keeps>(t: T, x: i32) -> i32 {
+    let marks = List<i32>([x, x + 1, x + 2])
+    let b = Beside<T>{ of: t, other: fn(y) { return y == marks[0] || y == marks[2] } }
+    let (other, test) = (b.chosen(), b.of.chosen())
+    let rule = b.rule()
+    let mut n = 0
+    for &m in marks {
+        n = n * 10 + other(m) as i32 + test(m) as i32 * 2 + rule.test(m) as i32 * 3
+    }
+    return n * 10 + b.both(x) as i32
+}
+
+fn of_parameters() {
+    let least = 3
+    println!("{}", asked(Rule{ least: 1, test: fn(x) { return x > least } }, 2))
+    println!("{}", asked(Many{ tests: List<view fn(i32) -> bool>([fn(x) { return x == least }, is_odd]) }, 2))
+    println!("{}", asked(Beside<Rule>{ of: Rule{ least: 1, test: is_odd }, other: fn(x) { return x < least } }, 2))
+    let shared = Mutex<Settings>(Settings{ test: is_odd, most: 9 })
+    println!("{}", asked(shared.lock(), 5))
+    println!("{}", asked(Rc<Settings>(Settings{ test: is_odd, most: 9 }), 4))
+}

@@ -394,7 +394,11 @@ impl Walk<'_> {
                 return self.places.root(Root::Caller(s), &seen, memory);
             };
             let root = self.places.above(at)[0];
-            if self.places.ty(root) == seen && self.places.memory(root) == memory {
+            let of = self.places.ty(root);
+            // What functions captured is one place, of whatever types they are: one that captured
+            // others would have a place for each order of them (T-1631).
+            let is_one = of == seen || matches!((&of, &seen), (Ty::Fn { .. }, Ty::Fn { .. }));
+            if is_one && self.places.memory(root) == memory {
                 return root;
             }
             at = up;

@@ -1,6 +1,6 @@
 """fuzz_closures.py: what a call of a closure does to what is in use around it (T-1365, T-1366).
 
-A closure's type says only what it kills, and a call of one says nothing of what the closure captured. Five
+A closure's type says only what it kills, and a call of one says nothing of what the closure captured. Six
 families of program are made of the ways that could matter:
 
 - `rc`: a closure replaces an `Rc` while a block uses its value, by each way to replace one, each way to
@@ -13,13 +13,16 @@ families of program are made of the ways that could matter:
   function, that frees it through another handle and reads on.
 - `leaves`: a function gives away a closure it made, by each way out of it and with each thing it may have captured (T-1633).
   Refused, unless it captured nothing, was given, or is called where it was made.
+- `chain`: `map`, `filter` and `indexed` after one another in a generic function, each with a closure, and a function kept beside
+  a value of a type parameter (T-1631). A `bad` one is refused, and a `good` one accepted.
 - `kill`: a closure ends what is in use around its call, a payload, an element or a `Box`'s value. Refused, or
   right.
 
-    DZ=target/debug/dz python tools/fuzz_closures.py [--only rc] [--batch 40] [--jobs 4] [--no-run] [--work DIR]
+    DZ=target/debug/dz python tools/fuzz_closures.py [--only rc] [--batch 40] [--jobs 4] [--no-run] [--work DIR] [--list FILE]
 
 Accepted programs are run, many to a program, with clang's AddressSanitizer; one that fails is run again
-alone. Prints each that is wrong, and exits 1 if there is any."""
+alone. Prints each that is wrong, and exits 1 if there is any.
+`--list` writes what was said of each, which two compilers can be compared by."""
 
 import argparse
 import collections
@@ -512,6 +515,9 @@ fn any<view T>(t: T) -> T in t {
     return t
 }
 
+fn gone<view T>(_t: T) {
+}
+
 /// Writes over what the functions that ended had of the stack.
 fn deep(n: i32) -> i32 {
     let mut xs = [n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n]
@@ -644,7 +650,130 @@ def leaves_cases():
                    text + fn("@", f"let s_ = @S{{ n: 3 }}\nlet r_ = {call}\ndeep(20)\nprintln!(\"{{}}\", r_())"), None if bad else "3\n", True)
 
 
-FAMILIES = {"rc": rc_cases, "view": view_cases, "kill": kill_cases, "given": given_cases, "leaves": leaves_cases}
+# One step of a chain. `{c}` is a number that its function reads, and not the item.
+STEPS = {
+    "map": ".map(fn(_x) {{ return {c} + 0 }})",
+    "filter": ".filter(fn(_x) {{ return {c} >= 0 }})",
+    "indexed": ".indexed()",
+}
+# What a generic function is given to go over, and the chain's first step on it.
+OVER = {
+    "iter": ("<view I: Iterate + Clone>", "it: I, keep: view fn(I::Item) -> bool", "Filter<I>(it.clone(), keep)",
+             "xs_.iter(), fn(_x) { return true }"),
+    "list": ("<T>", "it: &List<T>, keep: view fn(&T) -> bool", "it.filter(keep)", "&xs_, fn(_x) { return true }"),
+    "ints": ("", "it: &List<i32>, keep: view fn(&i32) -> bool", "it.filter(keep)", "&xs_, fn(_x) { return true }"),
+}
+# A view struct that keeps a function beside a value of a type parameter, which may have one too.
+KEEPS = """trait P@ {
+    fn set(&mut self, f: view fn() -> i32) sends f to self
+    fn pick(&self) -> (view fn() -> i32) in self%*
+}
+
+view struct K@ {
+    pub f: view fn() -> i32
+}
+
+impl P@ for K@ {
+    fn set(&mut self, f: view fn() -> i32) sends f to self {
+        self.f = f
+    }
+
+    fn pick(&self) -> (view fn() -> i32) in self%* {
+        return self.f
+    }
+}
+
+view struct W@<view T: P@> {
+    pub t: T
+    pub f: view fn() -> i32
+
+    pub fn beside(&self) -> (view fn() -> i32) in self%* {
+        return self.f
+    }
+
+    pub fn within(&self) -> (view fn() -> i32) in self%* {
+        return self.t.pick()
+    }
+
+    pub fn either(&self, a: bool) -> (view fn() -> i32) in self%* {
+        return if a {
+            self.t.pick()
+        } else {
+            self.f
+        }
+    }
+}
+
+"""
+# Where the function goes, and how it is got out: in the field, or in the value of a type parameter.
+KINDS = {
+    "beside": ("t.clone()", "{f}", "w_.beside()"),
+    "within": ("k_", "g", "w_.within()"),
+    "either": ("k_", "g", "w_.either(true)"),
+}
+
+
+def chain_cases():
+    """Chains of steps in a generic function (T-1631), each with a function that captured something, and a view struct
+    that keeps a function beside a value of a type parameter."""
+    used = "let mut n_ = 0\nfor {e} in {c} {{\nn_ += {o}\n}}\nreturn n_"
+    for (over, (generics, params, first, args)), depth in itertools.product(OVER.items(), (1, 2, 3)):
+        for steps in itertools.product(STEPS, repeat=depth):
+            # The items are the container's own until a step makes others.
+            own = over != "iter" and steps[-1] != "map" and not {"map", "indexed"} & set(steps[:-1])
+            e = ("_i, " if steps[-1] == "indexed" else "") + ("&_e" if own else "_e")
+
+            def say(c):
+                return first + "".join(STEPS[s].format(c=c) for s in steps)
+            # A step made with no name is a copy, which the check has end with the statement (T-1634).
+            kept = "good_kept" if over != "iter" else "unsaid_kept"
+            ends = {
+                "good_plain": used.format(e=e, c=say("1"), o="1"),
+                "good_own": "let own_ = three()\n" + used.format(e=e, c=say("own_[0]"), o="own_[1]"),
+                kept: f"let own_ = three()\nlet c_ = {say('own_[0]')}\n" + used.format(e=e, c="c_", o="own_[1]"),
+            }
+            if any(s != "indexed" for s in steps):
+                ends["bad_cleared"] = ("let mut own_ = three()\nlet s_ = own_[..]\n"
+                                       + used.format(e=e, c=say("s_[0]"), o="1\nown_ = three()"))
+                ends["bad_outlived"] = (f"let out_ = three()\nlet mut c_ = {say('out_[0]')}\n{{\nlet own_ = three()\n"
+                                        f"c_ = {say('own_[0]')}\n}}\n" + used.format(e=e, c="c_", o="1"))
+            # One step alone captured what ends, and what is called in the loop may be any step's.
+            fns = [i for i, s in enumerate(steps) if s != "indexed"]
+            for i in fns if depth < 3 or over == "iter" else []:
+                one = first + "".join(STEPS[s].format(c="s_[0]" if j == i else "1") for j, s in enumerate(steps))
+                owned = "let mut own_ = three()\nlet s_ = own_[..]\n"
+                ends[f"bad_one{i}"] = owned + used.format(e=e, c=one, o="1\nown_.push(1)")
+                ends[f"bad_taken{i}"] = owned + f"let c_ = {one}\ngone(own_)\n" + used.format(e=e, c="c_", o="1")
+                ends[f"bad_through{i}"] = owned + f"let c_ = any({one})\nown_ = three()\n" + used.format(e=e, c="c_", o="1")
+                # Over an `I` of the body's own, what a step captured by value is thought to be put in it (T-1635).
+                other = "good_other" if over != "iter" else "unsaid_other"
+                ends[f"{other}{i}"] = owned + "let mut more_ = three()\n" + used.format(e=e, c=one, o="1\nmore_.push(1)")
+            if over == "iter":
+                mine = "Filter<I>(it.clone(), fn(_x) { return s_[0] > 0 })" + "".join(STEPS[s].format(c="1") for s in steps)
+                ends["bad_first"] = "let mut own_ = three()\nlet s_ = own_[..]\n" + used.format(e=e, c=mine, o="1\nown_.push(1)")
+            main = fn("@", f"let xs_ = three()\nprintln!(\"{{}}\", @g({args}))")
+            for end, body in ends.items():
+                head = f"fn @g{generics}({params}) -> i32 {{\n{body}\n}}\n\n"
+                want = None if end.startswith("bad") else "3\n"
+                yield f"chain_{end}_{over}_{'_'.join(steps)}", head + main, want, True
+    for (kind, (t, g, got)), end in itertools.product(KINDS.items(), ("good_used", "bad_cleared", "bad_outlived")):
+        f = "fn() { return s_[0] }" if end == "bad_cleared" else "fn() { return own_[0] }"
+        made = f"let mut k_ = t.clone()\nk_.set({f})\n" if t == "k_" else ""
+        made += f"let w_ = W@<T>{{ t: {t}, f: {g.format(f=f)} }}"
+        body = {
+            "good_used": f"let own_ = three()\n{made}\nlet q_ = {got}\nreturn q_()",
+            "bad_cleared": f"let mut own_ = three()\nlet s_ = own_[..]\n{made}\nlet q_ = {got}\nown_ = three()\nreturn q_()",
+            "bad_outlived": f"let mut q_ = g\n{{\nlet own_ = three()\n{made}\nq_ = {got}\n}}\nreturn q_()",
+        }[end]
+        head = f"fn @g<view T: P@ + Clone>(t: T, g: view fn() -> i32) -> i32 {{\n{body}\n}}\n\n"
+        main = fn("@", "println!(\"{}\", @g(K@{ f: fn() { return 1 } }, fn() { return 2 }))")
+        # What is put in a copy of `t` may be reached by `t`, as the check has it.
+        name = "unsaid_used" if end == "good_used" and kind != "beside" else end
+        yield f"chain_{name}_{kind}", KEEPS + head + main, "3\n" if end == "good_used" else None, True
+
+
+FAMILIES = {"rc": rc_cases, "view": view_cases, "kill": kill_cases, "given": given_cases, "leaves": leaves_cases,
+            "chain": chain_cases}
 
 
 def whole(cases):
@@ -679,6 +808,7 @@ def main():
     a.add_argument("--jobs", type=int, default=4)
     a.add_argument("--no-run", action="store_true", help="only check")
     a.add_argument("--work", type=os.path.abspath, default="target/fuzz_closures")
+    a.add_argument("--list", help="a file for what is said of each, to compare two compilers")
     o = a.parse_args()
     dz = os.path.abspath(os.environ.get("DZ", "target/debug/dz" + (".exe" if os.name == "nt" else "")))
     work = Path(o.work).resolve()
@@ -760,13 +890,16 @@ def main():
     ownership = {"DZ0410", "DZ0413", "DZ0414", "DZ0415", "DZ0416", "DZ0420", "DZ0421", "DZ0422", "DZ0436", "DZ0438",
                  "DZ0568", "DZ0573", "DZ0584"}
     counts = collections.defaultdict(collections.Counter)
+    if o.list:
+        said = sorted(f"{name} {' '.join(codes) or 'accepted'}\n" for (name, *_), codes in results)
+        Path(o.list).write_text("".join(said), encoding="utf-8")
     for (name, _, _, may), codes in results:
-        kind = "_".join(name.split("_")[:2]) if name.startswith(("view", "given")) else name.split("_")[0]
+        kind = "_".join(name.split("_")[:2]) if name.startswith(("view", "given", "chain")) else name.split("_")[0]
         counts[kind]["+".join(codes) or "accepted"] += 1
         # What lets a closure of a pass go is told beside what the pass does to what it is given.
         if set(codes) - ownership and not (name.startswith("leaves_bad") and "DZ0413" in codes):
             print("NOT A TEST", name, codes)
-        elif codes and (not may or name.startswith(("view_good", "given_good"))):
+        elif codes and (not may or name.startswith(("view_good", "given_good", "chain_good"))):
             print("REFUSED", name, codes)
     bad = {name for name, _ in wrong}
     for (name, *_), codes in results:

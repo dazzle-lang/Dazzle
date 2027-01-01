@@ -149,8 +149,14 @@ names. There are no hidden paths into a caller's memory:
   given, or a plain function. The check is told so by a name of its own for each such closure, `NameKind::Captures`, that the function value
   views beside what it captured, and that ends on each way out of the function, or as the passes of a `parallel for` do (T-1633). Without
   it only what was captured was asked about, and `self` outlives the call. So `in xs@*` says of a `view fn` in a result only which of those that are in `xs`
-  it may be, and not that it may be a new one of what is in `xs` (T-1385, `Walk::shows_its_closures`). Where a type does not
-  show each that is in it, a parameter's, a trait's, a base's, it may still be of anything there.
+  it may be, and not that it may be a new one of what is in `xs` (T-1385, `Walk::shows_its_closures`). In a value of a type parameter
+  it may be each that value has views of, and that is counted there (T-1631): whatever `T` is, what it holds came in by a call
+  that was given it, and a closure its own methods made has not left them. So the closures of a view struct are those its fields show and those in its `T`s, and
+  one kept beside a `T` is not one of the struct's. This rests on T-1633, and was false before it. Where a type does not
+  show each that is in it, a trait's or a base's, it may still be of anything there.
+- **What the functions a caller gave captured is one place, whatever their types** (T-1631, `Walk::caller`). One that captured others would have
+  a place for each order of types on the way down, and a chain has as many as its steps allow. Taken as one, a view of any of them is a view of all:
+  a body can end none of them, and what it puts in one it is thought to put in each, so what this loses is only which function of the caller's it was.
 - **A function value is any that fits its type** (T-1368), a parameter's too. Its caller counts what the one it
   gives writes, against its own views; that this body gives it a view of an `Rc`'s value only this body knows.
 - **A slice leads to its elements** (T-1368). Its place is its list's memory, `xs@items`, and an element is `xs[*]`, not under it,

@@ -905,3 +905,28 @@ fn a_chain_in_a_generic_function_is_checked_soon() {
         assert!(start.elapsed() < Duration::from_secs(20), "{:?}", start.elapsed());
     });
 }
+
+/// Three steps took minutes, and were refused at the end: what a function had captured was told apart for
+/// each order of the types on the way to it, and one kept beside an `I` was taken to be of the struct that
+/// keeps both (T-1631). Five take less than two seconds.
+#[test]
+fn a_long_chain_in_a_generic_function_is_accepted() {
+    on_a_large_stack(|| {
+        let start = Instant::now();
+        let a = analyse_source(
+            "long_chain",
+            "fn long<view I: Iterate + Clone>(it: I, keep: view fn(I::Item) -> bool) -> i32 {
+                let mut n = 0
+                let of = Filter<I>(it, keep)
+                for x in of.map(fn(_x) { return 1 }).filter(fn(x) { return x > 0 }).map(fn(x) { return x + 1 })\
+                    .filter(fn(x) { return x > 1 }) {
+                    n += x
+                }
+                return n
+            }
+            on start() {}",
+        );
+        assert!(!a.diags.has_errors());
+        assert!(start.elapsed() < Duration::from_secs(20), "{:?}", start.elapsed());
+    });
+}

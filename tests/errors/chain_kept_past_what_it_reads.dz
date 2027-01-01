@@ -1,9 +1,10 @@
 // A chain of `map`, `filter` and `indexed` is a view of the container and of every closure in it, however
 // deep, so none is used once what it reads is gone (spec §6.7, §10.4, T-1385). The result of a call has no closure that it
 // was not given, and has each that it was: one got back out of a view struct, of a type parameter's value, of an
-// optional or a tuple, of a base, and one that another closure captured.
+// optional or a tuple, of a base, and one that another closure captured. In a generic function too, where one is kept
+// beside a value of a type parameter, or in it (T-1631).
 //
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
 
 view struct Rule {
     pub test: view fn(i32) -> bool
@@ -165,7 +166,73 @@ fn stepped_on() {
     }
 }
 
+fn over_any<view I: Iterate + Clone>(it: I, keep: view fn(I::Item) -> bool) {
+    let all = Filter<I>(it, keep)
+    let one = all.map(fn(_x) { return 1 })
+    let mut kept = one.filter(fn(x) { return x > 0 })
+    {
+        let floor = 2
+        kept = one.filter(fn(x) { return x > floor })
+    }
+    for x in kept {
+        println!("{}", x)
+    }
+}
+
+trait Ruled {
+    fn given(&self) -> Given in self@*
+    fn give(&mut self, f: view fn(i32) -> bool) sends f to self
+}
+
+impl Ruled for Given {
+    fn given(&self) -> Given in self@* {
+        return Given(test)
+    }
+
+    fn give(&mut self, f: view fn(i32) -> bool) sends f to self {
+        test = f
+    }
+}
+
+view struct Beside<view T: Ruled> {
+    pub of:   T
+    pub test: view fn(i32) -> bool
+
+    pub fn its_own(&self) -> Given in self@* {
+        return Given(test)
+    }
+
+    pub fn of_the_other(&self) -> Given in self@* {
+        return of.given()
+    }
+}
+
+fn kept_beside<view T: Ruled>(t: T) {
+    let mut given = Given(fn(x) { return x > 0 })
+    let mut both = Beside<T>{ of: t, test: fn(x) { return x > 0 } }
+    {
+        let floor = 2
+        both.test = fn(x) { return x > floor }
+        given = both.its_own()
+    }
+    println!("{}", given.test(3))
+}
+
+fn kept_within<view T: Ruled + Clone>(t: T) {
+    let mut given = Given(fn(x) { return x > 0 })
+    let mut both = Beside<T>{ of: t.clone(), test: fn(x) { return x > 0 } }
+    {
+        let floor = 2
+        both.of.give(fn(x) { return x > floor })
+        given = both.of_the_other()
+    }
+    println!("{}", given.test(3))
+}
+
 on start() {
+    over_any(list().iter(), fn(x) { return x > 0 })
+    kept_beside(Given(fn(x) { return x > 0 }))
+    kept_within(Given(fn(x) { return x > 0 }))
     first_step()
     last_step()
     list_changed()

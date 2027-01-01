@@ -388,8 +388,9 @@ a C typedef of a number's limits (T-1185)
 | `tests/errors/rc_value_given_to_a_function_value.dz`, `slice_beside_what_its_elements_lose.dz`, `tests/run/rc_value_given_to_a_closure` | `dz_driver/tests/errors.rs`, `dz/tests/run.rs` | what an `Rc` holds given to a closure or a function that frees it through another handle, and to those that do not (§14.5, T-1368) |
 | `tests/errors/view_of_a_static_sent.dz`, `view_of_a_static_sent_by_a_value.dz`, `default_views_a_static.dz` | `dz_driver/tests/errors.rs` | a view of what a static owns kept in what was lent, by a function, a method, a trait's, a closure and a constructor, and `sends` with a static (§6.7, T-1366) |
 | `tests/run/closure_and_outer_locals`, `tests/errors/closure_and_outer_locals.dz` | `dz/tests/run.rs`, `dz_driver/tests/errors.rs` | a closure's locals and the function's with the same numbers: literals, saved references, writes refused (T-1367) |
-| `tests/run/function_given_back`, `tests/errors/closure_outlives_its_function.dz` | `dz/tests/run.rs`, `dz_driver/tests/errors.rs` | a function value given back, kept and put in a list by who was given it, and closures called where they were made (§7.8, T-1633); and each way a closure that captured something may leave its function, refused |
-| `tests/run/chained_adaptors`, `tests/errors/chain_kept_past_what_it_reads.dz` | `dz/tests/run.rs`, `dz_driver` | `map`, `filter` and `indexed` by methods, in every order and up to five deep, over every collection (§10.4, T-1385), and that a chain kept past what it reads is refused |
+| `tests/run/function_given_back`, `tests/errors/closure_outlives_its_function.dz` | `dz/tests/run.rs`, `dz_driver/tests/errors.rs` | a function value given back, kept and put in a list by who was given it, and closures called where they were made (§7.8, T-1633), and function values got out of a value of a type parameter: a view struct, one with a `drop`, one with a parameter of its own, a held `Mutex`, an `Rc` (T-1631); and each way a closure that captured something may leave its function, refused |
+| `tests/errors/function_of_a_type_parameter_kept.dz` | `dz_driver/tests/errors.rs` | a function value got out of a `T`, called after what it captured is gone: each way to get it, and each place the `T` may be in (§6.7, T-1631) |
+| `tests/run/chained_adaptors`, `tests/errors/chain_kept_past_what_it_reads.dz` | `dz/tests/run.rs`, `dz_driver` | `map`, `filter` and `indexed` by methods, in every order and up to five deep, over every collection (§10.4, T-1385), in a generic function too (T-1631), and that a chain kept past what it reads is refused |
 | `tests/run/slices_put_in_order` | `dz/tests/run.rs` | A slice's `sort`, `sort_by`, `swap`, `reverse`, `contains` and `index_of` (§14.4, T-1618): parts of lists of nine lengths, arrays, a field, elements that own memory, and `iter`, `map`, `filter` and `indexed`; `tests/errors/slice_put_in_order_under_a_view.dz` and `slice_chain_kept_past_its_list.dz` hold what is refused |
 | `tests/run/closures_given_to_threads` | `dz/tests/run.rs` | Closures that may run on another thread: in a call, a local, a field, a pass, through `lends` (§22.7, T-1162); the refusals are in `tests/errors/closure_given_to_a_thread.dz` |
 | `tests/run/guards_read_at_once` | `dz/tests/run.rs` | A `MutexGuard` of a `Share` value read by several threads (§22.2, §22.10, T-1161); the refusals are in `tests/errors/mutex_guard_crosses.dz` |
@@ -554,9 +555,9 @@ python3 tools/fuzz_std_views.py target/release/dz --sample 200 --seed 7   # ever
 
 ## Fuzzing the threads checks
 
-**`tools/fuzz_closures.py`** (T-1365, T-1366, T-1368, T-1633) runs closures in twenty ways, called by name, handed on, kept in a view struct, given to
+**`tools/fuzz_closures.py`** (T-1365, T-1366, T-1368, T-1631, T-1633) runs closures in twenty ways, called by name, handed on, kept in a view struct, given to
 `retain`, `sort_by` or an iterator's adaptor, run by a `drop`, and has each do what a signature does not say: let an `Rc` go
-that is in use, keep a view, or free what is being read or what it was given. Its `leaves` programs give a closure away, by every way out of the function that made it. What is accepted is run under AddressSanitizer:
+that is in use, keep a view, or free what is being read or what it was given. Its `leaves` programs give a closure away, by every way out of the function that made it, and its `chain` ones keep `map`, `filter` and `indexed` with closures of their own, up to three in a row, in a generic function. What is accepted is run under AddressSanitizer:
 
 ```
 python3 tools/fuzz_closures.py                # all of it, some ten minutes

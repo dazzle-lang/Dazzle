@@ -34,6 +34,15 @@ fn long_ones<view C: Iterable>(xs: &C, keep: view fn(C::Iter::Item) -> bool) -> 
     return n
 }
 
+/// Of an iterator it knows nothing of, with a function it was given first and its own after it (T-1631).
+fn summed<view I: Iterate + Clone>(it: I, keep: view fn(I::Item) -> bool, by: i32) -> i32 {
+    let mut sum = 0
+    for i, x in Filter<I>(it, keep).map(fn(_x) { return by }).filter(fn(x) { return x > 0 }).map(fn(x) { return x * 2 }).indexed() {
+        sum += x + i as i32
+    }
+    return sum
+}
+
 fn living(xs: &List<Unit>) -> Filter<SliceIter<Unit>> in xs@* {
     return xs.filter(fn(u) { return u.hp > 0 })
 }
@@ -89,6 +98,8 @@ on start() {
         println!("made: {}", name)
     }
     println!("of any: {} {}", long_ones(&us, fn(u) { return u.hp > 50 }), long_ones(&alive, fn(u) { return u.hp < 30 }))
+
+    println!("in a generic function: {} {}", summed(us.iter(), fn(u) { return u.hp > 20 }, 10), summed(alive, fn(u) { return u.hp < 30 }, 1))
 
     // The iterators a container hands out have them too.
     let mut ages = HashMap<String, i32>()

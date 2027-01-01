@@ -1960,6 +1960,14 @@ CI's mutation fuzzer would have found it, at whichever seed picked the program o
 once for each slot that held it, and the slots of a chain all hold the same ones. Following each once gives the same answer, twenty to forty times sooner. Three adaptors in a row in a generic function
 are slow for a reason that is not repetition, so T-1631 is open for them.
 
+## A chain in a generic function was refused, or had no answer (T-1631; 2027-01-01)
+
+Filed for its time, and the time was the smaller half. With a limit of ten seconds taken off, the long chains came out refused: a `Filter<I>` holds an `I`, which may hold anything, so the function it keeps beside the `I` was taken for one that may
+view the `Filter` itself, and the next step made that a temporary. What a type parameter's value holds is now counted in that value, and the time was cut by making what the caller's functions captured one place, not one for each order of their types.
+
+The first half says that a function value's maker matters, and not only what it captured, so it was attacked before it was committed, and what fell was something else: a closure could leave its maker altogether (T-1633 below). That
+landed first. Two more things were found by the same programs, both right programs refused, and filed: T-1634 and T-1635.
+
 ## A closure that captured something left the function that made it (T-1633; 2027-01-01)
 
 Found by the programs written to attack T-1631, which a claim in `soundness-ties.md` rests on: "one that captured anything is never returned". Nothing asked it. The first reference checker had refused it by

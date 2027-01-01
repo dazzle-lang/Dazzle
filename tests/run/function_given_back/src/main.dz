@@ -113,4 +113,6 @@ on start() {
         print!("{} ", y)
     }
     println!("")
+
+    of_parameters()
 }
