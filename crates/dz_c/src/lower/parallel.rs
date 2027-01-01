@@ -16,6 +16,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         subject: ExprId,
         body: BlockId,
         shape: hir::ForShape,
+        label: Option<u32>,
+        at_most: Option<LocalId>,
     ) {
         let subject_ty = self.ty(subject).clone();
         let looked = match &subject_ty {
@@ -270,7 +272,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     init: Some(Expr::raw(format!("*({c}*)dz_cap[{j}]"))),
                 });
             }
-            let info = l.new_loop(None);
+            let info = l.new_loop(label);
             let count = (shape == hir::ForShape::Indexed).then(|| l.fresh("count"));
             if let Some(n) = &count {
                 // A pass count starts where the part does: the passes are cut in order.
@@ -364,9 +366,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         def.push_str(&text);
         def.push_str("}\n\n");
         self.lift_text(&def);
+        let at_most = self.parallel_at_most(at_most);
         self.push(Stmt::Expr(Expr::call(
             "dz_parallel_range",
-            vec![count, Expr::raw(fname), Expr::raw(ctx)],
+            vec![count, Expr::raw(fname), Expr::raw(ctx), at_most],
         )));
     }
 
@@ -380,7 +383,12 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// here and dropped with this scope unless the `let` after the block moves it out
     /// (T-0267). A body in an out form is called through its by-value wrapper, so a fallible
     /// call's local holds its whole result, and the `or` that reads it there sees no call.
-    pub(super) fn parallel(&mut self, calls: &[ExprId], results: &[Option<LocalId>]) {
+    pub(super) fn parallel(
+        &mut self,
+        calls: &[ExprId],
+        results: &[Option<LocalId>],
+        at_most: Option<LocalId>,
+    ) {
         let mut jobs = Vec::new();
         for (i, &c) in calls.iter().enumerate() {
             if !matches!(self.body.expr(c).kind, ExprKind::Call { .. }) {
@@ -470,9 +478,24 @@ impl<'g, 'a> Lower<'g, 'a> {
             name: format!("{all}[{n}]"),
             init: Some(list),
         });
-        let run =
-            Expr::call("dz_native_parallel_run", vec![Expr::raw(all), Expr::raw(n.to_string())]);
+        let at_most = self.parallel_at_most(at_most);
+        let run = Expr::call(
+            "dz_native_parallel_run",
+            vec![Expr::raw(all), Expr::raw(n.to_string()), at_most],
+        );
         self.push(Stmt::Expr(run));
+    }
+
+    /// The most threads a `parallel(n)` runs on, for the runtime: one where `n` is less, and 0,
+    /// which is every worker there is, for a plain `parallel` (spec §22.3, D-0288).
+    fn parallel_at_most(&mut self, n: Option<LocalId>) -> Expr {
+        match n {
+            Some(n) => {
+                let n = &self.names[n.index()];
+                Expr::raw(format!("({n} > 0 ? (uint64_t){n} : (uint64_t)1)"))
+            }
+            None => Expr::raw("0"),
+        }
     }
 
     /// The local a `parallel` call's result is written to: declared here, and dropped with

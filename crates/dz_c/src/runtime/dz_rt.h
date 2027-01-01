@@ -631,11 +631,12 @@ static inline bool dz_native_memory_poisoned(const uint8_t* p, size_t n) { retur
 // One call of a `parallel` block (spec §22.3): the thunk that makes it, and its arguments.
 typedef struct dz_parallel_job { void (*run)(void* context); void* context; } dz_parallel_job;
 // Runs every job, the first on this thread and the others on the workers, and returns once
-// all have (`dz_rt.c`).
-void dz_native_parallel_run(dz_parallel_job* jobs, size_t count);
+// all have (`dz_rt.c`). `at_most` is how many threads may run them, this one counted, and 0 is
+// every one there is.
+void dz_native_parallel_run(dz_parallel_job* jobs, size_t count, uint64_t at_most);
 /* `parallel for` (spec §22.3): `run(context, lo, hi)` walks the passes `lo..hi`, and every
    range of `0..count` is walked once, by one thread. */
-void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context);
+void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context, uint64_t at_most);
 // Marks this thread as one whose `#[thread_local]` statics are dropped as it ends (spec
 // §7.7); `dz_thread_statics_drop`, in `dz_glue.c`, drops them.
 void dz_thread_statics_register(void);

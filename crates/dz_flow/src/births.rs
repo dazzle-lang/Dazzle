@@ -808,7 +808,7 @@ impl Walk<'_, '_> {
                         None => self.escape(*value, &mut used),
                     }
                 }
-                StmtKind::Parallel { calls, results } => {
+                StmtKind::Parallel { calls, results, .. } => {
                     for (c, r) in calls.iter().zip(results) {
                         let Some(r) = r else { continue };
                         if self.births.tracked(&body.local(*r).ty) {

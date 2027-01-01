@@ -165,7 +165,7 @@ yet.
 The workers that run a loop's passes and a block's calls are a **pool that stays**. There is
 one per core but the one the loop's or block's own thread runs on. The first loop or block
 starts them, and they stop when the program ends, so a loop run every frame starts no
-thread. A program cannot choose how many there are yet.
+thread.
 
 A `#[thread_local]` static (§7.7) on a worker lasts from loop to loop. It is dropped when the
 program ends, as the main thread's are.
@@ -240,6 +240,33 @@ parallel {
     load_sounds(&mut sounds)
 }
 ```
+
+### `parallel(n)`
+
+**`parallel(n)`** in front of either says how many threads may run it at once, the one that started it counted: to leave cores for
+something else, or because each pass uses much memory or a whole disk. (D-0288)
+
+```dz
+parallel(2) for &mut u in units {
+    load_portrait(u)
+}
+let cores = settings.threads
+parallel(cores) {
+    physics(&mut w.positions, &w.velocities)
+    animate(&mut w.skeletons, &w.time)
+    log_frame(&stats)
+}
+```
+
+- **`n` is any integer expression**, a constant, a variable or a call, worked out once, before the loop's head or the block's
+  arguments. Less than 1 counts as 1, which runs every pass, or every call, on this thread, in order. More than there are cores
+  changes nothing. What is no integer is an error (DZ0501).
+- **It says how fast, and never what.** A loop is cut into no more than `n` ranges, and a block's calls are taken one after
+  another by no more than `n` threads. What a program gives does not change with it. The counts of `indexed()` over an
+  iterator that skips follow how the loop is cut, as the pass counts above say, and so follow `n` too.
+- **It is for that loop or block alone.** A `parallel` inside one of the passes or calls is not held to it: it runs on
+  as many threads as it says itself.
+- There is no number for the whole program: a plain `parallel` uses every core.
 
 ### `spawn`
 

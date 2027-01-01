@@ -719,6 +719,9 @@ pub enum StmtKind {
         /// `parallel for` (spec §22.3): the passes run at the same time, split between
         /// threads, and the statement ends when every pass has.
         parallel: bool,
+        /// `parallel(n) for`: the local the checker made before this statement to hold `n`, of
+        /// an integer type, the most threads that run the passes (D-0288).
+        at_most: Option<LocalId>,
     },
     /// Runs at scope exit in reverse order, after drops (spec §6.5).
     Defer(StmtId),
@@ -734,6 +737,8 @@ pub enum StmtKind {
     Parallel {
         calls: Vec<ExprId>,
         results: Vec<Option<LocalId>>,
+        /// `parallel(n) { … }`, as a `For`'s.
+        at_most: Option<LocalId>,
     },
     /// A declaration nested in a body. It is checked and emitted as an item; the statement
     /// position only records where it appeared.

@@ -33,7 +33,7 @@ impl Lower<'_> {
             StmtKind::While { cond, body, label, forever: _ } => {
                 self.while_loop(*cond, *body, label.as_ref().map(|l| l.id));
             }
-            StmtKind::For { bindings, subject, body, shape, label, parallel } => {
+            StmtKind::For { bindings, subject, body, shape, label, parallel, .. } => {
                 self.for_loop(&ForStmt {
                     bindings,
                     subject: *subject,
@@ -49,7 +49,7 @@ impl Lower<'_> {
                     scope.exits.push(Exit::Defer(*s));
                 }
             }
-            StmtKind::Parallel { calls, results } => self.parallel(calls, results),
+            StmtKind::Parallel { calls, results, .. } => self.parallel(calls, results),
             StmtKind::Item(_) | StmtKind::Error => {}
         }
     }

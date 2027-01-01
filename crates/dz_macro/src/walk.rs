@@ -314,6 +314,9 @@ fn stmt<H: Hooks>(h: &mut H, s: &mut Stmt) {
             block(h, &mut w.body);
         }
         StmtKind::For(f) => {
+            if let Some(n) = &mut f.at_most {
+                expr(h, n);
+            }
             expr(h, &mut f.iter);
             h.open();
             for b in &mut f.bindings {
@@ -333,7 +336,12 @@ fn stmt<H: Hooks>(h: &mut H, s: &mut Stmt) {
             h.close();
         }
         StmtKind::Defer(inner) => stmt(h, inner),
-        StmtKind::Parallel(b) => block(h, b),
+        StmtKind::Parallel { at_most, body } => {
+            if let Some(n) = at_most {
+                expr(h, n);
+            }
+            block(h, body);
+        }
         StmtKind::Profile(p) => {
             expr(h, &mut p.name);
             block(h, &mut p.body);

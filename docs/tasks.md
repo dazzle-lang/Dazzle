@@ -548,10 +548,9 @@ milestones' open tasks come after.
 - **[T-0717](tasks/T-0717-files-web-page-downloads-in-background.md)** Files a web page downloads in the background while the program runs · feature, tooling
 - **[T-0736](tasks/T-0736-build-files-per-target-build-target.md)** "A build's files per target: [build.target.<os>] files, so a page ships assets/web and a desktop assets/desktop" · feature, build
 
-## M19 — Threads (2 open)
+## M19 — Threads (1 open)
 
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
-- **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 
 ## M22 — Placement finished (13 open)
 

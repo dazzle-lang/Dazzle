@@ -272,6 +272,7 @@ impl Body<'_, '_> {
                     result = Ty::Never;
                 }
             }
+            stmts.extend(self.parallel_before.take());
             stmts.push(id);
             // A `parallel` block's `let`s, bound after it (spec §22.3).
             stmts.append(&mut self.parallel_after);
@@ -641,11 +642,17 @@ impl Body<'_, '_> {
             StmtKind::FieldFor(f) => self.field_for(f),
             StmtKind::Defer(inner) => {
                 let outer = self.deferred.replace(self.loops.len());
-                let inner = self.stmt(inner);
+                let mut at = self.stmt(inner);
+                // A `parallel(n)` worked out as the scope ends, with the rest of it.
+                if let Some(before) = self.parallel_before.take() {
+                    let block = self.hir.block(inner.span, vec![before, at]);
+                    let block = self.hir.expr(inner.span, Ty::Void, hir::ExprKind::Block(block));
+                    at = self.hir.stmt(inner.span, hir::StmtKind::Expr(block.id));
+                }
                 self.deferred = outer;
-                hir::StmtKind::Defer(inner)
+                hir::StmtKind::Defer(at)
             }
-            StmtKind::Parallel(b) => self.parallel_stmt(b),
+            StmtKind::Parallel { at_most, body } => self.parallel_stmt(at_most.as_deref(), body),
             StmtKind::Profile(p) => hir::StmtKind::Expr(self.profile_stmt(p, s.span, None).id),
             // Nested declarations are checked by the top-level walk.
             StmtKind::Ignore => {

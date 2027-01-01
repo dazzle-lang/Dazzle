@@ -168,14 +168,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                     cont: info.cont_used.then_some(info.cont),
                 });
             }
-            StmtKind::For { bindings, subject, body, shape, label, parallel } => {
+            StmtKind::For { bindings, subject, body, shape, label, parallel, at_most } => {
                 // The loop sits in a scope of its own, which drops the temporaries its subject
                 // made once the loop is over (`for x in make_list()`).
                 self.open_scope(None);
+                let label = label.as_ref().map(|l| l.id);
                 if *parallel {
-                    self.parallel_for(bindings, *subject, *body, *shape);
+                    self.parallel_for(bindings, *subject, *body, *shape, label, *at_most);
                 } else {
-                    self.for_loop(bindings, *subject, *body, *shape, label.as_ref().map(|l| l.id));
+                    self.for_loop(bindings, *subject, *body, *shape, label);
                 }
                 self.end_scope();
             }
@@ -192,9 +193,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.defers.push(stmts);
                 self.scopes.last_mut().unwrap().drops.push((Expr::raw("0"), format!("{DEFER}{k}")));
             }
-            StmtKind::Parallel { calls, results } => {
-                let (calls, results) = (calls.clone(), results.clone());
-                self.parallel(&calls, &results);
+            StmtKind::Parallel { calls, results, at_most } => {
+                let (calls, results, at_most) = (calls.clone(), results.clone(), *at_most);
+                self.parallel(&calls, &results, at_most);
             }
             StmtKind::Item(_) | StmtKind::Error => {}
         }

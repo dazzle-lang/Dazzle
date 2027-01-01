@@ -1560,3 +1560,7 @@ A function with its own `parallel` block, called from a `parallel` block, alread
 ## A `parallel for` alone ran on one thread on the web (T-1627; 2027-01-01)
 
 Found while planning `parallel(n)`. `dz` looked for two of the three ways generated C starts a thread, so a web program with no thread but a `parallel for` was built with none.
+
+## `parallel(n)` (T-0474; 2027-01-01)
+
+r560, D-0288. The number is a local that the checker puts before the statement, so the analyses see a `let`; a `For` and a `Parallel` keep the local, and only the lowering reads it. In the run time a limited block is `n` jobs that share a counter of the calls left.

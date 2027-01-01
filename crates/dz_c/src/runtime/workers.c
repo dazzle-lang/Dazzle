@@ -194,7 +194,7 @@ static size_t dz_pool_start(void) {
     return dz_pool_workers;
 }
 
-void dz_native_parallel_run(dz_parallel_job* jobs, size_t count) {
+static void dz_parallel_run_all(dz_parallel_job* jobs, size_t count) {
     if (count == 0) { return; }
     if (count == 1) {
         jobs[0].run(jobs[0].context);
@@ -230,9 +230,59 @@ void dz_native_parallel_run(dz_parallel_job* jobs, size_t count) {
     dz_pool_release();
 }
 
+// `parallel(n) { … }` (spec §22.3): as many jobs as threads may run, each of which runs the
+// block's calls one after another until none is left. The first is this thread's, as the
+// block's first call is.
+typedef struct dz_parallel_turns {
+    dz_parallel_job* jobs;
+    size_t count;
+    atomic_size_t next;  // the first call no thread has taken
+} dz_parallel_turns;
+
+static void dz_parallel_take_turns(void* raw) {
+    dz_parallel_turns* turns = (dz_parallel_turns*)raw;
+    for (;;) {
+        const size_t i = atomic_fetch_add_explicit(&turns->next, 1, memory_order_relaxed);
+        if (i >= turns->count) { return; }
+        turns->jobs[i].run(turns->jobs[i].context);
+    }
+}
+
+static void dz_parallel_take_first(void* raw) {
+    dz_parallel_turns* turns = (dz_parallel_turns*)raw;
+    turns->jobs[0].run(turns->jobs[0].context);
+    dz_parallel_take_turns(raw);
+}
+
+void dz_native_parallel_run(dz_parallel_job* jobs, size_t count, uint64_t at_most) {
+    dz_parallel_job* threads = NULL;
+    if (at_most > 1 && at_most < count) {
+        threads = (dz_parallel_job*)calloc((size_t)at_most, sizeof(dz_parallel_job));
+    } else if (at_most != 1) {
+        dz_parallel_run_all(jobs, count);
+        return;
+    }
+    // One thread, or no memory to say who runs what: every call here, in order.
+    if (threads == NULL) {
+        for (size_t i = 0; i < count; ++i) { jobs[i].run(jobs[i].context); }
+        return;
+    }
+    dz_parallel_turns turns;
+    turns.jobs = jobs;
+    turns.count = count;
+    atomic_init(&turns.next, 1);
+    for (size_t i = 0; i < (size_t)at_most; ++i) {
+        threads[i].run = i == 0 ? &dz_parallel_take_first : &dz_parallel_take_turns;
+        threads[i].context = &turns;
+    }
+    dz_parallel_run_all(threads, (size_t)at_most);
+    free(threads);
+}
+
 // `parallel for` (spec §22.3): one range of passes per core, cut in order and as even as a
 // division makes them, each a job of `dz_native_parallel_run`, so the loop's thread and
-// every worker walks one; as the C++ shim's `parallel_range`.
+// every worker walks one; as the C++ shim's `parallel_range`. `parallel(n) for` cuts no more
+// ranges than the threads it may use.
 typedef struct dz_parallel_part {
     void (*run)(void*, size_t, size_t);
     void* context;
@@ -245,9 +295,10 @@ static void dz_run_parallel_part(void* raw) {
     part->run(part->context, part->lo, part->hi);
 }
 
-void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context) {
+void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context, uint64_t at_most) {
     if (count == 0) { return; }
     size_t parts = dz_core_count();
+    if (at_most != 0 && at_most < parts) { parts = (size_t)at_most; }
     if (parts > count) { parts = count; }
     dz_parallel_part* ranges = NULL;
     dz_parallel_job* jobs = NULL;
@@ -276,7 +327,7 @@ void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* c
         jobs[i].context = &ranges[i];
         lo = hi;
     }
-    dz_native_parallel_run(jobs, parts);
+    dz_parallel_run_all(jobs, parts);
     free(jobs);
     free(ranges);
 }

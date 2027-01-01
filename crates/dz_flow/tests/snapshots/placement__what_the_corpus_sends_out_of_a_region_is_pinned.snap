@@ -757,6 +757,11 @@ tests/run/parallel
   src/main.dz:234:30 String  heap: given to a call in `parallel` (line 236)
   src/main.dz:241:18 List<i32>  shared region: `on start`, lent to another thread
   src/main.dz:242:18 List<i32>  shared region: `on start`, lent to another thread
+tests/run/parallel_at_most
+  src/main.dz:129:17 half  heap: given to a call in `parallel`
+  src/main.dz:146:17 half  heap: given to a call in `parallel`
+  src/main.dz:147:17 half  heap: given to a call in `parallel`
+  src/main.dz:148:17 half  heap: given to a call in `parallel`
 tests/run/parallel_for
   src/main.dz:128:23 List<Enemy>  shared region: `on start`, lent to another thread
   src/main.dz:130:50 List<i32>  heap: stored in `enemies` on every pass of a loop
@@ -1379,4 +1384,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-460 programs, 52 importing C++ or fetching with git left out
+461 programs, 52 importing C++ or fetching with git left out

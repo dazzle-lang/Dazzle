@@ -2,13 +2,17 @@
 id: T-0474
 title: No way to choose how many workers run parallel code
 milestone: M19
-status: open
+status: done
 kind: design
 area: concurrency
 ---
 
-**Needs the user's call** on whether a knob exists and what it is called; the
-recommendation below is ready to build as written.
+**Done 2027-01-01 (r560, D-0288, spec §22.3): `parallel(n)`, for one loop or block.** The owner chose that over a variable for the whole run, which was what this task proposed below.
+
+The checker makes a `let` of the number before the statement, a local of its own, so what it calls, makes and frees is a plain `let`'s, and nothing that follows values had to learn of it; under a `defer` the two are a block. The run time cuts a loop into no more
+than `n` ranges. A block with more calls than `n` gives the pool `n` jobs, each of which takes the next call until there is none. `tests/run/parallel_at_most` counts the threads that are in at once.
+
+## As it was filed
 
 Found 2026-12-07 in an agent run that wrote a predator–prey simulation in Dazzle from a
 spec (`~/Documents/llm-bench/ecosim-dz`). The spec asked that the output not depend on how
@@ -40,8 +44,6 @@ come later if a program needs to decide this itself.
 
 | What | Where |
 |---|---|
-| The core count, POSIX and Windows | `dz_core_count` in `crates/dz_c/src/runtime.rs` (two versions, near lines 2320 and 2337) |
-| The pool's size | `dz_pool_start`, same file (near line 2443) |
-| How many ranges a `parallel for` is cut into | same file, near line 2501 |
-| Spec | §22.3 ("The workers", and the ranges a loop is cut into) |
-| Run tests of parallel code | `tests/run/parallel_for`, `tests/run/parallel` |
+| The number, before the statement | `parallel_at_most` in `crates/dz_check/src/check/parallel.rs`, `at_most` in `dz_hir`'s `For` and `Parallel` |
+| What the C is given | `parallel_at_most` in `crates/dz_c/src/lower/parallel.rs` |
+| The run time | `dz_native_parallel_run` and `dz_parallel_range` in `crates/dz_c/src/runtime/workers.c` |

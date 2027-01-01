@@ -410,7 +410,7 @@ impl Analysis<'_> {
             hir::StmtKind::While { cond, body, label, .. } => {
                 self.loop_body(Some(cond), body, label.map(|l| l.id), None);
             }
-            hir::StmtKind::For { bindings, subject, body, label, parallel, shape } => {
+            hir::StmtKind::For { bindings, subject, body, label, parallel, shape, .. } => {
                 let span = self.body.stmt(id).span;
                 // A container is walked through the `iter()` its loop calls, whose result
                 // is a struct holding a view. Its elements are the container's `[*]`
@@ -714,7 +714,7 @@ impl Analysis<'_> {
             // A call's result is bound to the local it is written into as a `let` binds one:
             // a view it returns is tied as its signature says, and the `let` after the block
             // takes it from there (T-0267).
-            hir::StmtKind::Parallel { calls, results } => {
+            hir::StmtKind::Parallel { calls, results, .. } => {
                 let mut reached = Vec::new();
                 for (i, call) in calls.into_iter().enumerate() {
                     let saved = self.parallel.replace((call, Vec::new()));

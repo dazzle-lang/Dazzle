@@ -171,7 +171,7 @@ impl<'a> Dumper<'a> {
                     d.block(b);
                 });
             }
-            StmtKind::For { bindings, subject, body: b, shape, label, parallel } => {
+            StmtKind::For { bindings, subject, body: b, shape, label, parallel, at_most } => {
                 let names: Vec<String> = bindings.iter().map(|l| self.opt_local(l)).collect();
                 let shape = match shape {
                     ForShape::Single => "",
@@ -179,7 +179,11 @@ impl<'a> Dumper<'a> {
                     ForShape::Indexed => " (indexed)",
                     ForShape::Consuming => " (consuming)",
                 };
-                let parallel = if parallel { "parallel " } else { "" };
+                let parallel = match at_most {
+                    Some(n) => format!("parallel({}) ", self.local_name(n)),
+                    None if parallel => "parallel ".to_owned(),
+                    None => String::new(),
+                };
                 self.line(format_args!(
                     "{parallel}for {}{shape}{}",
                     names.join(", "),
@@ -194,8 +198,9 @@ impl<'a> Dumper<'a> {
                 self.line(format_args!("defer"));
                 self.nest(|d| d.stmt(inner));
             }
-            StmtKind::Parallel { calls, results } => {
-                self.line(format_args!("parallel"));
+            StmtKind::Parallel { calls, results, at_most } => {
+                let n = at_most.map(|n| format!("({})", self.local_name(n))).unwrap_or_default();
+                self.line(format_args!("parallel{n}"));
                 self.nest(|d| {
                     for (c, r) in calls.into_iter().zip(results) {
                         if let Some(r) = r {

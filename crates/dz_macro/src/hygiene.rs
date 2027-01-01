@@ -84,7 +84,7 @@ impl Hooks for Widen {
             StmtKind::While(w) => add(&w.body),
             StmtKind::For(f) => add(&f.body),
             StmtKind::FieldFor(f) => add(&f.body),
-            StmtKind::Parallel(b) => add(b),
+            StmtKind::Parallel { body, .. } => add(body),
             StmtKind::Profile(p) => add(&p.body),
             StmtKind::Let(LetStmt { init: Some(e), .. }) | StmtKind::Expr(e) => {
                 expr_blocks(e, &mut add)

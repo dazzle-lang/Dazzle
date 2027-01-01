@@ -261,6 +261,34 @@ fn systems(w: &mut World) kills w.positions@items lends w
           path grid
       block
         continue
+    parallel for &mut e
+      at most
+        int 2
+      field .enemies
+        path w
+      block
+        call
+          field .think
+            path e
+    parallel for 'cells &c
+      at most
+        binary -
+          field .cores
+            path w
+          int 1
+      path grid
+      block
+        continue 'cells
+    parallel
+      at most
+        call
+          path cores
+      block
+        call
+          field .step
+            field .animator
+              path w
+          path dt
 fn handling(path: str)
   block
     let tex

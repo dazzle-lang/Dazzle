@@ -283,6 +283,8 @@ struct Body<'a, 'c> {
     /// The `let`s of the `parallel` block just checked, which the block around it places
     /// after the block's statement (spec §22.3, T-0267).
     parallel_after: Vec<hir::StmtId>,
+    /// The `let` of a `parallel(n)`'s number, which the block around it puts before the statement.
+    parallel_before: Option<hir::StmtId>,
     /// Set while the statement a `defer` runs at scope exit is checked: a `parallel` block
     /// there binds nothing, since nothing after it could read a result (spec §22.3).
     ///
@@ -430,6 +432,7 @@ impl<'a, 'c> Body<'a, 'c> {
             spread_leads: HashMap::new(),
             parallel_needs: Vec::new(),
             parallel_after: Vec::new(),
+            parallel_before: None,
             deferred: None,
             parallel_loops: Vec::new(),
             closure_locals: HashMap::new(),

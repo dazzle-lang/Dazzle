@@ -8,6 +8,7 @@ Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done
 
 | Revision | Date | Change |
 |---|---|---|
+| r560 | 2027-01-01 | **`parallel(n)`: no more than `n` threads** (§22.3, D-0288, T-0474). `parallel(2) for &mut u in units { … }` and `parallel(cores) { a()  b() }`, where the number is any integer expression, worked out once before the loop or the block starts, and counts the thread that starts it. Less than 1 is 1. What a program gives does not change with it, and a `parallel` inside is not held to it. Plain `parallel` uses every core, as before. |
 | r559 | 2027-01-01 | **Base64 and SHA-256** (§14.4, T-1566). `base64::encode(bytes)` and `base64::decode(text)`, a module of `std`, and `sha256(bytes)`, which gives 64 hex digits. |
 | r558 | 2027-01-01 | **Variables from a `.env` file** (§14.4, T-1625). `Process::load_env(&Path(".env")) or return` sets the variables the file names, for `Process::env` and for the programs this one starts. One that is set already keeps its value. |
 | r557 | 2027-01-01 | **A lock between programs** (§14.4, T-1559). `let lock = File::lock(&Path("world.lock")) or return` waits until no other program, and no other thread, has the file's lock, and lets go of it when the `FileLock` is dropped or the program ends. |

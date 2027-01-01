@@ -408,6 +408,14 @@ impl<'a> Dumper<'a> {
         self.nest(|d| d.block(def));
     }
 
+    /// The number of a `parallel(n)`, which one without says nothing of.
+    fn at_most(&mut self, n: &Option<Box<Expr>>) {
+        if let Some(n) = n {
+            self.line(format_args!("at most"));
+            self.nest(|d| d.expr(n));
+        }
+    }
+
     fn stmt(&mut self, s: &Stmt) {
         match &s.kind {
             StmtKind::CfgIf(c) => self.cfg_if(c, &mut |d, x| d.stmt(x)),
@@ -453,6 +461,7 @@ impl<'a> Dumper<'a> {
                     binds.join(", ")
                 ));
                 self.nest(|d| {
+                    d.at_most(&f.at_most);
                     d.expr(&f.iter);
                     d.block(&f.body);
                 });
@@ -472,9 +481,12 @@ impl<'a> Dumper<'a> {
                     d.block(&p.body);
                 });
             }
-            StmtKind::Parallel(b) => {
+            StmtKind::Parallel { at_most, body } => {
                 self.line(format_args!("parallel"));
-                self.nest(|d| d.block(b));
+                self.nest(|d| {
+                    d.at_most(at_most);
+                    d.block(body);
+                });
             }
             StmtKind::Item(item) => self.item(item),
             StmtKind::Macro(c) => self.macro_call(c),

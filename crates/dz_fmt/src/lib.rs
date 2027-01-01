@@ -1075,7 +1075,10 @@ impl<'a> Printer<'a> {
             StmtKind::For(f) => {
                 let label = f.label.as_ref().map(|l| format!("{}: ", l.name)).unwrap_or_default();
                 let binds: Vec<String> = f.bindings.iter().map(dump::for_binding_str).collect();
-                let parallel = if f.parallel.is_some() { "parallel " } else { "" };
+                let parallel = match &f.parallel {
+                    Some(_) => format!("{} ", self.parallel_word(&f.at_most)),
+                    None => String::new(),
+                };
                 let text = format!(
                     "{label}{parallel}for {} in {} {{",
                     binds.join(", "),
@@ -1102,10 +1105,10 @@ impl<'a> Printer<'a> {
                 self.indent -= 1;
                 self.line("}");
             }
-            StmtKind::Parallel(b) => {
-                self.line("parallel {");
+            StmtKind::Parallel { at_most, body } => {
+                self.emit_multiline(&format!("{} {{", self.parallel_word(at_most)));
                 self.indent += 1;
-                self.block_body(b);
+                self.block_body(body);
                 self.indent -= 1;
                 self.line("}");
             }
@@ -1266,6 +1269,14 @@ impl<'a> Printer<'a> {
     /// `e` where a struct literal may be written as it is: a statement, or between brackets.
     fn expr(&self, e: &Expr) -> String {
         self.expr_where(e, false)
+    }
+
+    /// `parallel`, or `parallel(n)` with the most threads that run it (spec §22.3).
+    fn parallel_word(&self, at_most: &Option<Box<Expr>>) -> String {
+        match at_most {
+            Some(n) => format!("parallel({})", self.expr(n)),
+            None => "parallel".to_owned(),
+        }
     }
 
     /// `e` right before a block's `{`, as [`Printer::in_head`] says.

@@ -16,6 +16,7 @@ impl Body<'_, '_> {
     pub(super) fn for_stmt(&mut self, f: &ForStmt) -> hir::StmtKind {
         // `for i, e in xs.indexed()`: the adapter is the loop's, not a method on `xs`, so
         // `xs` is what is iterated. A type with a real `indexed` method of its own keeps it.
+        let at_most = self.parallel_at_most(f.at_most.as_deref());
         let mut subject_ast = &f.iter;
         let mut indexed = false;
         if let ExprKind::Call { callee, args } = &f.iter.kind {
@@ -150,7 +151,9 @@ impl Body<'_, '_> {
             self.parallel_body(pass, container.filter(|_| writes));
         }
         self.pop();
-        hir::StmtKind::For { bindings, subject: subject.id, body, shape, label, parallel }
+        self.parallel_before = at_most.map(|(_, before)| before);
+        let at_most = at_most.map(|(n, _)| n);
+        hir::StmtKind::For { bindings, subject: subject.id, body, shape, label, parallel, at_most }
     }
 
     /// Is the node a place this function owns — a local, a by-value parameter, or a field of

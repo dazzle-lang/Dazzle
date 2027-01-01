@@ -947,7 +947,7 @@ impl<'a> Flow<'a> {
             // Each call's result is written to its hidden local every time the block runs,
             // as a `let` binds anew, so the `let` after the block that moves it out leaves
             // nothing moved for the next pass of a loop to find (T-0545).
-            hir::StmtKind::Parallel { calls, results } => {
+            hir::StmtKind::Parallel { calls, results, .. } => {
                 let (calls, results) = (calls.clone(), results.clone());
                 let mut diverges = false;
                 for c in calls {

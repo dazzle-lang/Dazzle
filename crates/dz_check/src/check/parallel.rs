@@ -5,9 +5,9 @@
 //! says: as `&T` when `T` is `Share`, as `&mut T` or by value when `T` is `Send`. Whether two
 //! calls reach the same place is the ties analysis's question, asked in `dz_flow`.
 
-use dz_ast::{Block, ExprKind, PatKind, StmtKind};
+use dz_ast::{Block, Expr, ExprKind, PatKind, StmtKind};
 use dz_diag::{codes, Diagnostic};
-use dz_hir::{self as hir, ExprId};
+use dz_hir::{self as hir, ExprId, LocalId};
 use dz_span::Span;
 
 use super::Body;
@@ -15,7 +15,33 @@ use crate::threads::Crossing;
 use crate::ty::Ty;
 
 impl Body<'_, '_> {
-    pub(super) fn parallel_stmt(&mut self, b: &Block) -> hir::StmtKind {
+    /// The number of a `parallel(n)`, worked out before the statement into a local of its own, so
+    /// it is once, and whatever it calls or makes is a plain `let`'s (spec §22.3, D-0288). The
+    /// local, and the `let`, which goes in `parallel_before` once what is inside is checked.
+    pub(super) fn parallel_at_most(&mut self, n: Option<&Expr>) -> Option<(LocalId, hir::StmtId)> {
+        let n = n?;
+        let c = self.expr(n, None);
+        let c = self.read_operand(c, n);
+        if !c.ty.is_wildcard() && !c.ty.is_integral() {
+            let name = self.cx.name_of(&c.ty);
+            self.cx.error_help(
+                codes::TYPE_MISMATCH,
+                n.span,
+                format!("`parallel` takes how many threads, an integer, found `{name}`"),
+                "not an integer",
+                "`parallel(2)` runs on two threads at most, and plain `parallel` on every core (spec \
+                 §22.3)",
+            );
+            return None;
+        }
+        let ty = c.ty.defaulted();
+        let local = self.hir.local("at most·", ty, false, n.span, hir::LocalKind::Let);
+        let kind = hir::StmtKind::Let { local: Some(local), init: Some(c.id) };
+        Some((local, self.hir.stmt(n.span, kind)))
+    }
+
+    pub(super) fn parallel_stmt(&mut self, at_most: Option<&Expr>, b: &Block) -> hir::StmtKind {
+        let at_most = self.parallel_at_most(at_most);
         let mut calls = Vec::new();
         let mut results = Vec::new();
         let mut lets = Vec::new();
@@ -171,7 +197,8 @@ impl Body<'_, '_> {
             after.push(id);
         }
         self.parallel_after = after;
-        hir::StmtKind::Parallel { calls, results }
+        self.parallel_before = at_most.map(|(_, before)| before);
+        hir::StmtKind::Parallel { calls, results, at_most: at_most.map(|(n, _)| n) }
     }
 
     fn not_a_call(&mut self, span: Span, label: &str) {

@@ -169,15 +169,15 @@ assign        = expr assign_op expr ;           (* a statement, never an express
 assign_op     = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^^=" | "<<=" | ">>=" ;
 while_stmt    = [ label ] "while" expr block ;                (* §10.2 *)
 loop_stmt     = [ label ] "loop" block ;                      (* §10.2 *)
-for_stmt      = [ label ] [ "parallel" ] "for" for_binding { "," for_binding } "in" expr block ;
+for_stmt      = [ label ] [ "parallel" [ "(" expr ")" ] ] "for" for_binding { "," for_binding } "in" expr block ;
 field_for     = "#" "for" ident [ ":" type_path { "+" type_path } ] "in" type "::" "fields" block ;
                                                               (* §13.6 *)
-                (* §10.4; `parallel for`, §22.3 *)
+                (* §10.4; `parallel for` and `parallel(n) for`, §22.3 *)
 label         = ident ":" ;
 for_binding   = [ "&" [ "mut" ] ] pattern ;
 defer_stmt    = "defer" statement ;                           (* §10.5; not a `let`, a declaration
                                                                  or another `defer` *)
-parallel_stmt = "parallel" block ;
+parallel_stmt = "parallel" [ "(" expr ")" ] block ;
                 (* each statement one call, or a `let` of one, §22.3 *)
 profile_stmt  = "#" "profile" "(" expr ")" block ;            (* §12.7, §16.7 *)
 ```

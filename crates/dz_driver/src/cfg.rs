@@ -490,12 +490,20 @@ impl Stripper<'_> {
                 self.block(&mut w.body);
             }
             StmtKind::For(f) => {
+                if let Some(n) = &mut f.at_most {
+                    self.expr(n);
+                }
                 self.expr(&mut f.iter);
                 self.block(&mut f.body);
             }
             StmtKind::FieldFor(f) => self.block(&mut f.body),
             StmtKind::Defer(inner) => self.stmt(inner),
-            StmtKind::Parallel(b) => self.block(b),
+            StmtKind::Parallel { at_most, body } => {
+                if let Some(n) = at_most {
+                    self.expr(n);
+                }
+                self.block(body);
+            }
             StmtKind::Profile(p) => {
                 self.expr(&mut p.name);
                 self.block(&mut p.body);

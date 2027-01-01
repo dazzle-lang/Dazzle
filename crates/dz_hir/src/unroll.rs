@@ -322,17 +322,19 @@ impl Copier<'_> {
                 let label = self.label(label);
                 StmtKind::While { cond, body: self.block(body), label, forever }
             }
-            StmtKind::For { bindings, subject, body, shape, label, parallel } => {
+            StmtKind::For { bindings, subject, body, shape, label, parallel, at_most } => {
+                let at_most = self.locals(vec![at_most])[0];
                 let subject = self.expr(subject);
                 let bindings = self.locals(bindings);
                 let label = self.label(label);
                 let body = self.block(body);
-                StmtKind::For { bindings, subject, body, shape, label, parallel }
+                StmtKind::For { bindings, subject, body, shape, label, parallel, at_most }
             }
             StmtKind::Defer(s) => StmtKind::Defer(self.stmt(s)),
-            StmtKind::Parallel { calls, results } => {
+            StmtKind::Parallel { calls, results, at_most } => {
+                let at_most = self.locals(vec![at_most])[0];
                 let calls = calls.into_iter().map(|c| self.expr(c)).collect();
-                StmtKind::Parallel { calls, results: self.locals(results) }
+                StmtKind::Parallel { calls, results: self.locals(results), at_most }
             }
             StmtKind::Item(s) => StmtKind::Item(s),
             StmtKind::Error => StmtKind::Error,

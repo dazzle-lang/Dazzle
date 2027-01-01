@@ -881,8 +881,12 @@ pub enum StmtKind {
     FieldFor(FieldForStmt),
     Defer(Box<Stmt>),
     /// `parallel { f(…) g(…) }`: calls that run at the same time (spec §22.3, D-0118). The
-    /// parser takes any statements; the checker holds each to one call.
-    Parallel(Block),
+    /// parser takes any statements; the checker holds each to one call. `at_most` is the number
+    /// in `parallel(n) { … }`, the most threads that run them.
+    Parallel {
+        at_most: Option<Box<Expr>>,
+        body: Block,
+    },
     /// A declaration nested inside a body.
     Item(Box<Item>),
     /// `#if FLAG { … }` around statements (spec §12.10). The active branch's statements
@@ -1047,6 +1051,8 @@ pub struct ForStmt {
     pub label: Option<Ident>,
     /// `parallel for`: the keyword's span when the passes run at the same time (spec §22.3).
     pub parallel: Option<Span>,
+    /// The number in `parallel(n) for`: the most threads that run the passes.
+    pub at_most: Option<Box<Expr>>,
     /// `for entity, btn, state in query` binds one name per part of a tuple element.
     pub bindings: Vec<ForBinding>,
     pub iter: Expr,

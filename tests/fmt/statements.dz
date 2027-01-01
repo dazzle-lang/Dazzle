@@ -121,6 +121,18 @@ fn systems(w: &mut World) kills w.positions@items lends w {
     cells: parallel for i, &c in grid.indexed() {
         continue
     }
+
+    parallel(2) for &mut e in w.enemies {
+        e.think()
+    }
+
+    cells: parallel(w.cores - 1) for &c in grid {
+        continue cells
+    }
+
+    parallel(cores()) {
+        w.animator.step(dt)
+    }
 }
 
 fn handling(path: str) {

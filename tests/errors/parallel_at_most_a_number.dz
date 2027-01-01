@@ -1,0 +1,18 @@
+// expect: DZ0501, DZ0501
+// `parallel(n)` takes how many threads, an integer (spec §22.3).
+
+fn work(n: &mut i32) {
+    n += 1
+}
+
+on start() {
+    let mut xs: [2]i32 = [1, 2]
+    parallel(1.5) for &mut x in xs {
+        x += 1
+    }
+    parallel("two") {
+        work(&mut xs[0])
+        work(&mut xs[1])
+    }
+    println!("{}", xs[0])
+}

@@ -193,14 +193,8 @@ impl<'a> Parser<'a> {
                 StmtKind::Error
             }
             TokenKind::For => StmtKind::For(self.parse_for(None)),
-            // `parallel for …`: a loop whose passes run at the same time (spec §22.3).
-            TokenKind::Parallel if self.peek_at(1) == TokenKind::For => {
-                StmtKind::For(self.parse_for(None))
-            }
-            TokenKind::Parallel => {
-                self.bump();
-                StmtKind::Parallel(self.parse_block())
-            }
+            // `parallel for …` and `parallel { … }`, each with a `(n)` after the word or not (spec §22.3).
+            TokenKind::Parallel => self.parse_parallel(None),
             // `or { ignore; return }`: the checker holds it to an `or` clause (spec §9.4).
             TokenKind::Ignore => {
                 self.bump();
@@ -242,7 +236,7 @@ impl<'a> Parser<'a> {
                         self.peek_at(2),
                         TokenKind::While | TokenKind::Loop | TokenKind::For
                     ) || (self.peek_at(2) == TokenKind::Parallel
-                        && self.peek_at(3) == TokenKind::For)) =>
+                        && matches!(self.peek_at(3), TokenKind::For | TokenKind::LParen))) =>
             {
                 let label = self.parse_ident();
                 self.bump(); // `:`
@@ -250,6 +244,8 @@ impl<'a> Parser<'a> {
                     StmtKind::While(self.parse_while(label))
                 } else if self.at(TokenKind::Loop) {
                     StmtKind::While(self.parse_loop(label))
+                } else if self.at(TokenKind::Parallel) {
+                    self.parse_parallel(label)
                 } else {
                     StmtKind::For(self.parse_for(label))
                 }
@@ -718,9 +714,42 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `parallel for …` or `parallel { … }`, and with the most threads that run it,
+    /// `parallel(n) for …` (spec §22.3, D-0288).
+    fn parse_parallel(&mut self, label: Option<Ident>) -> StmtKind {
+        let start = label.as_ref().map(|l| l.span.start).unwrap_or_else(|| self.start());
+        let word = self.bump().span;
+        let at_most = self.eat(TokenKind::LParen).then(|| {
+            let n = self.parse_expr();
+            self.expect_in(TokenKind::RParen, "after the most threads `parallel` may use");
+            Box::new(n)
+        });
+        if self.at(TokenKind::For) {
+            return StmtKind::For(ForStmt {
+                parallel: Some(word),
+                at_most,
+                ..self.parse_for_from(label, start)
+            });
+        }
+        if let Some(l) = label {
+            self.report_help(
+                codes::EXPECTED_TOKEN,
+                l.span,
+                "a `parallel` block takes no label",
+                "no `break` or `continue` is about it",
+                "a label names a loop, for a `break` or a `continue` in a loop within it (spec §10.2)",
+            );
+        }
+        StmtKind::Parallel { at_most, body: self.parse_block() }
+    }
+
     fn parse_for(&mut self, label: Option<Ident>) -> ForStmt {
         let start = label.as_ref().map(|l| l.span.start).unwrap_or_else(|| self.start());
-        let parallel = self.at(TokenKind::Parallel).then(|| self.bump().span);
+        self.parse_for_from(label, start)
+    }
+
+    /// A `for` from its keyword on, in a statement that began at `start`.
+    fn parse_for_from(&mut self, label: Option<Ident>, start: u32) -> ForStmt {
         self.bump(); // `for`
         let mut bindings = vec![self.parse_for_binding()];
         while self.eat(TokenKind::Comma) {
@@ -729,7 +758,15 @@ impl<'a> Parser<'a> {
         self.expect_in(TokenKind::In, "in a `for` loop");
         let iter = self.parse_expr_no_struct();
         let body = self.parse_block();
-        ForStmt { span: self.span_from(start), label, parallel, bindings, iter, body }
+        ForStmt {
+            span: self.span_from(start),
+            label,
+            parallel: None,
+            at_most: None,
+            bindings,
+            iter,
+            body,
+        }
     }
 
     /// `#for f: Serialize in Self::fields { … }` (spec §13.6, D-0197).

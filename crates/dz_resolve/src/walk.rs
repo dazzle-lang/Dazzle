@@ -1205,6 +1205,9 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.block(&w.body);
             }
             StmtKind::For(f) => {
+                if let Some(n) = &f.at_most {
+                    self.expr(n);
+                }
                 self.expr(&f.iter);
                 self.push_scope();
                 for b in &f.bindings {
@@ -1227,7 +1230,12 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.pop_scope();
             }
             StmtKind::Defer(inner) => self.stmt(inner),
-            StmtKind::Parallel(b) => self.parallel(b),
+            StmtKind::Parallel { at_most, body } => {
+                if let Some(n) = at_most {
+                    self.expr(n);
+                }
+                self.parallel(body);
+            }
             StmtKind::Profile(p) => {
                 self.expr(&p.name);
                 self.block(&p.body);

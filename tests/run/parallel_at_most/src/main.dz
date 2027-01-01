@@ -1,0 +1,173 @@
+// `parallel(n)` (spec §22.3, D-0288): no more than `n` threads run the passes of a loop or the
+// calls of a block, and what the program gives is the same.
+
+static RUNNING: Atomic<i32> = Atomic<i32>(0)
+
+static MOST: Atomic<i32> = Atomic<i32>(0)
+
+static ASKED: Atomic<i32> = Atomic<i32>(0)
+
+const PAIR: i32 = 2
+
+/// Counts the threads that are in here at once.
+fn work() {
+    let now = RUNNING.add(1) + 1
+    let mut most = MOST.load()
+    while now > most {
+        let was = MOST.compare_exchange(most, now)
+        if was == most {
+            break
+        }
+        most = was
+    }
+    Time::sleep(Duration::from_millis(5))
+    RUNNING.sub(1)
+}
+
+fn told(what: &str, most: i32) {
+    println!("{}: {}", what, if MOST.load() <= most {
+        "no more than it may"
+    } else {
+        "too many"
+    })
+    MOST.store(0)
+}
+
+fn add(n: &mut i32, by: i32) {
+    work()
+    n += by
+}
+
+fn sum_to(n: i32) -> i64 {
+    work()
+    let mut sum: i64 = 0
+    for i in 0..=n {
+        sum += i as i64
+    }
+    return sum
+}
+
+fn half(n: i32) !-> i32 {
+    work()
+    if n % 2 != 0 {
+        return error("odd")
+    }
+    return n / 2
+}
+
+fn how_many() -> u8 {
+    ASKED.add(1)
+    return 3
+}
+
+fn loops() {
+    let mut units = List<i32>()
+    for i in 0..24 {
+        units.push(i)
+    }
+    parallel(2) for &mut u in units {
+        work()
+        u *= 2
+    }
+    told("two, written", 2)
+    parallel(PAIR) for i, &mut u in units.indexed() {
+        work()
+        u += i as i32
+    }
+    told("two, a constant", 2)
+    parallel(how_many()) for &mut u in units {
+        work()
+        u -= 1
+    }
+    told("three, a call", 3)
+    println!("asked {} time", ASKED.load())
+    // Less than one is one.
+    let less: i64 = -4
+    parallel(less) for &mut u in units {
+        work()
+        u += 1
+    }
+    told("one, less than that", 1)
+    let many: u64 = 18446744073709551615
+    parallel(many) for &mut u in units {
+        u += 0
+    }
+    println!("{}", units)
+    for &n in [1, 2] {
+        parallel(n) for _ in 0..6 {
+            work()
+        }
+        told("through a reference", n)
+    }
+    let mut left = 3
+    while left > 0 {
+        rows: parallel(left) for _ in 0..6 {
+            for j in 0..3 {
+                if j == 1 {
+                    continue rows
+                }
+                work()
+            }
+        }
+        told("in a loop", left)
+        left -= 1
+    }
+}
+
+fn blocks() !-> void {
+    let mut a = 1
+    let mut b = 2
+    let mut c = 3
+    let mut d = 4
+    let n = 2
+    parallel(n) {
+        add(&mut a, 10)
+        add(&mut b, 10)
+        add(&mut c, 10)
+        add(&mut d, 10)
+        let all = sum_to(100)
+        let h = half(8) or return
+    }
+    told("a block", 2)
+    println!("{} {} {} {} {} {}", a, b, c, d, all, h)
+    parallel(1) {
+        add(&mut a, 1)
+        add(&mut b, 1)
+        add(&mut c, 1)
+    }
+    told("a block of one thread", 1)
+    parallel(0) {
+        add(&mut a, 1)
+        add(&mut b, 1)
+    }
+    told("a block of none", 1)
+    println!("{} {} {} {}", a, b, c, d)
+    parallel(2) {
+        let x = half(4) or return
+        let y = half(7) or return
+        let z = half(6) or return
+    }
+    println!("not reached {} {} {}", x, y, z)
+}
+
+fn at_the_end() {
+    let mut xs: [6]i32 = [1, 2, 3, 4, 5, 6]
+    let mut n = 1
+    defer println!("{} {}", xs[0], xs[5])
+    defer parallel(n) for &mut x in xs {
+        work()
+        x *= 10
+    }
+    n = 2
+    told("before its end", 2)
+}
+
+on start() {
+    loops()
+    blocks() or { e ->
+        println!("{}", e.message)
+    }
+    MOST.store(0)
+    at_the_end()
+    told("as a scope ends", 2)
+}
