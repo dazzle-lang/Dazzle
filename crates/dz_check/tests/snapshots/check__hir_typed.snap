@@ -20897,9 +20897,9 @@ body fn env_quoted -> String?
             local _3 quote: u8
           block
             return: !
-              block-value: String
-                block
-                  call-assoc String::from: String
+              call-assoc String::from: String
+                block-value: &str
+                  block
                     cast: &str
                       call-method List::as_slice: &[]u8
                         local _4 out: List<u8>

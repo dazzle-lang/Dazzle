@@ -569,7 +569,7 @@ milestones' open tasks come after.
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 
-## none — not scheduled (25 open)
+## none — not scheduled (26 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -596,3 +596,4 @@ milestones' open tasks come after.
 - **[T-1622](tasks/T-1622-needless-second-error-dz0415-where-closure.md)** A needless second error, DZ0415, where a closure reads the list its slice sorts · bug, ownership
 - **[T-1623](tasks/T-1623-pattern-over-pack-cannot-call-method.md)** A pattern over a pack cannot call a method that kills · bug, ownership
 - **[T-1626](tasks/T-1626-dates-calendar-in-std.md)** Dates and a calendar in std · feature, std
+- **[T-1628](tasks/T-1628-value-in-block-that-return-in.md)** A value in a block that a return in a loop gives back goes on the heap · bug, memory

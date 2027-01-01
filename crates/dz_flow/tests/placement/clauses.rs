@@ -786,7 +786,10 @@ on start() {
                 BodyOwner::Fn(s) => {
                     res.symbol(*s).name == name && res.symbol(*s).module != res.prelude
                 }
-                BodyOwner::Method { name: n, .. } => n == name,
+                // Not a method of `std`'s that has the name too.
+                BodyOwner::Method { owner, name: n, .. } => {
+                    n == name && res.symbol(*owner).module != res.prelude
+                }
                 _ => false,
             })
             .unwrap_or_else(|| panic!("no `{name}`"))
@@ -939,7 +942,10 @@ on start() {
                 BodyOwner::Fn(s) => {
                     res.symbol(*s).name == name && res.symbol(*s).module != res.prelude
                 }
-                BodyOwner::Method { name: n, .. } => n == name,
+                // Not a method of `std`'s that has the name too.
+                BodyOwner::Method { owner, name: n, .. } => {
+                    n == name && res.symbol(*owner).module != res.prelude
+                }
                 _ => false,
             })
             .unwrap_or_else(|| panic!("no `{name}`"))
