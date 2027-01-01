@@ -48,7 +48,7 @@ calls C libraries straight from their headers, without writing bindings.
 moving, and the count of its bounces, shown by the last edit, goes back to the start of the program.
 
 <p align="center">
-  <img src=".github/hot-reload.gif" alt="VS Code beside a window with a bouncing ball. Four edits to draw.dz, each saved, change the text, the background, the ball and a new line of text in the open window, each in about half a second." width="100%">
+  <img src=".github/hot-reload.gif" alt="VS Code beside a window with a bouncing ball. Four edits to the program, on start and on tick in one file, each saved, change the text, the background, the ball and a new line of text in the open window, each in about half a second." width="100%">
 </p>
 
 ## Watch where memory goes
