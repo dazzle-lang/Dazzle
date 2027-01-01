@@ -393,6 +393,13 @@ fn a_web_build_has_threads_only_when_it_starts_one() {
         "{said}"
     );
     let _ = std::fs::remove_dir_all(&plain);
+    // A `parallel for` and nothing else ran on one thread, and the page never said why (T-1627).
+    let (looped, said, js) = build("parallel_for");
+    assert!(
+        said.contains("isolated across origins") && js.contains("SharedArrayBuffer support"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&looped);
     let (threaded, said, js) = build("threads");
     assert!(
         said.contains("isolated across origins") && js.contains("SharedArrayBuffer support"),

@@ -2046,7 +2046,7 @@ pub(crate) fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
 }
 
 /// Whether the program's own C can start a thread: names the runtime's `thread_start` (from
-/// `spawn`) or `parallel_run` (`parallel` and `parallel for`) outside the runtime, which
+/// `spawn`), `parallel_run` (`parallel`) or `parallel_range` (`parallel for`) outside it, which
 /// defines both whatever the program does. Read from the files on disk, which an incremental
 /// build leaves whole. A thread a C library starts itself is not seen.
 fn starts_threads(c_dir: &Path) -> bool {
@@ -2056,7 +2056,9 @@ fn starts_threads(c_dir: &Path) -> bool {
         name.ends_with(".c")
             && !name.starts_with("dz_rt")
             && std::fs::read_to_string(e.path()).is_ok_and(|text| {
-                text.contains("dz_native_thread_start(") || text.contains("dz_native_parallel_run(")
+                ["dz_native_thread_start(", "dz_native_parallel_run(", "dz_parallel_range("]
+                    .iter()
+                    .any(|f| text.contains(f))
             })
     })
 }

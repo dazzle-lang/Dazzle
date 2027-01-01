@@ -1556,3 +1556,7 @@ constructor, and only when the checker had nothing to say of the main thread.
 ## Jobs with dependencies are dropped (T-0444; 2027-01-01)
 
 A function with its own `parallel` block, called from a `parallel` block, already runs a step as soon as the two it needs are done, beside the rest (the owner, 2026-12-31). §22.3 has the example: 908 ms against 1,224 ms, timed with sleeps.
+
+## A `parallel for` alone ran on one thread on the web (T-1627; 2027-01-01)
+
+Found while planning `parallel(n)`. `dz` looked for two of the three ways generated C starts a thread, so a web program with no thread but a `parallel for` was built with none.
