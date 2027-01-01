@@ -35,7 +35,9 @@ static void dz_write_stream(int32_t which, const char* p, size_t n) {
 
 #ifdef DZ_WIN_MATH
 // Windows' own mathematics (`dz_rt.h`): each is found the first time it is called, by whichever
-// thread that is, and found again to the same address if two are there at once.
+// thread that is, and found again to the same address if two are there at once. No `volatile`: GCC keeps such
+// a variable, and the function it starts as, in every program, and compiles all fourteen in every release link
+// (T-1579).
 static void (*dz_win_math(const char* name))(void) {
     HMODULE lib = LoadLibraryA("ucrtbase.dll");
     if (lib == NULL) { lib = LoadLibraryA("msvcrt.dll"); }
@@ -43,13 +45,14 @@ static void (*dz_win_math(const char* name))(void) {
 }
 #define DZ_WIN_CALL(t, f, params, args) \
     static t dz_first_##f params; \
-    static t (*volatile dz_at_##f) params = dz_first_##f; \
+    static t (*dz_at_##f) params = dz_first_##f; \
     static t dz_first_##f params { \
-        dz_at_##f = (t (*) params)dz_win_math(#f); \
-        return dz_at_##f args; \
+        t (*const found) params = (t (*) params)dz_win_math(#f); \
+        __atomic_store_n(&dz_at_##f, found, __ATOMIC_RELAXED); \
+        return found args; \
     } \
     t dz_win_##f params; \
-    t dz_win_##f params { return dz_at_##f args; }
+    t dz_win_##f params { return __atomic_load_n(&dz_at_##f, __ATOMIC_RELAXED) args; }
 #define DZ_WIN_MATH_1(m) DZ_WIN_CALL(double, m, (double x), (x)) DZ_WIN_CALL(float, m##f, (float x), (x))
 #define DZ_WIN_MATH_2(m) \
     DZ_WIN_CALL(double, m, (double x, double y), (x, y)) DZ_WIN_CALL(float, m##f, (float x, float y), (x, y))

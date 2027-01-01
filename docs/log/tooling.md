@@ -5379,3 +5379,9 @@ machine, with nothing in it changed. A build that takes long is now held to thre
 same work; `dz check` is held to its ten seconds as before, which is what found T-1630. What does not end is stopped with the C compiler it started,
 which went on beside the next before. A seed picked its program by its place in the list, so each program added to `tests/run` gave every seed another.
 It now picks by a hash of the name and the seed: two more programs change three seeds of the first 300.
+
+## What GCC compiles in a release link (T-1579; 2027-01-01)
+
+9% longer than in 0.5 on `load_once`. It was thought to be `std`'s growing, and it is not: GCC drops what a program does not reach before
+it compiles. Two thirds of the growth in what it compiles is the regions' slower path, which every program with a list has. What could go was
+Windows' mathematics, fourteen functions behind `volatile` pointers, which GCC keeps whether or not anything calls them.

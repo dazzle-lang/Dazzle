@@ -550,7 +550,7 @@ milestones' open tasks come after.
 
 - **[T-1644](tasks/T-1644-struct-with-field-built-on-main.md)** A struct with a field built on the main thread only is refused, though every field is given · bug, checker
 
-## M22 — Placement finished (14 open)
+## M22 — Placement finished (13 open)
 
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
@@ -563,7 +563,6 @@ milestones' open tasks come after.
 - **[T-1388](tasks/T-1388-take-and-replace-of-a-view-struct.md)** `take` and `replace` refuse a view struct · feature, std
 - **[T-1394](tasks/T-1394-reference-checker-over-simple-instructions.md)** The reference checker over simple instructions · feature, flow
 - **[T-1443](tasks/T-1443-closures-that-write-two-fields-of-one-value.md)** Closures that write two fields of one value, run at the same time · design, flow
-- **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 - **[T-1643](tasks/T-1643-each-part-that-parallel-for-into.md)** Each part that parallel for into gathers in a region of its own, handed over whole · feature, memory
 

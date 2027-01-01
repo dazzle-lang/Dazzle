@@ -174,6 +174,32 @@ fn one_file_runs_and_leaves_nothing_beside_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Windows' mathematics, which a program built with MinGW's GCC asks for by name (T-1538), is in none that uses no
+/// mathematics: GCC kept its fourteen functions, and compiled them in each release link (T-1579).
+#[test]
+#[cfg(windows)]
+fn a_program_without_mathematics_has_none_of_windows() {
+    if !Command::new("gcc").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        eprintln!("skipping: no gcc available");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("dz_command_maths_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let toml = "[module]\nname = \"sums\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    std::fs::write(dir.join("dazzle.toml"), toml).unwrap();
+    for (says, has) in [("1 + 2", false), ("(Process::args().len() as f64).sin()", true)] {
+        let main = format!("on start() {{\n    println!(\"{{}}\", {says})\n}}\n");
+        std::fs::write(dir.join("src/main.dz"), main).unwrap();
+        let out = dz(&["build", "--release", "--cc", "gcc"], &dir);
+        assert!(out.status.success(), "{}", errors(&out));
+        let program = std::fs::read(dir.join("build/c/bin/sums.exe")).unwrap();
+        let named = program.windows(b"ucrtbase.dll".len()).any(|w| w == b"ucrtbase.dll");
+        assert_eq!(named, has, "{says}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A build that is not a release names its commit and the commit's day (T-1009, T-1364), where
 /// there is one to name: seven digits, whatever the repository. The tests are built with it, from the same sources.
 #[test]
