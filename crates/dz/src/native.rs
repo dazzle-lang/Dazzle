@@ -1174,10 +1174,20 @@ fn write_usage(
 /// the process however it ends, so a build that was stopped never keeps the next one waiting.
 /// The file stays: removing it could take it from under another `dz` that had just opened it.
 ///
+/// A `dz` that is killed leaves the compilers it started running, and they write where the next
+/// build does when they are done (T-1650). So they hold a second file, which the
+/// first one names while a build runs: a name still there says that build did not end, and the
+/// next one waits for what it left.
+///
 /// `std`'s file locks are newer than the Rust this workspace promises to build with.
 pub(crate) struct TreeLock {
-    _file: std::fs::File,
+    file: std::fs::File,
+    tools: Option<std::fs::File>,
 }
+
+/// How long a build waits for what a killed one left running. A library's first build takes minutes,
+/// and a tool that never ends must not keep every build after it from starting.
+const LEFT_RUNNING: std::time::Duration = std::time::Duration::from_secs(600);
 
 impl TreeLock {
     /// Wait until `path` is this process's, saying so when that takes a while. `None` when the
@@ -1188,7 +1198,7 @@ impl TreeLock {
         let mut said = false;
         loop {
             match lock(path) {
-                Ok(file) => return Some(TreeLock { _file: file }),
+                Ok(file) => return Some(TreeLock::held(path, file, what)),
                 Err(e) if !held_elsewhere(&e) => return None,
                 Err(_) => {}
             }
@@ -1201,17 +1211,78 @@ impl TreeLock {
         }
     }
 
+    /// `path` is this process's, as `file`: wait for what the build before left running, if it was
+    /// killed, and give this one's compilers a file of their own to hold.
+    fn held(path: &Path, mut file: std::fs::File, what: &str) -> TreeLock {
+        use std::io::{Read, Seek, Write};
+        let mut left = String::new();
+        let _ = file.read_to_string(&mut left);
+        let named = |n: u8| path.with_extension(format!("tools{n}"));
+        if let Some(n) = left.trim().parse::<u8>().ok().filter(|n| *n < TOOLS) {
+            let start = std::time::Instant::now();
+            let mut said = false;
+            while lock(&named(n)).is_err_and(|e| held_elsewhere(&e))
+                && start.elapsed() < LEFT_RUNNING
+            {
+                if !said && start.elapsed() > std::time::Duration::from_millis(300) {
+                    eprintln!(
+                        "   waiting for the compiler that a stopped `dz` left building {what}"
+                    );
+                    said = true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+        // More than one, since something a build starts may stay after it ended.
+        let tools = (0..TOOLS).find_map(|n| Some((n, lock(&named(n)).ok()?)));
+        let tools = tools.and_then(|(n, tools)| {
+            inherited(&tools).then_some(())?;
+            file.set_len(0).and_then(|()| file.rewind()).ok()?;
+            file.write_all(n.to_string().as_bytes()).ok()?;
+            Some(tools)
+        });
+        TreeLock { file, tools }
+    }
+
     /// The lock of a build into `c_dir`, a project's `build/c` or a folder of its own under it.
     pub(crate) fn of_build(c_dir: &Path) -> Option<TreeLock> {
         TreeLock::take(&c_dir.join("obj").join("building.lock"), "this project")
     }
 }
 
+impl Drop for TreeLock {
+    fn drop(&mut self) {
+        // The build ended, whatever it says: nothing it started still writes.
+        if self.tools.take().is_some() {
+            let _ = self.file.set_len(0);
+        }
+    }
+}
+
+/// How many files a build's compilers may hold, one at a time.
+const TOOLS: u8 = 8;
+
 /// `path` open and shared with nobody, which is as good as a lock.
 #[cfg(windows)]
 fn lock(path: &Path) -> std::io::Result<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(path)
+    let mut how = std::fs::OpenOptions::new();
+    how.read(true).write(true).create(true).truncate(false).share_mode(0).open(path)
+}
+
+/// Makes what this process starts hold `file` too, until the last of them ends. Whether it could.
+#[cfg(windows)]
+fn inherited(file: &std::fs::File) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    extern "system" {
+        fn SetHandleInformation(handle: *mut std::ffi::c_void, mask: u32, flags: u32) -> i32;
+    }
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+    // SAFETY: the handle is open, `file` being alive, and the call reads no memory of ours.
+    unsafe {
+        SetHandleInformation(file.as_raw_handle().cast(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
+            != 0
+    }
 }
 
 #[cfg(windows)]
@@ -1228,12 +1299,29 @@ fn lock(path: &Path) -> std::io::Result<std::fs::File> {
     }
     // Exclusive, and without waiting: the same numbers on Linux and macOS.
     const LOCK_EX_NB: std::os::raw::c_int = 2 | 4;
-    let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(path)?;
+    let mut how = std::fs::OpenOptions::new();
+    let file = how.read(true).write(true).create(true).truncate(false).open(path)?;
     // SAFETY: the descriptor is open, `file` being alive, and `flock` touches no memory.
     match unsafe { flock(file.as_raw_fd(), LOCK_EX_NB) } {
         0 => Ok(file),
         _ => Err(std::io::Error::last_os_error()),
     }
+}
+
+/// Makes what this process starts hold `file` too, until the last of them ends. Whether it could.
+/// The lock is of the open file, which a child that inherits the descriptor shares.
+#[cfg(unix)]
+fn inherited(file: &std::fs::File) -> bool {
+    use std::os::fd::AsRawFd;
+    use std::os::raw::c_int;
+    extern "C" {
+        fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
+    }
+    // The same number on Linux and macOS. Rust opens every file with the one flag it takes away,
+    // `FD_CLOEXEC`.
+    const F_SETFD: c_int = 2;
+    // SAFETY: the descriptor is open, `file` being alive, and the command takes an `int`.
+    unsafe { fcntl(file.as_raw_fd(), F_SETFD, 0 as c_int) == 0 }
 }
 
 #[cfg(unix)]
@@ -1245,6 +1333,11 @@ fn held_elsewhere(e: &std::io::Error) -> bool {
 #[cfg(not(any(unix, windows)))]
 fn lock(_: &Path) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn inherited(_: &std::fs::File) -> bool {
+    false
 }
 
 #[cfg(not(any(unix, windows)))]

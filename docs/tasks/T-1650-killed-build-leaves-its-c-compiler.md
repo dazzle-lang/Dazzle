@@ -2,7 +2,7 @@
 id: T-1650
 title: A killed build leaves its C compiler running, which writes under the next build
 milestone: none
-status: open
+status: done
 kind: bug
 area: cli
 filed: 2027-01-01
@@ -22,13 +22,16 @@ Seen twice on 2027-01-01, on Windows, by the C backend with gcc, and both files 
 So what is left is a build that fails or a program that stops, once, and the next `dz run` mends it. 0.7's work did not bring it: with a compiler that waits four
 seconds before it writes, a `dz` killed meanwhile, and a build after, the program and the object are written over by the killed build's compiler with the `dz` of ab69fb5f2 as with today's.
 
-Not looked at: Linux and macOS, where a killed parent leaves its children running too, and the Cranelift backend, whose link by TCC is short.
+**Mended** by waiting for it, in place of ending it. A build's compilers, and all they start, inherit a file that `dz` holds locked, `building.tools0` beside `building.lock`, so the
+system says when the last of them has ended, however `dz` did. `building.lock` names that file while a build runs and is emptied when it ends. A build that finds a name there waits, and
+says so after 0.3 s. It is one rule for the three systems and for a CMake library's tree, whose lock is the same. It waits ten minutes at most.
 
-**What may mend it.** On Windows a job object that ends what is in it with the `dz` that holds it. Everywhere, each compile and link writing to a name of its own, renamed
-to the real one by `dz` (as `shared::place` does for the shared objects), so that one left running never writes where another build reads; a linker that changes the last program in place (MSVC's) needs that one to be there, which has to be measured.
+Of the two ways thought of first, a job object ends the compilers only on Windows: Linux ends a child and not what the child started, and macOS neither. Output under another name
+leaves out CMake's trees, and MSVC's linker, which changes the last program in place. MSVC's `mspdbsrv`, which stays after `cl /Zi`, does not keep the file (tried).
+
+Held by `a_build_waits_for_the_compiler_a_killed_one_left` (`stamp.rs`), which fails without it. Run on Windows with gcc, clang and cl. On Linux only the rule itself was tried, by a script: a file
+locked by `flock` and inherited stays locked until the child of a killed process ends. Linux and macOS run the test in CI.
 
 | What | Where |
 |---|---|
-| the program's link | `crates/dz/src/cbuild.rs`, `crates/dz/src/clif.rs`: after `Aside::of` |
-| the lock a build holds | `crates/dz/src/native.rs`: `TreeLock::of_build` |
-| a file put in place whole | `crates/dz/src/shared.rs`: `place`, `temp_of` |
+| the lock a build holds, and what its compilers do | `crates/dz/src/native.rs`: `TreeLock`, `inherited` |

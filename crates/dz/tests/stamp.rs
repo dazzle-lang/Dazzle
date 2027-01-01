@@ -423,6 +423,55 @@ fn a_build_stopped_half_way_is_finished_by_the_next() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What a killed build left compiling is waited for, so it writes nothing under the next build
+/// (T-1650).
+#[test]
+fn a_build_waits_for_the_compiler_a_killed_one_left() {
+    let dir = with_library("left");
+    // Slow while `slow` is there, which the test takes away once it has killed the first.
+    let Some(cc) = standing_in(
+        &dir,
+        (
+            "echo began >>seen.log; [ -f slow ] && { rm slow; sleep 3; }",
+            "(echo began>>seen.log& if exist slow (del slow& ping -n 4 127.0.0.1 >nul))",
+        ),
+        ("echo ended >>seen.log", "echo ended>>seen.log"),
+    ) else {
+        return;
+    };
+    let seen = || {
+        let text = std::fs::read_to_string(dir.join("seen.log")).unwrap_or_default();
+        text.split_whitespace().map(str::to_owned).collect::<Vec<_>>()
+    };
+    std::fs::write(dir.join("slow"), "").unwrap();
+    let mut first = dz_command(&dir, &["build", "--cc", &cc], &[])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    // `slow` is gone once the compiler waits.
+    while dir.join("slow").exists() {
+        assert!(start.elapsed().as_secs() < 60, "the library was never compiled");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    first.kill().unwrap();
+    first.wait().unwrap();
+    assert_eq!(seen(), ["began"]);
+    std::fs::write(dir.join("value.h"), "#define VALUE 2\n").unwrap();
+    let out = dz(&dir, &["run", "--cc", &cc], &[]);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("waiting for the compiler that a stopped `dz` left"), "{said}");
+    assert_eq!(seen(), ["began", "ended", "began", "ended"], "two compiles at once");
+    // A build that ended leaves nothing to wait for.
+    std::fs::write(dir.join("value.h"), "#define VALUE 3\n").unwrap();
+    let out = dz(&dir, &["run", "--cc", &cc], &[]);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "3");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("waiting for"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A lockfile that names another commit, as one pulled after somebody's `dz update` does, builds
 /// that commit's code (T-0880).
 #[test]

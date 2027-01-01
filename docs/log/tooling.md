@@ -5398,3 +5398,8 @@ time, and no test looked at that. One counts the functions now, and a binding is
 
 The random edits found a build in place that differed from one from nothing by one line number, in the debug information. A field with no default
 written still has a function that makes it where its type needs one, and the function has the field's line.
+
+## A killed build left its compiler writing under the next (T-1650; 2027-01-01)
+
+Killing `dz` does not end the C compiler it started, which wrote its object or the program over the next build's, once in 384 kills. The next build waits for it now: what
+a build starts inherits a locked file, and the lock lasts as long as any of them, on the three systems alike.
