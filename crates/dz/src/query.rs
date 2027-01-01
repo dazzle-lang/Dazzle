@@ -24,8 +24,9 @@ const QUERY_USAGE: &str = "usage:
     dz query references <target>   every use of it, and which function each is in
     dz query outline <file>        the declarations in a file, with their lines
 
-    <target> is a name, `hit`, `Player::hit` or `game::Player::hit`, or a place,
-    `src/main.dz:12:9` (as diagnostics print it) or `src/main.dz:12:health`
+    <target> is a name, `hit`, `Player::hit` or `game::Player::hit`, a name as the program
+    writes it, `rl::Window`, a dependency, `rl`, or a place, `src/main.dz:12:9` (as
+    diagnostics print it) or `src/main.dz:12:health`
 
     --path <dir>                   the project (default: here)
     --format=json                  the same, as JSON";
@@ -138,10 +139,13 @@ fn names(path: &str, asked: &str) -> bool {
     path == asked || path.strip_suffix(asked).is_some_and(|head| head.ends_with("::"))
 }
 
-/// A target found: where its name is written, which is what every query starts from.
-struct Target {
-    file: FileId,
-    offset: u32,
+/// A target found.
+enum Target {
+    /// Where its name is written, which is what every query of a Dazzle name starts from.
+    Place { file: FileId, offset: u32 },
+    /// What has no name in a Dazzle file to start from: a dependency, and what a C header
+    /// declares (T-1638).
+    Named(Box<ide::Named>),
 }
 
 /// `src/main.dz`, as given on the command line, among the analysed files.
@@ -196,8 +200,36 @@ fn place(loaded: &Loaded, asked: &str) -> Option<Result<Target, String>> {
                     .ok_or_else(|| format!("line {line} does not say `{last}`"))?
             }
         };
-        Ok(Target { file, offset: (start + within) as u32 })
+        Ok(Target::Place { file, offset: (start + within) as u32 })
     })())
+}
+
+/// What `asked` names as the program writes it, `rl::Window` or `rl` alone: by its names for
+/// what it depends on, which are not the ones that `declarations` has (spec §3.2).
+fn as_written(loaded: &Loaded, asked: &str) -> Result<Option<Target>, String> {
+    let a = &loaded.analysis;
+    let path: Vec<&str> = asked.split("::").collect();
+    let mut found = ide::named(a, &path);
+    if found.len() > 1 {
+        let list: Vec<String> = found
+            .iter()
+            .filter_map(|n| {
+                let (file, span) = n.declared.or(n.definition)?;
+                let (file, line, _) = position(loaded, file, span.start);
+                Some(format!("    {file}:{line}"))
+            })
+            .collect();
+        return Err(format!(
+            "`{asked}` names one thing in one file and another in another; give a place:\n{}",
+            list.join("\n")
+        ));
+    }
+    let Some(one) = found.pop() else { return Ok(None) };
+    let dazzle = |f: FileId| a.files.values().flatten().any(|s| s.file == f);
+    Ok(Some(match one.definition.filter(|(f, _)| !one.is_module && dazzle(*f)) {
+        Some((file, span)) => Target::Place { file, offset: span.start },
+        None => Target::Named(Box::new(one)),
+    }))
 }
 
 /// What `asked` names. Several declarations of one name are listed rather than guessed at,
@@ -218,13 +250,15 @@ fn target(loaded: &Loaded, asked: &str) -> Result<Target, String> {
         let own = files(ws.root);
         if found.iter().any(|n| own.contains(&n.file)) {
             found.retain(|n| own.contains(&n.file));
+        } else if let Some(t) = as_written(loaded, asked)? {
+            return Ok(t);
         }
         let std = files(ws.prelude);
         if found.iter().any(|n| !std.contains(&n.file)) {
             found.retain(|n| !std.contains(&n.file));
         }
     }
-    let at = |n: &Named| Target { file: n.file, offset: n.decl.name_span.start };
+    let at = |n: &Named| Target::Place { file: n.file, offset: n.decl.name_span.start };
     let mut distinct: Vec<(&Named, Vec<(FileId, Span)>)> = Vec::new();
     for n in found {
         let uses = ide::references(a, n.file, n.decl.name_span.start, true);
@@ -324,11 +358,16 @@ fn plain(markdown: &str) -> String {
 }
 
 fn show(loaded: &Loaded, asked: &str, as_json: bool) -> Result<(), String> {
-    let t = target(loaded, asked)?;
-    let info = ide::info_at(&loaded.analysis, t.file, t.offset)
-        .ok_or_else(|| format!("nothing is known about `{asked}`"))?;
-    let defined = info.definition.map(|(f, s)| position(loaded, f, s.start));
-    let hover = info.hover.map(|h| plain(&h)).unwrap_or_default();
+    let (definition, hover) = match target(loaded, asked)? {
+        Target::Place { file, offset } => {
+            let info = ide::info_at(&loaded.analysis, file, offset)
+                .ok_or_else(|| format!("nothing is known about `{asked}`"))?;
+            (info.definition, info.hover)
+        }
+        Target::Named(n) => (n.definition, n.hover),
+    };
+    let defined = definition.map(|(f, s)| position(loaded, f, s.start));
+    let hover = hover.map(|h| plain(&h)).unwrap_or_default();
     if as_json {
         let out = json!({
             "what": hover,
@@ -347,10 +386,19 @@ fn show(loaded: &Loaded, asked: &str, as_json: bool) -> Result<(), String> {
 }
 
 fn references(loaded: &Loaded, asked: &str, as_json: bool) -> Result<(), String> {
-    let t = target(loaded, asked)?;
     let a = &loaded.analysis;
-    let declared = ide::info_at(a, t.file, t.offset).and_then(|i| i.definition);
-    let uses = ide::references(a, t.file, t.offset, true);
+    let (declared, mut uses) = match target(loaded, asked)? {
+        Target::Place { file, offset } => (
+            ide::info_at(a, file, offset).and_then(|i| i.definition),
+            ide::references(a, file, offset, true),
+        ),
+        Target::Named(n) => (n.declared, n.uses),
+    };
+    // A C header is not among the files that uses are looked for in.
+    let in_c = |f: FileId| a.map.get(f).path().extension().is_some_and(|x| x != "dz");
+    if let Some(d) = declared.filter(|d| in_c(d.0) && !uses.contains(d)) {
+        uses.insert(0, d);
+    }
     if uses.is_empty() {
         return Err(format!("`{asked}` does not name anything with uses to follow"));
     }
@@ -449,8 +497,25 @@ fn renamed(loaded: &Loaded, asked: &str, new: &str, dry_run: bool) -> Result<(),
     if !a.parsed_cleanly {
         return Err("the project has syntax errors; fix them first (`dz check`)".to_owned());
     }
-    let t = target(loaded, asked)?;
-    let spans = ide::rename(a, t.file, t.offset, new)?;
+    let (file, offset) = match target(loaded, asked)? {
+        Target::Place { file, offset } => (file, offset),
+        Target::Named(n) if n.is_module => {
+            return Err(format!(
+                "`{asked}` is a dependency, whose name is its key in `dazzle.toml`: change it \
+                 there, and in the places that `dz query references {asked}` lists"
+            ));
+        }
+        Target::Named(n) => match (n.uses.first(), n.definition) {
+            (Some((file, span)), _) => (*file, span.start),
+            (None, d) => {
+                let at = d.map(|(f, s)| position(loaded, f, s.start).0).unwrap_or_default();
+                return Err(format!(
+                    "`{asked}` is declared in `{at}`, which is not Dazzle's to change"
+                ));
+            }
+        },
+    };
+    let spans = ide::rename(a, file, offset, new)?;
     let mut by_file: BTreeMap<FileId, Vec<Span>> = BTreeMap::new();
     for (file, span) in &spans {
         by_file.entry(*file).or_default().push(*span);

@@ -106,7 +106,8 @@ dz api [name]              signatures and comments of std, the dependencies and 
 dz bind <key>              a binding for a C library the project imports: a first draft, or
                            what its header added and changed since (§15.2)
 dz api search <words>      the declarations that say them
-dz query <name>            where a name is declared and what it is
+dz query <name>            where a name is declared and what it is: Player::hit, or as the
+                           program writes it, rl::Window, or a dependency, rl
 dz query references <name> every use, and the function each is in
 dz query outline <file>    a file's declarations
 dz rename <name> <new>     rename everywhere, checked before anything is written

@@ -302,28 +302,43 @@ impl<'a> Query<'a> {
             {
                 start -= 2;
             }
-            let before: Vec<&str> = (start..i - 1).step_by(2).map(written).collect();
-            if let Some((m, used)) = self.res.module_prefix(file, &before) {
-                if used == before.len() {
-                    return self.res.lookup(m, name).map(Ref::Symbol);
-                }
-            }
-            // `rl::Color::Red`, `Layer::Ui`: whatever the segments before name, then its member —
-            // or, inside a C++ namespace, the declaration it holds.
-            let (owner, used) = self.res.path_item(module, file, &before)?;
-            if used != before.len() {
-                return None;
-            }
-            if let Some(inner) = self.res.inner(owner, name) {
-                return Some(Ref::Symbol(inner));
-            }
-            return Some(self.member_ref(owner, name));
+            let mut path: Vec<&str> = (start..i - 1).step_by(2).map(written).collect();
+            path.push(name);
+            return self.segments_ref(module, file, &path);
         }
         // A `.member` the checker did not resolve has no answer a name lookup could give.
         if i >= 1 && tokens[i - 1].kind == TokenKind::Dot {
             return None;
         }
-        self.res.lookup_in_file(module, file, written(i)).map(Ref::Symbol)
+        self.segments_ref(module, file, &[written(i)])
+    }
+
+    /// What `path`, written in `file`, names.
+    pub(super) fn segments_ref(
+        &self,
+        module: ModuleId,
+        file: FileId,
+        path: &[&str],
+    ) -> Option<Ref<'a>> {
+        let (name, before) = path.split_last()?;
+        if before.is_empty() {
+            return self.res.lookup_in_file(module, file, name).map(Ref::Symbol);
+        }
+        if let Some((m, used)) = self.res.module_prefix(file, before) {
+            if used == before.len() {
+                return self.res.lookup(m, name).map(Ref::Symbol);
+            }
+        }
+        // `rl::Color::Red`, `Layer::Ui`: whatever the segments before name, then its member —
+        // or, inside a C++ namespace, the declaration it holds.
+        let (owner, used) = self.res.path_item(module, file, before)?;
+        if used != before.len() {
+            return None;
+        }
+        if let Some(inner) = self.res.inner(owner, name) {
+            return Some(Ref::Symbol(inner));
+        }
+        Some(self.member_ref(owner, name))
     }
 
     fn member_ref(&self, owner: SymbolId, name: &str) -> Ref<'a> {

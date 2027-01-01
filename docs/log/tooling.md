@@ -5408,3 +5408,10 @@ a build starts inherits a locked file, and the lock lasts as long as any of them
 
 A variable in a DLL was reached by `#define lives (*__imp_lives)`, which replaced every `lives` of the program's C, a field included. Dazzle's C says `DZ_VAR(lives)`
 for it, in both backends, and the plain name is replaced only for a variable that a macro of the header's says. The header reader keeps which those are.
+
+## `dz query rl::Window`, and `rl` alone (T-1638; 2027-01-01)
+
+A target was looked for among the paths of declarations, which begin with the name a module gives itself, so the one way a program writes a
+binding's type was the way that did not find it. It is resolved as a path in the project's own files now, after the project's own declarations
+and before the others', which finds what a dependency exports, what a C header declares and a dependency itself. Renaming a dependency is
+refused, and says where its name is: a manifest is not a file that a rename is tried on.

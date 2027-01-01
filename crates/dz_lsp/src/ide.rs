@@ -48,7 +48,9 @@ mod rename;
 mod api;
 mod context;
 mod index;
+mod named;
 pub use api::{api_modules, ApiItem, ApiModule};
+pub use named::{named, Named};
 
 // ---------------------------------------------------------------------------
 // one file on its own
@@ -1051,9 +1053,14 @@ fn module_info(q: &Query, file: FileId, tokens: &[Token], text: &str, i: usize) 
     if used != path.len() {
         return None;
     }
+    let (definition, hover) = module_facts(q, m, tokens[i].text(text))?;
+    Some(Info { span: tokens[i].span, definition, hover: Some(hover) })
+}
+
+/// Where the module that `key` names is, and what it is.
+fn module_facts(q: &Query, m: ModuleId, key: &str) -> Option<(Option<(FileId, Span)>, String)> {
     let ws = q.a.ws.as_ref()?;
     let module = ws.module(m);
-    let key = tokens[i].text(text);
     let (definition, what) = match &module.foreign {
         Some(f) => {
             // The file the first header was found at, among those the header module read.
@@ -1076,11 +1083,7 @@ fn module_info(q: &Query, file: FileId, tokens: &[Token], text: &str, i: usize) 
             format!("module `{}`, `{}`", module.name, module.manifest_path.display()),
         ),
     };
-    Some(Info {
-        span: tokens[i].span,
-        definition,
-        hover: Some(format!("**dependency** `{key}` — {what}")),
-    })
+    Some((definition, format!("**dependency** `{key}` — {what}")))
 }
 
 /// The type of `base.name` when `tokens[i]` is that `name`: the member access expression

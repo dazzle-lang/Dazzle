@@ -2,7 +2,7 @@
 id: T-1638
 title: dz query does not find a name written with its dependency's
 milestone: none
-status: open
+status: done
 kind: bug
 area: cli
 filed: 2027-01-01
@@ -24,5 +24,9 @@ used. `dz rename` takes the same targets.
 
 | What | Where |
 |---|---|
-| what a target names | `crates/dz/src/query.rs` |
-| a dependency's name in the program | `crates/dz_project/src/dependencies.rs`, `alias` |
+| what a target names | `crates/dz/src/query.rs`, `target` and `as_written` |
+| a path as the project's files read it | `crates/dz_lsp/src/ide/named.rs`; `segments_ref` in `refs.rs` |
+
+**Done.** `dz query`, `dz query references` and `dz rename` read a name as the program writes it, a C function of a header too, used or not. The
+project's own declarations come first, as before. `dz rename rl` is refused: the name is the manifest's key, and it says to change it there and in the
+places that `dz query references rl` lists.

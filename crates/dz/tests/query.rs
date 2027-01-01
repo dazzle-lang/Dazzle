@@ -187,3 +187,79 @@ fn a_rename_that_would_not_check_writes_nothing() {
     assert_eq!(read(&dir, "math/lib.dz"), LIB);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// T-1638: a name as the program writes it, by what its manifest calls the dependency: a binding
+/// whose types are in a core of its own, and a C library.
+#[test]
+fn a_name_is_asked_about_as_the_program_writes_it() {
+    let dir = project("written");
+    for (path, text) in [
+        (
+            "dazzle.toml",
+            "[module]\nname = \"game\"\nsources = [\"src/*.dz\"]\n\n[dependencies]\n\
+             rl = { path = \"paint\" }\nsnd = { cpp = \"snd\" }\nstd = { open = true }\n\n\
+             [build]\noutput = \"executable\"\n\n\
+             [cpp.libs.snd]\nroot = \"snd\"\ninclude_dirs = [\".\"]\nsources = [\"snd.c\"]\n\
+             import = [\"snd.h\"]\n",
+        ),
+        (
+            "src/main.dz",
+            "struct Game {\n    pub window: rl::Window\n}\n\non start() {\n    \
+             let game = Game{ window: rl::Window::open(3) }\n    \
+             println!(\"{} {}\", game.window.width, snd::loudness(2))\n}\n",
+        ),
+        (
+            "paint/dazzle.toml",
+            "[module]\nname = \"paint\"\nsources = [\"*.dz\"]\n\n[dependencies]\n\
+             core = { path = \"core\", export = [\"Window\"] }\n",
+        ),
+        ("paint/paint.dz", "pub fn red() -> i32 {\n    return 1\n}\n"),
+        ("paint/core/dazzle.toml", "[module]\nname = \"paint_core\"\nsources = [\"*.dz\"]\n"),
+        (
+            "paint/core/window.dz",
+            "pub struct Window {\n    pub width: i32\n\n    pub fn open(width: i32) -> Window \
+             {\n        return .{ width: width }\n    }\n}\n",
+        ),
+        ("snd/snd.h", "/* How loud. */\nint loudness(int n);\nint mute(void);\n"),
+        ("snd/snd.c", "int loudness(int n) { return n; }\nint mute(void) { return 0; }\n"),
+    ] {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    prints(&dir, &["check"]);
+
+    let uses = prints(&dir, &["query", "references", "rl::Window"]);
+    assert!(uses.contains("paint/core/window.dz:1:12  (declaration)\n"), "{uses}");
+    assert!(uses.contains("src/main.dz:2:21  in game::Game::window\n"), "{uses}");
+    assert!(uses.contains("src/main.dz:6:34  in game::on start\n"), "{uses}");
+    let open = prints(&dir, &["query", "rl::Window::open"]);
+    assert!(open.contains("pub fn open(width: i32) -> Window"), "{open}");
+    assert_eq!(prints(&dir, &["query", "Window::open"]), open);
+
+    // What a C header declares, used and not.
+    let c = prints(&dir, &["query", "references", "snd::loudness"]);
+    assert!(c.contains("snd/snd.h:2:5  (declaration)\n"), "{c}");
+    assert!(c.contains("src/main.dz:7:47  in game::on start\n"), "{c}");
+    assert!(c.ends_with("2 places\n"), "{c}");
+    let c = prints(&dir, &["query", "snd::mute"]);
+    assert!(c.starts_with("declared at snd/snd.h:3:5\n") && c.contains("mute"), "{c}");
+
+    // The dependency itself, in the project's own files.
+    let what = prints(&dir, &["query", "rl"]);
+    assert!(what.contains("dependency") && what.contains("module `paint`"), "{what}");
+    let uses = prints(&dir, &["query", "references", "rl"]);
+    assert!(uses.contains("dazzle.toml:6:1  (declaration)\n"), "{uses}");
+    assert!(uses.contains("src/main.dz:2:17  in game::Game::window\n"), "{uses}");
+    assert!(uses.ends_with("3 places\n"), "{uses}");
+
+    let key = fails(&dir, &["rename", "rl", "paint"]);
+    assert!(key.contains("its key in `dazzle.toml`"), "{key}");
+    for name in ["snd::loudness", "snd::mute"] {
+        let c = fails(&dir, &["rename", name, "volume"]);
+        assert!(c.contains("snd.h`, which is not Dazzle's to change"), "{c}");
+    }
+    prints(&dir, &["rename", "rl::Window::open", "create"]);
+    assert!(read(&dir, "src/main.dz").contains("rl::Window::create(3)"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
