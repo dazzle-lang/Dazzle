@@ -73,13 +73,16 @@ impl Gen<'_> {
 
     fn said(&self, t: &Ty) -> String {
         let mut words = Vec::new();
-        match self.say(t, &mut words) {
+        match self.say(t, false, &mut words) {
             Some(()) => words.join("\t"),
             None => UNSAID.to_owned(),
         }
     }
 
-    fn say(&self, t: &Ty, out: &mut Vec<String>) -> Option<()> {
+    /// `shown` is whether the user is shown this part of it, as the type arguments of a struct are in what
+    /// its fields hold: a function type is shown with its clauses, which a note does not say. Everywhere else
+    /// they say nothing of what the type is, nor does `unsafe` or `#[main_thread]`.
+    fn say(&self, t: &Ty, shown: bool, out: &mut Vec<String>) -> Option<()> {
         if let Some((word, _)) = PLAIN.iter().find(|(_, p)| p == t) {
             out.push((*word).to_owned());
             return Some(());
@@ -88,70 +91,62 @@ impl Gen<'_> {
         match t {
             Ty::Ptr { mutable, inner } => {
                 out.push(writes(mutable, "ptr"));
-                self.say(inner, out)
+                self.say(inner, shown, out)
             }
             Ty::OwnPtr { mutable, inner } => {
                 out.push(writes(mutable, "own"));
-                self.say(inner, out)
+                self.say(inner, shown, out)
             }
             Ty::Ref { mutable, inner } => {
                 out.push(writes(mutable, "ref"));
-                self.say(inner, out)
+                self.say(inner, shown, out)
             }
             Ty::Slice { mutable, elem } => {
                 out.push(writes(mutable, "slice"));
-                self.say(elem, out)
+                self.say(elem, shown, out)
             }
             Ty::Optional(inner) => {
                 out.push("optional".to_owned());
-                self.say(inner, out)
+                self.say(inner, shown, out)
             }
             Ty::Fallible(inner) => {
                 out.push("fallible".to_owned());
-                self.say(inner, out)
+                self.say(inner, shown, out)
             }
             Ty::Range(inner) => {
                 out.push("range".to_owned());
-                self.say(inner, out)
+                self.say(inner, shown, out)
             }
             Ty::ConstSlice(inner) => {
                 out.push("const-slice".to_owned());
-                self.say(inner, out)
+                self.say(inner, shown, out)
             }
             Ty::Array { len, elem } => {
                 out.push(format!("array {len}"));
-                self.say(elem, out)
+                self.say(elem, shown, out)
             }
             Ty::Tuple(ts) => {
                 out.push(format!("tuple {}", ts.len()));
-                ts.iter().try_for_each(|t| self.say(t, out))
+                ts.iter().try_for_each(|t| self.say(t, shown, out))
             }
-            // A type is shown to the user with its clauses, which a note does not say.
             Ty::Fn { params, ret, kills, main_thread, is_unsafe, view } => {
-                let FnKills::Known { results, paths, sends, homes, lends, .. } = kills else {
-                    return None;
-                };
-                let clauses = !(results.is_empty()
-                    && paths.is_empty()
-                    && sends.is_empty()
-                    && homes.is_empty()
-                    && lends.is_empty());
-                if clauses || main_thread.0 || is_unsafe.0 {
+                let plain = !main_thread.0 && !is_unsafe.0 && says_nothing(kills);
+                if shown && !plain {
                     return None;
                 }
                 out.push(format!("{} {}", if *view { "view-fn" } else { "fn" }, params.len()));
-                params.iter().try_for_each(|t| self.say(t, out))?;
-                self.say(ret, out)
+                params.iter().try_for_each(|t| self.say(t, shown, out))?;
+                self.say(ret, shown, out)
             }
             Ty::Named { sym, args } => {
                 out.push(format!("named {}", args.len()));
                 out.push(self.path_of(*sym));
-                args.iter().try_for_each(|t| self.say(t, out))
+                args.iter().try_for_each(|t| self.say(t, true, out))
             }
             Ty::Variant(sym, i, args) => {
                 out.push(format!("variant {i} {}", args.len()));
                 out.push(self.path_of(*sym));
-                args.iter().try_for_each(|t| self.say(t, out))
+                args.iter().try_for_each(|t| self.say(t, true, out))
             }
             _ => None,
         }
@@ -202,6 +197,15 @@ impl Gen<'_> {
         }
         true
     }
+}
+
+fn says_nothing(kills: &FnKills) -> bool {
+    let FnKills::Known { results, paths, sends, homes, lends, .. } = kills else { return false };
+    results.is_empty()
+        && paths.is_empty()
+        && sends.is_empty()
+        && homes.is_empty()
+        && lends.is_empty()
 }
 
 fn is_type(kind: SymbolKind) -> bool {

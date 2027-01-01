@@ -566,7 +566,7 @@ milestones' open tasks come after.
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 - **[T-1643](tasks/T-1643-each-part-that-parallel-for-into.md)** Each part that parallel for into gathers in a region of its own, handed over whole · feature, memory
 
-## none — not scheduled (35 open)
+## none — not scheduled (37 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -603,3 +603,5 @@ milestones' open tasks come after.
 - **[T-1641](tasks/T-1641-parallel-for-into-list-references.md)** parallel for into a list of references · feature, concurrency
 - **[T-1642](tasks/T-1642-consuming-parallel-for-with-into.md)** A consuming parallel for with into · feature, concurrency
 - **[T-1645](tasks/T-1645-on-tick-has-write-lends-state.md)** on tick has to write lends state to hand its state to another thread, and need not write kills · feature, language
+- **[T-1647](tasks/T-1647-c-variable-named-as-struct-stops.md)** A C variable named as a struct is stops a build with DLLs · bug, interop
+- **[T-1648](tasks/T-1648-line-added-above-struct-leaves-old.md)** A line added above a struct leaves old lines in another module's C · feature, cli

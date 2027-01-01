@@ -662,11 +662,7 @@ pub fn analyse_selecting(
                 // Instantiation runs here rather than at codegen so that `dz check`
                 // reports a runaway instantiation (DZ0536) too; it is a property of the
                 // program, not of the C++ (spec §8.4).
-                let instantiate = finished.as_ref().map(|chosen| {
-                    let mut chosen = chosen.clone();
-                    chosen.insert(ws.prelude);
-                    chosen
-                });
+                let instantiate = finished.clone();
                 // The editor, and a command that makes no code, read instantiation only for
                 // its diagnostics, and the standard library's own instances start from its
                 // own bodies alone, so they are the same in every analysis and say nothing:

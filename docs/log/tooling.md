@@ -5385,3 +5385,11 @@ It now picks by a hash of the name and the seed: two more programs change three 
 9% longer than in 0.5 on `load_once`. It was thought to be `std`'s growing, and it is not: GCC drops what a program does not reach before
 it compiles. Two thirds of the growth in what it compiles is the regions' slower path, which every program with a list has. What could go was
 Windows' mathematics, fourteen functions behind `volatile` pointers, which GCC keeps whether or not anything calls them.
+
+## A reload lowered the whole program over a binding (T-1646; 2027-01-01)
+
+`tools/bench_reload.py` measures projects of plain modules, and they were fast. The first program over a binding was not: 75 ms of each reload
+went on functions that nothing had changed. Each of the reasons ends in the same safe way, by lowering everything, so nothing was ever wrong but the
+time, and no test looked at that. One counts the functions now, and a binding is what it is made of.
+
+`std` was instantiated in each build because its instances were once looked for there alone. Since T-1141 an instance is asked for where it is used.

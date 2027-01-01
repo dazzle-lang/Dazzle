@@ -808,6 +808,7 @@ pub fn lower(
         (&program.type_table, &program.tail, &g.profile).hash(&mut h);
         h.finish()
     };
+    let functions = fresh.fns.len();
     Lowered {
         fresh,
         program,
@@ -816,6 +817,7 @@ pub fn lower(
         facts: records,
         reflects,
         noted,
+        functions,
         type_readers,
         whole: lower_only.is_none(),
         stems,
@@ -845,6 +847,8 @@ pub struct Lowered {
     type_readers: HashSet<String>,
     /// Every module was lowered.
     whole: bool,
+    /// How many functions this lowered.
+    functions: usize,
     /// The modules lowered, as their files' stems, sorted.
     stems: Vec<String>,
     order: Vec<ModuleId>,
@@ -856,6 +860,10 @@ pub struct Lowered {
 }
 
 impl Lowered {
+    pub fn functions(&self) -> usize {
+        self.functions
+    }
+
     /// Each module lowered, and a fingerprint of what its callers' C reads of it beyond its
     /// signatures.
     pub fn facts(&self) -> &[(ModuleId, u64)] {

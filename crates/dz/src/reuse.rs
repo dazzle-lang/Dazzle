@@ -69,6 +69,7 @@
 //! whole program and fails the build if any file differs from what was put together, which
 //! is how the edit corpus (`crates/dz/tests/incremental.rs`) holds this to a clean build.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -108,7 +109,16 @@ struct Record {
     warnings: String,
 }
 
-/// Every module's record, by module name.
+/// What a module's record is found by: its name, and for an imported header its path too, since its module has
+/// the name of the library, and so has the module of most bindings.
+fn name_of(m: &dz_project::Module) -> Cow<'_, str> {
+    match &m.foreign {
+        Some(_) => format!("{} of {}", m.name, m.manifest_path.display()).into(),
+        None => m.name.as_str().into(),
+    }
+}
+
+/// Every module's record, by [`name_of`] it.
 pub struct Records {
     dir: PathBuf,
     by_name: HashMap<String, Record>,
@@ -356,7 +366,7 @@ impl Records {
         }
         let mut modules = HashSet::new();
         for m in ws.modules() {
-            let record = self.by_name.get(&m.name)?;
+            let record = self.record(m)?;
             if record.interface.declared != self.interface(ws, map, files, m.id).declared {
                 return None;
             }
@@ -367,7 +377,7 @@ impl Records {
         modules.extend(self.following(ws, map, files));
         let mut whole = HashSet::new();
         for m in ws.modules().filter(|m| m.foreign.is_none() && !modules.contains(&m.id)) {
-            whole.extend(self.by_name[&m.name].whole.iter().cloned());
+            whole.extend(self.by_name[&*name_of(m)].whole.iter().cloned());
         }
         Some(dz_driver::Plan { modules, whole })
     }
@@ -392,7 +402,7 @@ impl Records {
         let mut reached = HashSet::new();
         let mut moved = HashSet::new();
         for m in ws.modules() {
-            let Some(record) = self.by_name.get(&m.name) else { continue };
+            let Some(record) = self.record(m) else { continue };
             let now = self.interface(ws, map, files, m.id);
             if record.interface.positioned != now.positioned {
                 reached.insert(m.id);
@@ -476,7 +486,7 @@ impl Records {
             // what they read of the placed ones, and of the whole program, is as it was.
             let answers = Answers::of(c.files, c.res, c.hir, c.table, c.placements, placed);
             let same = placed.iter().all(|m| {
-                let record = self.by_name.get(&ws.module(*m).name);
+                let record = self.record(ws.module(*m));
                 record.is_some_and(|r| r.answers == answers.of_module(*m))
             }) && self.by_name.values().all(|r| r.shared == answers.shared);
             if !same {
@@ -488,7 +498,7 @@ impl Records {
         }
         let mut changed: HashSet<ModuleId> = HashSet::new();
         for m in ws.modules() {
-            let Some(record) = self.by_name.get(&m.name) else {
+            let Some(record) = self.record(m) else {
                 changed.insert(m.id);
                 continue;
             };
@@ -543,7 +553,7 @@ impl Records {
             differ.push("the generic bodies".to_owned());
         }
         for m in c.ws.modules().filter(|m| m.foreign.is_none()) {
-            let Some(record) = self.by_name.get(&m.name) else { continue };
+            let Some(record) = self.record(m) else { continue };
             let same = if placed.contains(&m.id) {
                 full.placement_of(m.id) == facts.placement_of(m.id)
             } else {
@@ -568,7 +578,7 @@ impl Records {
         let Some(selection) = selection else { return String::new() };
         ws.modules()
             .filter(|m| m.foreign.is_none() && m.id != ws.prelude && !selection.contains(&m.id))
-            .filter_map(|m| self.by_name.get(&m.name))
+            .filter_map(|m| self.record(m))
             .map(|r| r.warnings.as_str())
             .collect()
     }
@@ -616,7 +626,7 @@ impl Records {
             // cache.
             let c_facts = match c_facts.or(self.std.facts().filter(|_| m == ws.prelude)) {
                 Some(f) => f,
-                None => match self.by_name.get(&ws.module(m).name) {
+                None => match self.record(ws.module(m)) {
                     Some(r) => r.facts,
                     None => continue,
                 },
@@ -681,7 +691,7 @@ impl Records {
     ) -> String {
         let (ws, map, files) =
             (analysis.ws.as_ref().expect("a workspace"), &analysis.map, &analysis.files);
-        let mut text = format!("{FORMAT}\nname {}\n", ws.module(m).name);
+        let mut text = format!("{FORMAT}\nname {}\n", name_of(ws.module(m)));
         text.push_str(&format!("source {:016x}\n", self.source_hash(ws, map, files, m)));
         let interface = self.interface(ws, map, files, m);
         text.push_str(&format!("declared {:016x}\n", interface.declared));
@@ -707,7 +717,7 @@ impl Records {
         mut text: String,
     ) -> Option<(PathBuf, String)> {
         let ws = analysis.ws.as_ref()?;
-        let name = &ws.module(m).name;
+        let name = &*name_of(ws.module(m));
         text.push_str("warnings\n");
         // A module emitted again only because its instance bodies changed hands, or what its
         // callees' C says of them did, was not checked again: what it warned about is what it
@@ -729,6 +739,10 @@ impl Records {
             text.push_str(&old.warnings);
         }
         Some((self.record_path(name), text))
+    }
+
+    fn record(&self, m: &dz_project::Module) -> Option<&Record> {
+        self.by_name.get(&*name_of(m))
     }
 
     fn record_path(&self, module: &str) -> PathBuf {
@@ -833,7 +847,7 @@ impl Records {
     ) -> HashSet<ModuleId> {
         let changed: HashSet<ModuleId> = facts
             .iter()
-            .filter(|(m, f)| self.by_name.get(&ws.module(*m).name).is_none_or(|r| r.facts != *f))
+            .filter(|(m, f)| self.record(ws.module(*m)).is_none_or(|r| r.facts != *f))
             .map(|(m, _)| *m)
             .collect();
         ws.modules()

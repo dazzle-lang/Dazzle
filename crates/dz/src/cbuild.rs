@@ -1804,10 +1804,24 @@ impl<'a> Lowerer<'a> {
         let mut lower: Option<HashSet<ModuleId>> =
             self.analysis.finished.clone().filter(|_| reusing.is_some());
         let mut again: Option<dz_mono::Mono> = None;
+        // Over every time round, which is the work there was.
+        let mut functions = 0;
+        let say = |n: usize| {
+            if reusing.is_some_and(|r| r.verify) {
+                eprintln!("note: DZ_INCREMENTAL=verify: {n} functions were lowered");
+            }
+        };
         loop {
             let mono = again.as_ref().unwrap_or(self.mono);
             let (Some(chosen), Some(r)) = (&lower, reusing) else {
-                let made = finish(self.with(mono, None, &BTreeMap::new()), None);
+                // Analysis made the instances of the modules it finished alone.
+                if again.is_none() && self.analysis.finished.is_some() {
+                    again = Some(self.every_instance());
+                    continue;
+                }
+                let whole = self.with(mono, None, &BTreeMap::new());
+                say(functions + whole.functions());
+                let made = finish(whole, None);
                 return (made.expect("a whole program needs no records"), false);
             };
             // Of a program whose code can be swapped, what the others have the runtime told of.
@@ -1823,6 +1837,7 @@ impl<'a> Lowerer<'a> {
                 }
             };
             let lowered = kept_hot.map(|k| self.with(mono, Some(chosen), &k));
+            functions += lowered.as_ref().map_or(0, |l| l.functions());
             let Some(lowered) = lowered.filter(|l| l.noted()) else {
                 lower = None;
                 again = Some(self.every_instance());
@@ -1858,17 +1873,12 @@ impl<'a> Lowerer<'a> {
             if !extra.is_empty() {
                 let mut more = chosen.clone();
                 more.extend(extra);
-                let mut instantiate = more.clone();
-                instantiate.insert(self.ws.prelude);
-                again = Some(dz_mono::monomorphize_only(
-                    self.res,
-                    self.table,
-                    self.hir,
-                    Some(&instantiate),
-                ));
+                again =
+                    Some(dz_mono::monomorphize_only(self.res, self.table, self.hir, Some(&more)));
                 lower = Some(more);
                 continue;
             }
+            say(functions);
             if let Some(made) = finish(lowered, reusing) {
                 return (made, true);
             }

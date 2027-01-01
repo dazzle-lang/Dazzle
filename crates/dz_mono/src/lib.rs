@@ -1375,7 +1375,8 @@ impl Worklist<'_> {
                     && self.left_out(self.res.symbol(*sym).module)
                     && self.outside.insert(*sym) =>
             {
-                self.visit_fields(*sym)
+                self.visit_fields(*sym);
+                self.visit_allocator(*sym);
             }
             Ty::Named { sym, args } if !args.is_empty() => {
                 for a in args {
@@ -1439,6 +1440,22 @@ impl Worklist<'_> {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// What the allocator `sym`, if it is one, inherits: a value of it holds the table of its methods
+    /// (D-0103), so to make one asks for them all.
+    fn visit_allocator(&mut self, sym: SymbolId) {
+        let Some(allocator) = self.res.lookup(self.res.prelude, "Allocator") else { return };
+        for (idx, imp) in self.table.impls().iter().enumerate() {
+            let of = matches!(&imp.self_ty, Ty::Named { sym: s, .. } if *s == sym);
+            if of
+                && imp.trait_ref.trait_sym == allocator
+                && self.left_out(imp.module)
+                && self.outside_impls.insert(idx)
+            {
+                self.inherited(idx);
+            }
         }
     }
 
@@ -1543,6 +1560,27 @@ impl Worklist<'_> {
             let sym = SymbolId(i as u32);
             if s.module == m && !self.table.is_generic(sym) {
                 self.visit_fields(sym);
+            }
+        }
+        let first = self.only.and_then(|only| only.iter().map(|m| m.0).min());
+        if first == Some(m.0) && self.memo.is_none() {
+            self.seed_statics();
+        }
+    }
+
+    /// What the statics of the modules left out are of, and what sets them: the code of every build makes and
+    /// drops every static of the program.
+    fn seed_statics(&mut self) {
+        for (i, s) in self.res.symbols.iter().enumerate() {
+            if let (true, Some(dz_check::ItemSig::Static(t))) =
+                (self.left_out(s.module), self.table.get(SymbolId(i as u32)))
+            {
+                self.visit_ty(t, (s.file, s.span));
+            }
+        }
+        for (_, b) in self.hir.bodies() {
+            if matches!(b.owner, BodyOwner::Static(s) if self.left_out(self.res.symbol(s).module)) {
+                self.visit_root(b);
             }
         }
     }

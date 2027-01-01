@@ -47,7 +47,8 @@ enum Edit {
 #[derive(Clone, Copy)]
 enum Backend<'a> {
     C(&'a str),
-    /// The C of `dz dev`, whose incremental builds are all made by one process (T-1596). Its
+    /// The C of `dz dev`, whose incremental builds are all made by one process (T-1596), or with no
+    /// compiler named what it builds with by itself. Its
     /// programs are not run: `tests/dev.rs` runs them.
     Dev(&'a str),
     #[cfg(feature = "cranelift")]
@@ -807,6 +808,7 @@ fn command(stage: &str, project: &Path, backend: Backend, incremental: &str) -> 
     cmd.arg(stage).arg(project);
     match backend {
         Backend::C(cc) => cmd.args(["--backend", "c", "--cc", cc]),
+        Backend::Dev("") => &mut cmd,
         Backend::Dev(cc) => cmd.args(["--cc", cc]),
         #[cfg(feature = "cranelift")]
         Backend::Cranelift => cmd.args(["--backend", "cranelift"]).env_remove("DZ_CLIF_FLAGS"),
@@ -1012,6 +1014,86 @@ fn an_incremental_cranelift_build_equals_a_clean_one() {
         return;
     }
     every_scenario(Backend::Cranelift, "clif");
+}
+
+/// A game over a binding, in which a line of one short function changes: that function and what goes
+/// around it are lowered, and none of the binding's or `std`'s. All of them were, on each reload, for any of three
+/// things this binding has: a header of its own name, a function used as a value whose type says what its result
+/// is in, and a static of a generic type.
+#[test]
+fn a_reload_lowers_only_what_changed() {
+    #[cfg(feature = "cranelift")]
+    if tcc::no_linker() {
+        return;
+    }
+    let Some(cc) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
+        return;
+    };
+    let root = std::env::temp_dir().join(format!("dz_incremental_few_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let files = [
+        (
+            "dazzle.toml",
+            "[module]\nname = \"game\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             scores = { path = \"scores\" }\nstd = { open = true }\n",
+        ),
+        (
+            "src/main.dz",
+            "struct Game {\n    pub score: i32 = 0\n}\n\non start() -> Game {\n    scores::keep(5)\n    \
+             return Game{}\n}\n\non tick(game: &mut Game) -> Flow {\n    game.score += 10\n    \
+             println!(\"{} of {}\", game.score, scores::best(game.score))\n    return .Stop\n}\n",
+        ),
+        (
+            "scores/dazzle.toml",
+            "[module]\nname = \"scores\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std = { open = true }\nnative = { cpp = \"scores\" }\n\n[cpp.libs.scores]\n\
+             root = \"vendor\"\ninclude_dirs = [\".\"]\nimport = [\"scores.h\"]\nkeeps = []\nthread_safe = true\n",
+        ),
+        (
+            "scores/vendor/scores.h",
+            "static inline int scores_higher(int a, int b) { return a > b ? a : b; }\n",
+        ),
+        (
+            "scores/src/scores.dz",
+            "static KEPT: Mutex<List<i32>> = Mutex<List<i32>>(List<i32>())\n\n\
+             static CHOOSE: fn(xs: &List<i32>) -> &i32 in xs@items = last\n\n\
+             fn last(xs: &List<i32>) -> &i32 in xs@items {\n    return &xs[xs.len() - 1]\n}\n\n\
+             pub fn keep(score: i32) {\n    KEPT.lock().get_mut().push(score)\n}\n\n\
+             pub fn best(score: i32) -> i32 {\n    let kept = KEPT.lock()\n    \
+             return unsafe { native::scores_higher(score, CHOOSE(kept.get())) }\n}\n",
+        ),
+    ];
+    for (name, text) in files {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    // `dz dev` builds with Cranelift where nothing else is asked for, and with C where it is.
+    for (how, cc) in [("c", &*cc), ("default", "")] {
+        let _ = std::fs::remove_dir_all(root.join("build"));
+        let main = root.join("src/main.dz");
+        let text = std::fs::read_to_string(&main).unwrap();
+        let mut builds =
+            Builds { project: &root, backend: Backend::Dev(cc), how: "verify", kept: None };
+        let mut lowered = || {
+            let said = builds.make("build");
+            assert!(said.good, "{how}: {}", said.err);
+            let line = said.err.lines().find(|l| l.ends_with(" functions were lowered"));
+            let n =
+                line.and_then(|l| l.split(' ').rev().nth(3)).and_then(|n| n.parse::<usize>().ok());
+            n.unwrap_or_else(|| panic!("{how}: {}", said.err))
+        };
+        lowered();
+        for points in ["20", "30"] {
+            std::fs::write(&main, text.replace("+= 10", &format!("+= {points}"))).unwrap();
+            let few = lowered();
+            assert!(few <= 8, "{how}: {few}");
+        }
+        std::fs::write(&main, text).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// One of as many scenarios as the machine has cores, whichever test it is of. The three tests run at
