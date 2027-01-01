@@ -23,6 +23,8 @@ A program that fails with regions and passes without them is a placement bug.
 import os, random, shutil, subprocess, sys, signal
 from concurrent.futures import ThreadPoolExecutor
 
+from options import options
+
 EXE = ".exe" if os.name == "nt" else ""
 ROOT = os.getcwd()          # run it from the repository's root
 DZ = next((p for p in (os.environ.get("DZ", ""), ROOT + "/target/release/dz" + EXE, ROOT + "/target/debug/dz" + EXE) if p and os.path.exists(p)), "dz")
@@ -892,8 +894,7 @@ def main():
     # What a program prints from memory it no longer has is no text.
     sys.stdout.reconfigure(errors="backslashreplace")
     global NOLEAVE, EXITS, EVERY
-    a = sys.argv[1:]
-    opt = dict(x[2:].split("=") for x in a if x.startswith("--"))
+    opt = options("seed count cases size mode jobs work regions noleave exits all print lines")
     NOLEAVE = "noleave" in opt
     EXITS = "exits" in opt
     EVERY = "all" in opt

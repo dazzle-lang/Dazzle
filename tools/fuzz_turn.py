@@ -24,6 +24,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+from options import options
+
 EXE = ".exe" if os.name == "nt" else ""
 ROOT = os.getcwd()          # run it from the repository's root
 DZ = os.environ.get("DZ") or ROOT + "/target/release/dz" + EXE
@@ -327,7 +329,7 @@ def offset_of(diag):
 
 def main():
     sys.stdout.reconfigure(errors="backslashreplace")
-    opt = dict(x[2:].split("=", 1) for x in sys.argv[1:] if x.startswith("--"))
+    opt = options("seed count cases size jobs flags work print")
     given = {"cases": int(opt.get("cases", 30)), "size": int(opt.get("size", 12)),
              "flags": opt.get("flags", "--track-memory"), "work": opt.get("work", WORK)}
     first, count = int(opt.get("seed", 1)), int(opt.get("count", 10))

@@ -49,6 +49,8 @@ def sh(cmd, env, t):
 
 from concurrent.futures import ThreadPoolExecutor
 
+from options import options
+
 LONG = " and then some more text so it is long"
 
 # name: (type, extra declarations, expression for i, show body for &v, text of i, default text or None, can clone)
@@ -555,7 +557,7 @@ def one(t, ops, mode, work):
 
 
 def main():
-    opt = dict(x[2:].split("=", 1) for x in sys.argv[1:] if x.startswith("--"))
+    opt = options("mode types ops work regions print lines jobs")
     mode = opt.get("mode", "asan")
     types = opt["types"].split(",") if "types" in opt else list(T)
     ops = opt["ops"].split(",") if "ops" in opt else list(OPS)
