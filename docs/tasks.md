@@ -499,7 +499,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (20 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (19 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -507,7 +507,6 @@ milestones' open tasks come after.
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0540](tasks/T-0540-number-type-names-its-limits-usize.md)** "A number type names its limits: usize::MAX, i32::MIN, f64::EPSILON" · feature, checker
 - **[T-0890](tasks/T-0890-gaps-in-collections-deque-eq-on.md)** Gaps in the collections: `Deque`, `Eq` on maps and sets, `BinaryHeap`, `HashSet`, `join`, `Format` · feature, stdlib
-- **[T-0891](tasks/T-0891-standard-input-renaming-copying-files-running.md)** Running another program, in `std` · feature, stdlib
 - **[T-0893](tasks/T-0893-names-in-std-that-differ-for.md)** Names in `std` that differ for no reason: `byte_len`, `IDENTITY` · design, stdlib
 - **[T-0894](tasks/T-0894-how-very-large-very-small-floats.md)** How very large and very small floats are printed · design, stdlib
 - **[T-0938](tasks/T-0938-what-release-removes-still-works-or.md)** What a release removes still works, or is rewritten, in a module for an older one · feature, project
@@ -573,7 +572,7 @@ milestones' open tasks come after.
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 
-## none — not scheduled (23 open)
+## none — not scheduled (24 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -598,3 +597,4 @@ milestones' open tasks come after.
 - **[T-1615](tasks/T-1615-benchmarks-record-run-on-linux-machine.md)** Benchmarks: record a run on the Linux machine, with debug builds by Cranelift · feature, tooling
 - **[T-1620](tasks/T-1620-tuple-has-no-no-hash-so.md)** A tuple has no == and no hash, so (x, y) cannot key a map · feature, checker
 - **[T-1621](tasks/T-1621-dz-check-never-ends-on-view.md)** dz check never ends on a view type that asks for a deeper one of itself · bug, checker
+- **[T-1622](tasks/T-1622-needless-second-error-dz0415-where-closure.md)** A needless second error, DZ0415, where a closure reads the list its slice sorts · bug, ownership

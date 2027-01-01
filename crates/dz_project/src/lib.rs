@@ -2723,6 +2723,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/io/native.dz", include_str!("std/io/native.dz")),
     ("<std>/io/path.dz", include_str!("std/io/path.dz")),
     ("<std>/io/process.dz", include_str!("std/io/process.dz")),
+    ("<std>/io/process_output.dz", include_str!("std/io/process_output.dz")),
     ("<std>/modules/csv/cell.dz", include_str!("std/modules/csv/cell.dz")),
     ("<std>/modules/csv/read.dz", include_str!("std/modules/csv/read.dz")),
     ("<std>/modules/csv/reader.dz", include_str!("std/modules/csv/reader.dz")),

@@ -22,8 +22,11 @@ static _Thread_local unsigned long g_last_number = 0;
 static _Thread_local bool g_last_windows = false;
 #endif
 
-// A call on a file that is not open, which never got to the system.
+// Failures the system did not give: a call on a file that is not open, and the ones of `process.c`.
 #define DZ_IO_NOT_OPEN 0xffffffffUL
+#define DZ_IO_NO_PROGRAM 0xfffffffeUL
+#define DZ_IO_SCRIPT 0xfffffffdUL
+#define DZ_IO_PAGE 0xfffffffcUL
 
 uint32_t dz_native_io_last_error(void) { return g_last_error; }
 
@@ -72,7 +75,7 @@ static FILE* dz_as_file(size_t handle) {
 // the same on every system and in no other language than the rest of the message; a failure with
 // none is given by its number.
 dz_str dz_native_io_last_reason(void) {
-    const char* why = g_last_number == DZ_IO_NOT_OPEN ? "the file is not open" : NULL;
+    const char* why = NULL;
 #if defined(_WIN32)
     if (g_last_windows) {
         switch (g_last_number) {
@@ -97,12 +100,18 @@ dz_str dz_native_io_last_reason(void) {
             case ERROR_NO_DATA: why = "what was reading it has ended"; break;
             case ERROR_TOO_MANY_OPEN_FILES: why = "too many files are open"; break;
             case ERROR_FILENAME_EXCED_RANGE: why = "the name is too long"; break;
+            case ERROR_BAD_EXE_FORMAT: why = "it is not a program of this system"; break;
+            case ERROR_ELEVATION_REQUIRED: why = "it is run only as an administrator"; break;
             default: break;
         }
     } else
 #endif
     {
-        switch ((int)g_last_number) {
+        switch (g_last_number) {
+            case DZ_IO_NOT_OPEN: why = "the file is not open"; break;
+            case DZ_IO_NO_PROGRAM: why = "there is no such program"; break;
+            case DZ_IO_SCRIPT: why = "it is a script, which `cmd` runs, given `/c` and its name"; break;
+            case DZ_IO_PAGE: why = "a page cannot start another program"; break;
             case 0: why = "the system gave no reason"; break;
             case ENOENT: why = "there is no such file or folder"; break;
             case ENOTDIR: why = "it is not a folder"; break;
@@ -124,6 +133,9 @@ dz_str dz_native_io_last_reason(void) {
             case ENAMETOOLONG: why = "the name is too long"; break;
             case EBADF: why = "the file was not opened for that"; break;
             case EIO: why = "the disk failed"; break;
+            case E2BIG: why = "its arguments are too long"; break;
+            case ENOEXEC: why = "it is not a program of this system"; break;
+            case ENOMEM: why = "there is no memory left"; break;
             default: break;
         }
     }
@@ -266,7 +278,12 @@ static void dz_path_done(char* p, char* small) { if (p != small) { free(p); } }
 static void dz_seek_end(FILE* f) { (void)fseeko(f, 0, SEEK_END); }
 
 size_t dz_native_file_open(dz_str path, uint32_t mode) {
+#if defined(__linux__)
+    // `e`, closed in a program this one starts (`process.c`).
+    static const char* const modes[] = {"rbe", "wbe", "abe", "r+be"};
+#else
     static const char* const modes[] = {"rb", "wb", "ab", "r+b"};
+#endif
     DZ_WITH_PATH(path, p);
     FILE* f = mode < 4 ? fopen(p, modes[mode]) : NULL;
     // A folder opens for reading here, where on Windows it does not, and then has no bytes to

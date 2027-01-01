@@ -1,6 +1,104 @@
 /// The running program: its command-line arguments, its environment, and
-/// ending it (spec §14.4).
+/// ending it. And as a value, another program to run (spec §14.4).
+///
+/// ```dz
+/// let code = Process("git").arg("status").run() or return
+/// let branch = Process("git").arg("branch").arg("--show-current").output() or return
+/// println!("{}", branch.text)
+/// ```
+///
+/// The arguments are given one by one, each as it is, whatever is in it: no shell reads them, so
+/// there are no quotes to write, and `*` and `$NAME` are themselves.
 pub struct Process {
+    m_program: String
+    /// The program, and its arguments after it, each ended by a zero byte.
+    m_words: List<u8>
+    /// Whether one of them has a zero byte in it, which no system can hand over.
+    m_cut: bool
+
+    tie @words = m_words@items
+
+    /// A program to run.
+    /// @param program its name, `git`, looked for in the folders of `PATH`; or, with a folder in it, the
+    /// path of its file. On Windows `.exe` may be left out
+    pub Process(program: &str) {
+        m_program = String(program)
+        m_words = List<u8>()
+        m_cut = false
+        self.add(program)
+    }
+
+    fn add(&mut self, word: &str) kills self@words {
+        let bytes = word as &[]u8
+        for &b in bytes {
+            m_cut = m_cut || b == 0
+            m_words.push(b)
+        }
+        m_words.push(0)
+    }
+
+    /// One more argument, after those there are.
+    /// @param text the argument, as the program will have it
+    pub fn arg(&mut self, text: &str) -> &mut Process in self kills self@words {
+        self.add(text)
+        return &mut self
+    }
+
+    /// Run it and wait for its end. It reads and prints where this program does.
+    /// @return its exit code, 0 meaning success. On Linux and macOS, 128 and the signal's number where
+    /// a signal ended it. An error is a program that could not be started
+    pub fn run(&self) !-> i32 {
+        let child = self.start(false) or return
+        return self.end(child)
+    }
+
+    /// As `run`, and what it prints is given back rather than shown. What it writes to the error
+    /// stream, as `eprintln!` does, is still shown.
+    /// @return its exit code, and the text, which must be UTF-8 (`IoError::InvalidData`)
+    pub fn output(&self) !-> ProcessOutput {
+        let child = self.start(true) or return
+        let mut bytes = List<u8>()
+        let mut piece: [4096]u8
+        loop {
+            let n = process_read(child, piece[..])
+            if n == 0 {
+                break
+            }
+            for b in piece[..n] {
+                bytes.push(b)
+            }
+        }
+        let why = io_last_error()
+        let reason = String(io_last_reason())
+        let code = self.end(child) or return
+        if why != 0 {
+            return error(why, "cannot read what {} prints: {}", m_program, reason)
+        }
+        let text = str::from_utf8(bytes.as_slice()) or {
+            return error(IoError::InvalidData, "what {} printed is not UTF-8 text", m_program)
+        }
+        return ProcessOutput{ code: code, text: String::from(text) }
+    }
+
+    fn start(&self, read: bool) !-> usize {
+        if m_cut {
+            return error(IoError::InvalidData, "cannot start {}: an argument has a zero byte in it", m_program)
+        }
+        let child = process_start(m_words.as_slice(), read)
+        if child == 0 {
+            return error(io_last_error(), "cannot start {}: {}", m_program, io_last_reason())
+        }
+        return child
+    }
+
+    fn end(&self, child: usize) !-> i32 {
+        let code = process_wait(child)
+        if io_last_error() != 0 {
+            return error(io_last_error(), "cannot wait for {}: {}", m_program, io_last_reason())
+        }
+        return code
+    }
+
     /// The arguments the program was started with, the program's own path first, as UTF-8 on
     /// every platform.
     pub fn args() -> List<String> {
@@ -45,3 +143,14 @@ extern fn process_env_done(value: &str)
 
 #[no_return]
 extern fn process_exit(code: i32)
+
+/// The program started, or 0, with the error set as `native.dz`'s say it.
+/// @param words the program and its arguments, each ended by a zero byte
+/// @param read whether what it prints goes to `process_read`
+extern fn process_start(words: &[]u8, read: bool) -> usize
+
+/// Some of what it printed, and how many bytes: 0 at its end, or with the error set.
+extern fn process_read(child: usize, buf: &mut []u8) -> usize
+
+/// Its exit code, once it ends. `child` is nothing's after.
+extern fn process_wait(child: usize) -> i32

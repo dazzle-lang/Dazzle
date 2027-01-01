@@ -1,0 +1,7 @@
+/// What `Process::output` gives: how a program ended, and what it printed (spec §14.4).
+pub struct ProcessOutput {
+    /// Its exit code, 0 meaning success.
+    pub code: i32
+    /// What it printed, as it is: most end it with a newline, which on Windows may be `\r\n`.
+    pub text: String
+}

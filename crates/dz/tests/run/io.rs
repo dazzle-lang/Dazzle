@@ -65,6 +65,12 @@ on start() {
             let all = io::read_bytes() or Process::exit(5)
             io::write_bytes(all.as_slice()) or Process::exit(4)
         }
+        case "another" {
+            let first = io::read_line() or String("none")
+            print!("[{}] ", first)
+            let code = Process(&args[0]).arg("bytes").run() or -1
+            println!("and {}", code)
+        }
         default {}
     }
 }
@@ -132,6 +138,13 @@ fn the_rest_is_what_the_lines_left() {
     // As it is: no end of a line is changed.
     assert_eq!(given("bytes", b"a\r\nb\n").unwrap(), "5 bytes");
     assert_eq!(given("bytes", &[0xff; 70_000]).unwrap(), "70000 bytes");
+}
+
+/// What is printed first comes first, and its input is this one's (T-0891).
+#[test]
+fn another_program_has_the_same_input_and_output() {
+    let Some(said) = given("another", b"one\ntwo\n") else { return };
+    assert!(said.starts_with("[one] ") && said.ends_with(" bytes\nand 0"), "{said}");
 }
 
 #[test]

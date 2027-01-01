@@ -21218,6 +21218,408 @@ body fn last_dot -> usize?
               local _3 i: usize
     return: !
       none: usize?
+body field-default Process.0 -> void
+  block
+    call-ctor String#0: String
+body field-default Process.1 -> void
+  block
+    call-ctor List#0: List<u8>
+body ctor Process#0 -> void
+  param _0 self: Process
+  param _1 program: &str
+  block
+    assign =
+      field #0: String
+        local _0 self: Process
+      call-ctor String#0: String
+        local _1 program: &str
+    assign =
+      field #1: List<u8>
+        local _0 self: Process
+      call-ctor List#0: List<u8>
+    assign =
+      field #2: bool
+        local _0 self: Process
+      bool false: bool
+    call-method Process::add: void
+      local _0 self: Process
+      local _1 program: &str
+body method Process::add -> void
+  param _0 self: Process
+  param _1 word: &str
+  block
+    let _2 bytes: &[]u8
+      cast: &[]u8
+        local _1 word: &str
+    for _3 b
+      local _2 bytes: &[]u8
+      block
+        assign =
+          field #2: bool
+            local _0 self: Process
+          binary ||: bool
+            field #2: bool
+              local _0 self: Process
+            binary ==: bool
+              deref: u8
+                local _3 b: &u8
+              int 0: u8
+        call-method List::push: void
+          field #1: List<u8>
+            local _0 self: Process
+          deref: u8
+            local _3 b: &u8
+    call-method List::push: void
+      field #1: List<u8>
+        local _0 self: Process
+      int 0: u8
+body method Process::arg -> &mut Process
+  param _0 self: Process
+  param _1 text: &str
+  block
+    call-method Process::add: void
+      local _0 self: Process
+      local _1 text: &str
+    return: !
+      ref mut: &mut Process
+        local _0 self: Process
+body method Process::run !-> i32
+  param _0 self: Process
+  block
+    let _1 child: usize
+      or: usize
+        call-method Process::start: !-> usize
+          local _0 self: Process
+          bool false: bool
+        return: !
+    return: !
+      call-method Process::end: !-> i32
+        local _0 self: Process
+        local _1 child: usize
+body method Process::output !-> ProcessOutput
+  param _0 self: Process
+  block
+    let _1 child: usize
+      or: usize
+        call-method Process::start: !-> usize
+          local _0 self: Process
+          bool true: bool
+        return: !
+    let _2 bytes: List<u8>
+      call-ctor List#0: List<u8>
+    let _3 piece: [4096]u8
+      (uninitialised)
+    while
+      bool true: bool
+      block
+        let _4 n: usize
+          call process_read: usize
+            local _1 child: usize
+            slice: &mut []u8
+              local _3 piece: [4096]u8
+        if: void
+          binary ==: bool
+            local _4 n: usize
+            int 0: usize
+          block
+            break: !
+        for _5 b
+          slice: &mut []u8
+            local _3 piece: [4096]u8
+            local _4 n: usize
+          block
+            call-method List::push: void
+              local _2 bytes: List<u8>
+              local _5 b: u8
+    let _6 why: u32
+      call io_last_error: u32
+    let _7 reason: String
+      call-ctor String#0: String
+        call io_last_reason: &str
+    let _8 code: i32
+      or: i32
+        call-method Process::end: !-> i32
+          local _0 self: Process
+          local _1 child: usize
+        return: !
+    if: void
+      binary !=: bool
+        local _6 why: u32
+        int 0: u32
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  local _6 why: u32
+              #1
+                formatted: String
+                  bind _9 arg·
+                    ref: &String
+                      field #0: String
+                        local _0 self: Process
+                  bind _10 arg·
+                    ref: &String
+                      local _7 reason: String
+                  block
+                    let _12 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _12 text·: String
+                      binary +: usize
+                        binary +: usize
+                          int 26: usize
+                          call-method String::byte_len: usize
+                            deref: String
+                              local _9 arg·: &String
+                        call-method String::byte_len: usize
+                          deref: String
+                            local _10 arg·: &String
+                    call-method String::push_str: void
+                      local _12 text·: String
+                      str "cannot read what ": &str
+                    call-method String::push_str: void
+                      local _12 text·: String
+                      call-method String::as_str: &str
+                        deref: String
+                          local _9 arg·: &String
+                    call-method String::push_str: void
+                      local _12 text·: String
+                      str " prints: ": &str
+                    call-method String::push_str: void
+                      local _12 text·: String
+                      call-method String::as_str: &str
+                        deref: String
+                          local _10 arg·: &String
+                    move: String
+                      local _12 text·: String
+              #2
+                intrinsic #location: SourceLocation
+    let _16 text: &str
+      or: &str
+        builtin str_from_utf8: (&str)?
+          call-method List::as_slice: &[]u8
+            local _2 bytes: List<u8>
+        clause _
+          block
+            return: !
+              builtin error: !-> !
+                struct-lit Error: Error
+                  #0
+                    cast: u32
+                      enum-variant IoError#3: IoError
+                  #1
+                    formatted: String
+                      bind _13 arg·
+                        ref: &String
+                          field #0: String
+                            local _0 self: Process
+                      block
+                        let _15 text·: String
+                          call-ctor String#0: String
+                            str "": &str
+                        call-method String::reserve: void
+                          local _15 text·: String
+                          binary +: usize
+                            int 31: usize
+                            call-method String::byte_len: usize
+                              deref: String
+                                local _13 arg·: &String
+                        call-method String::push_str: void
+                          local _15 text·: String
+                          str "what ": &str
+                        call-method String::push_str: void
+                          local _15 text·: String
+                          call-method String::as_str: &str
+                            deref: String
+                              local _13 arg·: &String
+                        call-method String::push_str: void
+                          local _15 text·: String
+                          str " printed is not UTF-8 text": &str
+                        move: String
+                          local _15 text·: String
+                  #2
+                    intrinsic #location: SourceLocation
+    return: !
+      struct-lit ProcessOutput: ProcessOutput
+        #0
+          local _8 code: i32
+        #1
+          call-assoc String::from: String
+            local _16 text: &str
+body method Process::start !-> usize
+  param _0 self: Process
+  param _1 read: bool
+  block
+    if: void
+      field #2: bool
+        local _0 self: Process
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  enum-variant IoError#3: IoError
+              #1
+                formatted: String
+                  bind _2 arg·
+                    ref: &String
+                      field #0: String
+                        local _0 self: Process
+                  block
+                    let _4 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _4 text·: String
+                      binary +: usize
+                        int 48: usize
+                        call-method String::byte_len: usize
+                          deref: String
+                            local _2 arg·: &String
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      str "cannot start ": &str
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      call-method String::as_str: &str
+                        deref: String
+                          local _2 arg·: &String
+                    call-method String::push_str: void
+                      local _4 text·: String
+                      str ": an argument has a zero byte in it": &str
+                    move: String
+                      local _4 text·: String
+              #2
+                intrinsic #location: SourceLocation
+    let _5 child: usize
+      call process_start: usize
+        call-method List::as_slice: &[]u8
+          field #1: List<u8>
+            local _0 self: Process
+        local _1 read: bool
+    if: void
+      binary ==: bool
+        local _5 child: usize
+        int 0: usize
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _6 arg·
+                    ref: &String
+                      field #0: String
+                        local _0 self: Process
+                  bind _7 arg·
+                    ref: &&str
+                      call io_last_reason: &str
+                  block
+                    let _9 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _9 text·: String
+                      binary +: usize
+                        binary +: usize
+                          int 15: usize
+                          call-method String::byte_len: usize
+                            deref: String
+                              local _6 arg·: &String
+                        len: usize
+                          deref: &str
+                            local _7 arg·: &&str
+                    call-method String::push_str: void
+                      local _9 text·: String
+                      str "cannot start ": &str
+                    call-method String::push_str: void
+                      local _9 text·: String
+                      call-method String::as_str: &str
+                        deref: String
+                          local _6 arg·: &String
+                    call-method String::push_str: void
+                      local _9 text·: String
+                      str ": ": &str
+                    call-method String::push_str: void
+                      local _9 text·: String
+                      deref: &str
+                        local _7 arg·: &&str
+                    move: String
+                      local _9 text·: String
+              #2
+                intrinsic #location: SourceLocation
+    return: !
+      local _5 child: usize
+body method Process::end !-> i32
+  param _0 self: Process
+  param _1 child: usize
+  block
+    let _2 code: i32
+      call process_wait: i32
+        local _1 child: usize
+    if: void
+      binary !=: bool
+        call io_last_error: u32
+        int 0: u32
+      block
+        return: !
+          builtin error: !-> !
+            struct-lit Error: Error
+              #0
+                cast: u32
+                  call io_last_error: u32
+              #1
+                formatted: String
+                  bind _3 arg·
+                    ref: &String
+                      field #0: String
+                        local _0 self: Process
+                  bind _4 arg·
+                    ref: &&str
+                      call io_last_reason: &str
+                  block
+                    let _6 text·: String
+                      call-ctor String#0: String
+                        str "": &str
+                    call-method String::reserve: void
+                      local _6 text·: String
+                      binary +: usize
+                        binary +: usize
+                          int 18: usize
+                          call-method String::byte_len: usize
+                            deref: String
+                              local _3 arg·: &String
+                        len: usize
+                          deref: &str
+                            local _4 arg·: &&str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str "cannot wait for ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      call-method String::as_str: &str
+                        deref: String
+                          local _3 arg·: &String
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      str ": ": &str
+                    call-method String::push_str: void
+                      local _6 text·: String
+                      deref: &str
+                        local _4 arg·: &&str
+                    move: String
+                      local _6 text·: String
+              #2
+                intrinsic #location: SourceLocation
+    return: !
+      local _2 code: i32
 body method Process::args -> List<String>
   block
     let _0 out: List<String>
@@ -21281,6 +21683,23 @@ body fn process_exit -> void
   param _0 code: i32
   block
     (empty)
+body fn process_start -> usize
+  param _0 words: &[]u8
+  param _1 read: bool
+  block
+    (empty)
+body fn process_read -> usize
+  param _0 child: usize
+  param _1 buf: &mut []u8
+  block
+    (empty)
+body fn process_wait -> i32
+  param _0 child: usize
+  block
+    (empty)
+body field-default ProcessOutput.1 -> void
+  block
+    call-ctor String#0: String
 body fn is_separator -> bool
   param _0 c: char
   block

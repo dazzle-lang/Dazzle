@@ -1,0 +1,28 @@
+arguments, as they are:
+  [plain]
+  [two words]
+  []
+  ["quoted"]
+  [a\b\]
+  [a b\]
+  [\"]
+  [\\"x y\\]
+  [*]
+  [$HOME %PATH% ^& | > <]
+  [ação 日本]
+  [one
+line	more]
+  [--flag=a "b" c]
+13 of them
+before, 0 1 42 255 after
+3 [0]
+  [1]
+  [4], then 4 true
+0 288890 true
+[printed]
+11 [[from the third]]
+none: cannot start no-program-has-this-name: there is no such program 1
+no name: cannot start : there is no such program 1
+no file: cannot start no/such/program: there is no such program 1
+zero byte: cannot start git: an argument has a zero byte in it 4
+not text: true

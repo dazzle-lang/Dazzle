@@ -787,6 +787,35 @@ may stand where a value is needed, `or Process::exit(1)`, and end a function tha
 program at once, by `Process::exit` or by coming to its end, the first decides the code and the
 other waits for the end.
 
+**Another program** is run by a value of `Process` (T-0891):
+
+```dz
+let code = Process("git").arg("status").run() or return              // what it prints is shown
+let head = Process("git").arg("rev-parse").arg("HEAD").output() or return
+println!("{} {}", head.code, head.text.trim())                       // kept here instead
+
+let mut pack = Process("tools/pack")
+for f in files {
+    pack.arg(f.as_str())
+}
+pack.run() or return
+```
+
+`run()` waits for its end and gives its exit code. It reads, prints and has the environment and the current folder
+of the program that runs it, and what that one printed before comes out first. `output()` does the same and gives a
+`ProcessOutput`: the `code`, and the `text` it printed, as it printed it, which must be UTF-8
+(`IoError::InvalidData`). What it writes to the error stream is still shown.
+
+An argument arrives as it was given, with its spaces, quotes and line ends: no shell reads it, so `*` and `$HOME` are
+themselves, and nothing a user typed can become another command. A program that ends with a code other than 0 is no error;
+one that cannot be started is, with `NotFound` where there is no such program. On Linux and macOS one that a signal
+ended has 128 and the signal's number as its code.
+
+A bare name is looked for in the folders of `PATH` alone, on every system, and one with a folder in it is a path. On Windows
+`git` is `git.exe`. A `.cmd` or `.bat` file, as `npm` is there, is a script that `cmd` reads, and is refused with a
+message that says so: `Process("cmd").arg("/c").arg("npm")` runs it, and `cmd` then reads the arguments its own way. A page
+on the web can start no program, and each of these is an error there. No file the program has open is open in the one it starts.
+
 **What is typed, piped in and printed** is `io`'s (D-0283, T-1590):
 
 | Function | What it does |

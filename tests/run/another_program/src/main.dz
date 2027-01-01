@@ -1,0 +1,122 @@
+// Another program run (spec §14.4, T-0891): this one, started again with what to do.
+
+/// What the one started does, and the code it ends with.
+fn started(args: &List<String>) -> i32 {
+    switch args[1].as_str() {
+        case "say" {
+            for i in 2..args.len() {
+                println!("  [{}]", args[i])
+            }
+            return args.len() as i32 - 2
+        }
+        case "code" {
+            return args[2].parse_i32() or -1
+        }
+        case "many" {
+            for i in 0..50000 {
+                print!("{} ", i)
+            }
+        }
+        case "raw" {
+            let bytes: [3]u8 = [104, 255, 105]
+            io::write_bytes(bytes[..]) or return 9
+        }
+        case "both" {
+            println!("printed")
+            eprintln!("an error")
+        }
+        case "again" {
+            let code = Process(args[0]).arg("say").arg("from the third").run() or -1
+            return code + 10
+        }
+        default {
+            return 99
+        }
+    }
+    return 0
+}
+
+fn checks(me: &str) !-> void {
+    println!("arguments, as they are:")
+    let hard: [13]const &str = [
+        "plain",
+        "two words",
+        "",
+        "\"quoted\"",
+        "a\\b\\",
+        "a b\\",
+        "\\\"",
+        "\\\\\"x y\\\\",
+        "*",
+        "$HOME %PATH% ^& | > <",
+        "ação 日本",
+        "one\nline\tmore",
+        "--flag=a \"b\" c",
+    ]
+    let mut p = Process(me)
+    p.arg("say")
+    for &w in hard {
+        p.arg(w)
+    }
+    let code = p.run() or return
+    println!("{} of them", code)
+
+    print!("before, ")
+    let codes: [4]i32 = [0, 1, 42, 255]
+    for &c in codes {
+        let got = Process(me).arg("code").arg(format!("{}", c)).run() or return
+        print!("{} ", got)
+    }
+    println!("after")
+
+    let mut counted = Process(me)
+    counted.arg("say")
+    for i in 0..3 {
+        counted.arg(format!("{}", i * i))
+    }
+    let a = counted.output() or return
+    counted.arg("and one more")
+    let b = counted.output() or return
+    println!("{} {}, then {} {}", a.code, a.text.trim().replace("\r\n", "\n"), b.code, b.text.len() > a.text.len())
+
+    let many = Process(me).arg("many").output() or return
+    println!("{} {} {}", many.code, many.text.len(), many.text.ends_with("49999 "))
+    let both = Process(me).arg("both").output() or return
+    println!("[{}]", both.text.trim())
+    let third = Process(me).arg("again").output() or return
+    println!("{} [{}]", third.code, third.text.trim())
+}
+
+fn says(what: &str, p: &Process) {
+    let code = p.run() or { e ->
+        println!("{}: {} {}", what, e.message, e.code)
+        return
+    }
+    println!("{}: {}", what, code)
+}
+
+/// The code to end with, where this is the one started. Nothing is alive when it ends.
+fn all() -> i32? {
+    let args = Process::args()
+    if args.len() > 1 {
+        return started(&args)
+    }
+    checks(&args[0]) or { e ->
+        println!("{}", e.message.replace(&args[0], "this program"))
+    }
+
+    says("none", Process("no-program-has-this-name").arg("x"))
+    says("no name", &Process(""))
+    says("no file", &Process("no/such/program"))
+    says("zero byte", Process("git").arg("a\0b"))
+    Process(&args[0]).arg("raw").output() or { e ->
+        println!("not text: {}", e.message.ends_with("printed is not UTF-8 text") && e.code == IoError::InvalidData as u32)
+    }
+    return none
+}
+
+on start() {
+    if let code = all() {
+        Process::exit(code)
+    }
+}

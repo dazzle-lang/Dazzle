@@ -1,0 +1,7 @@
+arguments, as they are:
+cannot start this program: a page cannot start another program
+none: cannot start no-program-has-this-name: a page cannot start another program 5
+no name: cannot start : a page cannot start another program 5
+no file: cannot start no/such/program: a page cannot start another program 5
+zero byte: cannot start git: an argument has a zero byte in it 4
+not text: false
