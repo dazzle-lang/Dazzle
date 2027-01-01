@@ -1,0 +1,79 @@
+// A shared region whose lock threads wait for has lanes, each with a lock of its own (T-1632). Here
+// twelve parts keep and give up small blocks of many sizes as fast as they can, and what one part
+// kept is freed by another, so blocks go from lane to lane and back. Each part's text is checked
+// against how it was made: a block handed out twice shows as a `false`.
+//
+// `a_contended_shared_region_has_lanes` (`dz/tests/profile.rs`) runs it with `--profile` and
+// holds how often a thread waits and how much memory it all takes.
+
+const PARTS: usize = 12
+
+struct Part {
+    pub names: List<String>
+}
+
+fn letter(seed: usize) -> char {
+    return ((seed % 26) as u8 + 97) as char
+}
+
+/// Names of `seed`'s letters, each grown a little at a time, so that it moves from size to size.
+fn fill(names: &mut List<String>, seed: usize) kills names@items, names[*] {
+    for k in 0..40 {
+        let mut name = String()
+        for j in 0..(k * 13 + seed * 7) % 300 {
+            name.push(letter(seed + k + j))
+        }
+        names.push(name)
+    }
+}
+
+fn as_made(names: &List<String>, seed: usize) -> bool {
+    let mut same = names.len() == 40
+    for k, &name in names.indexed() {
+        let mut j: usize = 0
+        for c in name.chars() {
+            same = same && c == letter(seed + k + j)
+            j += 1
+        }
+        same = same && j == (k * 13 + seed * 7) % 300
+    }
+    return same
+}
+
+on start() {
+    let mut parts = List<Part>()
+    let mut same = List<bool>()
+    for _ in 0..PARTS {
+        same.push(true)
+    }
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    parts.push(Part{ names: List<String>() })
+    for round in 0..200 {
+        parallel for i, &mut part in parts.indexed() {
+            part.names.clear()
+            fill(&mut part.names, i + round)
+        }
+        parallel for i, &mut one in same.indexed() {
+            one = one && as_made(&parts[i].names, i + round)
+        }
+        // The next round, each part's names are another's to free.
+        for i in 1..PARTS {
+            parts.swap(i - 1, i)
+        }
+    }
+    let mut all = true
+    for one in same {
+        all = all && one
+    }
+    println!("what every part kept is what it made {}", all)
+}

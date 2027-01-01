@@ -44611,9 +44611,6 @@ body static SCOPE_POOL -> void
       #14 (default)
       #15 (default)
       #16 (default)
-body const SHARED_CLASSES -> void
-  block
-    int 48: usize
 body const SHARED_BIG -> void
   block
     int 65536: usize
@@ -44629,51 +44626,195 @@ body const SHARED_CHUNK -> void
 body const SHARED_CHUNK_MAX -> void
   block
     int 1048576: usize
-body const SHARED_CHUNK_HEADER -> void
+body const SHARED_WAITS -> void
   block
-    int 16: usize
+    int 64: usize
+body const SHARED_LANES -> void
+  block
+    int 32: usize
+body const SHARED_LANE_STRIDE -> void
+  block
+    int 128: usize
+body const SHARED_LANE_CHUNK -> void
+  block
+    int 4096: usize
+body const SHARED_LANE_CHUNK_MAX -> void
+  block
+    int 262144: usize
 body const SHARED_BIG_HEADER -> void
   block
     int 32: usize
 body field-default SharedArena.0 -> void
   block
-    int 0: usize
+    call-ctor Atomic#0: Atomic<usize>
+      int 0: usize
 body field-default SharedArena.1 -> void
   block
-    null: ^mut u8
+    struct-lit SharedLane: SharedLane
+      #0 (default)
+      #1 (default)
+      #2 (default)
+      #3 (default)
+      #4 (default)
+      #5 (default)
 body field-default SharedArena.2 -> void
   block
     int 0: usize
 body field-default SharedArena.3 -> void
   block
-    int 0: usize
+    null: ^mut u8
 body field-default SharedArena.4 -> void
   block
-    null: ^mut ^mut u8
-body field-default SharedArena.5 -> void
-  block
     null: ^mut u8
-body field-default SharedArena.6 -> void
+body field-default SharedArena.5 -> void
   block
     null: ^mut ^mut u8
 body method SharedArena::lock -> void
   param _0 self: SharedArena
   block
-    block-value: void
+    if: void
+      call-method SharedLane::lock: bool
+        field #1: SharedLane
+          local _0 self: SharedArena
       block
-        call mutex_lock: void
-          ref mut: &mut usize
-            field #0: usize
-              local _0 self: SharedArena
+        assign +=
+          field #2: usize
+            local _0 self: SharedArena
+          int 1: usize
 body method SharedArena::unlock -> void
   param _0 self: SharedArena
   block
+    call-method SharedLane::unlock: void
+      field #1: SharedLane
+        local _0 self: SharedArena
+body method SharedArena::enter -> ^mut SharedLane
+  param _0 self: SharedArena
+  block
+    if: void
+      binary ==: bool
+        call-method Atomic::load: usize
+          field #0: Atomic<usize>
+            local _0 self: SharedArena
+        int 0: usize
+      block
+        call-method SharedArena::lock: void
+          local _0 self: SharedArena
+        if: void
+          binary <: bool
+            field #2: usize
+              local _0 self: SharedArena
+            const SHARED_WAITS: usize
+          block
+            return: !
+              ref mut: &mut SharedLane
+                field #1: SharedLane
+                  local _0 self: SharedArena
+        if: void
+          binary ==: bool
+            call-method Atomic::load: usize
+              field #0: Atomic<usize>
+                local _0 self: SharedArena
+            int 0: usize
+          block
+            call-method SharedArena::make_lanes: void
+              local _0 self: SharedArena
+        call-method SharedArena::unlock: void
+          local _0 self: SharedArena
+    block-value: !
+      block
+        let _1 at: usize
+          binary +: usize
+            call-method Atomic::load: usize
+              field #0: Atomic<usize>
+                local _0 self: SharedArena
+            binary *: usize
+              binary %: usize
+                call thread_number: usize
+                const SHARED_LANES: usize
+              const SHARED_LANE_STRIDE: usize
+        let _2 lane: ^mut SharedLane
+          cast: ^mut SharedLane
+            local _1 at: usize
+        call-method SharedLane::lock: bool
+          local _2 lane: ^mut SharedLane
+        return: !
+          local _2 lane: ^mut SharedLane
+body method SharedArena::make_lanes -> void
+  param _0 self: SharedArena
+  block
+    let _1 size: usize
+      binary +: usize
+        binary *: usize
+          const SHARED_LANES: usize
+          const SHARED_LANE_STRIDE: usize
+        call-assoc SharedBatches::bytes: usize
     block-value: void
       block
-        call mutex_unlock: void
-          ref mut: &mut usize
-            field #0: usize
-              local _0 self: SharedArena
+        assign =
+          field #3: ^mut u8
+            local _0 self: SharedArena
+          cast: ^mut u8
+            call-assoc SharedLane::zeros: ^mut usize
+              binary /: usize
+                binary +: usize
+                  local _1 size: usize
+                  const SHARED_LANE_STRIDE: usize
+                type-query usize::size: usize
+        let _2 at: usize
+          binary *: usize
+            binary /: usize
+              binary -: usize
+                binary +: usize
+                  cast: usize
+                    field #3: ^mut u8
+                      local _0 self: SharedArena
+                  const SHARED_LANE_STRIDE: usize
+                int 1: usize
+              const SHARED_LANE_STRIDE: usize
+            const SHARED_LANE_STRIDE: usize
+        let _3 mine: ^mut SharedLane
+          cast: ^mut SharedLane
+            binary +: usize
+              local _2 at: usize
+              binary *: usize
+                binary %: usize
+                  call thread_number: usize
+                  const SHARED_LANES: usize
+                const SHARED_LANE_STRIDE: usize
+        let _4 others: ^mut SharedBatches
+          cast: ^mut SharedBatches
+            binary +: usize
+              local _2 at: usize
+              binary *: usize
+                const SHARED_LANES: usize
+                const SHARED_LANE_STRIDE: usize
+        call-method SharedLane::divide: void
+          field #1: SharedLane
+            local _0 self: SharedArena
+          ref mut: &mut SharedLane
+            deref: SharedLane
+              local _3 mine: ^mut SharedLane
+          ref mut: &mut SharedBatches
+            deref: SharedBatches
+              local _4 others: ^mut SharedBatches
+        call-method Atomic::store: void
+          field #0: Atomic<usize>
+            local _0 self: SharedArena
+          local _2 at: usize
+body method SharedArena::batches -> ^mut SharedBatches
+  param _0 self: SharedArena
+  block
+    return: !
+      block-value: ^mut SharedBatches
+        block
+          cast: ^mut SharedBatches
+            binary +: usize
+              call-method Atomic::load: usize
+                field #0: Atomic<usize>
+                  local _0 self: SharedArena
+              binary *: usize
+                const SHARED_LANES: usize
+                const SHARED_LANE_STRIDE: usize
 body method SharedArena::checked -> bool
   block
     return: !
@@ -44692,61 +44833,6 @@ body method SharedArena::is_big -> bool
             local _1 align: usize
             int 16: usize
         call-assoc SharedArena::checked: bool
-body method SharedArena::class_up -> usize
-  param _0 size: usize
-  block
-    if: void
-      binary <=: bool
-        local _0 size: usize
-        int 1: usize
-      block
-        return: !
-          int 0: usize
-    return: !
-      cast: usize
-        binary -: u32
-          int 64: u32
-          call-method Integer::leading_zeros: u32
-            cast: u64
-              binary -: usize
-                local _0 size: usize
-                int 1: usize
-body method SharedArena::class_of -> usize
-  param _0 size: usize
-  block
-    return: !
-      cast: usize
-        binary -: u32
-          int 63: u32
-          call-method Integer::leading_zeros: u32
-            cast: u64
-              binary |: usize
-                local _0 size: usize
-                int 1: usize
-body method SharedArena::table -> ^mut ^mut u8
-  block
-    let _0 t: ^mut ^mut u8
-      block-value: ^mut ^mut u8
-        block
-          cast: ^mut ^mut u8
-            call c_malloc: ^mut u8
-              binary *: usize
-                const SHARED_CLASSES: usize
-                type-query usize::size: usize
-    for _1 i
-      range: usize..usize
-        int 0: i32
-        const SHARED_CLASSES: usize
-      block
-        block-value: void
-          block
-            assign =
-              index: ^mut u8
-                local _0 t: ^mut ^mut u8
-                local _1 i: usize
-              null: ^mut u8
-    return: !
-      local _0 t: ^mut ^mut u8
 body method SharedArena::take_kept -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
@@ -44755,7 +44841,7 @@ body method SharedArena::take_kept -> ^mut u8
   block
     if: void
       binary ==: bool
-        field #6: ^mut ^mut u8
+        field #5: ^mut ^mut u8
           local _0 self: SharedArena
         null: ^mut ^mut u8
       block
@@ -44773,10 +44859,10 @@ body method SharedArena::take_kept -> ^mut u8
               block
                 const SHARED_NEW_SPARE: usize
     let _5 k: usize
-      call-assoc SharedArena::class_of: usize
+      call-assoc SharedArena::width: usize
         local _1 size: usize
     let _6 last: usize
-      call-assoc SharedArena::class_of: usize
+      call-assoc SharedArena::width: usize
         local _4 most: usize
     while
       binary &&: bool
@@ -44799,7 +44885,7 @@ body method SharedArena::take_kept -> ^mut u8
           block-value: ^mut u8
             block
               index: ^mut u8
-                field #6: ^mut ^mut u8
+                field #5: ^mut ^mut u8
                   local _0 self: SharedArena
                 local _5 k: usize
         while
@@ -44881,7 +44967,7 @@ body method SharedArena::take_kept -> ^mut u8
                   block
                     assign =
                       index: ^mut u8
-                        field #6: ^mut ^mut u8
+                        field #5: ^mut ^mut u8
                           local _0 self: SharedArena
                         local _5 k: usize
                       local _14 next: ^mut u8
@@ -44921,23 +45007,23 @@ body method SharedArena::hold -> void
           index: ^mut u8
             local _2 links: ^mut ^mut u8
             int 1: usize
-          field #5: ^mut u8
+          field #4: ^mut u8
             local _0 self: SharedArena
         if: void
           binary !=: bool
-            field #5: ^mut u8
+            field #4: ^mut u8
               local _0 self: SharedArena
             null: ^mut u8
           block
             assign =
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  field #5: ^mut u8
+                  field #4: ^mut u8
                     local _0 self: SharedArena
                 int 0: usize
               local _1 block: ^mut u8
         assign =
-          field #5: ^mut u8
+          field #4: ^mut u8
             local _0 self: SharedArena
           local _1 block: ^mut u8
 body method SharedArena::unhold -> void
@@ -44963,7 +45049,7 @@ body method SharedArena::unhold -> void
             null: ^mut u8
           block
             assign =
-              field #5: ^mut u8
+              field #4: ^mut u8
                 local _0 self: SharedArena
               local _4 next: ^mut u8
           block
@@ -44998,6 +45084,8 @@ body method SharedArena::big_alloc -> ^mut u8
       unary !: bool
         call-assoc SharedArena::checked: bool
       block
+        call-method SharedArena::lock: void
+          local _0 self: SharedArena
         assign =
           local _4 block: ^mut u8
           call-method SharedArena::take_kept: ^mut u8
@@ -45005,6 +45093,16 @@ body method SharedArena::big_alloc -> ^mut u8
             local _1 size: usize
             local _2 align: usize
             bool false: bool
+        if: void
+          binary !=: bool
+            local _4 block: ^mut u8
+            null: ^mut u8
+          block
+            call-method SharedArena::hold: void
+              local _0 self: SharedArena
+              local _4 block: ^mut u8
+        call-method SharedArena::unlock: void
+          local _0 self: SharedArena
     if: void
       binary ==: bool
         local _4 block: ^mut u8
@@ -45068,9 +45166,13 @@ body method SharedArena::big_alloc -> ^mut u8
                   local _4 block: ^mut u8
                 int 3: usize
               local _7 skip: usize
-    call-method SharedArena::hold: void
-      local _0 self: SharedArena
-      local _4 block: ^mut u8
+        call-method SharedArena::lock: void
+          local _0 self: SharedArena
+        call-method SharedArena::hold: void
+          local _0 self: SharedArena
+          local _4 block: ^mut u8
+        call-method SharedArena::unlock: void
+          local _0 self: SharedArena
     return: !
       block-value: &mut u8
         block
@@ -45129,13 +45231,19 @@ body method SharedArena::grow_big -> ^mut u8
               local _7 q: ^mut u8
               local _1 p: ^mut u8
               local _2 old_size: usize
+        call-method SharedArena::lock: void
+          local _0 self: SharedArena
         call-method SharedArena::unhold: void
           local _0 self: SharedArena
           local _6 old: ^mut u8
+        call-method SharedArena::unlock: void
+          local _0 self: SharedArena
         call-assoc SharedArena::release: void
           local _6 old: ^mut u8
         return: !
           local _7 q: ^mut u8
+    call-method SharedArena::lock: void
+      local _0 self: SharedArena
     call-method SharedArena::unhold: void
       local _0 self: SharedArena
       local _6 old: ^mut u8
@@ -45145,6 +45253,16 @@ body method SharedArena::grow_big -> ^mut u8
         local _3 new_size: usize
         local _4 align: usize
         bool true: bool
+    if: void
+      binary !=: bool
+        local _8 block: ^mut u8
+        null: ^mut u8
+      block
+        call-method SharedArena::hold: void
+          local _0 self: SharedArena
+          local _8 block: ^mut u8
+    call-method SharedArena::unlock: void
+      local _0 self: SharedArena
     if: void
       binary !=: bool
         local _8 block: ^mut u8
@@ -45180,9 +45298,13 @@ body method SharedArena::grow_big -> ^mut u8
                       local _8 block: ^mut u8
                     int 2: usize
                   local _3 new_size: usize
-    call-method SharedArena::hold: void
-      local _0 self: SharedArena
-      local _8 block: ^mut u8
+            call-method SharedArena::lock: void
+              local _0 self: SharedArena
+            call-method SharedArena::hold: void
+              local _0 self: SharedArena
+              local _8 block: ^mut u8
+            call-method SharedArena::unlock: void
+              local _0 self: SharedArena
     return: !
       block-value: &mut u8
         block
@@ -45219,465 +45341,285 @@ body method SharedArena::big_free -> void
     let _2 block: ^mut u8
       call-assoc SharedArena::big_header: ^mut u8
         local _1 p: ^mut u8
-    call-method SharedArena::unhold: void
-      local _0 self: SharedArena
-      local _2 block: ^mut u8
     let _3 cap: usize
       call-assoc SharedArena::big_cap: usize
         local _1 p: ^mut u8
     let _4 k: usize
-      call-assoc SharedArena::class_of: usize
+      call-assoc SharedArena::width: usize
         local _3 cap: usize
-    if: void
-      binary ||: bool
-        call-assoc SharedArena::checked: bool
-        binary >=: bool
+    let _5 kept: bool
+      binary &&: bool
+        unary !: bool
+          call-assoc SharedArena::checked: bool
+        binary <: bool
           local _4 k: usize
           const SHARED_CLASSES: usize
-      block
-        call-assoc SharedArena::release: void
-          local _2 block: ^mut u8
-        return: !
+    call-method SharedArena::lock: void
+      local _0 self: SharedArena
+    call-method SharedArena::unhold: void
+      local _0 self: SharedArena
+      local _2 block: ^mut u8
     if: void
-      binary ==: bool
-        field #6: ^mut ^mut u8
-          local _0 self: SharedArena
-        null: ^mut ^mut u8
+      local _5 kept: bool
       block
-        assign =
-          field #6: ^mut ^mut u8
-            local _0 self: SharedArena
-          call-assoc SharedArena::table: ^mut ^mut u8
-    block-value: void
-      block
-        assign =
-          index: ^mut u8
-            cast: ^mut ^mut u8
-              local _2 block: ^mut u8
-            int 1: usize
-          index: ^mut u8
-            field #6: ^mut ^mut u8
+        if: void
+          binary ==: bool
+            field #5: ^mut ^mut u8
               local _0 self: SharedArena
-            local _4 k: usize
-        assign =
-          index: ^mut u8
-            field #6: ^mut ^mut u8
-              local _0 self: SharedArena
-            local _4 k: usize
-          local _2 block: ^mut u8
-body method SharedArena::small_alloc -> ^mut u8
-  param _0 self: SharedArena
-  param _1 size: usize
-  param _2 loc: SourceLocation
-  block
-    if: void
-      binary !=: bool
-        field #4: ^mut ^mut u8
-          local _0 self: SharedArena
-        null: ^mut ^mut u8
-      block
-        let _3 k: usize
-          call-assoc SharedArena::class_up: usize
-            local _1 size: usize
-        block-value: void
+            null: ^mut ^mut u8
           block
-            let _4 p: ^mut u8
-              index: ^mut u8
-                field #4: ^mut ^mut u8
-                  local _0 self: SharedArena
-                local _3 k: usize
-            let _5 at: usize
-              local _3 k: usize
-            if: void
-              binary &&: bool
-                binary &&: bool
-                  binary &&: bool
-                    binary ==: bool
-                      local _4 p: ^mut u8
-                      null: ^mut u8
-                    binary >: bool
-                      local _3 k: usize
-                      int 0: usize
-                  binary !=: bool
-                    index: ^mut u8
-                      field #4: ^mut ^mut u8
-                        local _0 self: SharedArena
-                      binary -: usize
-                        local _3 k: usize
-                        int 1: usize
-                    null: ^mut u8
-                binary >=: bool
-                  index: usize
-                    cast: ^mut usize
-                      index: ^mut u8
-                        field #4: ^mut ^mut u8
-                          local _0 self: SharedArena
-                        binary -: usize
-                          local _3 k: usize
-                          int 1: usize
-                    int 1: usize
-                  local _1 size: usize
-              block
-                assign =
-                  local _5 at: usize
-                  binary -: usize
-                    local _3 k: usize
-                    int 1: usize
-                assign =
-                  local _4 p: ^mut u8
-                  index: ^mut u8
-                    field #4: ^mut ^mut u8
-                      local _0 self: SharedArena
-                    local _5 at: usize
-            if: void
-              binary !=: bool
-                local _4 p: ^mut u8
-                null: ^mut u8
-              block
-                assign =
-                  index: ^mut u8
-                    field #4: ^mut ^mut u8
-                      local _0 self: SharedArena
-                    local _5 at: usize
-                  index: ^mut u8
-                    cast: ^mut ^mut u8
-                      local _4 p: ^mut u8
-                    int 0: usize
-                return: !
-                  local _4 p: ^mut u8
-    if: void
-      binary ||: bool
-        binary ==: bool
-          field #1: ^mut u8
-            local _0 self: SharedArena
-          null: ^mut u8
-        binary >: bool
-          binary +: usize
-            field #2: usize
-              local _0 self: SharedArena
-            local _1 size: usize
-          field #3: usize
-            local _0 self: SharedArena
-      block
-        let _6 cap: usize
-          if: usize
-            binary >: bool
-              binary *: usize
-                field #3: usize
-                  local _0 self: SharedArena
-                int 2: usize
-              const SHARED_CHUNK: usize
-            block
-              binary *: usize
-                field #3: usize
-                  local _0 self: SharedArena
-                int 2: usize
-            block
-              block-value: usize
+            assign =
+              field #5: ^mut ^mut u8
+                local _0 self: SharedArena
+              block-value: ^mut ^mut u8
                 block
-                  const SHARED_CHUNK: usize
-        if: void
-          binary >: bool
-            local _6 cap: usize
-            const SHARED_CHUNK_MAX: usize
-          block
-            assign =
-              local _6 cap: usize
-              const SHARED_CHUNK_MAX: usize
-        if: void
-          binary <: bool
-            local _6 cap: usize
-            binary +: usize
-              const SHARED_CHUNK_HEADER: usize
-              local _1 size: usize
-          block
-            assign =
-              local _6 cap: usize
-              binary +: usize
-                const SHARED_CHUNK_HEADER: usize
-                local _1 size: usize
-        let _7 chunk: ^mut u8
-          call c_malloc: ^mut u8
-            local _6 cap: usize
-            local _2 loc: SourceLocation
+                  cast: ^mut ^mut u8
+                    call-assoc SharedLane::zeros: ^mut usize
+                      const SHARED_CLASSES: usize
         block-value: void
           block
             assign =
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _7 chunk: ^mut u8
-                int 0: usize
-              field #1: ^mut u8
-                local _0 self: SharedArena
-            assign =
-              index: usize
-                cast: ^mut usize
-                  local _7 chunk: ^mut u8
+                  local _2 block: ^mut u8
                 int 1: usize
-              local _6 cap: usize
-        assign =
-          field #1: ^mut u8
-            local _0 self: SharedArena
-          local _7 chunk: ^mut u8
-        assign =
-          field #3: usize
-            local _0 self: SharedArena
-          local _6 cap: usize
-        assign =
-          field #2: usize
-            local _0 self: SharedArena
-          const SHARED_CHUNK_HEADER: usize
-    let _8 p: ^mut u8
-      block-value: &mut u8
-        block
-          ref mut: &mut u8
-            index: u8
-              field #1: ^mut u8
-                local _0 self: SharedArena
-              field #2: usize
-                local _0 self: SharedArena
-    assign +=
-      field #2: usize
-        local _0 self: SharedArena
-      local _1 size: usize
-    return: !
-      block-value: ^mut u8
-        block
-          local _8 p: ^mut u8
-body method SharedArena::is_last -> bool
-  param _0 self: SharedArena
-  param _1 p: ^mut u8
-  param _2 size: usize
-  block
-    return: !
-      binary &&: bool
-        binary !=: bool
-          field #1: ^mut u8
-            local _0 self: SharedArena
-          null: ^mut u8
-        binary ==: bool
-          binary +: usize
-            cast: usize
-              local _1 p: ^mut u8
-            local _2 size: usize
-          binary +: usize
-            cast: usize
-              field #1: ^mut u8
-                local _0 self: SharedArena
-            field #2: usize
-              local _0 self: SharedArena
-body method SharedArena::small_free -> void
-  param _0 self: SharedArena
-  param _1 p: ^mut u8
-  param _2 size: usize
-  block
+              index: ^mut u8
+                field #5: ^mut ^mut u8
+                  local _0 self: SharedArena
+                local _4 k: usize
+            assign =
+              index: ^mut u8
+                field #5: ^mut ^mut u8
+                  local _0 self: SharedArena
+                local _4 k: usize
+              local _2 block: ^mut u8
+    call-method SharedArena::unlock: void
+      local _0 self: SharedArena
     if: void
-      call-method SharedArena::is_last: bool
-        local _0 self: SharedArena
-        local _1 p: ^mut u8
-        local _2 size: usize
+      unary !: bool
+        local _5 kept: bool
       block
-        assign -=
-          field #2: usize
-            local _0 self: SharedArena
-          local _2 size: usize
-        return: !
-    if: void
-      binary ==: bool
-        field #4: ^mut ^mut u8
+        call-assoc SharedArena::release: void
+          local _2 block: ^mut u8
+body method SharedArena::is_lane -> bool
+  param _0 self: SharedArena
+  param _1 lane: ^mut SharedLane
+  block
+    let _2 first: ^SharedLane
+      ref: &SharedLane
+        field #1: SharedLane
           local _0 self: SharedArena
-        null: ^mut ^mut u8
-      block
-        assign =
-          field #4: ^mut ^mut u8
-            local _0 self: SharedArena
-          call-assoc SharedArena::table: ^mut ^mut u8
-    let _3 k: usize
-      call-assoc SharedArena::class_of: usize
-        local _2 size: usize
-    block-value: void
-      block
-        assign =
-          index: ^mut u8
-            cast: ^mut ^mut u8
-              local _1 p: ^mut u8
-            int 0: usize
-          index: ^mut u8
-            field #4: ^mut ^mut u8
-              local _0 self: SharedArena
-            local _3 k: usize
-        assign =
-          index: usize
-            cast: ^mut usize
-              local _1 p: ^mut u8
-            int 1: usize
-          local _2 size: usize
-        assign =
-          index: ^mut u8
-            field #4: ^mut ^mut u8
-              local _0 self: SharedArena
-            local _3 k: usize
-          local _1 p: ^mut u8
-body method SharedArena::rounded -> usize
-  param _0 size: usize
-  block
-    let _1 s: usize
-      binary *: usize
-        binary /: usize
-          binary +: usize
-            local _0 size: usize
-            int 15: usize
-          int 16: usize
-        int 16: usize
     return: !
-      if: usize
-        binary ==: bool
-          local _1 s: usize
-          int 0: usize
-        block
-          int 16: usize
-        block
-          block-value: usize
-            block
-              local _1 s: usize
-body method SharedArena::alloc_locked -> ^mut u8
+      binary !=: bool
+        cast: usize
+          local _1 lane: ^mut SharedLane
+        cast: usize
+          local _2 first: ^SharedLane
+body method SharedArena::kept_in -> bool
   param _0 self: SharedArena
-  param _1 size: usize
-  param _2 align: usize
+  param _1 lane: ^mut SharedLane
+  param _2 size: usize
+  block
+    block-value: !
+      block
+        if: void
+          call-method SharedLane::has: bool
+            local _1 lane: ^mut SharedLane
+            local _2 size: usize
+          block
+            return: !
+              bool true: bool
+        if: void
+          unary !: bool
+            call-method SharedArena::is_lane: bool
+              local _0 self: SharedArena
+              local _1 lane: ^mut SharedLane
+          block
+            return: !
+              bool false: bool
+        let _3 batch: usize
+          call-method SharedBatches::take: usize
+            call-method SharedArena::batches: ^mut SharedBatches
+              local _0 self: SharedArena
+            local _2 size: usize
+        if: void
+          binary !=: bool
+            local _3 batch: usize
+            int 0: usize
+          block
+            call-method SharedLane::refill: void
+              local _1 lane: ^mut SharedLane
+              local _2 size: usize
+              local _3 batch: usize
+        return: !
+          binary !=: bool
+            local _3 batch: usize
+            int 0: usize
+body method SharedArena::small_alloc -> ^mut u8
+  param _0 self: SharedArena
+  param _1 lane: ^mut SharedLane
+  param _2 size: usize
   param _3 loc: SourceLocation
   block
-    if: void
-      call-assoc SharedArena::is_big: bool
-        local _1 size: usize
-        local _2 align: usize
+    block-value: !
       block
-        return: !
-          call-method SharedArena::big_alloc: ^mut u8
+        if: void
+          call-method SharedArena::kept_in: bool
             local _0 self: SharedArena
-            local _1 size: usize
-            local _2 align: usize
-            local _3 loc: SourceLocation
-    return: !
-      call-method SharedArena::small_alloc: ^mut u8
-        local _0 self: SharedArena
-        call-assoc SharedArena::rounded: usize
-          local _1 size: usize
-        local _3 loc: SourceLocation
-body method SharedArena::free_locked -> void
-  param _0 self: SharedArena
-  param _1 p: ^mut u8
-  param _2 size: usize
-  param _3 align: usize
-  block
-    if: void
-      call-assoc SharedArena::is_big: bool
-        local _2 size: usize
-        local _3 align: usize
-      block
-        call-method SharedArena::big_free: void
-          local _0 self: SharedArena
-          local _1 p: ^mut u8
-      block
-        block-value: void
+            local _1 lane: ^mut SharedLane
+            local _2 size: usize
           block
-            call-method SharedArena::small_free: void
-              local _0 self: SharedArena
-              local _1 p: ^mut u8
-              call-assoc SharedArena::rounded: usize
+            return: !
+              call-method SharedLane::take: ^mut u8
+                local _1 lane: ^mut SharedLane
                 local _2 size: usize
-body method SharedArena::resize_locked -> bool
+        let _4 p: ^mut u8
+          call-method SharedLane::bump: ^mut u8
+            local _1 lane: ^mut SharedLane
+            local _2 size: usize
+        if: void
+          binary !=: bool
+            local _4 p: ^mut u8
+            null: ^mut u8
+          block
+            return: !
+              local _4 p: ^mut u8
+        let (_5 least, _6 most)
+          if: (usize, usize)
+            call-method SharedArena::is_lane: bool
+              local _0 self: SharedArena
+              local _1 lane: ^mut SharedLane
+            block
+              tuple: (usize, usize)
+                const SHARED_LANE_CHUNK: usize
+                const SHARED_LANE_CHUNK_MAX: usize
+            block
+              block-value: (usize, usize)
+                block
+                  tuple: (usize, usize)
+                    const SHARED_CHUNK: usize
+                    const SHARED_CHUNK_MAX: usize
+        call-method SharedLane::add_chunk: void
+          local _1 lane: ^mut SharedLane
+          local _2 size: usize
+          local _5 least: usize
+          local _6 most: usize
+          local _3 loc: SourceLocation
+        return: !
+          call-method SharedLane::bump: ^mut u8
+            local _1 lane: ^mut SharedLane
+            local _2 size: usize
+body method SharedArena::small_resize -> bool
   param _0 self: SharedArena
-  param _1 p: ^mut u8
-  param _2 old_size: usize
-  param _3 new_size: usize
-  param _4 align: usize
+  param _1 lane: ^mut SharedLane
+  param _2 p: ^mut u8
+  param _3 old: usize
+  param _4 new: usize
   block
-    let _5 old_big: bool
-      call-assoc SharedArena::is_big: bool
-        local _2 old_size: usize
-        local _4 align: usize
-    let _6 new_big: bool
-      call-assoc SharedArena::is_big: bool
-        local _3 new_size: usize
-        local _4 align: usize
-    if: void
-      binary &&: bool
-        local _5 old_big: bool
-        local _6 new_big: bool
+    block-value: !
       block
         return: !
           binary &&: bool
-            unary !: bool
-              call-assoc SharedArena::checked: bool
-            binary <=: bool
-              local _3 new_size: usize
-              call-assoc SharedArena::big_cap: usize
-                local _1 p: ^mut u8
-    if: void
-      binary ||: bool
-        local _5 old_big: bool
-        local _6 new_big: bool
+            binary ||: bool
+              binary <=: bool
+                local _4 new: usize
+                local _3 old: usize
+              unary !: bool
+                call-method SharedArena::kept_in: bool
+                  local _0 self: SharedArena
+                  local _1 lane: ^mut SharedLane
+                  local _4 new: usize
+            call-method SharedLane::resize: bool
+              local _1 lane: ^mut SharedLane
+              local _2 p: ^mut u8
+              local _3 old: usize
+              local _4 new: usize
+body method SharedArena::small_free -> void
+  param _0 self: SharedArena
+  param _1 lane: ^mut SharedLane
+  param _2 p: ^mut u8
+  param _3 size: usize
+  block
+    block-value: void
       block
-        return: !
-          bool false: bool
-    let _7 old_r: usize
-      call-assoc SharedArena::rounded: usize
-        local _2 old_size: usize
-    let _8 new_r: usize
-      call-assoc SharedArena::rounded: usize
-        local _3 new_size: usize
-    if: void
-      binary ==: bool
-        local _7 old_r: usize
-        local _8 new_r: usize
-      block
-        return: !
-          bool true: bool
-    if: void
-      binary &&: bool
-        call-method SharedArena::is_last: bool
-          local _0 self: SharedArena
-          local _1 p: ^mut u8
-          local _7 old_r: usize
-        binary <=: bool
-          binary +: usize
-            binary -: usize
-              field #2: usize
-                local _0 self: SharedArena
-              local _7 old_r: usize
-            local _8 new_r: usize
-          field #3: usize
+        call-method SharedLane::free: void
+          local _1 lane: ^mut SharedLane
+          local _2 p: ^mut u8
+          local _3 size: usize
+        if: void
+          call-method SharedArena::is_lane: bool
             local _0 self: SharedArena
+            local _1 lane: ^mut SharedLane
+          block
+            let _4 batch: usize
+              call-method SharedLane::batch: usize
+                local _1 lane: ^mut SharedLane
+                local _3 size: usize
+            if: void
+              binary !=: bool
+                local _4 batch: usize
+                int 0: usize
+              block
+                call-method SharedBatches::give: void
+                  call-method SharedArena::batches: ^mut SharedBatches
+                    local _0 self: SharedArena
+                  local _3 size: usize
+                  local _4 batch: usize
+body method SharedArena::leave -> void
+  param _0 lane: ^mut SharedLane
+  block
+    block-value: void
       block
-        assign =
-          field #2: usize
-            local _0 self: SharedArena
-          binary +: usize
-            binary -: usize
-              field #2: usize
-                local _0 self: SharedArena
-              local _7 old_r: usize
-            local _8 new_r: usize
-        return: !
-          bool true: bool
+        call-method SharedLane::unlock: void
+          local _0 lane: ^mut SharedLane
+body method SharedArena::width -> usize
+  param _0 n: usize
+  block
     return: !
-      bool false: bool
+      cast: usize
+        binary -: u32
+          int 63: u32
+          call-method Integer::leading_zeros: u32
+            cast: u64
+              binary |: usize
+                local _0 n: usize
+                int 1: usize
 body impl#248 method alloc -> ^mut u8
   param _0 self: SharedArena
   param _1 size: usize
   param _2 align: usize
   param _3 loc: SourceLocation
   block
-    call-method SharedArena::lock: void
-      local _0 self: SharedArena
     let _4 p: ^mut u8
-      call-method SharedArena::alloc_locked: ^mut u8
-        local _0 self: SharedArena
+      null: ^mut u8
+    if: void
+      call-assoc SharedArena::is_big: bool
         local _1 size: usize
         local _2 align: usize
-        local _3 loc: SourceLocation
-    call-method SharedArena::unlock: void
-      local _0 self: SharedArena
+      block
+        assign =
+          local _4 p: ^mut u8
+          call-method SharedArena::big_alloc: ^mut u8
+            local _0 self: SharedArena
+            local _1 size: usize
+            local _2 align: usize
+            local _3 loc: SourceLocation
+      block
+        block-value: void
+          block
+            let _5 lane: ^mut SharedLane
+              call-method SharedArena::enter: ^mut SharedLane
+                local _0 self: SharedArena
+            assign =
+              local _4 p: ^mut u8
+              call-method SharedArena::small_alloc: ^mut u8
+                local _0 self: SharedArena
+                local _5 lane: ^mut SharedLane
+                call-assoc SharedLane::rounded: usize
+                  local _1 size: usize
+                local _3 loc: SourceLocation
+            call-assoc SharedArena::leave: void
+              local _5 lane: ^mut SharedLane
     return: !
       block-value: ^mut u8
         block
@@ -45690,48 +45632,35 @@ body impl#248 method realloc -> ^mut u8
   param _4 align: usize
   param _5 loc: SourceLocation
   block
-    call-method SharedArena::lock: void
-      local _0 self: SharedArena
-    if: void
-      binary ==: bool
-        local _1 p: ^mut u8
-        null: ^mut u8
-      block
-        let _6 q: ^mut u8
-          call-method SharedArena::alloc_locked: ^mut u8
-            local _0 self: SharedArena
-            local _3 new_size: usize
-            local _4 align: usize
-            local _5 loc: SourceLocation
-        call-method SharedArena::unlock: void
-          local _0 self: SharedArena
-        return: !
-          local _6 q: ^mut u8
-    if: void
-      call-method SharedArena::resize_locked: bool
-        local _0 self: SharedArena
-        local _1 p: ^mut u8
-        local _2 old_size: usize
+    let _6 old_big: bool
+      binary &&: bool
+        binary !=: bool
+          local _1 p: ^mut u8
+          null: ^mut u8
+        call-assoc SharedArena::is_big: bool
+          local _2 old_size: usize
+          local _4 align: usize
+    let _7 new_big: bool
+      call-assoc SharedArena::is_big: bool
         local _3 new_size: usize
         local _4 align: usize
-      block
-        call-method SharedArena::unlock: void
-          local _0 self: SharedArena
-        return: !
-          local _1 p: ^mut u8
     if: void
       binary &&: bool
         binary &&: bool
-          unary !: bool
-            call-assoc SharedArena::checked: bool
-          call-assoc SharedArena::is_big: bool
-            local _2 old_size: usize
-            local _4 align: usize
-        call-assoc SharedArena::is_big: bool
-          local _3 new_size: usize
-          local _4 align: usize
+          local _6 old_big: bool
+          local _7 new_big: bool
+        unary !: bool
+          call-assoc SharedArena::checked: bool
       block
-        let _7 g: ^mut u8
+        if: void
+          binary <=: bool
+            local _3 new_size: usize
+            call-assoc SharedArena::big_cap: usize
+              local _1 p: ^mut u8
+          block
+            return: !
+              local _1 p: ^mut u8
+        return: !
           call-method SharedArena::grow_big: ^mut u8
             local _0 self: SharedArena
             local _1 p: ^mut u8
@@ -45739,42 +45668,114 @@ body impl#248 method realloc -> ^mut u8
             local _3 new_size: usize
             local _4 align: usize
             local _5 loc: SourceLocation
-        call-method SharedArena::unlock: void
-          local _0 self: SharedArena
-        return: !
-          local _7 g: ^mut u8
-    let _8 q: ^mut u8
-      call-method SharedArena::alloc_locked: ^mut u8
-        local _0 self: SharedArena
+    let _8 kept: usize
+      call-method Integer::min: usize
+        local _2 old_size: usize
         local _3 new_size: usize
-        local _4 align: usize
-        local _5 loc: SourceLocation
-    let _9 kept: usize
-      if: usize
-        binary <: bool
-          local _2 old_size: usize
-          local _3 new_size: usize
-        block
-          local _2 old_size: usize
-        block
-          block-value: usize
-            block
-              local _3 new_size: usize
-    block-value: void
+    if: void
+      binary &&: bool
+        binary &&: bool
+          binary !=: bool
+            local _1 p: ^mut u8
+            null: ^mut u8
+          unary !: bool
+            local _6 old_big: bool
+        unary !: bool
+          local _7 new_big: bool
       block
-        builtin memcpy: void
-          local _8 q: ^mut u8
+        let _9 lane: ^mut SharedLane
+          call-method SharedArena::enter: ^mut SharedLane
+            local _0 self: SharedArena
+        let _10 old: usize
+          call-assoc SharedLane::rounded: usize
+            local _2 old_size: usize
+        let _11 new: usize
+          call-assoc SharedLane::rounded: usize
+            local _3 new_size: usize
+        let _12 q: ^mut u8
           local _1 p: ^mut u8
-          local _9 kept: usize
-    call-method SharedArena::free_locked: void
-      local _0 self: SharedArena
-      local _1 p: ^mut u8
-      local _2 old_size: usize
-      local _4 align: usize
-    call-method SharedArena::unlock: void
-      local _0 self: SharedArena
+        if: void
+          unary !: bool
+            call-method SharedArena::small_resize: bool
+              local _0 self: SharedArena
+              local _9 lane: ^mut SharedLane
+              local _1 p: ^mut u8
+              local _10 old: usize
+              local _11 new: usize
+          block
+            assign =
+              local _12 q: ^mut u8
+              call-method SharedArena::small_alloc: ^mut u8
+                local _0 self: SharedArena
+                local _9 lane: ^mut SharedLane
+                local _11 new: usize
+                local _5 loc: SourceLocation
+            block-value: void
+              block
+                builtin memcpy: void
+                  local _12 q: ^mut u8
+                  local _1 p: ^mut u8
+                  local _8 kept: usize
+            call-method SharedArena::small_free: void
+              local _0 self: SharedArena
+              local _9 lane: ^mut SharedLane
+              local _1 p: ^mut u8
+              local _10 old: usize
+        call-assoc SharedArena::leave: void
+          local _9 lane: ^mut SharedLane
+        return: !
+          block-value: ^mut u8
+            block
+              local _12 q: ^mut u8
+    let _13 q: ^mut u8
+      null: ^mut u8
+    if: void
+      local _7 new_big: bool
+      block
+        assign =
+          local _13 q: ^mut u8
+          call-method SharedArena::big_alloc: ^mut u8
+            local _0 self: SharedArena
+            local _3 new_size: usize
+            local _4 align: usize
+            local _5 loc: SourceLocation
+      block
+        block-value: void
+          block
+            let _14 lane: ^mut SharedLane
+              call-method SharedArena::enter: ^mut SharedLane
+                local _0 self: SharedArena
+            assign =
+              local _13 q: ^mut u8
+              call-method SharedArena::small_alloc: ^mut u8
+                local _0 self: SharedArena
+                local _14 lane: ^mut SharedLane
+                call-assoc SharedLane::rounded: usize
+                  local _3 new_size: usize
+                local _5 loc: SourceLocation
+            call-assoc SharedArena::leave: void
+              local _14 lane: ^mut SharedLane
+    if: void
+      binary !=: bool
+        local _1 p: ^mut u8
+        null: ^mut u8
+      block
+        block-value: void
+          block
+            builtin memcpy: void
+              local _13 q: ^mut u8
+              local _1 p: ^mut u8
+              local _8 kept: usize
+        call-method Allocator::free: void
+          local _0 self: SharedArena
+          local _1 p: ^mut u8
+          local _2 old_size: usize
+          local _4 align: usize
+          local _5 loc: SourceLocation
     return: !
-      local _8 q: ^mut u8
+      block-value: ^mut u8
+        block
+          local _13 q: ^mut u8
 body impl#248 method free -> void
   param _0 self: SharedArena
   param _1 p: ^mut u8
@@ -45788,15 +45789,26 @@ body impl#248 method free -> void
         null: ^mut u8
       block
         return: !
-    call-method SharedArena::lock: void
+    if: void
+      call-assoc SharedArena::is_big: bool
+        local _2 size: usize
+        local _3 align: usize
+      block
+        call-method SharedArena::big_free: void
+          local _0 self: SharedArena
+          local _1 p: ^mut u8
+        return: !
+    let _5 lane: ^mut SharedLane
+      call-method SharedArena::enter: ^mut SharedLane
+        local _0 self: SharedArena
+    call-method SharedArena::small_free: void
       local _0 self: SharedArena
-    call-method SharedArena::free_locked: void
-      local _0 self: SharedArena
+      local _5 lane: ^mut SharedLane
       local _1 p: ^mut u8
-      local _2 size: usize
-      local _3 align: usize
-    call-method SharedArena::unlock: void
-      local _0 self: SharedArena
+      call-assoc SharedLane::rounded: usize
+        local _2 size: usize
+    call-assoc SharedArena::leave: void
+      local _5 lane: ^mut SharedLane
 body impl#248 method resize_in_place -> bool
   param _0 self: SharedArena
   param _1 p: ^mut u8
@@ -45811,19 +45823,55 @@ body impl#248 method resize_in_place -> bool
       block
         return: !
           bool false: bool
-    call-method SharedArena::lock: void
-      local _0 self: SharedArena
-    let _5 done: bool
-      call-method SharedArena::resize_locked: bool
-        local _0 self: SharedArena
-        local _1 p: ^mut u8
+    let _5 old_big: bool
+      call-assoc SharedArena::is_big: bool
         local _2 old_size: usize
+        local _4 align: usize
+    let _6 new_big: bool
+      call-assoc SharedArena::is_big: bool
         local _3 new_size: usize
         local _4 align: usize
-    call-method SharedArena::unlock: void
-      local _0 self: SharedArena
+    let _7 done: bool
+      bool false: bool
+    if: void
+      binary &&: bool
+        local _5 old_big: bool
+        local _6 new_big: bool
+      block
+        assign =
+          local _7 done: bool
+          binary &&: bool
+            unary !: bool
+              call-assoc SharedArena::checked: bool
+            binary <=: bool
+              local _3 new_size: usize
+              call-assoc SharedArena::big_cap: usize
+                local _1 p: ^mut u8
+      block
+        if: void
+          binary &&: bool
+            unary !: bool
+              local _5 old_big: bool
+            unary !: bool
+              local _6 new_big: bool
+          block
+            let _8 lane: ^mut SharedLane
+              call-method SharedArena::enter: ^mut SharedLane
+                local _0 self: SharedArena
+            assign =
+              local _7 done: bool
+              call-method SharedArena::small_resize: bool
+                local _0 self: SharedArena
+                local _8 lane: ^mut SharedLane
+                local _1 p: ^mut u8
+                call-assoc SharedLane::rounded: usize
+                  local _2 old_size: usize
+                call-assoc SharedLane::rounded: usize
+                  local _3 new_size: usize
+            call-assoc SharedArena::leave: void
+              local _8 lane: ^mut SharedLane
     return: !
-      local _5 done: bool
+      local _7 done: bool
 body impl#248 method scoped -> bool
   param _0 self: SharedArena
   block
@@ -45833,7 +45881,7 @@ body drop SharedArena -> void
   param _0 self: SharedArena
   block
     let _1 block: ^mut u8
-      field #5: ^mut u8
+      field #4: ^mut u8
         local _0 self: SharedArena
     while
       binary !=: bool
@@ -45854,7 +45902,7 @@ body drop SharedArena -> void
           local _2 next: ^mut u8
     if: void
       binary !=: bool
-        field #6: ^mut ^mut u8
+        field #5: ^mut ^mut u8
           local _0 self: SharedArena
         null: ^mut ^mut u8
       block
@@ -45867,7 +45915,7 @@ body drop SharedArena -> void
               block-value: ^mut u8
                 block
                   index: ^mut u8
-                    field #6: ^mut ^mut u8
+                    field #5: ^mut ^mut u8
                       local _0 self: SharedArena
                     local _3 k: usize
             while
@@ -45891,40 +45939,869 @@ body drop SharedArena -> void
           block-value: ^mut u8
             block
               cast: ^mut u8
-                field #6: ^mut ^mut u8
+                field #5: ^mut ^mut u8
                   local _0 self: SharedArena
+    call-method SharedLane::end: void
+      field #1: SharedLane
+        local _0 self: SharedArena
+    let _6 lanes: usize
+      call-method Atomic::load: usize
+        field #0: Atomic<usize>
+          local _0 self: SharedArena
     if: void
       binary !=: bool
-        field #4: ^mut ^mut u8
-          local _0 self: SharedArena
-        null: ^mut ^mut u8
+        local _6 lanes: usize
+        int 0: usize
+      block
+        for _7 i
+          range: usize..usize
+            int 0: i32
+            const SHARED_LANES: usize
+          block
+            block-value: void
+              block
+                call-method SharedLane::end: void
+                  cast: ^mut SharedLane
+                    binary +: usize
+                      local _6 lanes: usize
+                      binary *: usize
+                        local _7 i: usize
+                        const SHARED_LANE_STRIDE: usize
+        call c_free: void
+          field #3: ^mut u8
+            local _0 self: SharedArena
+body const SHARED_CLASSES -> void
+  block
+    int 48: usize
+body const SHARED_BATCH -> void
+  block
+    int 8192: usize
+body const SHARED_CHUNK_HEADER -> void
+  block
+    int 16: usize
+body fn mutex_lock_waited -> bool
+  param _0 state: ^mut usize
+  block
+    (empty)
+body fn thread_number -> usize
+  block
+    (empty)
+body field-default SharedLane.0 -> void
+  block
+    int 0: usize
+body field-default SharedLane.1 -> void
+  block
+    null: ^mut u8
+body field-default SharedLane.2 -> void
+  block
+    int 0: usize
+body field-default SharedLane.3 -> void
+  block
+    int 0: usize
+body field-default SharedLane.4 -> void
+  block
+    int 0: usize
+body field-default SharedLane.5 -> void
+  block
+    null: ^mut usize
+body method SharedLane::lock -> bool
+  param _0 self: SharedLane
+  block
+    return: !
+      block-value: bool
+        block
+          call mutex_lock_waited: bool
+            ref mut: &mut usize
+              field #0: usize
+                local _0 self: SharedLane
+body method SharedLane::unlock -> void
+  param _0 self: SharedLane
+  block
+    block-value: void
+      block
+        call mutex_unlock: void
+          ref mut: &mut usize
+            field #0: usize
+              local _0 self: SharedLane
+body method SharedLane::rounded -> usize
+  param _0 size: usize
+  block
+    if: void
+      binary <=: bool
+        local _0 size: usize
+        int 128: usize
+      block
+        return: !
+          if: usize
+            binary ==: bool
+              local _0 size: usize
+              int 0: usize
+            block
+              int 16: usize
+            block
+              block-value: usize
+                block
+                  binary *: usize
+                    binary /: usize
+                      binary +: usize
+                        local _0 size: usize
+                        int 15: usize
+                      int 16: usize
+                    int 16: usize
+    let _1 step: usize
+      binary <<: usize
+        int 1: usize
+        binary -: usize
+          call-assoc SharedArena::width: usize
+            binary -: usize
+              local _0 size: usize
+              int 1: usize
+          int 2: usize
+    return: !
+      binary *: usize
+        binary /: usize
+          binary -: usize
+            binary +: usize
+              local _0 size: usize
+              local _1 step: usize
+            int 1: usize
+          local _1 step: usize
+        local _1 step: usize
+body method SharedLane::class_of -> usize
+  param _0 size: usize
+  block
+    if: void
+      binary <=: bool
+        local _0 size: usize
+        int 128: usize
+      block
+        return: !
+          binary -: usize
+            binary /: usize
+              local _0 size: usize
+              int 16: usize
+            int 1: usize
+    let _1 b: usize
+      call-assoc SharedArena::width: usize
+        binary -: usize
+          local _0 size: usize
+          int 1: usize
+    return: !
+      binary -: usize
+        binary +: usize
+          binary +: usize
+            int 8: usize
+            binary *: usize
+              binary -: usize
+                local _1 b: usize
+                int 7: usize
+              int 4: usize
+          binary >>: usize
+            binary -: usize
+              local _0 size: usize
+              int 1: usize
+            binary -: usize
+              local _1 b: usize
+              int 2: usize
+        int 4: usize
+body method SharedLane::zeros -> ^mut usize
+  param _0 n: usize
+  block
+    let _1 t: ^mut usize
+      block-value: ^mut usize
+        block
+          cast: ^mut usize
+            call c_malloc: ^mut u8
+              binary *: usize
+                local _0 n: usize
+                type-query usize::size: usize
+    for _2 i
+      range: usize..usize
+        int 0: i32
+        local _0 n: usize
+      block
+        block-value: void
+          block
+            assign =
+              index: usize
+                local _1 t: ^mut usize
+                local _2 i: usize
+              int 0: usize
+    return: !
+      local _1 t: ^mut usize
+body method SharedLane::has -> bool
+  param _0 self: SharedLane
+  param _1 size: usize
+  block
+    if: void
+      binary ==: bool
+        field #5: ^mut usize
+          local _0 self: SharedLane
+        null: ^mut usize
+      block
+        return: !
+          bool false: bool
+    let _2 k: usize
+      binary *: usize
+        call-assoc SharedLane::class_of: usize
+          local _1 size: usize
+        int 3: usize
+    return: !
+      block-value: bool
+        block
+          binary ||: bool
+            binary !=: bool
+              index: usize
+                field #5: ^mut usize
+                  local _0 self: SharedLane
+                local _2 k: usize
+              int 0: usize
+            binary !=: bool
+              index: usize
+                field #5: ^mut usize
+                  local _0 self: SharedLane
+                binary +: usize
+                  local _2 k: usize
+                  int 2: usize
+              int 0: usize
+body method SharedLane::take -> ^mut u8
+  param _0 self: SharedLane
+  param _1 size: usize
+  block
+    let _2 k: usize
+      binary *: usize
+        call-assoc SharedLane::class_of: usize
+          local _1 size: usize
+        int 3: usize
+    block-value: !
+      block
+        if: void
+          binary ==: bool
+            index: usize
+              field #5: ^mut usize
+                local _0 self: SharedLane
+              local _2 k: usize
+            int 0: usize
+          block
+            call-method SharedLane::refill: void
+              local _0 self: SharedLane
+              local _1 size: usize
+              index: usize
+                field #5: ^mut usize
+                  local _0 self: SharedLane
+                binary +: usize
+                  local _2 k: usize
+                  int 2: usize
+            assign =
+              index: usize
+                field #5: ^mut usize
+                  local _0 self: SharedLane
+                binary +: usize
+                  local _2 k: usize
+                  int 2: usize
+              int 0: usize
+        let _3 p: ^mut usize
+          cast: ^mut usize
+            index: usize
+              field #5: ^mut usize
+                local _0 self: SharedLane
+              local _2 k: usize
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            local _2 k: usize
+          index: usize
+            local _3 p: ^mut usize
+            int 0: usize
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            binary +: usize
+              local _2 k: usize
+              int 1: usize
+          if: usize
+            binary ==: bool
+              index: usize
+                local _3 p: ^mut usize
+                int 0: usize
+              int 0: usize
+            block
+              int 0: usize
+            block
+              block-value: usize
+                block
+                  binary -: usize
+                    call-method Integer::max: usize
+                      index: usize
+                        field #5: ^mut usize
+                          local _0 self: SharedLane
+                        binary +: usize
+                          local _2 k: usize
+                          int 1: usize
+                      local _1 size: usize
+                    local _1 size: usize
+        return: !
+          cast: ^mut u8
+            local _3 p: ^mut usize
+body method SharedLane::refill -> void
+  param _0 self: SharedLane
+  param _1 size: usize
+  param _2 first: usize
+  block
+    let _3 k: usize
+      binary *: usize
+        call-assoc SharedLane::class_of: usize
+          local _1 size: usize
+        int 3: usize
+    call-method SharedLane::make_table: void
+      local _0 self: SharedLane
+    block-value: void
+      block
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            local _3 k: usize
+          local _2 first: usize
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            binary +: usize
+              local _3 k: usize
+              int 1: usize
+          const SHARED_BATCH: usize
+body method SharedLane::batch -> usize
+  param _0 self: SharedLane
+  param _1 size: usize
+  block
+    let _2 k: usize
+      binary *: usize
+        call-assoc SharedLane::class_of: usize
+          local _1 size: usize
+        int 3: usize
+    block-value: !
+      block
+        if: void
+          binary ||: bool
+            binary ==: bool
+              field #5: ^mut usize
+                local _0 self: SharedLane
+              null: ^mut usize
+            binary <: bool
+              index: usize
+                field #5: ^mut usize
+                  local _0 self: SharedLane
+                binary +: usize
+                  local _2 k: usize
+                  int 1: usize
+              const SHARED_BATCH: usize
+          block
+            return: !
+              int 0: usize
+        let _3 whole: usize
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            binary +: usize
+              local _2 k: usize
+              int 2: usize
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            binary +: usize
+              local _2 k: usize
+              int 2: usize
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            local _2 k: usize
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            local _2 k: usize
+          int 0: usize
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            binary +: usize
+              local _2 k: usize
+              int 1: usize
+          int 0: usize
+        return: !
+          local _3 whole: usize
+body method SharedLane::make_table -> void
+  param _0 self: SharedLane
+  block
+    if: void
+      binary ==: bool
+        field #5: ^mut usize
+          local _0 self: SharedLane
+        null: ^mut usize
+      block
+        assign =
+          field #5: ^mut usize
+            local _0 self: SharedLane
+          call-assoc SharedLane::zeros: ^mut usize
+            binary *: usize
+              const SHARED_CLASSES: usize
+              int 3: usize
+body method SharedLane::bump -> ^mut u8
+  param _0 self: SharedLane
+  param _1 size: usize
+  block
+    if: void
+      binary >: bool
+        binary +: usize
+          field #3: usize
+            local _0 self: SharedLane
+          local _1 size: usize
+        field #4: usize
+          local _0 self: SharedLane
+      block
+        return: !
+          null: ^mut u8
+    assign +=
+      field #3: usize
+        local _0 self: SharedLane
+      local _1 size: usize
+    return: !
+      block-value: ^mut u8
+        block
+          cast: ^mut u8
+            binary -: usize
+              field #3: usize
+                local _0 self: SharedLane
+              local _1 size: usize
+body method SharedLane::add_chunk -> void
+  param _0 self: SharedLane
+  param _1 size: usize
+  param _2 least: usize
+  param _3 most: usize
+  param _4 loc: SourceLocation
+  block
+    let _5 cap: usize
+      call-method Integer::max: usize
+        call-method Integer::clamp: usize
+          binary *: usize
+            field #2: usize
+              local _0 self: SharedLane
+            int 2: usize
+          local _2 least: usize
+          local _3 most: usize
+        binary +: usize
+          const SHARED_CHUNK_HEADER: usize
+          local _1 size: usize
+    let _6 chunk: ^mut u8
+      call c_malloc: ^mut u8
+        local _5 cap: usize
+        local _4 loc: SourceLocation
+    block-value: void
+      block
+        assign =
+          index: ^mut u8
+            cast: ^mut ^mut u8
+              local _6 chunk: ^mut u8
+            int 0: usize
+          field #1: ^mut u8
+            local _0 self: SharedLane
+    assign =
+      field #1: ^mut u8
+        local _0 self: SharedLane
+      local _6 chunk: ^mut u8
+    assign =
+      field #2: usize
+        local _0 self: SharedLane
+      local _5 cap: usize
+    assign =
+      field #3: usize
+        local _0 self: SharedLane
+      binary +: usize
+        cast: usize
+          local _6 chunk: ^mut u8
+        const SHARED_CHUNK_HEADER: usize
+    assign =
+      field #4: usize
+        local _0 self: SharedLane
+      binary +: usize
+        cast: usize
+          local _6 chunk: ^mut u8
+        local _5 cap: usize
+body method SharedLane::is_last -> bool
+  param _0 self: SharedLane
+  param _1 p: ^mut u8
+  param _2 size: usize
+  block
+    return: !
+      binary ==: bool
+        binary +: usize
+          cast: usize
+            local _1 p: ^mut u8
+          local _2 size: usize
+        field #3: usize
+          local _0 self: SharedLane
+body method SharedLane::free -> void
+  param _0 self: SharedLane
+  param _1 p: ^mut u8
+  param _2 size: usize
+  block
+    if: void
+      call-method SharedLane::is_last: bool
+        local _0 self: SharedLane
+        local _1 p: ^mut u8
+        local _2 size: usize
+      block
+        assign -=
+          field #3: usize
+            local _0 self: SharedLane
+          local _2 size: usize
+        return: !
+    call-method SharedLane::make_table: void
+      local _0 self: SharedLane
+    let _3 k: usize
+      binary *: usize
+        call-assoc SharedLane::class_of: usize
+          local _2 size: usize
+        int 3: usize
+    block-value: void
+      block
+        assign =
+          index: usize
+            cast: ^mut usize
+              local _1 p: ^mut u8
+            int 0: usize
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            local _3 k: usize
+        assign =
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            local _3 k: usize
+          cast: usize
+            local _1 p: ^mut u8
+        assign +=
+          index: usize
+            field #5: ^mut usize
+              local _0 self: SharedLane
+            binary +: usize
+              local _3 k: usize
+              int 1: usize
+          local _2 size: usize
+body method SharedLane::divide -> void
+  param _0 self: SharedLane
+  param _1 mine: &mut SharedLane
+  param _2 others: &mut SharedBatches
+  block
+    assign =
+      field #3: usize
+        local _1 mine: &mut SharedLane
+      field #3: usize
+        local _0 self: SharedLane
+    assign =
+      field #4: usize
+        local _1 mine: &mut SharedLane
+      field #4: usize
+        local _0 self: SharedLane
+    assign =
+      field #3: usize
+        local _0 self: SharedLane
+      int 0: usize
+    assign =
+      field #4: usize
+        local _0 self: SharedLane
+      int 0: usize
+    if: void
+      binary ==: bool
+        field #5: ^mut usize
+          local _0 self: SharedLane
+        null: ^mut usize
+      block
+        return: !
+    for _3 k
+      range: usize..usize
+        int 0: i32
+        const SHARED_CLASSES: usize
+      block
+        block-value: void
+          block
+            if: void
+              binary !=: bool
+                index: usize
+                  field #5: ^mut usize
+                    local _0 self: SharedLane
+                  binary *: usize
+                    local _3 k: usize
+                    int 3: usize
+                int 0: usize
+              block
+                call-method SharedBatches::put: void
+                  local _2 others: &mut SharedBatches
+                  local _3 k: usize
+                  index: usize
+                    field #5: ^mut usize
+                      local _0 self: SharedLane
+                    binary *: usize
+                      local _3 k: usize
+                      int 3: usize
+                assign =
+                  index: usize
+                    field #5: ^mut usize
+                      local _0 self: SharedLane
+                    binary *: usize
+                      local _3 k: usize
+                      int 3: usize
+                  int 0: usize
+body method SharedLane::resize -> bool
+  param _0 self: SharedLane
+  param _1 p: ^mut u8
+  param _2 old_size: usize
+  param _3 new_size: usize
+  block
+    if: void
+      binary ==: bool
+        local _2 old_size: usize
+        local _3 new_size: usize
+      block
+        return: !
+          bool true: bool
+    if: void
+      binary ||: bool
+        unary !: bool
+          call-method SharedLane::is_last: bool
+            local _0 self: SharedLane
+            local _1 p: ^mut u8
+            local _2 old_size: usize
+        binary >: bool
+          binary +: usize
+            binary -: usize
+              field #3: usize
+                local _0 self: SharedLane
+              local _2 old_size: usize
+            local _3 new_size: usize
+          field #4: usize
+            local _0 self: SharedLane
+      block
+        return: !
+          bool false: bool
+    assign =
+      field #3: usize
+        local _0 self: SharedLane
+      binary +: usize
+        binary -: usize
+          field #3: usize
+            local _0 self: SharedLane
+          local _2 old_size: usize
+        local _3 new_size: usize
+    return: !
+      bool true: bool
+body method SharedLane::end -> void
+  param _0 self: SharedLane
+  block
+    let _1 chunk: ^mut u8
+      field #1: ^mut u8
+        local _0 self: SharedLane
+    while
+      binary !=: bool
+        local _1 chunk: ^mut u8
+        null: ^mut u8
+      block
+        let _2 prev: ^mut u8
+          block-value: ^mut u8
+            block
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _1 chunk: ^mut u8
+                int 0: usize
+        call c_free: void
+          local _1 chunk: ^mut u8
+        assign =
+          local _1 chunk: ^mut u8
+          local _2 prev: ^mut u8
+    if: void
+      binary !=: bool
+        field #5: ^mut usize
+          local _0 self: SharedLane
+        null: ^mut usize
       block
         call c_free: void
           block-value: ^mut u8
             block
               cast: ^mut u8
-                field #4: ^mut ^mut u8
-                  local _0 self: SharedArena
-    let _6 chunk: ^mut u8
-      field #1: ^mut u8
-        local _0 self: SharedArena
-    while
-      binary !=: bool
-        local _6 chunk: ^mut u8
-        null: ^mut u8
+                field #5: ^mut usize
+                  local _0 self: SharedLane
+body field-default SharedBatches.0 -> void
+  block
+    int 0: usize
+body field-default SharedBatches.1 -> void
+  block
+    call-ctor Atomic#0: Atomic<u64>
+      int 0: u64
+body method SharedBatches::first -> ^mut usize
+  param _0 self: SharedBatches
+  param _1 k: usize
+  block
+    let _2 at: ^mut usize
+      ref mut: &mut usize
+        field #0: usize
+          local _0 self: SharedBatches
+    return: !
+      block-value: ^mut usize
+        block
+          cast: ^mut usize
+            binary +: usize
+              binary +: usize
+                cast: usize
+                  local _2 at: ^mut usize
+                type-query SharedBatches::size: usize
+              binary *: usize
+                local _1 k: usize
+                type-query usize::size: usize
+body method SharedBatches::bytes -> usize
+  block
+    return: !
+      binary +: usize
+        type-query SharedBatches::size: usize
+        binary *: usize
+          const SHARED_CLASSES: usize
+          type-query usize::size: usize
+body method SharedBatches::put -> void
+  param _0 self: SharedBatches
+  param _1 k: usize
+  param _2 first: usize
+  block
+    let _3 list: ^mut usize
+      call-method SharedBatches::first: ^mut usize
+        local _0 self: SharedBatches
+        local _1 k: usize
+    block-value: void
       block
-        let _7 prev: ^mut u8
-          block-value: ^mut u8
-            block
-              index: ^mut u8
-                cast: ^mut ^mut u8
-                  local _6 chunk: ^mut u8
-                int 0: usize
-        call c_free: void
-          local _6 chunk: ^mut u8
         assign =
-          local _6 chunk: ^mut u8
-          local _7 prev: ^mut u8
+          index: usize
+            cast: ^mut usize
+              local _2 first: usize
+            int 1: usize
+          index: usize
+            local _3 list: ^mut usize
+            int 0: usize
+        assign =
+          index: usize
+            local _3 list: ^mut usize
+            int 0: usize
+          local _2 first: usize
+    call-method Atomic::store: void
+      field #1: Atomic<u64>
+        local _0 self: SharedBatches
+      binary |: u64
+        call-method Atomic::load: u64
+          field #1: Atomic<u64>
+            local _0 self: SharedBatches
+        binary <<: u64
+          int 1: u64
+          cast: u64
+            local _1 k: usize
+body method SharedBatches::give -> void
+  param _0 self: SharedBatches
+  param _1 size: usize
+  param _2 first: usize
+  block
+    block-value: void
+      block
+        call mutex_lock_waited: bool
+          ref mut: &mut usize
+            field #0: usize
+              local _0 self: SharedBatches
+        call-method SharedBatches::put: void
+          local _0 self: SharedBatches
+          call-assoc SharedLane::class_of: usize
+            local _1 size: usize
+          local _2 first: usize
+        call mutex_unlock: void
+          ref mut: &mut usize
+            field #0: usize
+              local _0 self: SharedBatches
+body method SharedBatches::take -> usize
+  param _0 self: SharedBatches
+  param _1 size: usize
+  block
+    let _2 k: usize
+      call-assoc SharedLane::class_of: usize
+        local _1 size: usize
+    if: void
+      binary ==: bool
+        binary &: u64
+          binary >>: u64
+            call-method Atomic::load: u64
+              field #1: Atomic<u64>
+                local _0 self: SharedBatches
+            cast: u64
+              local _2 k: usize
+          int 1: u64
+        int 0: u64
+      block
+        return: !
+          int 0: usize
+    let _3 batch: usize
+      int 0: usize
+    block-value: void
+      block
+        call mutex_lock_waited: bool
+          ref mut: &mut usize
+            field #0: usize
+              local _0 self: SharedBatches
+        let _4 list: ^mut usize
+          call-method SharedBatches::first: ^mut usize
+            local _0 self: SharedBatches
+            local _2 k: usize
+        assign =
+          local _3 batch: usize
+          index: usize
+            local _4 list: ^mut usize
+            int 0: usize
+        if: void
+          binary !=: bool
+            local _3 batch: usize
+            int 0: usize
+          block
+            assign =
+              index: usize
+                local _4 list: ^mut usize
+                int 0: usize
+              index: usize
+                cast: ^mut usize
+                  local _3 batch: usize
+                int 1: usize
+            if: void
+              binary ==: bool
+                index: usize
+                  local _4 list: ^mut usize
+                  int 0: usize
+                int 0: usize
+              block
+                call-method Atomic::store: void
+                  field #1: Atomic<u64>
+                    local _0 self: SharedBatches
+                  binary &: u64
+                    call-method Atomic::load: u64
+                      field #1: Atomic<u64>
+                        local _0 self: SharedBatches
+                    unary ~: u64
+                      binary <<: u64
+                        int 1: u64
+                        cast: u64
+                          local _2 k: usize
+        call mutex_unlock: void
+          ref mut: &mut usize
+            field #0: usize
+              local _0 self: SharedBatches
+    return: !
+      local _3 batch: usize
 body field-default Unguarded.0 -> void
   block
     none: (&mut T)?

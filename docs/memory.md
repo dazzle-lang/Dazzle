@@ -464,6 +464,8 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
 | A page of the web asks the system for none of this (section 8) | `a_page_with_a_large_list_says_nothing_of_its_memory` in `crates/dz/tests/run/web.rs`, and `every_program_runs_on_the_web`, which fails a program Emscripten warns of |
 | A shared region, grown by sixteen threads at once, holds what each built and frees it all (section 11) | `shared_region`: every line |
+| Blocks that go from lane to lane are never given out twice (section 11) | `shared_lanes`: its line |
+| A shared region that threads wait for has lanes, and is as small as what it holds (section 11) | `a_contended_shared_region_has_lanes` in `crates/dz/tests/profile.rs` |
 | Two regions used in turn hold no more than two values, whatever their sizes (section 13) | `region_refilled`: "a value replaced" |
 | Nothing but the local holds what is in them as it is assigned (section 13) | `two_regions_in_turn` and `taken_before_replaced`, which print freed memory or end when the check is taken out |
 | A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |
@@ -486,13 +488,27 @@ dropped after every value in it, as the region is. Placement marks such a site
 region.
 
 Its memory is the heap's, never a thread's stack, so which thread allocates or frees does
-not matter. Every operation holds its lock, one atomic word spun on.
+not matter. Every operation holds a lock, which a thread sleeps on if another has it; the C
+heap is asked for a big block with none held.
 
-- **Small blocks**, under `SHARED_BIG` (64 KiB), are rounded to 16 bytes and bumped from
-  chunks `malloc`ed from `SHARED_CHUNK` (64 KiB), each twice the last up to
-  `SHARED_CHUNK_MAX` (1 MiB). Freed, a block moves the bump back if it was the last, or is
-  kept by size class, one class a bit width, for the next block of that class or the one
-  below it if it is big enough.
+- **Small blocks**, under `SHARED_BIG` (64 KiB), are rounded up to their class's size and bumped
+  from chunks `malloc`ed from `SHARED_CHUNK` (64 KiB), each twice the last up to
+  `SHARED_CHUNK_MAX` (1 MiB). The classes are the multiples of 16 up to 128 and four to each
+  doubling after that, and every block of a class has the class's size. Freed, a block moves the
+  bump back if it was the last, or is kept for the next of its class. A kept one is looked for before any is
+  bumped, and before the last is grown in place: a name grown letter by letter would otherwise turn
+  each small block into a bigger one, and the region would grow for as long as names are made
+  (T-1632; classes were one a bit width, a block was taken for a smaller one and freed as that,
+  and a program that remade its names every round held 228 MiB after 3,000 of them, and now 1).
+- **Lanes** (T-1632). Once threads have waited `SHARED_WAITS` (64) times for the lock, the region makes
+  `SHARED_LANES` (32) lanes, and the small blocks of a thread are from the one its number picks. A lane has a lock of its own, its own kept
+  blocks and its own chunks, from `SHARED_LANE_CHUNK` (4 KiB) to `SHARED_LANE_CHUNK_MAX`
+  (256 KiB), so threads meet only where more than 32 of them ask at once. A block freed goes to the
+  lane of the thread that frees it, whoever made it. What a lane has over a batch of a class, `SHARED_BATCH`
+  (8 KiB), it gives to a central list (`SharedBatches`, under a third lock), and a lane with none of a
+  class takes a batch from there before it bumps: one thread may make what another frees for as long
+  as the region lives. What the region had before it had lanes is divided between the first
+  lane and that list. A region nobody waits for never has any, and is as it was.
 - **Big blocks** are a `malloc` each, of the size asked, behind a 32-byte header (the blocks
   before and after it, its capacity). Freed, a block is kept, its pages with it, for the
   next big block it holds: a list rebuilt every frame takes the same memory every frame,
@@ -511,8 +527,10 @@ the heap and 0.450 s in a shared region, with page faults 184,714 to 15,056 and 
 35.0 to 50.1 MiB (Windows, D-0161). That held more because it gave nothing back before its
 scope ended and rounded big blocks up to a power of two; since T-0539 the same program holds
 40.2 MiB serially and 34.4 with its systems in `parallel`, where the heap held 34.9 and 37.6.
-Per-thread lanes, each bumping its own chunk without
-the lock, are for when a contended program shows the lock costs.
+With one lock, a program whose threads each took a small block now and then spent its time waiting:
+twenty parts that made eight million short lists and kept one name in eight of them ran 1,613 ms,
+waiting 478,000 times, where the heap ran 682. With lanes it runs 278 ms and waits under 300 times; the
+same program in Rust runs 726 ms, and in C++ 1,211 (T-1632, Windows, clang).
 
 ## 12. The thresholds, and what holds each
 
@@ -541,6 +559,8 @@ benchmark", that only the gate shows it; "nowhere here", that neither moved, on 
 | `SCOPE_SLOT_STEP`, `SCOPE_SLOT_GROWTH` | 64 KiB, 4 | nowhere here, on Windows either | Linux: nothing. Windows, 16 or 256 KiB, a whole or a sixteenth more: nothing in `ecs_frames`' six forms (T-0480) |
 | `SHARED_GROW_SPARE` | 4 | the langbench ECS (Windows), outside the suite | 64: nothing in the suite. The langbench ECS serial run on Windows: 2 is 10% slower at 37.7 MiB, 64 is 45.6 MiB, 4 is 0.425 s at 40.7 MiB, as T-0539 measured (T-0480). Its parallel run moves with none |
 | `SHARED_NEW_SPARE` | 2 | nowhere here | 64: nothing. Windows, 1 or 8: nothing in `ecs_frames` or the langbench ECS. T-0539 set it against a block taking any kept one, which no program here does |
+| `SHARED_WAITS`, `SHARED_LANES` | 64, 32 | a test, when there are none | no lanes: `a_contended_shared_region_has_lanes` fails. Other numbers were not tried (T-1632, Windows) |
+| `SHARED_LANE_CHUNK`, `SHARED_LANE_CHUNK_MAX`, `SHARED_BATCH` | 4 KiB, 256 KiB, 8 KiB | nowhere | not varied (T-1632) |
 | `DZ_PAGES_CACHED` | 4 | nowhere here | 1: nothing; `short_threads` runs one thread at a time, so one kept is enough. `foreign_thread_regions` holds only that at most four are kept |
 | `SCOPE_NOTED` | 16 | nowhere here | 1 or 64: nothing; it is the heap fallback's, which the bench suite never reaches |
 | `SCOPE_SITES` | 512 | nowhere here | 16: nothing; no program here has more than a few dozen sites (T-0555) |

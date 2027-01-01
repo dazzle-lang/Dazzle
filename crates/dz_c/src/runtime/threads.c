@@ -15,6 +15,14 @@ static void dz_thread_uncounted(void) {
     atomic_fetch_sub_explicit(&dz_threads_running, 1, memory_order_release);
 }
 
+// This thread's number, in the order threads first ask, for what is kept apart by thread.
+size_t dz_native_thread_number(void) {
+    static _Atomic size_t next = 0;
+    static _Thread_local size_t mine = 0;
+    if (mine == 0) { mine = atomic_fetch_add_explicit(&next, 1, memory_order_relaxed) + 1; }
+    return mine - 1;
+}
+
 #if DZ_PROFILE
 // What the profiler times of each thread (T-0515), with the rest of it below.
 struct dz_prof_started;
@@ -38,6 +46,11 @@ void dz_native_mutex_lock(size_t* state) {
     AcquireSRWLockExclusive((PSRWLOCK)(void*)state);
 }
 void dz_native_mutex_unlock(size_t* state) { ReleaseSRWLockExclusive((PSRWLOCK)(void*)state); }
+bool dz_native_mutex_lock_waited(size_t* state) {
+    if (TryAcquireSRWLockExclusive((PSRWLOCK)(void*)state)) { return false; }
+    dz_native_mutex_lock(state);
+    return true;
+}
 
 // A channel's signal, which its receiver waits on: a condition variable, one word that is
 // zero when no one waits, beside the SRW lock that guards the queue.
@@ -237,6 +250,17 @@ void dz_native_mutex_lock(size_t* state) {
 void dz_native_mutex_unlock(size_t* state) {
     _Atomic uint32_t* word = (_Atomic uint32_t*)(void*)state;
     if (atomic_exchange_explicit(word, 0, memory_order_release) == 2) { dz_wake_on(word, false); }
+}
+
+// Whether another thread had the lock: a shared region has lanes once enough have waited.
+bool dz_native_mutex_lock_waited(size_t* state) {
+    uint32_t seen = 0;
+    if (atomic_compare_exchange_strong_explicit((_Atomic uint32_t*)(void*)state, &seen, 1,
+                                                memory_order_acquire, memory_order_relaxed)) {
+        return false;
+    }
+    dz_native_mutex_lock(state);
+    return true;
 }
 
 // A channel's signal: a count of notifications. A waiter reads it while it holds the lock,

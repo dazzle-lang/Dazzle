@@ -1,0 +1,6 @@
+[module]
+name    = "shared_lanes"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

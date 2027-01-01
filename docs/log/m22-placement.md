@@ -1959,3 +1959,11 @@ reference check no longer imagines, for a `view fn` in a result tied to a list, 
 CI's mutation fuzzer would have found it, at whichever seed picked the program of T-1385. The reference checker's answer to "what may a method leave where" followed each view
 once for each slot that held it, and the slots of a chain all hold the same ones. Following each once gives the same answer, twenty to forty times sooner. Three adaptors in a row in a generic function
 are slow for a reason that is not repetition, so T-1631 is open for them.
+
+## A shared region has lanes once threads wait for it (T-1632; 2027-01-01)
+
+T-0521 left lanes for a program that showed the need. The program came from a question about merging results: the same work was six times slower in a shared region than in C++'s shape of it. Three things were learnt on the way:
+
+- The padding tried first, for lanes written by two cores at once, changed nothing and was taken out. What looked like false sharing was the machine still being busy from the run before.
+- Counting the waits costs nothing where nobody waits, since a lock that is free is taken without a count. So no region pays for lanes it does not need, and no program has to ask for them.
+- The test for blocks that cross lanes grew without end, and so did the old region on the same program. Its classes were one for each power of two, and a block given to a smaller request came back as one.

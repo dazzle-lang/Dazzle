@@ -221,6 +221,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let timed = match native.as_str() {
             "dz_native_signal_wait" => "profile_signal_wait",
+            "dz_native_mutex_lock_waited" => "profile_lock_region",
             "dz_native_mutex_lock" => {
                 let of = match &self.body.owner {
                     BodyOwner::Fn(s) | BodyOwner::Method { owner: s, .. } => {
@@ -231,7 +232,6 @@ impl<'g, 'a> Lower<'g, 'a> {
                 match of {
                     "Once" => "profile_lock_once",
                     "channel_lock" => "profile_lock_channel",
-                    "SharedArena" => "profile_lock_region",
                     _ => "profile_lock_mutex",
                 }
             }

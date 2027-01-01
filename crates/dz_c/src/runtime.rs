@@ -91,6 +91,8 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "write_main_error" => "void dz_native_write_main_error(dz_str message, dz_loc where);",
         "memory_tracker_lock" => "void dz_native_memory_tracker_lock(void);",
         "mutex_lock" => "void dz_native_mutex_lock(size_t* state);",
+        "mutex_lock_waited" => "bool dz_native_mutex_lock_waited(size_t* state);",
+        "thread_number" => "size_t dz_native_thread_number(void);",
         "mutex_unlock" => "void dz_native_mutex_unlock(size_t* state);",
         "signal_wait" => "void dz_native_signal_wait(size_t* signal, size_t* lock);",
         "signal_notify" => "void dz_native_signal_notify(size_t* signal);",
@@ -164,7 +166,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "profile_lock_mutex" => "void dz_native_profile_lock_mutex(size_t* state);",
         "profile_lock_once" => "void dz_native_profile_lock_once(size_t* state);",
         "profile_lock_channel" => "void dz_native_profile_lock_channel(size_t* state);",
-        "profile_lock_region" => "void dz_native_profile_lock_region(size_t* state);",
+        "profile_lock_region" => "bool dz_native_profile_lock_region(size_t* state);",
         "profile_signal_wait" => {
             "void dz_native_profile_signal_wait(size_t* signal, size_t* lock);"
         }

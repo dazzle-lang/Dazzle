@@ -1012,6 +1012,20 @@ tests/run/script_vm
   src/main.dz:327:43 String  heap: stored in `f`, which is stored in turn
 tests/run/self_type
   src/main.dz:81:54 String  heap: stored in `node.next`
+tests/run/shared_lanes
+  src/main.dz:44:21 List<Part>  shared region: `on start`, lent to another thread
+  src/main.dz:49:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:50:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:51:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:52:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:53:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:54:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:55:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:56:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:57:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:58:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:59:29 List<String>  shared region: `on start`, lent to another thread
+  src/main.dz:60:29 List<String>  shared region: `on start`, lent to another thread
 tests/run/shared_reads
   src/main.dz:78:18 List<Position>  shared region: `on start`, lent to another thread
   src/main.dz:79:18 List<Velocity>  shared region: `on start`, lent to another thread
@@ -1384,4 +1398,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-463 programs, 52 importing C++ or fetching with git left out
+464 programs, 52 importing C++ or fetching with git left out

@@ -754,3 +754,23 @@ fn two_profiles_are_compared() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Threads that wait for a shared region's lock are soon given a lane each (T-1632), and what one
+/// of them frees another uses: with one lock they waited 167,000 times, and with blocks that wore
+/// down as they were used again the region was 17 MiB.
+#[test]
+fn a_contended_shared_region_has_lanes() {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/shared_lanes");
+    let dir = project("lanes", "");
+    std::fs::copy(from.join("src/main.dz"), dir.join("src/main.dz")).unwrap();
+    let out = dz(&dir, &["run", "--profile"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(String::from_utf8_lossy(&out.stdout).trim().ends_with("true"), "{stderr}");
+    let r = report(&dir);
+    let waits = r["waits"].as_array().unwrap().iter().filter(|w| w["for"] == "region");
+    let waited: u64 = waits.map(|w| w["waited"].as_u64().unwrap()).sum();
+    assert!(waited < 20_000, "{waited} waits: {r}");
+    let held = r["memory"]["most_held"].as_u64().unwrap();
+    assert!(held < 4 << 20, "{held} bytes: {r}");
+}

@@ -545,30 +545,32 @@ static void dz_prof_waited(dz_prof_wait* w, uint64_t ticks) {
 
 /* `mutex_lock`, for a lock of `kind`. One nobody holds is taken at the first try, and only
    counted: the clock is read by a thread that has to wait. */
-static void dz_prof_take(size_t* state, uint32_t kind) {
+static bool dz_prof_take(size_t* state, uint32_t kind) {
     dz_prof_wait* w = dz_prof_wait_of(dz_prof_line_here(), kind);
     w->times++;
 #if defined(_WIN32)
     if (TryAcquireSRWLockExclusive((PSRWLOCK)(void*)state)) {
-        return;
+        return false;
     }
 #else
     uint32_t free_word = 0;
     if (atomic_compare_exchange_strong_explicit((_Atomic uint32_t*)(void*)state, &free_word, 1,
                                                 memory_order_acquire, memory_order_relaxed)) {
-        return;
+        return false;
     }
 #endif
     const uint64_t since = dz_prof_ticks();
     dz_native_mutex_lock(state);
     dz_prof_waited(w, dz_prof_ticks() - since);
+    return true;
 }
 
 /* Called for `mutex_lock` by whose lock it is (`Lower::timed_wait`). */
 void dz_native_profile_lock_mutex(size_t* state) { dz_prof_take(state, DZ_PROF_MUTEX); }
 void dz_native_profile_lock_once(size_t* state) { dz_prof_take(state, DZ_PROF_ONCE); }
 void dz_native_profile_lock_channel(size_t* state) { dz_prof_take(state, DZ_PROF_CHANNEL); }
-void dz_native_profile_lock_region(size_t* state) { dz_prof_take(state, DZ_PROF_REGION); }
+/* A shared region's, which asks whether it waited. */
+bool dz_native_profile_lock_region(size_t* state) { return dz_prof_take(state, DZ_PROF_REGION); }
 
 /* `signal_wait`: a receiver whose queue is empty. */
 void dz_native_profile_signal_wait(size_t* signal, size_t* lock) {

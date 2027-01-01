@@ -1,0 +1,305 @@
+/// The classes of a shared region's small blocks, and of the big ones it keeps, one for each bit width.
+const SHARED_CLASSES: usize = 48
+
+/// The bytes of freed blocks of one class that make a batch, which is what a lane gives the others and
+/// takes from them.
+const SHARED_BATCH: usize = 8192
+
+/// Bytes at the start of a chunk: the chunk before it, and what keeps the rest at a multiple of 16.
+const SHARED_CHUNK_HEADER: usize = 16
+
+/// The lock, waited for or not: whether another thread had it.
+extern fn mutex_lock_waited(state: ^mut usize) -> bool
+
+/// This thread's number, counted from 0 in the order threads first ask.
+extern fn thread_number() -> usize
+
+/// Where a shared region's small blocks are bumped from and kept once freed: the region's own, or one
+/// of its lanes. All of a lane is zeros before it is used.
+pub(module) struct SharedLane {
+    m_lock: usize = 0
+    /// The chunks it took from the heap, the last first, linked through their first word, and the size of
+    /// the last.
+    m_chunk: ^mut u8 = null
+    m_cap:   usize = 0
+    /// What is left of the last, from here to there.
+    m_at:  usize = 0
+    m_end: usize = 0
+    /// Freed blocks, three words for each class: the first, linked through their first word; the bytes
+    /// of all of them; and, in a lane, the first of a whole batch beside them, or 0.
+    m_spare: ^mut usize = null
+
+    /// Whether another thread had the lock, and was waited for.
+    pub(module) fn lock(&mut self) -> bool {
+        return unsafe {
+            mutex_lock_waited(&mut m_lock)
+        }
+    }
+
+    pub(module) fn unlock(&mut self) {
+        unsafe {
+            mutex_unlock(&mut m_lock)
+        }
+    }
+
+    /// The size a block asked at `size` bytes has: the next multiple of 16 up to 128, and above that one of
+    /// four to each doubling. Every block of a class is of one size, so that one freed is as
+    /// big as when it was made: taken for a smaller one and freed as that, blocks wore down, and a
+    /// region whose texts were cleared and made again took memory for as long as it lived (T-1632).
+    pub(module) fn rounded(size: usize) -> usize {
+        if size <= 128 {
+            return if size == 0 {
+                16
+            } else {
+                (size + 15) / 16 * 16
+            }
+        }
+        let step: usize = 1 << SharedArena::width(size - 1) - 2
+        return (size + step - 1) / step * step
+    }
+
+    /// The class of the blocks of `size` bytes, a size `rounded` gives.
+    pub(module) fn class_of(size: usize) -> usize {
+        if size <= 128 {
+            return size / 16 - 1
+        }
+        let b = SharedArena::width(size - 1)
+        return 8 + (b - 7) * 4 + (size - 1 >> b - 2) - 4
+    }
+
+    /// `n` words of the heap's, each 0.
+    pub(module) fn zeros(n: usize) -> ^mut usize {
+        let t = unsafe {
+            c_malloc(n * sizeof(usize)) as ^mut usize
+        }
+        for i in 0..n {
+            unsafe {
+                t[i] = 0
+            }
+        }
+        return t
+    }
+
+    /// Whether it keeps a block of `size` bytes.
+    pub(module) fn has(&self, size: usize) -> bool {
+        if m_spare == null {
+            return false
+        }
+        let k = SharedLane::class_of(size) * 3
+        return unsafe {
+            m_spare[k] != 0 || m_spare[k + 2] != 0
+        }
+    }
+
+    /// A kept block of `size` bytes, of which it has one.
+    pub(module) fn take(&mut self, size: usize) -> ^mut u8 in self@* {
+        let k = SharedLane::class_of(size) * 3
+        unsafe {
+            if m_spare[k] == 0 {
+                self.refill(size, m_spare[k + 2])
+                m_spare[k + 2] = 0
+            }
+            let p = m_spare[k] as ^mut usize
+            m_spare[k] = p[0]
+            m_spare[k + 1] = if p[0] == 0 {
+                0
+            } else {
+                m_spare[k + 1].max(size) - size
+            }
+            return p as ^mut u8
+        }
+    }
+
+    /// The batch `first` as the blocks of `size` bytes, of which it has none.
+    pub(module) fn refill(&mut self, size: usize, first: usize) {
+        let k = SharedLane::class_of(size) * 3
+        self.make_table()
+        unsafe {
+            m_spare[k] = first
+            m_spare[k + 1] = SHARED_BATCH
+        }
+    }
+
+    /// A batch of blocks of `size` bytes for the others, or 0. It keeps one whole batch beside the blocks
+    /// it frees and takes, so that it does not give one and take it back in turn.
+    pub(module) fn batch(&mut self, size: usize) -> usize {
+        let k = SharedLane::class_of(size) * 3
+        unsafe {
+            if m_spare == null || m_spare[k + 1] < SHARED_BATCH {
+                return 0
+            }
+            let whole = m_spare[k + 2]
+            m_spare[k + 2] = m_spare[k]
+            m_spare[k] = 0
+            m_spare[k + 1] = 0
+            return whole
+        }
+    }
+
+    fn make_table(&mut self) {
+        if m_spare == null {
+            m_spare = SharedLane::zeros(SHARED_CLASSES * 3)
+        }
+    }
+
+    /// `size` bytes from what is bumped from, or null where it has no room.
+    pub(module) fn bump(&mut self, size: usize) -> ^mut u8 in self@* {
+        if m_at + size > m_end {
+            return null
+        }
+        m_at += size
+        return unsafe {
+            (m_at - size) as ^mut u8
+        }
+    }
+
+    /// A chunk twice the last, from `least` to `most` bytes, with room for `size`.
+    pub(module) fn add_chunk(
+        &mut self,
+        size: usize,
+        least: usize,
+        most: usize,
+        loc: SourceLocation
+    ) {
+        let cap = (m_cap * 2).clamp(least, most).max(SHARED_CHUNK_HEADER + size)
+        let chunk = c_malloc(cap, loc)
+        unsafe {
+            (chunk as ^mut ^mut u8)[0] = m_chunk
+        }
+        m_chunk = chunk
+        m_cap = cap
+        m_at = chunk as usize + SHARED_CHUNK_HEADER
+        m_end = chunk as usize + cap
+    }
+
+    /// Whether `p`, of `size` bytes, is the last block bumped.
+    fn is_last(&self, p: ^mut u8, size: usize) -> bool {
+        return p as usize + size == m_at
+    }
+
+    pub(module) fn free(&mut self, p: ^mut u8, size: usize) {
+        if self.is_last(p, size) {
+            m_at -= size
+            return
+        }
+        self.make_table()
+        let k = SharedLane::class_of(size) * 3
+        unsafe {
+            (p as ^mut usize)[0] = m_spare[k]
+            m_spare[k] = p as usize
+            m_spare[k + 1] += size
+        }
+    }
+
+    /// The rest of its chunk and every block it keeps to a region that now has lanes: `mine`, one of them,
+    /// and what all of them take from.
+    pub(module) fn divide(&mut self, mine: &mut SharedLane, others: &mut SharedBatches) {
+        mine.m_at = m_at
+        mine.m_end = m_end
+        m_at = 0
+        m_end = 0
+        if m_spare == null {
+            return
+        }
+        for k in 0..SHARED_CLASSES {
+            unsafe {
+                if m_spare[k * 3] != 0 {
+                    others.put(k, m_spare[k * 3])
+                    m_spare[k * 3] = 0
+                }
+            }
+        }
+    }
+
+    /// Whether `p`, the last block bumped, was made `new_size` bytes where it is. The caller asks first
+    /// whether a block of that size is kept.
+    pub(module) fn resize(&mut self, p: ^mut u8, old_size: usize, new_size: usize) -> bool {
+        if old_size == new_size {
+            return true
+        }
+        if !self.is_last(p, old_size) || m_at - old_size + new_size > m_end {
+            return false
+        }
+        m_at = m_at - old_size + new_size
+        return true
+    }
+
+    /// Its chunks and its table back to the heap.
+    pub(module) fn end(&mut self) {
+        let mut chunk = m_chunk
+        while chunk != null {
+            let prev = unsafe {
+                (chunk as ^mut ^mut u8)[0]
+            }
+            c_free(chunk)
+            chunk = prev
+        }
+        if m_spare != null {
+            c_free(unsafe {
+                m_spare as ^mut u8
+            })
+        }
+    }
+}
+
+/// The batches of freed blocks a shared region's lanes gave back, which any of them may take, beside the
+/// lanes. All zeros before it is used.
+pub(module) struct SharedBatches {
+    m_lock: usize = 0
+    /// The classes that have any, a bit each, which is asked with no lock.
+    m_has: Atomic<u64> = Atomic<u64>(0)
+
+    /// The first batch of class `k`, in the words after this. A batch's first block has the next
+    /// in its second word.
+    fn first(&mut self, k: usize) -> ^mut usize in self@* {
+        let at: ^mut usize = &mut m_lock
+        return unsafe {
+            (at as usize + sizeof(SharedBatches) + k * sizeof(usize)) as ^mut usize
+        }
+    }
+
+    /// The bytes it takes with those words.
+    pub(module) fn bytes() -> usize {
+        return sizeof(SharedBatches) + SHARED_CLASSES * sizeof(usize)
+    }
+
+    /// The batch `first` of class `k` kept. The lock is held, or no other thread knows of this yet.
+    pub(module) fn put(&mut self, k: usize, first: usize) {
+        let list = self.first(k)
+        unsafe {
+            (first as ^mut usize)[1] = list[0]
+            list[0] = first
+        }
+        m_has.store(m_has.load() | 1 << k as u64)
+    }
+
+    pub(module) fn give(&mut self, size: usize, first: usize) {
+        unsafe {
+            mutex_lock_waited(&mut m_lock)
+            self.put(SharedLane::class_of(size), first)
+            mutex_unlock(&mut m_lock)
+        }
+    }
+
+    /// A batch of blocks of `size` bytes, or 0.
+    pub(module) fn take(&mut self, size: usize) -> usize {
+        let k = SharedLane::class_of(size)
+        if (m_has.load() >> k as u64 & 1) == 0 {
+            return 0
+        }
+        let mut batch: usize = 0
+        unsafe {
+            mutex_lock_waited(&mut m_lock)
+            let list = self.first(k)
+            batch = list[0]
+            if batch != 0 {
+                list[0] = (batch as ^mut usize)[1]
+                if list[0] == 0 {
+                    m_has.store(m_has.load() & ~(1 << k as u64))
+                }
+            }
+            mutex_unlock(&mut m_lock)
+        }
+        return batch
+    }
+}
