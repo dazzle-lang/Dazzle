@@ -1552,3 +1552,7 @@ error is at the text that chose the type.
 The pass looks for one thing, a value built at its default, because that is the only way an instance comes by a value of a
 main-thread type that the checker has not already held. It runs only in a program where some type has such a `drop` or
 constructor, and only when the checker had nothing to say of the main thread.
+
+## Jobs with dependencies are dropped (T-0444; 2027-01-01)
+
+A function with its own `parallel` block, called from a `parallel` block, already runs a step as soon as the two it needs are done, beside the rest (the owner, 2026-12-31). §22.3 has the example: 908 ms against 1,224 ms, timed with sleeps.

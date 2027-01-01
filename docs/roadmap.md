@@ -96,7 +96,6 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 | What | Tasks |
 |---|---|
 | A `parallel for` whose passes add to one shared result | T-0443 |
-| Jobs a program hands the pool of workers, with dependencies between them | T-0444 |
 | A choice of how many workers run parallel code | T-0474 |
 
 ## After 0.7

@@ -223,6 +223,24 @@ draw(&mesh, &path, count)
 A block may be in any function, `on start` and a call of another block included. It opens no
 scope of its own, and its `let`s declare into the block around it.
 
+**Work that waits for some of the calls and not for all of them** is a function with a block of its own, called from
+the block. Here the units are placed as soon as the map and the units are there, while the sounds still load:
+
+```dz
+fn load_world(w: &mut World) kills w lends w {
+    parallel {
+        load_map(&mut w.map)
+        load_units(&mut w.units)
+    }
+    place_units(&mut w)
+}
+
+parallel {
+    load_world(&mut world)
+    load_sounds(&mut sounds)
+}
+```
+
 ### `spawn`
 
 **`spawn`** starts a thread that lives on its own, `spawn(physics_thread, inbox, outbox)`,
