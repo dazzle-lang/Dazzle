@@ -1,6 +1,7 @@
 //! A clause's path as places (spec §6.7, "Tie paths"), at the arguments of a call or at a body's
 //! own parameters; and what a result, or what is sent, may view ([`Walk::views_from`]).
 
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use dz_ast::{TiePath, TieStep};
@@ -79,8 +80,64 @@ struct Beneath<'s> {
     any_body: bool,
 }
 
+/// Where [`Walk::views_from`] has been, and what it found.
+#[derive(Default)]
+pub(crate) struct Done {
+    places: Vec<Place>,
+    shared: Option<Shared>,
+    /// What ended the views on the way here, or 0: it ended what is found from here too.
+    pub dead: u32,
+}
+
+/// For searches of one type from many places into one list. A chain's views lead to one another, and
+/// with each searched from anew one `for` over a `Filter` in a generic function took forty seconds
+/// (T-1630).
+#[derive(Default)]
+struct Shared {
+    /// Each visit, by all that what it finds hangs on, and whether it found any.
+    visits: HashMap<(Place, Place, Own, u32), bool>,
+    found: HashSet<View>,
+}
+
+impl Done {
+    pub fn shared() -> Done {
+        Done { shared: Some(Shared::default()), ..Done::default() }
+    }
+
+    /// `v` into `out`, ended where the way to it is.
+    pub fn find(&mut self, v: View, out: &mut Vec<View>) {
+        let v = View { dead: v.dead.max(self.dead), ..v };
+        if self.shared.as_mut().is_none_or(|s| s.found.insert(v)) {
+            out.push(v);
+        }
+    }
+
+    /// Whether anything was found at `p`, if it was visited before. In searches that share, one
+    /// still under way counts as if so, which at most says more than there is.
+    fn before(&mut self, p: Place, written: Place, own: Own) -> Option<bool> {
+        if let Some(shared) = &mut self.shared {
+            let found = shared.visits.get(&(p, written, own, self.dead)).copied();
+            if found.is_none() {
+                shared.visits.insert((p, written, own, self.dead), true);
+            }
+            return found;
+        }
+        if self.places.contains(&p) {
+            return Some(false);
+        }
+        self.places.push(p);
+        None
+    }
+
+    fn after(&mut self, p: Place, written: Place, own: Own, found: bool) {
+        if let Some(shared) = &mut self.shared {
+            shared.visits.insert((p, written, own, self.dead), found);
+        }
+    }
+}
+
 /// How much of a place a result may be in.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Own {
     /// None of it: only what the views in it are of.
     No,
@@ -1002,7 +1059,7 @@ impl Walk<'_> {
             What::Value | What::Memory | What::Elements | What::Part | What::Pointee => Own::Bytes,
         };
         let mut out = Vec::new();
-        let mut done = Vec::new();
+        let mut done = Done::default();
         // `in p` of a `p: &&str` names the text, and the `&str` that a `&&str` it gives is of.
         if named.what == What::Value && super::state::is_kept_view(&seen) {
             let on_the_way = named.via.iter().skip(1).filter(|p| {
@@ -1078,7 +1135,7 @@ impl Walk<'_> {
 
     /// Each view of type `want` that is to somewhere at `p`, as much of it as `own` says, or to
     /// what the views in it are of. The second place is that one in the types as the signature
-    /// writes them, or none ([`Walk::args_written`]).
+    /// writes them, or none ([`Walk::args_written`]). Whether there was any.
     #[allow(clippy::too_many_arguments)]
     pub fn views_from(
         &self,
@@ -1086,21 +1143,25 @@ impl Walk<'_> {
         (p, written): (Place, Place),
         own: Own,
         wanted: &Want<'_>,
-        done: &mut Vec<Place>,
+        done: &mut Done,
         out: &mut Vec<View>,
-    ) {
+    ) -> bool {
         if self.places.is_outside(p) {
-            out.push(View::of(p));
-            return;
+            done.find(View::of(p), out);
+            return true;
         }
         if self.is_const(p) {
-            out.push(View::of(self.places.forever()));
-            return;
+            done.find(View::of(self.places.forever()), out);
+            return true;
         }
-        if done.contains(&p) || self.is_another(written, wanted) {
-            return;
+        if self.is_another(written, wanted) {
+            return false;
         }
-        done.push(p);
+        if let Some(found) = done.before(p, written, own) {
+            return found;
+        }
+        let path_dead = done.dead;
+        let mut is_found = false;
         let (want, key) = (wanted.ty, wanted.key);
         let seen = self.types.seen(want);
         // What implements a trait, or derives from a base, may keep a view of any type.
@@ -1134,7 +1195,10 @@ impl Walk<'_> {
                 Own::OnlyBytes => self.in_place(p, Own::Bytes, &seen, key),
                 _ => self.anywhere_in(p, own, &seen, key),
             });
-            out.extend(at.map(View::of));
+            if let Some(at) = at {
+                done.find(View::of(at), out);
+                is_found = true;
+            }
         }
         for (slot, s) in self.slots_at(p) {
             if !self.leads(&s.ty, want, &mut Vec::new()) {
@@ -1154,10 +1218,11 @@ impl Walk<'_> {
             let is_closed = self.is_closed(written);
             for v in held.iter() {
                 if v.lender {
-                    out.push(*v);
+                    done.find(*v, out);
+                    is_found = true;
                     continue;
                 }
-                let before = out.len();
+                let mut is_there = false;
                 // The view itself is what it was, where it is of the type; and what is under it
                 // may be too.
                 let is_one = self.types.alike(&s.ty, want);
@@ -1165,22 +1230,25 @@ impl Walk<'_> {
                     && (is_closed || is_fn || !self.types.nests(&seen))
                     && !self.places.is_a_class(v.at);
                 if (holds_any || is_that) && !is_beside {
-                    out.push(*v);
+                    done.find(*v, out);
+                    is_there = true;
                 }
                 // It is not in what the body has as a type parameter's, and knows nothing of.
                 if !is_closed && (holds_any || !is_that) {
                     let to = (v.at, self.written_through(written));
                     let under = if own == Own::InViews { Own::OnlyBytes } else { Own::ByType };
-                    self.views_from(st, to, under, wanted, done, out);
+                    done.dead = path_dead.max(v.dead);
+                    is_there |= self.views_from(st, to, under, wanted, done, out);
+                    done.dead = path_dead;
                 }
-                for got in &mut out[before..] {
-                    got.dead = got.dead.max(v.dead);
-                }
-                if out.len() > before {
-                    out.extend(lent.iter().copied());
+                if is_there {
+                    is_found = true;
+                    lent.iter().for_each(|v| done.find(*v, out));
                 }
             }
         }
+        done.after(p, written, own, is_found);
+        is_found
     }
 
     /// Whether every function value that is at `p` is in a slot of it: it has none, or it is a view

@@ -2,13 +2,15 @@
 //! names may be reached through no other of them; that ends; what it `sends` goes where it says;
 //! and what it gives is in what its `in` names. Of what a signature does not say, the widest.
 
+use std::collections::HashSet;
+
 use dz_check::ties;
 use dz_diag::codes;
 use dz_hir::ty::Ty;
 use dz_span::Span;
 
 use super::callee::Sig;
-use super::clauses::{Bind, Named, Own, Want};
+use super::clauses::{Bind, Done, Named, Own, Want};
 use super::ends::{ends, meet, Kind, Lie};
 use super::place::{Hop, Place, Root};
 use super::program::Run;
@@ -452,7 +454,7 @@ impl Walk<'_> {
                 let part = 1000 + 256 * i as u32 + j as u32;
                 let mut views = Vec::new();
                 for (place, own) in &from {
-                    let mut done = Vec::new();
+                    let mut done = Done::default();
                     let want = Want::new(&s.ty, (at.site, part));
                     self.views_from(st, *place, *own, &want, &mut done, &mut views);
                 }
@@ -597,28 +599,28 @@ impl Walk<'_> {
                 for (k, (slot, s)) in self.slots_at(*to).into_iter().enumerate() {
                     let part = 100_000 + 10_000 * i as u32 + 100 * j as u32 + k as u32;
                     let mut more = Vec::new();
+                    let (mut done, mut followed) = (Done::shared(), HashSet::new());
                     // One of another type is no step of a walk: a clause says that it is sent.
                     let here = self.written_under(*to, *to_written, slot);
                     for (other, _, written) in from.iter().filter(|f| {
                         self.may_go(&s, &f.1) && !self.is_out_of_reach(&sig.sig, here, f.2)
                     }) {
-                        let held = self.load(st, *other);
-                        for h in held.iter().filter(|h| !h.lender) {
+                        let through = self.written_through(*written);
+                        for h in self.load(st, *other).iter().filter(|h| !h.lender) {
                             if *other != slot {
-                                more.push(*h);
+                                done.dead = 0;
+                                done.find(*h, &mut more);
                             }
-                            if !looks_in {
+                            // The slots of a chain hold the same views, and one followed twice finds
+                            // the same again.
+                            if !looks_in || !followed.insert((h.at, through, h.dead)) {
                                 continue;
                             }
-                            let before = more.len();
-                            let mut done = Vec::new();
+                            done.dead = h.dead;
                             let is = (!sig.any_body).then(|| self.places.ty(here));
                             let want = Want { written: is, ..Want::new(&s.ty, (at.site, part)) };
-                            let to = (h.at, self.written_through(*written));
+                            let to = (h.at, through);
                             self.views_from(st, to, Own::ByType, &want, &mut done, &mut more);
-                            for m in &mut more[before..] {
-                                m.dead = m.dead.max(h.dead);
-                            }
                         }
                     }
                     if !more.is_empty() {
@@ -810,7 +812,7 @@ impl Walk<'_> {
         want: &Want<'_>,
         out: &mut Vec<View>,
     ) {
-        self.views_from(st, arg, own, want, &mut Vec::new(), out);
+        self.views_from(st, arg, own, want, &mut Done::default(), out);
     }
 
     /// The arguments whose `into @t` fills the tie that `slot`, a place in what a constructor

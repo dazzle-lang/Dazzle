@@ -11,7 +11,7 @@ use dz_hir::ty::Ty;
 use dz_hir::BodyOwner;
 
 use super::callee::Sig;
-use super::clauses::{Bind, Own as Much, Want};
+use super::clauses::{Bind, Done, Own as Much, Want};
 use super::ends::{meet, Kind, Lie};
 use super::place::{Hop, Place, Root};
 use super::slots::Slot;
@@ -344,7 +344,7 @@ impl Walk<'_> {
             let mut may = Vec::new();
             for (p, much) in self.sent_from(first, sig, &own.bind, &send.what) {
                 let want = Want::new(&want, ((u32::MAX - 1, 0), 0));
-                self.views_from(first, p, much, &want, &mut Vec::new(), &mut may);
+                self.views_from(first, p, much, &want, &mut Done::default(), &mut may);
                 if much != Much::No {
                     // Of what it was lent, anything there.
                     let any = Some((&Ty::Error, false));

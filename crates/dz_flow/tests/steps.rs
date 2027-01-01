@@ -885,3 +885,23 @@ on start() {
     opened_too(&mut h, &g)
 }
 "#;
+
+/// The views in the slots of a chain lead to one another, and were followed anew from each (T-1630).
+/// It took 47 seconds and takes less than one, so a slow machine passes too.
+#[test]
+fn a_chain_in_a_generic_function_is_checked_soon() {
+    on_a_large_stack(|| {
+        let start = Instant::now();
+        let a = analyse_source(
+            "chain",
+            "fn long<view I: Iterate + Clone>(it: I, keep: view fn(I::Item) -> bool) -> i32 {
+                let mut n = 0
+                for _ in Filter<I>(it, keep).filter(keep) { n += 1 }
+                return n
+            }
+            on start() {}",
+        );
+        assert!(!a.diags.has_errors());
+        assert!(start.elapsed() < Duration::from_secs(20), "{:?}", start.elapsed());
+    });
+}

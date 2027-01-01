@@ -1953,3 +1953,9 @@ nearly every list it has. They were never on a list of heap sites because the co
 `xs.filter(f).map(g)`, r552. The adaptors are `Iterable` where what they hold can be cloned, their `iter()` a clone. An inherited method whose
 result is a type around `Self` is made per call rather than per instance, or a `Filter` would ask for a `Filter<Filter<…>>` without end. And the
 reference check no longer imagines, for a `view fn` in a result tied to a list, a closure that captured something in that list: none such can be returned.
+
+## A generic `for` over a `Filter` took twenty seconds to check (T-1630; 2027-01-01)
+
+CI's mutation fuzzer would have found it, at whichever seed picked the program of T-1385. The reference checker's answer to "what may a method leave where" followed each view
+once for each slot that held it, and the slots of a chain all hold the same ones. Following each once gives the same answer, twenty to forty times sooner. Three adaptors in a row in a generic function
+are slow for a reason that is not repetition, so T-1631 is open for them.
