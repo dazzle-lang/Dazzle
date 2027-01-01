@@ -1018,6 +1018,25 @@ on start() !-> void {
 - **A cell with nothing in it is `none`**, or an empty `String`, and an error where a number is read. `""` is a text with nothing in it.
   A line with nothing in it is passed over, and one with more or fewer cells than the first is an error.
 
+**Bytes as text** are `base64`'s, for a picture or a key in a file, a mail or an address that holds only text, and **whether bytes
+are the same** is `sha256`'s to say, as a download's page does (T-1566):
+
+```dz
+let text = base64::encode(bytes.as_slice())
+let back = base64::decode(text) or return
+if sha256(back.as_slice()).as_str() != wanted {
+    return error("the file did not arrive whole")
+}
+```
+
+| Function | What it does |
+|---|---|
+| `base64::encode(bytes: &[]u8) -> String` | four characters for each three bytes, with `=` at the end to make up the last four (RFC 4648), and no line ends |
+| `base64::decode(text: &str) !-> List<u8>` | the bytes. A space, a line end, a missing `=` or any other character is an error that says where |
+| `sha256(bytes: &[]u8) -> String` | the SHA-256, as 64 hex digits in lower case |
+
+`sha256` is not for passwords, which want a hash that is slow on purpose.
+
 ## 14.5 Handles: `Rc`, `Weak` and `Box`
 
 A **handle** holds a value in an allocation of its own, as `List` holds its elements. Game

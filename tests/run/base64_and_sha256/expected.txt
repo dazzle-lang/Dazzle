@@ -1,0 +1,35 @@
+[]  e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+[Zg==] f 252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111
+[Zm8=] fo 9c3aee7110b787f0fb5f81633a36392bd277ea945d44c874a9a23601aefe20cf
+[Zm9v] foo 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+[Zm9vYg==] foob a7452118bfc838ee7b2aac14a8bc88c50a1ae4620903c4f8cdd327bb79961899
+[Zm9vYmE=] fooba 41cbe1a87981490351ccad5346d96da0ac10678670b31fc0ab209aed1b5bc515
+[Zm9vYmFy] foobar c3ab8ff13720e8ad9047dd39466b3c8974e592c2fa383d4a3960714caef0c4f2
+true 8PHy8/T19vf4+fr7/P3+/w==
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
+6d1cf22d7cc09b085dfc25ee1a1f3ae0265804c607bc2074ad253bcc82fd81ee
+54 a3f01b6939256127
+55 9f4390f8d30c2dd9
+56 b35439a4ac6f0948
+57 f13b2d724659eb3b
+58 d5c039b748aa6466
+59 111bb261277afd65
+60 11ee391211c62564
+61 35d5fc17cfbbadd0
+62 f506898cc7c2e092
+63 7d3e74a05d7db15b
+64 ffe054fe7ae0cb6d
+65 635361c48bb9eab1
+Zg=: it ends after 3 characters, and base64's come in fours
+Zg: it ends after 2 characters, and base64's come in fours
+Zm9v
+: character 5 is not one of base64's
+Zm 9v: character 3 is not one of base64's
+Zm-_: character 3 is not one of base64's
+Z===: character 2 is not one of base64's
+====: character 1 is not one of base64's
+Zg==Zg==: character 3 is not one of base64's
+Zh==: character 2 is not one that can end it
+Zm9=: character 3 is not one that can end it
+Zmé=: character 3 is not one of base64's

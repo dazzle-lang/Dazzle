@@ -1,0 +1,9 @@
+[module]
+name    = "base64_and_sha256"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

@@ -75,7 +75,11 @@ A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not bu
 | Running another program | T-0891 |
 | A random generator of one's own, which gives the same numbers each time: `Rng(42)` | T-1591 |
 | A lock between two programs | T-1559 |
-| Dates, base64, hashes such as SHA-256, and command-line options | T-1566 |
+| Printing a list, a map or a set: `println!("{}", xs)` | T-1624 |
+| Comparing tuples, and a tuple as a map's key | T-1620 |
+| Variables from a `.env` file | T-1625 |
+| Base64 and SHA-256 | T-1566 |
+| Dates and a calendar | T-1626 |
 | Network, compression and regular expressions, as packages beside it | T-1567 |
 
 ## Speed

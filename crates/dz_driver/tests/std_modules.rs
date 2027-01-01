@@ -62,14 +62,21 @@ fn a_build_is_without_the_parts_the_program_does_not_name() {
     };
     // A longer name has another's letters in it, and is not it, nor is a name of the program's own.
     let none = "    let audio_io_jsons = 1\n    let json = 2\n    println!(\"json {}\", audio_io_jsons + json)\n";
-    assert_eq!(without("none", none), ["csv", "io", "json", "toml", "data"]);
-    assert_eq!(without("io", "    io::flush()\n"), ["csv", "json", "toml", "data"]);
+    assert_eq!(without("none", none), ["base64", "csv", "io", "json", "toml", "data", "hash"]);
+    assert_eq!(
+        without("io", "    io::flush()\n"),
+        ["base64", "csv", "json", "toml", "data", "hash"]
+    );
     let read = |of: &str| format!("    let _ = {of}::read<i32>(\"\") or return\n");
-    assert_eq!(without("json", &read("json")), ["csv", "io", "toml"]);
-    assert_eq!(without("toml", &read("toml")), ["csv", "io", "json"]);
-    assert_eq!(without("csv", &read("csv")), ["io", "json", "toml"]);
+    assert_eq!(without("json", &read("json")), ["base64", "csv", "io", "toml", "hash"]);
+    assert_eq!(without("toml", &read("toml")), ["base64", "csv", "io", "json", "hash"]);
+    assert_eq!(without("csv", &read("csv")), ["base64", "io", "json", "toml", "hash"]);
     let kind = "    let k = DataKind::Text\n    println!(\"{}\", k == .Text)\n";
-    assert_eq!(without("data", kind), ["csv", "io", "json", "toml"]);
+    assert_eq!(without("data", kind), ["base64", "csv", "io", "json", "toml", "hash"]);
+    let text = "    println!(\"{}\", base64::encode(\"a\" as &[]u8))\n";
+    assert_eq!(without("base64", text), ["csv", "io", "json", "toml", "data", "hash"]);
+    let hash = "    println!(\"{}\", sha256(\"a\" as &[]u8))\n";
+    assert_eq!(without("hash", hash), ["base64", "csv", "io", "json", "toml", "data"]);
 }
 
 /// A type, a dependency's key and a local, each of the program's own.

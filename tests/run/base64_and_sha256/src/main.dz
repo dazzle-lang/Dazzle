@@ -1,0 +1,58 @@
+// Bytes as text, and the hash of them (spec §14.4, T-1566).
+
+fn refused(text: &str) {
+    let bytes = base64::decode(text) or { e ->
+        println!("{}: {}", text, e.message)
+        return
+    }
+    println!("not refused: {} {}", text, bytes)
+}
+
+fn there_and_back() !-> void {
+    // RFC 4648, section 10.
+    let some: [7]const &str = ["", "f", "fo", "foo", "foob", "fooba", "foobar"]
+    for &s in some {
+        let text = base64::encode(s.as_bytes())
+        let back = base64::decode(text) or return
+        println!("[{}] {} {}", text, str::from_utf8(back.as_slice()) or "?", sha256(back.as_slice()))
+    }
+    let mut all = List<u8>()
+    let mut same = true
+    for i in 0..256 {
+        all.push(i as u8)
+        let back = base64::decode(base64::encode(all.as_slice())) or return
+        same = same && back == all
+    }
+    println!("{} {}", same, base64::encode(all.as_slice()[240..]))
+}
+
+fn hashes() {
+    // FIPS 180-4's examples.
+    println!("{}", sha256("abc" as &[]u8))
+    println!("{}", sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" as &[]u8))
+    let mut many = List<u8>()
+    for _ in 0..100000 {
+        many.push('a' as u8)
+    }
+    println!("{}", sha256(many.as_slice()))
+    // A last block that has room for the length, and ones that have not.
+    for n in 54..66 {
+        println!("{} {}", n, sha256(many.as_slice()[..n as usize]).cut_bytes(0, 16))
+    }
+}
+
+on start() !-> void {
+    there_and_back() or return
+    hashes()
+    refused("Zg=")
+    refused("Zg")
+    refused("Zm9v\n")
+    refused("Zm 9v")
+    refused("Zm-_")
+    refused("Z===")
+    refused("====")
+    refused("Zg==Zg==")
+    refused("Zh==")
+    refused("Zm9=")
+    refused("Zmé=")
+}

@@ -499,7 +499,7 @@ milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (18 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (17 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -516,7 +516,6 @@ milestones' open tasks come after.
 - **[T-1522](tasks/T-1522-panic-goes-through-windows-crash-reporter.md)** A panic goes through Windows' crash reporter when clang or cl built the program · feature, backend
 - **[T-1560](tasks/T-1560-files-in-manifest-cannot-name-folder.md)** files in a manifest cannot name a folder outside the project · feature, tooling
 - **[T-1561](tasks/T-1561-file-called-build-beside-manifest-reported.md)** A file called build beside a manifest is reported as a failed fetch · bug, tooling
-- **[T-1566](tasks/T-1566-everyday-tools-in-std.md)** Dates, base64, hashes such as SHA-256, and command-line options in `std` · feature, stdlib
 - **[T-1567](tasks/T-1567-official-packages.md)** Network, compression and regular expressions as packages of their own · feature, stdlib
 - **[T-1569](tasks/T-1569-unused-in-this-build-alone.md)** A name only another build reads is warned of as unused · feature, diagnostics
 
@@ -571,7 +570,7 @@ milestones' open tasks come after.
 - **[T-1579](tasks/T-1579-release-build-with-gcc-links-slower.md)** A release build with GCC links slower than in 0.5 · bug, build
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 
-## none — not scheduled (24 open)
+## none — not scheduled (25 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -597,3 +596,4 @@ milestones' open tasks come after.
 - **[T-1621](tasks/T-1621-dz-check-never-ends-on-view.md)** dz check never ends on a view type that asks for a deeper one of itself · bug, checker
 - **[T-1622](tasks/T-1622-needless-second-error-dz0415-where-closure.md)** A needless second error, DZ0415, where a closure reads the list its slice sorts · bug, ownership
 - **[T-1623](tasks/T-1623-pattern-over-pack-cannot-call-method.md)** A pattern over a pack cannot call a method that kills · bug, ownership
+- **[T-1626](tasks/T-1626-dates-calendar-in-std.md)** Dates and a calendar in std · feature, std

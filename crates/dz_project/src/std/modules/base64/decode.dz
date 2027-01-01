@@ -1,0 +1,58 @@
+/// The bytes a base64 text stands for, as `encode` writes one. It is strict: a space, a line end, an `=` left
+/// out or a `-` or `_`, as some links have for `+` and `/`, is an error that says where.
+/// @param text all of it
+pub fn decode(text: &str) !-> List<u8> {
+    let bytes = text as &[]u8
+    let n = bytes.len
+    let pad: usize = if n < 2 || bytes[n - 1] != '=' as u8 {
+        0
+    } else if bytes[n - 2] != '=' as u8 {
+        1
+    } else {
+        2
+    }
+    let mut out = List<u8>()
+    out.reserve(n / 4 * 3)
+    let mut group: u32 = 0
+    for i in 0..n - pad {
+        let c = bytes[i] as u32
+        let digit = if c >= 'A' as u32 && c <= 'Z' as u32 {
+            c - 'A' as u32
+        } else if c >= 'a' as u32 && c <= 'z' as u32 {
+            c - 'a' as u32 + 26
+        } else if c >= '0' as u32 && c <= '9' as u32 {
+            c - '0' as u32 + 52
+        } else if c == '+' as u32 {
+            62
+        } else if c == '/' as u32 {
+            63
+        } else {
+            return error("character {} is not one of base64's", i + 1)
+        }
+        group = group << 6 | digit
+        if i % 4 == 3 {
+            out.push((group >> 16 & 0xFF) as u8)
+            out.push((group >> 8 & 0xFF) as u8)
+            out.push((group & 0xFF) as u8)
+            group = 0
+        }
+    }
+    if n % 4 != 0 {
+        return error("it ends after {} characters, and base64's come in fours", n)
+    }
+    // The bits of the last character that no byte has are zero in what anyone encodes.
+    if pad == 1 && (group & 3) != 0 || pad == 2 && (group & 15) != 0 {
+        return error("character {} is not one that can end it", n - pad)
+    }
+    if pad > 0 {
+        out.push((if pad == 1 {
+            group >> 10
+        } else {
+            group >> 4
+        } & 0xFF) as u8)
+    }
+    if pad == 1 {
+        out.push((group >> 2 & 0xFF) as u8)
+    }
+    return out
+}

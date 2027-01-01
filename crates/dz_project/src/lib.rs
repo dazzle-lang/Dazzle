@@ -2717,6 +2717,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/data/impls.dz", include_str!("std/data/impls.dz")),
     ("<std>/data/serialize.dz", include_str!("std/data/serialize.dz")),
     ("<std>/data/write_quoted.dz", include_str!("std/data/write_quoted.dz")),
+    ("<std>/hash/sha256.dz", include_str!("std/hash/sha256.dz")),
     ("<std>/io/directory.dz", include_str!("std/io/directory.dz")),
     ("<std>/io/env_file.dz", include_str!("std/io/env_file.dz")),
     ("<std>/io/file.dz", include_str!("std/io/file.dz")),
@@ -2727,6 +2728,8 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/io/path.dz", include_str!("std/io/path.dz")),
     ("<std>/io/process.dz", include_str!("std/io/process.dz")),
     ("<std>/io/process_output.dz", include_str!("std/io/process_output.dz")),
+    ("<std>/modules/base64/decode.dz", include_str!("std/modules/base64/decode.dz")),
+    ("<std>/modules/base64/encode.dz", include_str!("std/modules/base64/encode.dz")),
     ("<std>/modules/csv/cell.dz", include_str!("std/modules/csv/cell.dz")),
     ("<std>/modules/csv/read.dz", include_str!("std/modules/csv/read.dz")),
     ("<std>/modules/csv/reader.dz", include_str!("std/modules/csv/reader.dz")),
@@ -2840,23 +2843,28 @@ fn log_flag(name: &str, doc: &str) -> FlagDecl {
 }
 
 /// The parts of `std` that a program may be built without (T-1614): each with the names by which a
-/// program reaches it, and the parts it needs itself. A part is a submodule, or the folder `data`.
+/// program reaches it, and the parts it needs itself. A part is a submodule, or the folder `data` or `hash`.
 ///
 /// Every function of `std` that is not generic is checked, placed and lowered in every build, so
 /// one that most programs never call is paid for by all of them. Nothing outside a part may name
 /// it, `std` included, but for the parts listed as needing it.
 pub const STD_PARTS: &[(&str, &[&str], &[&str])] = &[
+    ("base64", &["base64"], &[]),
     ("csv", &["csv"], &["data"]),
     ("io", &["io"], &[]),
     ("json", &["json"], &["data"]),
     ("toml", &["toml"], &["data"]),
     ("data", &["Serialize", "DataReader", "DataWriter", "DataKind"], &[]),
+    ("hash", &["sha256"], &[]),
 ];
+
+/// The parts that are no submodule, so what is in them is named without a path.
+const PART_FOLDERS: [&str; 2] = ["data", "hash"];
 
 /// The part of `std` ([`STD_PARTS`]) that a source file is in, if it is in one.
 pub fn std_part(pseudo: &str) -> Option<&'static str> {
-    let data = || pseudo.starts_with("<std>/data/").then_some("data");
-    let folder = std_submodule(pseudo).or_else(data)?;
+    let folder = || PART_FOLDERS.into_iter().find(|f| pseudo.starts_with(&format!("<std>/{f}/")));
+    let folder = std_submodule(pseudo).or_else(folder)?;
     STD_PARTS.iter().map(|(part, ..)| *part).find(|p| *p == folder)
 }
 
@@ -2867,7 +2875,7 @@ pub fn std_parts_unused<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<&'s
     let mut used = [false; STD_PARTS.len()];
     for text in texts {
         for (n, (part, names, _)) in STD_PARTS.iter().enumerate() {
-            let path = *part != "data";
+            let path = !PART_FOLDERS.contains(part);
             used[n] = used[n] || names.iter().any(|name| names_word(text, name, path));
         }
     }

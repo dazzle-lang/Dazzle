@@ -1,0 +1,37 @@
+/// Bytes as text that any file, mail or address takes: four characters for each three bytes, letters, digits,
+/// `+` and `/`, with `=` at the end to make up the last four (RFC 4648, section 4). No line ends are put in.
+///
+/// ```dz
+/// let picture = base64::encode(bytes.as_slice())
+/// let back = base64::decode(picture.as_str()) or return
+/// ```
+pub fn encode(bytes: &[]u8) -> String {
+    let digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" as &[]u8
+    let mut out = String()
+    out.reserve((bytes.len / 3 + 1) * 4)
+    let mut i: usize = 0
+    while i < bytes.len {
+        let left = bytes.len - i
+        let mut group = bytes[i] as u32 << 16
+        if left > 1 {
+            group |= bytes[i + 1] as u32 << 8
+        }
+        if left > 2 {
+            group |= bytes[i + 2] as u32
+        }
+        out.push(digits[(group >> 18) as usize] as char)
+        out.push(digits[(group >> 12 & 63) as usize] as char)
+        out.push(if left > 1 {
+            digits[(group >> 6 & 63) as usize] as char
+        } else {
+            '='
+        })
+        out.push(if left > 2 {
+            digits[(group & 63) as usize] as char
+        } else {
+            '='
+        })
+        i += 3
+    }
+    return out
+}
