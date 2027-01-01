@@ -125,6 +125,15 @@ pub(crate) fn unused(body: &hir::Body, names: &Names<'_>, unread: &mut Unread) {
     unused_in(body, text.unwrap_or_default(), names, unread);
 }
 
+/// Whether a value of `ty` is kept only for what its drop does, as a `FileLock` is: it has an `impl Drop`,
+/// and no method or field to reach it by, so there is nothing its binding could be read for.
+fn held_for_its_end(ty: &hir::ty::Ty, table: &TypeTable) -> bool {
+    let Some(sym) = ty.named().filter(|s| table.drop_impl(*s).is_some()) else { return false };
+    table
+        .struct_sig(sym)
+        .is_some_and(|s| s.method_keys.is_empty() && s.fields.iter().all(|f| f.vis != Vis::Public))
+}
+
 /// [`unused`], where `text` is the whole function `body` is, or is a closure of.
 fn unused_in(body: &hir::Body, text: &str, names: &Names<'_>, unread: &mut Unread) {
     for c in &body.closures {
@@ -149,6 +158,9 @@ fn unused_in(body: &hir::Body, text: &str, names: &Names<'_>, unread: &mut Unrea
             continue;
         }
         unread.read.entry(key).or_insert(false);
+        if !u.assigned && held_for_its_end(&l.ty, names.table) {
+            continue;
+        }
         let what = if l.kind == hir::LocalKind::Param { "parameter" } else { "variable" };
         let d = if u.assigned {
             Diagnostic::warning(

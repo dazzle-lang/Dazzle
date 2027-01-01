@@ -2719,6 +2719,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/data/write_quoted.dz", include_str!("std/data/write_quoted.dz")),
     ("<std>/io/directory.dz", include_str!("std/io/directory.dz")),
     ("<std>/io/file.dz", include_str!("std/io/file.dz")),
+    ("<std>/io/file_lock.dz", include_str!("std/io/file_lock.dz")),
     ("<std>/io/file_mode.dz", include_str!("std/io/file_mode.dz")),
     ("<std>/io/io_error.dz", include_str!("std/io/io_error.dz")),
     ("<std>/io/native.dz", include_str!("std/io/native.dz")),

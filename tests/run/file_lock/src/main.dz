@@ -1,0 +1,132 @@
+// A lock on a file, between programs and between threads (spec §14.4, T-1559).
+
+const EACH: i32 = 20
+
+const MANY: usize = 6
+
+/// What `name` is in the folder of this run, beside the program.
+fn place(name: &str) -> Path {
+    let here = Process::args()
+    return Path(&here[0]).parent() / "lock-test" / name
+}
+
+/// What went wrong, with no folder of this machine in it.
+fn said(e: &Error) {
+    println!("{} {}", e.message.replace(place("").as_str(), "lock-test"), e.code)
+}
+
+/// Read a number, wait, and write one more: without a lock two at once lose some.
+fn count_up(times: i32) !-> void {
+    for _ in 0..times {
+        let lock = File::lock(&place("lock")) or return
+        let text = File::read_text(&place("count")) or return
+        let n = text.parse_i32() or 0
+        File::write_text(&place("count"), format!("{}", n + 1)) or return
+    }
+}
+
+/// How one started again ends: with a code, and maybe a lock still held.
+struct Ending {
+    pub code: i32 = 0
+    pub lock: FileLock
+}
+
+/// What the program started again does.
+fn started(what: &str) !-> Ending {
+    if what == "count" {
+        count_up(EACH) or return
+    }
+    if what == "wait" {
+        let lock = File::lock(&place("lock")) or return
+        File::write_text(&place("got it"), "") or return
+    }
+    if what == "die" {
+        return Ending{ code: 7, lock: File::lock(&place("lock")) or return }
+    }
+    return Ending{}
+}
+
+fn threads() !-> void {
+    File::write_text(&place("count"), "0") or return
+    parallel for _ in 0..MANY {
+        count_up(EACH) or { e ->
+            said(&e)
+        }
+    }
+    println!("threads: {}", File::read_text(&place("count")) or return)
+}
+
+fn waits(me: &str) {
+    let code = Process(me).arg("wait").run() or -1
+    println!("waited, and ended with {}", code)
+}
+
+fn lets_go(_lock: FileLock) {
+    Time::sleep(Duration::from_millis(300))
+    println!("meanwhile: {}", place("got it").exists())
+}
+
+fn programs(me: &str) !-> void {
+    // One that dies with the lock lets go of it.
+    println!("died with {}", Process(me).arg("die").run() or return)
+
+    File::write_text(&place("count"), "0") or return
+    parallel for _ in 0..MANY {
+        let code = Process(me).arg("count").run() or -1
+        if code != 0 {
+            println!("ended with {}", code)
+        }
+    }
+    println!("programs: {}", File::read_text(&place("count")) or return)
+
+    // And one waits for as long as this holds it.
+    let lock = File::lock(&place("lock")) or return
+    parallel {
+        waits(me)
+        lets_go(lock)
+    }
+    println!("after: {}", place("got it").exists())
+}
+
+fn checks(me: &str) !-> void {
+    Directory::create(&place("")) or return
+    // What the run before this one left.
+    if place("got it").exists() {
+        File::remove(&place("got it")) or return
+    }
+    // The file is made where there is none, and one there is left as it is.
+    File::write_text(&place("kept"), "some text") or return
+    {
+        let lock = File::lock(&place("kept")) or return
+        println!("{}", File::read_text(&place("kept")) or return)
+        File::write_text(&place("kept"), "another") or return
+    }
+    println!("{}", File::read_text(&place("kept")) or return)
+    threads() or return
+    println!("{} {}", place("lock").exists(), (File::read_bytes(&place("lock")) or return).len())
+    File::lock(&place("no such folder/lock")) or { e ->
+        said(&e)
+    }
+    File::lock(&place("")) or { e ->
+        said(&e)
+    }
+    programs(me) or return
+}
+
+fn all() !-> Ending {
+    let args = Process::args()
+    if args.len() > 1 {
+        return started(&args[1])
+    }
+    checks(&args[0]) or { e ->
+        println!("{}", e.message.replace(&args[0], "this program"))
+    }
+    return Ending{}
+}
+
+on start() !-> void {
+    let end = all() or return
+    if end.code != 0 {
+        Process::exit(end.code)
+    }
+}

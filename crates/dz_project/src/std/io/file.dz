@@ -167,6 +167,23 @@ pub struct File {
         }
     }
 
+    /// Keep every other program that asks for the same lock waiting, and every other thread, until the
+    /// `FileLock` is dropped. Waits for whoever has it now. A thread that asks again for one it has waits
+    /// for ever.
+    ///
+    /// ```dz
+    /// let lock = File::lock(&Path("world.lock")) or return
+    /// ```
+    /// @param path the file, made empty where there is none. What is in it is not touched, and it stays
+    /// there after: leave it, rather than remove it
+    pub fn lock(path: &Path) !-> FileLock {
+        let handle = file_lock(path.as_str())
+        if handle == 0 {
+            return error(io_last_error(), "cannot lock {}: {}", path.as_str(), io_last_reason())
+        }
+        return FileLock{ m_handle: handle }
+    }
+
     /// Delete the file. A directory is `Directory::remove`'s.
     pub fn remove(path: &Path) !-> void {
         if !file_remove(path.as_str()) {

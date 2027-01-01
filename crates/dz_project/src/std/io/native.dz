@@ -29,6 +29,11 @@ extern fn file_size(handle: usize) -> u64
 
 extern fn file_flush(handle: usize) -> bool
 
+/// A handle once no one else has the lock, or 0. The file is made where there is none.
+extern fn file_lock(path: &str) -> usize
+
+extern fn file_unlock(handle: usize)
+
 extern fn file_remove(path: &str) -> bool
 
 extern fn file_rename(from: &str, to: &str) -> bool

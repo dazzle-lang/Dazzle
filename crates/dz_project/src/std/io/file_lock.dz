@@ -1,0 +1,16 @@
+/// A lock on a file, which `File::lock` gives: let go when this is dropped, and by the system when the
+/// program ends, however it ends (spec §14.4).
+///
+/// It is an agreement between those who ask for it: a program that reads or writes the file without asking
+/// is not kept from it. One at its default, `FileLock()`, holds nothing.
+pub struct FileLock {
+    pub(module) m_handle: usize = 0
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        if m_handle != 0 {
+            file_unlock(m_handle)
+        }
+    }
+}

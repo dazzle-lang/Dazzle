@@ -770,6 +770,19 @@ let text = File::read_text(&save) or { e ->
 }
 ```
 
+**A lock on a file** keeps two programs from the same work at once (T-1559):
+
+```dz
+let lock = File::lock(&Path("world.lock")) or return
+```
+
+`File::lock(&path)` waits until no other program has that file's lock, and no other thread of this one, and gives a
+`FileLock`, which has it until it is dropped. The system lets go of the lock of a program that ends, however it ends. Nothing is
+said of the lock but by those who ask for it: a program that reads or writes the file without asking is not kept from it.
+The file is made, empty, where there is none; what is in it is neither read nor changed, and it stays after, so it is best a file of its
+own beside what it protects. A thread that asks again for a lock it has waits for ever. On the web, whose page is one program
+with files of its own, the lock is between its threads.
+
 A failure's `message` ends with why, in the same words on every system: `cannot open save/a.txt:
 there is no such file or folder`.
 

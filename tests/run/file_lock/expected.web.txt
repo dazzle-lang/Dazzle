@@ -1,0 +1,7 @@
+some text
+another
+threads: 120
+true 0
+cannot lock lock-test/no such folder/lock: there is no such file or folder 1
+cannot lock lock-test: it is a folder 2
+cannot start this program: a page cannot start another program

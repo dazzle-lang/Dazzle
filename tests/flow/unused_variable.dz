@@ -1,6 +1,6 @@
 // A binding nothing reads is a warning — a parameter, a `let`, and a `let` that is only
 // ever assigned to. A leading `_` says it is unused on purpose.
-// expect: DZ0406, DZ0406, DZ0406
+// expect: DZ0406, DZ0406, DZ0406, DZ0406
 
 fn f(used: i32, never: i32, _deliberate: i32) -> i32 {
     let a = 1
@@ -8,4 +8,35 @@ fn f(used: i32, never: i32, _deliberate: i32) -> i32 {
     b = 2
     let _c = 3
     return used
+}
+
+/// Nothing can be asked of one: it is held for what its drop does.
+struct Held {
+    m_what: i32 = 0
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        println!("let go of {}", m_what)
+    }
+}
+
+/// And this one has something to say.
+struct Told {
+    m_what: i32 = 0
+
+    pub fn what(&self) -> i32 {
+        return m_what
+    }
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        println!("let go of {}", m_what)
+    }
+}
+
+fn holds() {
+    let held = Held{}
+    let told = Told{}
 }

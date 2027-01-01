@@ -70,6 +70,7 @@ __declspec(dllimport) DWORD WINAPI DiscardVirtualMemory(PVOID, SIZE_T);
 #include <pthread.h>
 #include <sched.h>
 #include <spawn.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
