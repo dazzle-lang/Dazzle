@@ -23,6 +23,8 @@ mislead you.
 | a type's or a function's signature: `std`, a dependency, a C header | `dz api <name>`, `dz api search <words>` |
 | where a name is declared, and what it is | `dz query <name>`, `dz query <file>:<line>:<name>` |
 | every use of it, and which function each is in | `dz query references <name>` |
+| where the project touches files, other programs, threads, the time, randomness, C code | `dz query uses` |
+| what it uses of a library, and where | `dz query uses <library>` |
 | whether the code is right | `dz check --format=json` |
 | what a diagnostic code means | `dz explain DZ0401` |
 | what a section an error cites says | `dz doc §6.7` |

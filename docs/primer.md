@@ -19,6 +19,7 @@ dz fix                apply the fixes the compiler is sure of (--dry-run to see 
 dz fmt                format                 dz explain DZ0401        a diagnostic
 dz api File           signatures and docs    dz api search <words>    find a function
 dz query <name>       declared where, what   dz query references <name>
+dz query uses         files, threads, C …    dz query uses <library>  what is used of it
 dz rename <name> <new>                       rename it everywhere, checked first
 dz doc §6.7           the specification      dz doc search <words>    find a section
 dz examples           programs to copy

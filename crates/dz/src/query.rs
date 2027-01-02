@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dz_driver::{Analysis, Mode};
-use dz_lsp::ide::{self, Decl, DeclKind};
+use dz_lsp::ide::{self, Decl, DeclKind, Outside};
 use dz_project::ModuleId;
 use dz_span::{FileId, Span};
 use serde_json::{json, Value};
@@ -23,6 +23,10 @@ const QUERY_USAGE: &str = "usage:
     dz query <target>              what it is: where it is declared, its signature and comment
     dz query references <target>   every use of it, and which function each is in
     dz query outline <file>        the declarations in a file, with their lines
+    dz query uses                  what the project touches outside itself, and where: files,
+                                   other programs, the environment, the input, threads, the
+                                   time, randomness, C code, and the libraries it is built with
+    dz query uses <library>        what the project uses of a library, or of a C header, and where
 
     <target> is a name, `hit`, `Player::hit` or `game::Player::hit`, a name as the program
     writes it, `rl::Window`, a dependency, `rl`, or a place, `src/main.dz:12:9` (as
@@ -326,6 +330,8 @@ pub fn query(args: &[String]) -> ExitCode {
     let done = match words.as_slice() {
         ["outline", file] => outline(&loaded, file, args.json),
         ["references", asked] => references(&loaded, asked, args.json),
+        ["uses"] => uses(&loaded, args.json),
+        ["uses", library] => uses_of(&loaded, library, args.json),
         [asked] if !matches!(*asked, "outline" | "references") => show(&loaded, asked, args.json),
         ["outline"] => {
             eprintln!("error: `dz query outline` needs a file: `dz query outline src/main.dz`");
@@ -462,6 +468,157 @@ fn outline(loaded: &Loaded, file: &str, as_json: bool) -> Result<(), String> {
         let line = r["line"].as_u64().unwrap_or(0);
         println!("{line:>5}  {}{signature}", "    ".repeat(depth));
     }
+    Ok(())
+}
+
+/// Rows as lines of columns, each as wide as its widest.
+fn columns(rows: &[[String; 3]], indent: &str) {
+    let widest = |i: usize| rows.iter().map(|r| r[i].chars().count()).max().unwrap_or(0);
+    let (a, b) = (widest(0), widest(1));
+    for [x, y, z] in rows {
+        println!("{}", format!("{indent}{x:<a$}  {y:<b$}  {z}").trim_end());
+    }
+}
+
+/// Where a place is, and the function it is in.
+fn at(loaded: &Loaded, all: &[Named], file: FileId, span: Span) -> (String, u32, u32, Value) {
+    let (path, line, column) = position(loaded, file, span.start);
+    (path, line, column, json!(inside(all, file, span.start).map(|n| &n.path)))
+}
+
+fn place_of(row: &Value) -> [String; 2] {
+    let file = row["file"].as_str().unwrap_or("");
+    let inside = row["in"].as_str().map(|f| format!("in {f}")).unwrap_or_default();
+    [format!("{file}:{}:{}", row["line"], row["column"]), inside]
+}
+
+fn uses(loaded: &Loaded, as_json: bool) -> Result<(), String> {
+    let all = declarations(&loaded.analysis);
+    let (touches, libraries) = ide::uses(&loaded.analysis);
+    let kind = |w: &Outside| match w {
+        Outside::Files => "files",
+        Outside::Programs => "programs",
+        Outside::Environment => "environment",
+        Outside::Input => "input",
+        Outside::Threads => "threads",
+        Outside::Time => "time",
+        Outside::Randomness => "randomness",
+        Outside::C => "c",
+    };
+    let rows: Vec<Value> = touches
+        .iter()
+        .map(|t| {
+            let (file, line, column, inside) = at(loaded, &all, t.file, t.span);
+            json!({
+                "touches": kind(&t.what),
+                "by": t.by,
+                "file": file,
+                "line": line,
+                "column": column,
+                "in": inside,
+            })
+        })
+        .collect();
+    if as_json {
+        let libraries: Vec<Value> = libraries
+            .iter()
+            .map(|l| {
+                json!({
+                    "name": l.name,
+                    "places": l.places,
+                    "touches": l.touches.iter().map(kind).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        println!("{}", json!({"places": rows, "libraries": libraries}));
+        return Ok(());
+    }
+    // C may do anything, so it is never said to touch nothing.
+    let named = |w: &Outside| match w {
+        Outside::C => "C code, which may do anything".to_owned(),
+        other => other.name().to_owned(),
+    };
+    let mut first = true;
+    let mut heading = |text: &str| {
+        println!("{}{text}", if first { "" } else { "\n" });
+        first = false;
+    };
+    let mut kinds: Vec<Outside> = touches.iter().map(|t| t.what).collect();
+    kinds.dedup();
+    for what in kinds {
+        heading(&named(&what));
+        let of = touches.iter().zip(&rows).filter(|(t, _)| t.what == what);
+        let lines: Vec<[String; 3]> = of
+            .map(|(t, r)| {
+                let [place, inside] = place_of(r);
+                [place, t.by.clone(), inside]
+            })
+            .collect();
+        columns(&lines, "    ");
+    }
+    if !libraries.is_empty() {
+        heading("libraries");
+        let lines: Vec<[String; 3]> = libraries
+            .iter()
+            .map(|l| {
+                let s = if l.places == 1 { "" } else { "s" };
+                let places = format!("{} place{s}", l.places);
+                let touched: Vec<String> = l.touches.iter().map(named).collect();
+                let touched = match touched.is_empty() {
+                    true => "touches nothing outside itself".to_owned(),
+                    false => format!("touches {}", touched.join(", ")),
+                };
+                [l.name.clone(), places, touched]
+            })
+            .collect();
+        columns(&lines, "    ");
+    }
+    if touches.is_empty() && libraries.is_empty() {
+        println!("nothing outside the program, and no library");
+    }
+    Ok(())
+}
+
+fn uses_of(loaded: &Loaded, library: &str, as_json: bool) -> Result<(), String> {
+    let all = declarations(&loaded.analysis);
+    let found =
+        ide::uses_of(&loaded.analysis, library).map_err(|known| match known.as_slice() {
+            [] => format!("`{library}` is no library of this project, which has none"),
+            _ => format!(
+                "`{library}` is no library of this project, which has `{}`; \
+             `dz query references {library}` follows any other name",
+                known.join("`, `")
+            ),
+        })?;
+    let rows: Vec<Value> = found
+        .iter()
+        .map(|u| {
+            let (file, line, column, inside) = at(loaded, &all, u.file, u.span);
+            json!({"uses": u.thing, "file": file, "line": line, "column": column, "in": inside})
+        })
+        .collect();
+    if as_json {
+        println!("{}", Value::Array(rows));
+        return Ok(());
+    }
+    let mut last = None;
+    for (i, u) in found.iter().enumerate() {
+        if last == Some(&u.thing) {
+            continue;
+        }
+        last = Some(&u.thing);
+        println!("{}", u.thing);
+        let same = found[i..].iter().zip(&rows[i..]).take_while(|(o, _)| o.thing == u.thing);
+        let lines: Vec<[String; 3]> = same
+            .map(|(_, r)| {
+                let [place, inside] = place_of(r);
+                [place, inside, String::new()]
+            })
+            .collect();
+        columns(&lines, "    ");
+    }
+    let n = found.len();
+    println!("{n} place{}", if n == 1 { "" } else { "s" });
     Ok(())
 }
 

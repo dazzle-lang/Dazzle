@@ -111,6 +111,8 @@ dz query <name>            where a name is declared and what it is: Player::hit,
                            program writes it, rl::Window, or a dependency, rl
 dz query references <name> every use, and the function each is in
 dz query outline <file>    a file's declarations
+dz query uses              what the project touches outside itself, and where
+dz query uses <library>    what it uses of a library or of a C header, and where
 dz rename <name> <new>     rename everywhere, checked before anything is written
 dz doc [§N | words]        the primer, the specification and the decisions, built into dz
 dz doc search <words>      the sections and examples that say them
@@ -124,6 +126,11 @@ dz lsp                     the language server, on standard input and output
 - **`check` and `placements` take `--format=json`**, which prints every diagnostic, or every
   placement, as JSON on standard output. `placements --heap` lists only what goes on the heap
   or in a shared region.
+- **`query uses` is about the program as it is**, and no signature says what a function touches. It lists each place in the
+  project's own code that reaches a file, another program, the environment, the input, a thread, the time or randomness, by the
+  call that reaches it: one to `std`, whatever `std` does to get there, or to C. C code may do anything, so a call to it is
+  listed as that, and never as nothing. Each library is one line, with what its code touches, and that of what it is built on. What is printed is not
+  listed, nor is what a build leaves out (§12.10).
 - **`test` and `bench` exit 1 when the project does not build, and 2 when a test fails.**
   With `--format=json` they print one document: the tests or benchmarks, how many passed and
   failed, or the diagnostics as `check --format=json` gives them. A filter runs only the

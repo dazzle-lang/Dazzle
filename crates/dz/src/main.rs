@@ -89,7 +89,8 @@ usage:
     dz api   [name]             the signatures and comments of std, the dependencies
                                 and the project; `dz api search <words>` finds one
     dz query <name>             where a name is declared and what it is; `references`
-                                lists its uses, `outline <file>` a file's declarations
+                                lists its uses, `outline <file>` a file's declarations,
+                                `uses` the files, threads, C code and libraries it touches
     dz rename <name> <new>      rename it everywhere, checked first (`--dry-run`)
     dz doc   [§N | words]       the primer, the specification and the decisions
     dz doc search <words>       the sections and examples that say them

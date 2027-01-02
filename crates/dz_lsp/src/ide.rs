@@ -49,8 +49,10 @@ mod api;
 mod context;
 mod index;
 mod named;
+mod uses;
 pub use api::{api_modules, ApiItem, ApiModule};
 pub use named::{named, Named};
+pub use uses::{uses, uses_of, Library, Outside, Touch, Use};
 
 // ---------------------------------------------------------------------------
 // one file on its own
@@ -1618,6 +1620,7 @@ struct Query<'a> {
     decls: RefCell<HashMap<FileId, Rc<index::DeclIndex>>>,
     bodies: RefCell<HashMap<FileId, Rc<index::BodyIndex<'a>>>>,
     methods: RefCell<HashMap<SymbolId, Methods>>,
+    written: std::cell::OnceCell<uses::Written>,
 }
 
 impl<'a> Query<'a> {
@@ -1630,6 +1633,7 @@ impl<'a> Query<'a> {
             decls: RefCell::default(),
             bodies: RefCell::default(),
             methods: RefCell::default(),
+            written: std::cell::OnceCell::new(),
         })
     }
 

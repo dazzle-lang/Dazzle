@@ -5456,3 +5456,18 @@ be equal or apart. It knows no type, so it needed nothing for each, and an array
 made small in half a second to one.
 
 A run that ends the program cannot say after what it was given, so each says it before. That found T-1655.
+
+## `dz query uses` (T-1637; 2027-01-02)
+
+Every way out of a Dazzle program is a function with no body: one of `std`'s natives, or C. So nothing says by hand that `File::read_text`
+touches files: the natives are sorted (`ide/uses.rs`), and what a function of `std` touches is what its body reaches, through whatever it
+calls. A test reads every `extern fn` of `std`'s and refuses one that is not sorted. Two things are not simply that. `Random` takes its first
+number from the clocks, so what reaches the time in `std/random` is randomness. And a trait's function is the type's it is implemented for,
+or one iterator that read a folder would make every `for` touch files.
+
+A library is what the project depends on with everything that leads on from it, or `dz query uses rl` would find nothing: the raylib binding's
+`Window` is declared in a module of its own, which `rl` exports. What is listed is written as the project writes it, `rl::Window::open`, which
+`dz query references` takes.
+
+**The function that calls `std` or the library is listed, not the ones that call it**: the list is of places, and `dz query references` follows
+a function to its callers. What is printed is left out, since nearly every function would be there for a `println!`.

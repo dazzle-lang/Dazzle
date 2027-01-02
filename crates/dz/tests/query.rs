@@ -300,3 +300,153 @@ fn a_name_is_asked_about_as_the_program_writes_it() {
     assert!(read(&dir, "src/main.dz").contains("rl::Window::create(3)"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// What a game touches outside itself is listed by kind, each at the line that reaches it: through
+/// `std`'s own code and through a library's exports, and C code is said to do anything.
+#[test]
+fn uses_says_what_a_project_touches_and_where() {
+    let dir = std::env::temp_dir().join(format!("dz-query-uses-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let main = "struct Unit {
+    pub hp: i32 = 5
+
+    pub fn hit(&mut self) {
+        hp -= Random::range(1, 3)
+    }
+}
+
+fn save_score(score: i32) !-> void {
+    let text = format!(\"{}\", score)
+    File::write_text(&Path(\"score.txt\"), text.as_str()) or return
+    let store = st::Store(\"b.txt\")
+    store.save(text.as_str()) or return
+}
+
+fn wait_a_bit() {
+    Time::sleep(Duration::from_millis(1))
+}
+
+on start() !-> void {
+    let mut units = List<Unit>()
+    units.push(Unit{})
+    parallel for &mut u in units {
+        u.hit()
+    }
+    for &u in units {
+        println!(\"{}\", u.hp)
+    }
+    save_score(3) or return
+    let _ = snd::loudness(2)
+    let mut t = spawn(wait_a_bit)
+    t.join()
+    Process(Process::env(\"SHELL\") or String(\"sh\")).arg(\"-c\").run() or return
+    let mut rng = Rng(42)
+    println!(\"{} {}\", io::read_line() or String(), rng.range(1, 6))
+}
+";
+    for (path, text) in [
+        (
+            "dazzle.toml",
+            "[module]\nname = \"game\"\nsources = [\"src/*.dz\"]\n\n[dependencies]\n\
+             st = { path = \"st\" }\nsnd = { cpp = \"snd\" }\nstd = { open = true }\n\n\
+             [build]\noutput = \"executable\"\n\n[cpp.libs.snd]\nimport = [\"snd.h\"]\n\
+             include_dirs = [\"snd\"]\nsources = [\"snd/snd.c\"]\n",
+        ),
+        ("src/main.dz", main),
+        // What `st` exports is another module's, which is its own business.
+        (
+            "st/dazzle.toml",
+            "[module]\nname = \"store\"\nsources = [\"*.dz\"]\n\n[dependencies]\n\
+             core = { path = \"core\", export = [\"Store\"] }\n",
+        ),
+        ("st/st.dz", "pub fn version() -> i32 {\n    return 1\n}\n"),
+        (
+            "st/core/dazzle.toml",
+            "[module]\nname = \"store_core\"\nsources = [\"*.dz\"]\n\n[dependencies]\n\
+             std = { open = true }\n",
+        ),
+        (
+            "st/core/core.dz",
+            "pub struct Store {\n    pub path: String\n\n    pub Store(path: &str) {\n        \
+             self.path = String(path)\n    }\n\n    pub fn save(&self, text: &str) !-> void {\n        \
+             File::write_text(&Path(path.as_str()), text) or return\n    }\n}\n",
+        ),
+        ("snd/snd.h", "/* How loud. */\nint loudness(int n);\n"),
+        ("snd/snd.c", "int loudness(int n) { return n; }\n"),
+    ] {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    prints(&dir, &["check"]);
+
+    // `println!`, a seeded `Rng` and a list's own work are nothing outside the program.
+    let uses = prints(&dir, &["query", "uses"]);
+    assert_eq!(
+        uses,
+        "files
+    src/main.dz:11:5  File::write_text  in game::save_score
+
+other programs
+    src/main.dz:33:5  Process::run  in game::on start
+
+the environment
+    src/main.dz:33:13  Process::env  in game::on start
+
+the input
+    src/main.dz:35:23  io::read_line  in game::on start
+
+threads
+    src/main.dz:23:5   parallel      in game::on start
+    src/main.dz:31:17  spawn         in game::on start
+    src/main.dz:32:5   Thread::join  in game::on start
+
+the time
+    src/main.dz:17:5  Time::sleep  in game::wait_a_bit
+
+randomness
+    src/main.dz:5:15  Random::range  in game::Unit::hit
+
+C code, which may do anything
+    src/main.dz:30:13  snd::loudness  in game::on start
+
+libraries
+    st  2 places  touches files
+"
+    );
+    let json = prints(&dir, &["query", "uses", "--format=json"]);
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["places"].as_array().unwrap().len(), 10, "{json}");
+    assert_eq!(json["places"][9]["touches"], "c", "{json}");
+    assert_eq!(json["libraries"][0]["touches"][0], "files", "{json}");
+
+    let of = "st::Store
+    src/main.dz:12:21  in game::save_score
+st::Store::save
+    src/main.dz:13:11  in game::save_score
+2 places
+";
+    assert_eq!(prints(&dir, &["query", "uses", "st"]), of);
+    let c = prints(&dir, &["query", "uses", "snd"]);
+    assert_eq!(c, "snd::loudness\n    src/main.dz:30:18  in game::on start\n1 place\n");
+    let none = fails(&dir, &["query", "uses", "save_score"]);
+    assert!(none.contains("has `snd`, `st`"), "{none}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_program_that_touches_nothing_says_so() {
+    let dir = std::env::temp_dir().join(format!("dz-query-nothing-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"game\"\nsources = [\"*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n\
+         [build]\noutput = \"executable\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("main.dz"), "on start() {\n    println!(\"hello\")\n}\n").unwrap();
+    let uses = prints(&dir, &["query", "uses"]);
+    assert_eq!(uses, "nothing outside the program, and no library\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}

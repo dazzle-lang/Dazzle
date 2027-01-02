@@ -72,6 +72,7 @@ fn problem(c: &Case) -> Option<String> {
         let _ = ide::inlay_hints(&a, file, whole);
         asked = "semantic tokens";
         let _ = ide::semantic_tokens(&a, file);
+        let _ = ide::uses(&a);
         asked = "the outline and formatting";
         let parsed = ide::parse(&main, &c.text);
         let _ = ide::format(&parsed);

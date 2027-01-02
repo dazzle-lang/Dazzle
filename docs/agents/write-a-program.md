@@ -64,6 +64,8 @@ compile. The primer is one page of whole programs and a table of what differs.
 | apply the certain fixes | `dz fix` |
 | find a function's signature | `dz api File`, `dz api search split`, `dz api rl::DrawText` |
 | find where a name is used | `dz query references Player::health` |
+| find where files, threads, the time or C code are touched | `dz query uses` |
+| find what is used of a library | `dz query uses rl` |
 | rename it | `dz rename Player::health hp` |
 | test, run | `dz test`, `dz run` (`dz test --format=json` for a tool) |
 | put new code in a running program | `dz dev` in one terminal, `dz dev reload` from another: it prints the errors, or what became of it |

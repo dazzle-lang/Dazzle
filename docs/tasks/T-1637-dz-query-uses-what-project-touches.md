@@ -2,7 +2,7 @@
 id: T-1637
 title: dz query uses: what a project touches, and where
 milestone: none
-status: open
+status: done
 kind: feature
 area: cli
 filed: 2027-01-01
@@ -17,10 +17,17 @@ filed: 2027-01-01
 
 It is an answer about the program as it is, and not a part of the language: no function says in its signature what it touches.
 
-To settle as it is built, and to say in the answer to the owner: whether a function that reaches a file through another of the project's functions is listed, or only the one that calls `std`. Recommended: the one that calls `std` or the library, since the list is of places, with
-`dz query references` for who calls that.
+**Done, 2027-01-02.** Settled as it was built: whether a function that reaches a file through another of the project's functions is listed, or only the one that calls `std`. The one that calls `std` or the library, since the list is of places, with
+`dz query references` for who calls that. Also:
+
+- The environment (`Process::env`, `Process::args`) and the input (`io::read_line`) are kinds too. `std` has no network, so there is none.
+- What is printed or logged is not listed.
+- A library is one line in `dz query uses`, with how many places name something of it, and what its code and that of what it is built
+  on touches.
+- `dz query uses snd` lists what is used of a C header, as of a library.
 
 | What | Where |
 |---|---|
-| the other queries | `crates/dz/src/query.rs` |
+| the command, and the other queries | `crates/dz/src/query.rs` |
+| what touches what: the natives sorted, and the libraries' names | `crates/dz_lsp/src/ide/uses.rs` |
 | what reaches the system in `std` | the `extern fn`s of `crates/dz_project/src/std/{io,sync,time,random}` |
