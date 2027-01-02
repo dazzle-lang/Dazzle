@@ -6,6 +6,30 @@ static _Atomic size_t dz_threads_running = 0;
 
 static void dz_thread_statics_finish(void);
 
+// What `dz_thread_room` gave this thread, last first.
+typedef struct dz_thread_had { struct dz_thread_had* next; void** at; } dz_thread_had;
+static _Thread_local dz_thread_had* dz_thread_rooms;
+
+void dz_thread_room(void** at, size_t size) {
+    dz_thread_had* room = (dz_thread_had*)malloc(sizeof *room);
+    *at = calloc(1, size);
+    if (room == NULL || *at == NULL) { dz_panic("no memory left for a thread's statics"); }
+    room->next = dz_thread_rooms;
+    room->at = at;
+    dz_thread_rooms = room;
+    dz_thread_statics_register();
+}
+
+static void dz_thread_rooms_free(void) {
+    while (dz_thread_rooms != NULL) {
+        dz_thread_had* room = dz_thread_rooms;
+        dz_thread_rooms = room->next;
+        free(*room->at);
+        *room->at = NULL;
+        free(room);
+    }
+}
+
 static void dz_thread_counted(void) {
     atomic_fetch_add_explicit(&dz_threads_running, 1, memory_order_relaxed);
 }
@@ -120,7 +144,9 @@ static DWORD dz_thread_statics_slot = FLS_OUT_OF_INDEXES;
 static INIT_ONCE dz_thread_statics_once = INIT_ONCE_STATIC_INIT;
 
 static void NTAPI dz_thread_statics_end(void* data) {
-    if (data != NULL) { dz_thread_statics_drop(); }
+    if (data == NULL) { return; }
+    dz_thread_statics_drop();
+    dz_thread_statics_finish();
 }
 
 static BOOL CALLBACK dz_thread_statics_slot_make(PINIT_ONCE once, void* parameter, void** context) {
@@ -149,6 +175,7 @@ static void dz_thread_statics_finish(void) {
         FlsSetValue(dz_thread_statics_slot, NULL);
         dz_thread_statics_drop();
     }
+    dz_thread_rooms_free();
 }
 #else
 #if defined(__linux__)
@@ -436,6 +463,7 @@ void dz_native_thread_detach(size_t raw) {
 static void dz_thread_statics_end(void* unused) {
     (void)unused;
     dz_thread_statics_drop();
+    dz_thread_statics_finish();
 }
 
 #if defined(__APPLE__)
@@ -461,6 +489,7 @@ static void dz_thread_statics_finish(void) {
         dz_thread_statics_registered = false;
         dz_thread_statics_drop();
     }
+    dz_thread_rooms_free();
 }
 #else
 static pthread_key_t dz_thread_statics_key;
@@ -486,6 +515,7 @@ static void dz_thread_statics_finish(void) {
         pthread_setspecific(dz_thread_statics_key, NULL);
         dz_thread_statics_drop();
     }
+    dz_thread_rooms_free();
 }
 #endif
 #endif

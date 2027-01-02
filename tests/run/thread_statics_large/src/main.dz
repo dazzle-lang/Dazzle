@@ -1,0 +1,46 @@
+// What a thread holds between two packets: more than the Cranelift backend keeps beside a thread, so there
+// it is on the heap (T-1658).
+struct Packet {
+    pub bytes: [65536]u8
+    pub len:   i32
+}
+
+#[thread_local]
+static PACKET: Packet = Packet{}
+
+#[thread_local]
+static SEEN: [3]i32 = [4, 5, 6]
+
+// Dropped as its thread ends, when the packet it reads is still there.
+struct Told {
+    pub by: i32 = 0
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        if by != 0 {
+            println!("thread {} ends with {} bytes, the last {}", by, PACKET.len, PACKET.bytes[65535])
+        }
+    }
+}
+
+#[thread_local]
+static TOLD: Told = Told{}
+
+fn receive(n: i32) {
+    assert(PACKET.len == 0 && PACKET.bytes[65535] == 0 && SEEN[2] == 6)
+    TOLD.by = n
+    PACKET.len = 100 * n
+    PACKET.bytes[65535] = n as u8
+    SEEN[2] += n
+    println!("thread {}: {} {}", n, PACKET.len, SEEN[2])
+}
+
+on start() {
+    PACKET.len = 9
+    for n in 1..=3 {
+        let mut t = spawn(receive, n)
+        t.join()
+    }
+    println!("main: {} {}", PACKET.len, SEEN[2])
+}

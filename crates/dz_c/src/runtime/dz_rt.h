@@ -732,6 +732,9 @@ void dz_parallel_one(size_t count, void (*run)(void*, size_t, size_t), void* con
 // Marks this thread as one whose `#[thread_local]` statics are dropped as it ends (spec
 // §7.7); `dz_thread_statics_drop`, in `dz_glue.c`, drops them.
 void dz_thread_statics_register(void);
+// Zeroed memory that is this thread's until its statics are dropped, when `*at`, a variable of the
+// thread's own that is given its address, is null again.
+void dz_thread_room(void** at, size_t size);
 #if defined(DZ_SWAP)
 /* A program whose code can be swapped (`hot.rs`): what each version of it, a library, tells the
    runtime, in a second library that stays (`hot.c`). */

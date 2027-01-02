@@ -1,0 +1,7 @@
+thread 1: 100 7
+thread 1 ends with 100 bytes, the last 1
+thread 2: 200 8
+thread 2 ends with 200 bytes, the last 2
+thread 3: 300 9
+thread 3 ends with 300 bytes, the last 3
+main: 9 6

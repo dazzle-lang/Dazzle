@@ -1,0 +1,9 @@
+[module]
+name    = "thread_statics_large"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

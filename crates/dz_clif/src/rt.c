@@ -9,18 +9,24 @@ void dz_clif_blackbox(const void* p) { DZ_BLACKBOX(p); }
 dz_trace_frame** dz_clif_trace(void) { return &dz_trace_top; }
 
 // The program's own `#[thread_local]` statics, all together, each thread's made from what
-// the program says they start as the first time the thread asks.
+// the program says they start as the first time the thread asks. This is compiled once for every
+// program, so there is room here for few, and a program with more has them on the heap.
 extern const unsigned char dz_clif_thread_start[];
-extern const uint64_t dz_clif_thread_size;
-typedef struct dz_clif_thread_block { uint64_t held[1024]; bool made; } dz_clif_thread_block;
+// How many bytes they are, and how many of those the program says: the rest are zero.
+extern const uint64_t dz_clif_thread_size[2];
+typedef struct dz_clif_thread_block { uint64_t held[1024]; void* at; } dz_clif_thread_block;
 static _Thread_local dz_clif_thread_block dz_clif_mine;
 void* dz_clif_thread(void) {
     dz_clif_thread_block* mine = &dz_clif_mine;
-    if (!mine->made) {
-        mine->made = true;
-        memcpy(mine->held, dz_clif_thread_start, (size_t)dz_clif_thread_size);
+    if (mine->at == NULL) {
+        if (dz_clif_thread_size[0] <= sizeof mine->held) {
+            mine->at = mine->held;
+        } else {
+            dz_thread_room(&mine->at, (size_t)dz_clif_thread_size[0]);
+        }
+        memcpy(mine->at, dz_clif_thread_start, (size_t)dz_clif_thread_size[1]);
     }
-    return mine->held;
+    return mine->at;
 }
 
 // `<math.h>`, some of which some C libraries define only there.

@@ -188,6 +188,7 @@ fn whole(t: &Tick) {
     let n = number(t, "n");
     assert_eq!(number(t, "ticks"), n, "a static: {t:?}");
     assert_eq!(number(t, "mine"), 100 + n, "a thread's own static: {t:?}");
+    assert_eq!(number(t, "packet"), n, "a large one: {t:?}");
     assert_eq!(number(t, "items"), n, "a list: {t:?}");
     assert_eq!(number(t, "names"), 1, "a static `start` filled: {t:?}");
     assert_eq!(number(t, "sum"), 4950, "a `parallel for`: {t:?}");
@@ -265,12 +266,13 @@ fn code_cranelift_refuses_is_built_through_c() {
     let dev = Dev::start("swap", "refused", &[], Stdio::null());
     whole(&dev.first("v1"));
     assert!(dev.dir.join("build/dev/clif").is_dir(), "built by Cranelift");
-    // More than there is room for among a thread's own statics.
-    let many = format!("#[thread_local]\nstatic MANY: [1200]i64 = [{}]\n\n", "0, ".repeat(1200));
+    // Far more than any stack, in a function that is never called.
+    let never = "fn never() -> i32 {\n    let mut many: [1500000000]u8\n    many[7] = 7\n    \
+                 return many[7] as i32\n}\n\n";
     dev.edit(&[
         ("v1 n=", "v2 n="),
-        ("static TICKS: i32 = 0", &format!("{many}static TICKS: i32 = 0")),
-        ("    TICKS += 1", "    MANY[1199] = 7\n    TICKS += 1"),
+        ("static TICKS: i32 = 0", &format!("{never}static TICKS: i32 = 0")),
+        ("    TICKS += 1", "    if TICKS < 0 {\n        TICKS = never()\n    }\n    TICKS += 1"),
     ]);
     let (good, said) = dev.ask("reload");
     assert!(good, "{said}\n{}", dev.all());

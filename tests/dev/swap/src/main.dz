@@ -11,6 +11,15 @@ static BEATS: Atomic<i32> = Atomic<i32>(0)
 #[thread_local]
 static MINE: i32 = 100
 
+// More than is kept beside a thread, so the Cranelift backend has it, and `MINE`, on the heap (T-1658).
+struct Packet {
+    pub bytes: [16384]u8
+    pub got:   i32
+}
+
+#[thread_local]
+static PACKET: Packet = Packet{}
+
 enum Mood {
     Calm
     Angry
@@ -82,6 +91,7 @@ on tick(g: &mut Game) -> Flow {
     g.n += 1
     TICKS += 1
     MINE += 1
+    PACKET.got += 1
     g.items.push(format!("item {}", g.n))
     if let &mut inbox = g.inbox {
         while inbox.try_recv() != none {
@@ -111,7 +121,7 @@ on tick(g: &mut Game) -> Flow {
     let level = unsafe {
         c::device_level
     }
-    print!("v1 n={} ticks={} mine={} items={}", g.n, TICKS, MINE, g.items.len())
+    print!("v1 n={} ticks={} mine={} packet={} items={}", g.n, TICKS, MINE, PACKET.got, g.items.len())
     print!(" names={} op={} same={}", NAMES.len(), g.op(1), g.op == double)
     print!(" got={} beats={} sum={}", g.got, BEATS.load(), sum.load())
     print!(" area={} hp={} mood={}", area, hp, g.mood as i32)

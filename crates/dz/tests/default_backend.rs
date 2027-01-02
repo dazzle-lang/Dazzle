@@ -147,17 +147,15 @@ fn what_cranelift_refuses_is_built_through_c() {
     if !chosen() {
         return;
     }
-    // More than there is room for among a thread's own statics.
-    let zeros = "0, ".repeat(1200);
-    let main = format!(
-        "#[thread_local]\nstatic MANY: [1200]i64 = [{zeros}]\n\non start() -> i32 {{\n    \
-         MANY[1199] = 7\n    println!(\"{{}}\", MANY[1199])\n    return 3\n}}\n"
-    );
-    let p = Project::new("refused", "", &main);
+    // Far more than any stack, in a function that is never called.
+    let main = "fn never() -> u8 {\n    let mut many: [1500000000]u8\n    many[7] = 7\n    \
+                return many[7]\n}\n\non start() -> i32 {\n    if Process::args().len() > 90 {\n        \
+                return never() as i32\n    }\n    println!(\"7\")\n    return 3\n}\n";
+    let p = Project::new("refused", "", main);
     let (printed, said) = p.dz(&["run"], &[]);
     assert_eq!(printed, "7\n");
     assert_eq!(said.matches("note: built through C").count(), 1, "{said}");
-    assert!(said.contains("thread_local"), "{said}");
+    assert!(said.contains("too large for the stack"), "{said}");
     assert_eq!(said.matches("warning[").count(), 1, "{said}");
 
     // The same again: nothing is built, and the warning is said as it always is.

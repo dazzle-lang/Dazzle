@@ -48,8 +48,8 @@ const HOT_ROOT: &str = "dz_hot_code_here";
 /// `st_other` beyond its visibility.
 const EXPORTED: u8 = 0x10;
 
-/// How many bytes of statics a thread has (`rt.c`).
-const THREAD_BYTES: u64 = 8192;
+/// How many bytes of statics a thread may have: an offset into them is an `i32`.
+const THREAD_BYTES: u64 = i32::MAX as u64;
 
 #[derive(Clone)]
 pub struct Known {
@@ -677,7 +677,9 @@ impl<'p> Emit<'p> {
         let (size, align) = self.prog.size_align(g.ty)?;
         let at = self.thread_size.next_multiple_of(align.max(g.align));
         if at + size > THREAD_BYTES || align > 16 {
-            return Err(Refused::new("a `#[thread_local]` too large, or aligned past 16 bytes"));
+            return Err(Refused::new(
+                "`#[thread_local]` statics of more than 2 GiB, or aligned past 16 bytes",
+            ));
         }
         self.thread_size = at + size;
         self.threads.insert(s, at);
@@ -687,18 +689,24 @@ impl<'p> Emit<'p> {
 
     /// What every thread's statics start as, which `rt.c` copies for each thread.
     fn thread_statics(&mut self) -> Result<(), Refused> {
-        let size = self.thread_size.max(8);
-        let mut bytes = vec![0; size as usize];
-        let mut d = DataDescription::new();
+        let (mut bytes, mut d) = (vec![0; 8], DataDescription::new());
         for s in std::mem::take(&mut self.thread_order) {
             let Entity::Global(g) = self.prog.entity(s)? else { continue };
-            self.write(&g, self.threads[&s], &mut bytes, &mut d)?;
+            // One that the program does not say starts as zeros, which need not be in the program.
+            if g.init.is_some() {
+                let at = self.threads[&s];
+                let end = at + self.prog.size_align(g.ty)?.0;
+                bytes.resize(bytes.len().max(end as usize), 0);
+                self.write(&g, at, &mut bytes, &mut d)?;
+            }
         }
+        let told = bytes.len() as u64;
+        let size = self.thread_size.max(told);
         d.define(bytes.into());
         d.set_align(16);
         self.keep("dz_clif_thread_start", &d)?;
         let mut n = DataDescription::new();
-        n.define(size.to_le_bytes().into());
+        n.define([size.to_le_bytes(), told.to_le_bytes()].concat().into());
         self.keep("dz_clif_thread_size", &n)
     }
 

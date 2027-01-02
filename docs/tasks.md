@@ -562,7 +562,7 @@ milestones' open tasks come after.
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 - **[T-1643](tasks/T-1643-each-part-that-parallel-for-into.md)** Each part that parallel for into gathers in a region of its own, handed over whole · feature, memory
 
-## none — not scheduled (32 open)
+## none — not scheduled (33 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -596,3 +596,4 @@ milestones' open tasks come after.
 - **[T-1653](tasks/T-1653-two-threads-that-panic-at-once.md)** Two threads that panic at once write over each other's lines · bug, threads
 - **[T-1654](tasks/T-1654-powershell-installer-test-fails-now-and.md)** The PowerShell installer's test fails now and then · bug, testing
 - **[T-1656](tasks/T-1656-view-struct-method-cannot-give-back.md)** a view struct's method cannot give back a view of its own list with in self@* · bug, flow
+- **[T-1657](tasks/T-1657-writing-optional-plain-data-in-private.md)** Writing an optional of plain data in a private field asks for a tie and a kills clause · feature, flow
