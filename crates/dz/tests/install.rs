@@ -36,8 +36,20 @@ impl Drop for Sandbox {
     }
 }
 
+/// How a step ended and all it said, which is what a failure here has to show.
 fn text(out: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+    let said = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    format!("{}\nstdout:\n{}\nstderr:\n{}", out.status, said(&out.stdout), said(&out.stderr))
+}
+
+#[track_caller]
+fn succeeds(out: &Output) {
+    assert!(out.status.success(), "{}", text(out));
+}
+
+#[track_caller]
+fn fails(out: &Output) {
+    assert!(!out.status.success(), "{}", text(out));
 }
 
 /// What each system's installer is held to. `install` installs a release holding the named
@@ -52,7 +64,7 @@ fn holds(s: &Sandbox, exe: &str, install: impl Fn(&[(&str, &str)]) -> Output) {
     };
     let installs = |version: &str, extra: &str| {
         let out = release(version, extra);
-        assert!(out.status.success(), "{}", text(&out));
+        succeeds(&out);
         assert!(s.read(&format!("home/{dz}")).unwrap().contains(version));
         // Beside other programs, which stay.
         assert_eq!(s.read("home/bin/mine").as_deref(), Some("mine"));
@@ -75,7 +87,7 @@ fn holds(s: &Sandbox, exe: &str, install: impl Fn(&[(&str, &str)]) -> Output) {
 
     // A file in the way that is not Dazzle's stops it, with nothing changed.
     let out = release("four", "lib/other/x");
-    assert!(!out.status.success(), "{}", text(&out));
+    fails(&out);
     assert!(text(&out).contains("DAZZLE_HOME"), "{}", text(&out));
     assert_eq!(s.read("home/lib/other/x").as_deref(), Some("other"));
     assert!(s.read(&format!("home/{dz}")).unwrap().contains("three"));
@@ -83,7 +95,7 @@ fn holds(s: &Sandbox, exe: &str, install: impl Fn(&[(&str, &str)]) -> Output) {
     // The same where nothing was ever installed.
     std::fs::rename(s.0.join("home"), s.0.join("before")).unwrap();
     s.write("home/lib/other/x", "other");
-    assert!(!release("four", "lib/other/x").status.success());
+    fails(&release("four", "lib/other/x"));
     assert_eq!(s.read("home/lib/other/x").as_deref(), Some("other"));
     assert_eq!(s.read(&format!("home/{dz}")), None);
 }
@@ -117,7 +129,7 @@ fn the_shell_installer_deletes_only_what_it_installed() {
         let sh = |cmd: &str| {
             let out = Command::new("sh").arg("-c").arg(cmd).current_dir(&release).output();
             let out = out.unwrap();
-            assert!(out.status.success(), "{}", text(&out));
+            succeeds(&out);
         };
         sh(&format!("tar -czf {name}.tar.gz {name}"));
         sh(&format!(
@@ -143,15 +155,16 @@ fn the_shell_installer_deletes_only_what_it_installed() {
     // where there was nothing (T-0853).
     std::fs::remove_dir_all(s.0.join("home")).unwrap();
     let out = install(&[("bin/dz", "broken")], 1);
-    assert!(!out.status.success(), "{}", text(&out));
+    fails(&out);
     assert!(!s.0.join("home").exists());
-    assert!(install(&[("bin/dz", "five"), ("lib/a", "five")], 0).status.success());
+    succeeds(&install(&[("bin/dz", "five"), ("lib/a", "five")], 0));
     let list = s.read("home/.dazzle-files");
     let out = install(&[("bin/dz", "broken"), ("lib/b", "broken")], 1);
-    assert!(!out.status.success(), "{}", text(&out));
+    fails(&out);
     assert!(text(&out).contains("does not run here"), "{}", text(&out));
     let ran = Command::new(s.0.join("home/bin/dz")).output().unwrap();
-    assert!(ran.status.success() && text(&ran).contains("five"));
+    succeeds(&ran);
+    assert!(text(&ran).contains("five"), "{}", text(&ran));
     assert_eq!(s.read("home/.dazzle-files"), list);
     assert_eq!(std::fs::read_dir(s.0.join("home")).unwrap().count(), 3, "bin, lib and the list");
 }
@@ -200,7 +213,7 @@ fn the_powershell_installer_deletes_only_what_it_installed() {
     // delete (T-0853).
     let dz = s.0.join("home/bin/dz.exe");
     std::fs::remove_dir_all(s.0.join("home")).unwrap();
-    assert!(install(&[("bin/dz.exe", "five"), ("lib/a", "five")]).status.success());
+    succeeds(&install(&[("bin/dz.exe", "five"), ("lib/a", "five")]));
     std::fs::copy(env!("CARGO_BIN_EXE_dz"), &dz).unwrap();
     let mut running = Command::new(&dz)
         .arg("lsp")
@@ -220,7 +233,7 @@ fn the_powershell_installer_deletes_only_what_it_installed() {
     let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(s.0.join("home/lib/a"));
     let list = s.read("home/.dazzle-files");
     let out = install(&[("bin/dz.exe", "seven"), ("lib/a", "seven")]);
-    assert!(!out.status.success(), "{}", text(&out));
+    fails(&out);
     assert_eq!(s.read("home/bin/dz.exe").as_deref(), Some("six"));
     assert_eq!(s.read("home/lib/a").as_deref(), Some("six"));
     assert_eq!(s.read("home/.dazzle-files"), list);
@@ -238,6 +251,6 @@ fn the_powershell_installer_deletes_only_what_it_installed() {
     let out = version(Path::new(env!("CARGO_BIN_EXE_dz")));
     assert!(out.status.success() && text(&out).contains("dz "), "{}", text(&out));
     let out = version(&dz);
-    assert!(!out.status.success(), "{}", text(&out));
+    fails(&out);
     assert!(text(&out).contains("does not run here"), "{}", text(&out));
 }

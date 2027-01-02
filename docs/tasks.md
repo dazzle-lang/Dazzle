@@ -562,7 +562,7 @@ milestones' open tasks come after.
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 - **[T-1643](tasks/T-1643-each-part-that-parallel-for-into.md)** Each part that parallel for into gathers in a region of its own, handed over whole · feature, memory
 
-## none — not scheduled (32 open)
+## none — not scheduled (33 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -596,3 +596,4 @@ milestones' open tasks come after.
 - **[T-1642](tasks/T-1642-consuming-parallel-for-with-into.md)** A consuming parallel for with into · feature, concurrency
 - **[T-1645](tasks/T-1645-on-tick-has-write-lends-state.md)** on tick has to write lends state to hand its state to another thread, and need not write kills · feature, language
 - **[T-1653](tasks/T-1653-two-threads-that-panic-at-once.md)** Two threads that panic at once write over each other's lines · bug, threads
+- **[T-1654](tasks/T-1654-powershell-installer-test-fails-now-and.md)** The PowerShell installer's test fails now and then · bug, testing
