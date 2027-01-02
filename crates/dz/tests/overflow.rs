@@ -65,7 +65,7 @@ fn project(name: &str, build: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::copy(from.join("src/main.dz"), dir.join("src/main.dz")).unwrap();
-    let manifest = std::fs::read_to_string(from.join("dazzle.toml")).unwrap();
+    let manifest = std::fs::read_to_string(from.join("dazzle.toml")).unwrap().replace("\r\n", "\n");
     assert!(manifest.contains("[build]\n"), "{manifest}");
     let manifest = manifest.replacen("[build]\n", &format!("[build]\n{build}"), 1);
     std::fs::write(dir.join("dazzle.toml"), manifest).unwrap();
