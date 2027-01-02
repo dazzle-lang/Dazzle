@@ -5477,3 +5477,8 @@ a function to its callers. What is printed is left out, since nearly every funct
 One static of 64 KiB in a library sent every debug build of its users through C, since `rt.c` is compiled once for all programs and has a fixed room beside each thread. A program with more now has all of
 them on the heap. The room is the runtime's to free (`dz_thread_room`), after the statics are dropped and not as another of the system's end-of-thread calls, whose order no system promises: a room freed first would
 be made again, fresh, and the statics in it never dropped. A thread that a C library made has the same: its rounds of drops, for a drop that builds another static, are now the runtime's own on every system.
+
+## `windows.h`'s `InterlockedExchange` with the bundled TCC (T-1661; 2027-01-02)
+
+`_mingw.h` wrote two of GCC's `__sync` builtins by `__atomic_exchange_n` and `__atomic_compare_exchange_n`, which TCC does not have: a C source that called `InterlockedExchange` or
+`InterlockedCompareExchange` did not link. They are made of the two without `_n` now, and the release check calls both.

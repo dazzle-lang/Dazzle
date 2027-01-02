@@ -706,13 +706,17 @@ def windows_header(dz, tmp, env):
     (project / "vendor").mkdir()
     (project / "vendor" / "w.h").write_text(
         "#include <windows.h>\nstatic inline int w_screen(void) { return GetSystemMetrics(SM_CXSCREEN) >= 0; }\n"
+        # Two functions that our `_mingw.h` writes out for TinyCC, which linked neither (T-1661).
+        "static inline int w_swapped(void) {\n    LONG a = 1;\n    LONG was = InterlockedExchange(&a, 5);\n"
+        "    return was == 1 && InterlockedCompareExchange(&a, 7, 5) == 5 && a == 7;\n}\n"
         "#pragma comment(lib, \"user32\")\n"
     )
     (project / "src" / "main.dz").write_text(
-        "on start() {\n    println!(\"windows.h {}\", unsafe { w::w_screen() })\n}\n"
+        "on start() {\n    println!(\"windows.h {} {}\", unsafe { w::w_screen() }, unsafe { w::w_swapped() })\n}\n"
     )
-    if "windows.h 1" not in run([str(dz), "run", str(project)], env).stdout:
-        sys.exit("error: windows.h was not read")
+    for how in ([], ["--backend", "c"]):
+        if "windows.h 1 1" not in run([str(dz), "run", *how, str(project)], env).stdout:
+            sys.exit("error: windows.h was not read")
 
 
 def web_smoke(dz, source, tmp, env):

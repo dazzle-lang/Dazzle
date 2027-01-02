@@ -63,11 +63,15 @@
 #define __sync_fetch_and_xor(p, v) __atomic_fetch_xor((p), (v), 5 /* __ATOMIC_SEQ_CST */)
 #define __sync_add_and_fetch(p, v) __atomic_add_fetch((p), (v), 5 /* __ATOMIC_SEQ_CST */)
 #define __sync_sub_and_fetch(p, v) __atomic_sub_fetch((p), (v), 5 /* __ATOMIC_SEQ_CST */)
-#define __sync_lock_test_and_set(p, v) __atomic_exchange_n((p), (v), 5 /* __ATOMIC_SEQ_CST */)
+/* The two below have no form of TCC's that takes the value itself, `_n`: one names a function that
+   no library has (T-1661). */
+#define __sync_lock_test_and_set(p, v) \
+    __extension__({ __typeof__(*(p)) dz_new_ = (v), dz_old_; \
+        __atomic_exchange((p), &dz_new_, &dz_old_, 5 /* __ATOMIC_SEQ_CST */); dz_old_; })
 #define __sync_synchronize() __atomic_thread_fence(5 /* __ATOMIC_SEQ_CST */)
 #define __sync_val_compare_and_swap(p, expected, desired) \
-    __extension__({ __typeof__(*(p)) dz_expected_ = (expected); \
-        __atomic_compare_exchange_n((p), &dz_expected_, (desired), 0, 5, \
+    __extension__({ __typeof__(*(p)) dz_expected_ = (expected), dz_desired_ = (desired); \
+        __atomic_compare_exchange((p), &dz_expected_, &dz_desired_, 0, 5, \
             5 /* __ATOMIC_SEQ_CST */); dz_expected_; })
 /* GCC's trap, which math.h's fpclassify names in a branch for decimal floats that TCC
    never takes, and warns of everywhere it is used. */
