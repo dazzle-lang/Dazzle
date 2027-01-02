@@ -77,3 +77,6 @@ the list of types, was not put to the owner in full**: its recommended list is w
 | which function is such a test | `check_test_attribute` in `crates/dz_check/src/collect.rs`, `TypeTable::value_tests` |
 | the tests | `crates/dz/tests/harness.rs`; `tests/workspace/typeerrors/src/errors.dz` for what is refused |
 | the spec | §17.3, §12.8's table |
+
+**2027-01-02, from the full suite on a busy machine:** a run that had panicked and was slow to end was called "still running after 10 seconds". The ten seconds now count from when the run's values were said,
+and not once it has panicked. The tests of `dz test` no longer depend on the machine's speed: with `DZ_TEST_PATIENT` set, every value is made, and not those of one second.

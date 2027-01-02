@@ -31,7 +31,7 @@ unions, and the structs whose fields can be made, each by value or lent as `&T` 
   `assert` is not taken for a rule of which values there are, since a sum that overflows in it stops in the same way, and is a bug to hear of.
 - A struct of `std`'s is made only where all its fields are public, `Vec2`: the others are handles and collections, whose literal says nothing.
 - A `#[flags]` enum is any combination of its variants. An array is of 4,096 elements at most, and a list of 20, lists within lists of three deep.
-- One run that takes more than ten seconds is stopped and fails, with its values: else a loop that the biggest number makes endless would stop `dz test`.
+- One run that takes more than ten seconds and has not panicked is stopped and fails, with its values: else a loop that the biggest number makes endless would stop `dz test`.
 - Smaller values are looked for during ten seconds at most.
 - A `#[bench]` still takes nothing: what it is timed on is for it to say.
 

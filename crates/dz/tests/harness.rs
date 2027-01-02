@@ -21,9 +21,17 @@ fn project(name: &str, source: &str) -> PathBuf {
     dir
 }
 
+/// `dz` in a project, making every value of a test with parameters and looking for the smallest that fails
+/// for as long as it takes, so that what it says does not depend on how busy the machine is.
+fn command(dir: &Path) -> Command {
+    let mut dz = Command::new(env!("CARGO_BIN_EXE_dz"));
+    dz.current_dir(dir).env("DZ_TEST_PATIENT", "1");
+    dz
+}
+
 /// The exit code, and standard output, which must be the document and nothing else.
 fn dz(dir: &Path, args: &[&str]) -> (i32, Value) {
-    let out = Command::new(env!("CARGO_BIN_EXE_dz")).args(args).current_dir(dir).output().unwrap();
+    let out = command(dir).args(args).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     let document = serde_json::from_str(&stdout).unwrap_or_else(|e| {
         panic!(
@@ -79,7 +87,7 @@ fn told_apart(name: &str, backend: &[&str]) {
     let (code, broken) = run(&["test", "--format=json"]);
     assert_eq!(code, 1, "{broken}");
     assert_eq!(broken["diagnostics"][0]["code"].as_str(), Some("DZ0501"), "{broken}");
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -159,7 +167,7 @@ fn of_values(name: &str, source: &str, args: &[&str]) -> Value {
     let tests = ran["tests"].as_array().unwrap_or_else(|| panic!("{ran}"));
     assert_eq!(tests.len(), 1, "{ran}");
     assert_eq!(code, if tests[0]["ok"] == true { 0 } else { 2 }, "{ran}");
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
     tests[0].clone()
 }
 
@@ -207,7 +215,7 @@ fn failing(name: &str, source: &str) -> std::collections::BTreeMap<String, (Stri
         (name, (text(t, "values"), text(t, "note") + &text(t, "stderr")))
     });
     let of = of.collect();
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
     of
 }
 
@@ -403,12 +411,11 @@ fn rolls(a: u32, b: i64) {
     assert_eq!(run(&["--seed", "0"])["stdout"], first["stdout"]);
     assert_ne!(run(&["--seed", "7"])["stdout"], first["stdout"]);
 
-    let out =
-        Command::new(env!("CARGO_BIN_EXE_dz")).arg("test").current_dir(&dir).output().unwrap();
+    let out = command(&dir).arg("test").output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
         said.contains(&format!("sums::rolls  (1015 values, {early} returned early)")),
         "{said}"
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }

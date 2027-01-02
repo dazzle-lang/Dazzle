@@ -36,6 +36,8 @@ struct DzValues {
     random:  u64
     pub(module) early: u64
     started: std::Instant
+    /// It goes on until every value is made, however long that takes.
+    patient: bool
     depth:   usize
     /// What is made, as a program writes it.
     said:    std::String
@@ -54,6 +56,7 @@ struct DzValues {
             }
         } else {
             rng = std::Rng(args[3].parse_u64() or 0)
+            patient = args.len() > 4
         }
     }
 
@@ -67,7 +70,7 @@ struct DzValues {
         if from == DzValuesFrom::Given {
             return runs == 1
         }
-        if runs > 1 && started.elapsed().as_secs_f64() > 1.0 {
+        if runs > 1 && !patient && started.elapsed().as_secs_f64() > 1.0 {
             return false
         }
         if from == DzValuesFrom::Edges && runs > 1 {

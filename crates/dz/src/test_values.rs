@@ -19,6 +19,16 @@ const LOOKING: Duration = Duration::from_secs(10);
 const TRIES: usize = 2000;
 const ONE_TRY: Duration = Duration::from_secs(2);
 
+/// How long the program may take to begin, and to end once it has panicked, which is not the test's doing:
+/// on a machine with other work to do that can be longer than any run of it.
+const SLOW: Duration = Duration::from_secs(60);
+
+/// Whether every value is to be made and every smaller one tried, however long that takes, by
+/// `DZ_TEST_PATIENT`: `dz`'s own tests say which those are, and no time may change it.
+fn patient() -> bool {
+    std::env::var_os("DZ_TEST_PATIENT").is_some()
+}
+
 /// What the program writes before each thing it says to `dz`, which ends with its line.
 const MARK: &str = "\u{1}dz ";
 
@@ -74,7 +84,8 @@ impl Start {
     }
 }
 
-/// Starts the program and reads what it says, and ends it when one run has taken `longest`.
+/// Starts the program and reads what it says, and ends it when one run has taken `longest` from when its
+/// values were said, and has not panicked.
 fn start(mut command: Command, longest: Duration) -> Option<Start> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().ok()?;
@@ -97,11 +108,16 @@ fn start(mut command: Command, longest: Duration) -> Option<Start> {
     let mut all = Vec::new();
     let mut begun = Instant::now();
     let mut endless = false;
+    // Where what the last run printed begins.
+    let mut of_run = None;
     loop {
-        match said.recv_timeout(longest.saturating_sub(begun.elapsed())) {
+        let panicked = |from: usize| all[from..].windows(7).any(|w| w == b"panic: ");
+        let most = if of_run.is_none_or(panicked) { longest.max(SLOW) } else { longest };
+        match said.recv_timeout(most.saturating_sub(begun.elapsed())) {
             Ok(part) => {
-                if part.contains(&1) {
+                if let Some(at) = part.iter().rposition(|b| *b == 1) {
                     begun = Instant::now();
+                    of_run = Some(all.len() + at);
                 }
                 all.extend(part);
             }
@@ -175,7 +191,12 @@ impl Start {
 /// Runs the test. `command` starts its program: with what it is given after the test's name, and
 /// whether it is a run to look for a smaller failure.
 pub fn run(command: &dyn Fn(&[&str], bool) -> Command, seed: u64) -> Option<Ran> {
-    let first = start(command(&["--seed", &seed.to_string()], false), LONGEST)?;
+    let seed = seed.to_string();
+    let mut args = vec!["--seed", seed.as_str()];
+    if patient() {
+        args.push("patient");
+    }
+    let first = start(command(&args, false), LONGEST)?;
     let ok = first.ok() && !first.endless;
     if ok {
         return Some(Ran {
@@ -235,13 +256,13 @@ pub fn run(command: &dyn Fn(&[&str], bool) -> Command, seed: u64) -> Option<Ran>
 /// smaller, the first first.
 fn smallest(found: Start, given: &dyn Fn(&[u64]) -> Option<Start>) -> Start {
     let place = found.place();
-    let until = Instant::now() + LOOKING;
+    let until = (!patient()).then(|| Instant::now() + LOOKING);
     let mut tried: HashSet<Vec<u64>> = HashSet::new();
     let mut best = found;
     // Whether `values` fail there too, which are then the best.
     let mut fails = |best: &mut Start, values: &[u64]| {
         let size = |v: &[u64]| (v.len(), v.to_vec());
-        let late = tried.len() >= TRIES || Instant::now() > until;
+        let late = tried.len() >= TRIES || until.is_some_and(|t| Instant::now() > t);
         if size(values) >= size(&best.values) || late || !tried.insert(values.to_vec()) {
             return false;
         }
@@ -351,5 +372,36 @@ fn smallest(found: Start, given: &dyn Fn(&[u64]) -> Option<Start>) -> Start {
         if best.values == before {
             return best;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The program that the test below starts, which is this one: it says its values, panics if it is
+    /// asked to, and then is slow to end.
+    #[test]
+    fn slow_to_end() {
+        let Ok(says) = std::env::var("DZ_SLOW_TO_END") else { return };
+        eprintln!("{MARK}values 7\n{says}");
+        std::thread::sleep(Duration::from_secs(3));
+        std::process::exit(101);
+    }
+
+    /// A run that has panicked has ended, as far as the test is concerned, however long the machine
+    /// takes over the rest of it; one that says nothing is stopped.
+    #[test]
+    fn one_that_panicked_is_never_said_to_be_still_running() {
+        let run = |says: &str| {
+            let mut this = Command::new(std::env::current_exe().unwrap());
+            this.args(["--exact", "test_values::tests::slow_to_end", "--nocapture"]);
+            this.env("DZ_SLOW_TO_END", says);
+            start(this, Duration::from_millis(500)).unwrap()
+        };
+        let panicked = run("panic: assertion failed");
+        assert!(!panicked.endless && !panicked.ok(), "{}", panicked.stderr);
+        assert_eq!((panicked.values, panicked.stderr.contains("panic: ")), (vec![7], true));
+        assert!(run("nothing of note").endless);
     }
 }
