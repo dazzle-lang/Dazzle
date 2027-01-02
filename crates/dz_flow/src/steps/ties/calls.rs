@@ -678,7 +678,9 @@ impl Walk<'_> {
         }
         let written = (!sig.any_body).then(|| self.places.ty(written));
         let is_made = sig.held && !self.has_no_other(sig, want);
-        let want = &Want { ty: want, written, whole, is_given, is_made, key: (at.site, part) };
+        let is_asked = self.is_asked(sig);
+        let key = (at.site, part);
+        let want = &Want { ty: want, written, whole, is_given, is_made, is_asked, key };
         let (mut says, mut found) = (false, false);
         if let Some(made) = &sig.makes {
             // A constructor's `into @t` says which argument fills which tie.

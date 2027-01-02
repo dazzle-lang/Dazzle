@@ -55270,6 +55270,59 @@ body fn used -> i32
         cast: i32
           call-method Wide::own_names: usize
             local _0 w: Wide
+body fn best_of -> &i32
+  param _0 s: &Shown
+  block
+    return: !
+      ref: &i32
+        index: i32
+          field #0: &[]i32
+            local _0 s: &Shown
+          int 0: usize
+body fn asked -> &i32
+  param _0 f: fn(o: &T) -> &i32 in o@*
+  param _1 o: &T
+  block
+    return: !
+      call-value: &i32
+        local _0 f: fn(o: &T) -> &i32 in o@*
+        local _1 o: &T
+body fn asked_whole -> &[]i32
+  param _0 f: fn(o: &T) -> &[]i32 in o
+  param _1 o: &T
+  block
+    return: !
+      call-value: &[]i32
+        local _0 f: fn(o: &T) -> &[]i32 in o
+        local _1 o: &T
+body fn itself -> &T
+  param _0 f: fn(o: &T) -> &T in o@*
+  param _1 o: &T
+  block
+    return: !
+      call-value: &T
+        local _0 f: fn(o: &T) -> &T in o@*
+        local _1 o: &T
+body method Asker::go -> &i32
+  param _0 self: Asker<T>
+  block
+    return: !
+      call-value: &i32
+        field #1: fn(o: &T) -> &i32 in o@*
+          local _0 self: Asker<T>
+        ref: &T
+          field #0: T
+            local _0 self: Asker<T>
+body fn best_asked -> &i32
+  param _0 scores: &[]i32
+  block
+    return: !
+      call asked: &i32
+        fn-item best_of: fn(s: &Shown) -> &i32 in s@*
+        ref: &Shown
+          struct-lit Shown: Shown
+            #0
+              local _0 scores: &[]i32
 body field-default ListNode.2 -> void
   block
     call-ctor List#0: List<ListNode>

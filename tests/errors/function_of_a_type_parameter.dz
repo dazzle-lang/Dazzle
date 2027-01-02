@@ -1,0 +1,44 @@
+// expect: DZ0413
+// expect: DZ0413
+//
+// What a function given for one of a type parameter's lends is in what it was lent: the value itself, or what
+// that views (spec §6.7, T-1660).
+
+view struct Seen {
+    pub scores: &[]i32
+}
+
+struct Kept {
+    pub scores: List<i32>
+}
+
+fn best_of(s: &Seen) -> &i32 in s@* {
+    return &s.scores[0]
+}
+
+fn best_kept(k: &Kept) -> &i32 in k.scores@items {
+    return &k.scores[0]
+}
+
+fn asked<view T>(f: fn(o: &T) -> &i32 in o@*, o: &T) -> &i32 in o@* {
+    return f(o)
+}
+
+fn past_what_it_views() {
+    let mut scores = List<i32>([1, 2])
+    let best = asked(best_of, &Seen{ scores: scores[..] })
+    scores.clear()
+    println!("{}", best)
+}
+
+fn past_the_struct() {
+    let mut kept = Kept{ scores: List<i32>([1, 2]) }
+    let best = asked(best_kept, &kept)
+    kept.scores.clear()
+    println!("{}", best)
+}
+
+on start() {
+    past_what_it_views()
+    past_the_struct()
+}

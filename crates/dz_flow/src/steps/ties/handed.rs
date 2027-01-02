@@ -99,10 +99,54 @@ impl Walk<'_> {
                 clauses: RefCell::default(),
                 only_given: RefCell::default(),
                 spelled_out: OnceCell::new(),
+                asked: OnceCell::new(),
                 runs: sig.runs.clone(),
             }))
         };
         sig.spelled_out.get_or_init(find).clone()
+    }
+
+    /// Whether the body is given a function of a type parameter's value that gives a view: what it has
+    /// of one is then more than the methods of its bounds give, `fn(t: &T) -> &i32 in t@*` (T-1660).
+    pub(super) fn is_asked(&self, sig: &Sig) -> bool {
+        let find = || {
+            let given = sig.written.iter().chain(&sig.written_self);
+            !sig.any_body && given.into_iter().any(|t| self.asks(t, &mut Vec::new()))
+        };
+        *sig.asked.get_or_init(find)
+    }
+
+    /// Whether such a function is in a `t`; those in `done` were looked at.
+    fn asks(&self, t: &Ty, done: &mut Vec<Ty>) -> bool {
+        let table = self.table();
+        match t {
+            Ty::Fn { params, ret, .. } => {
+                let is_view = match super::slots::is_open(ret) {
+                    true => table.placed_as_view(ret),
+                    false => !self.types.slots(ret, false).is_empty(),
+                };
+                is_view && params.iter().any(|p| super::slots::is_open(p.peeled()))
+            }
+            Ty::Ref { inner: t, .. } | Ty::Ptr { inner: t, .. } | Ty::OwnPtr { inner: t, .. } => {
+                self.asks(t, done)
+            }
+            Ty::Optional(t) | Ty::Array { elem: t, .. } | Ty::Slice { elem: t, .. } => {
+                self.asks(t, done)
+            }
+            Ty::Tuple(parts) => parts.iter().any(|t| self.asks(t, done)),
+            Ty::Named { sym, args } if !done.contains(t) => {
+                done.push(t.clone());
+                let fields = match table.get(*sym) {
+                    Some(ItemSig::Struct(s)) => table.field_types(*sym, args, &s.fields),
+                    Some(ItemSig::Union { variants, .. }) => {
+                        variants.iter().flat_map(|v| table.payload_types(*sym, args, v)).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                args.iter().chain(&fields).any(|t| self.asks(t, done))
+            }
+            _ => false,
+        }
     }
 
     /// The type with its own type parameters for what it was given, but where one has bounds and was given a

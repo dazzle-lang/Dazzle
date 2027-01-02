@@ -47,6 +47,9 @@ pub(crate) struct Sig {
     pub only_given: RefCell<Vec<(Ty, bool)>>,
     /// The same with more said of the types written, where a call knows them (`Walk::spelled_out`).
     pub spelled_out: OnceCell<Option<Rc<Sig>>>,
+    /// Whether its body is given a function that gives a view of a type parameter's value
+    /// (`Walk::is_asked`).
+    pub asked: OnceCell<bool>,
     /// The events of a library that it says it may call, by the bounds of its type parameters, each
     /// with the type whose handler runs (spec §3.1).
     pub runs: Vec<(SymbolId, Ty)>,
@@ -167,6 +170,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    asked: OnceCell::new(),
                     runs,
                     open: open_params(sig),
                     written: written_types(sig),
@@ -194,6 +198,7 @@ impl Walk<'_> {
             clauses: RefCell::default(),
             only_given: RefCell::default(),
             spelled_out: OnceCell::new(),
+            asked: OnceCell::new(),
             runs: Vec::new(),
             open: Vec::new(),
         })
@@ -298,6 +303,7 @@ impl Walk<'_> {
                 clauses: RefCell::default(),
                 only_given: RefCell::default(),
                 spelled_out: OnceCell::new(),
+                asked: OnceCell::new(),
                 runs,
                 open: open_params(sig),
                 written: written_types(sig),
@@ -394,6 +400,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    asked: OnceCell::new(),
                     runs: Vec::new(),
                     // It may be of a function that knows nothing of what it is given.
                     open: vec![true; params.len()],
@@ -428,6 +435,7 @@ impl Walk<'_> {
             clauses: RefCell::default(),
             only_given: RefCell::default(),
             spelled_out: OnceCell::new(),
+            asked: OnceCell::new(),
             runs: Vec::new(),
             open: Vec::new(),
             written: written_types(sig),
@@ -475,6 +483,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    asked: OnceCell::new(),
                     runs: Vec::new(),
                     open: Vec::new(),
                     written: written_types(sig),
@@ -507,6 +516,7 @@ impl Walk<'_> {
                     clauses: RefCell::default(),
                     only_given: RefCell::default(),
                     spelled_out: OnceCell::new(),
+                    asked: OnceCell::new(),
                     runs: Vec::new(),
                     open: Vec::new(),
                     written: params.clone(),

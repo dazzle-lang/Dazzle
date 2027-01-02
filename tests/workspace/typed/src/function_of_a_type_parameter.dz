@@ -1,0 +1,35 @@
+// A function that is given one of its type parameter's gives back what that one does, said by `in o@*`
+// (spec §6.7, T-1660).
+
+view struct Shown {
+    pub scores: &[]i32
+}
+
+fn best_of(s: &Shown) -> &i32 in s@* {
+    return &s.scores[0]
+}
+
+fn asked<view T>(f: fn(o: &T) -> &i32 in o@*, o: &T) -> &i32 in o@* {
+    return f(o)
+}
+
+fn asked_whole<view T>(f: fn(o: &T) -> &[]i32 in o, o: &T) -> &[]i32 in o {
+    return f(o)
+}
+
+fn itself<view T>(f: fn(o: &T) -> &T in o@*, o: &T) -> &T in o@* {
+    return f(o)
+}
+
+view struct Asker<view T> {
+    pub of: T
+    pub f:  fn(o: &T) -> &i32 in o@*
+
+    pub fn go(&self) -> &i32 in self@* {
+        return f(&of)
+    }
+}
+
+fn best_asked(scores: &[]i32) -> &i32 in scores {
+    return asked(best_of, &Shown{ scores: scores })
+}

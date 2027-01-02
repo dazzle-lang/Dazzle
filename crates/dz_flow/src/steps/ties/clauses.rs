@@ -167,13 +167,23 @@ pub(crate) struct Want<'w> {
     pub is_given: bool,
     /// Whether the body may have one that something it was given made (`Walk::has_no_other`).
     pub is_made: bool,
+    /// Whether the body is given a function that gives a view of what it is lent (`Walk::is_asked`).
+    pub is_asked: bool,
     /// Which one of the instruction this is asked at, where it is somewhere in what is named.
     pub key: (Site, u32),
 }
 
 impl<'w> Want<'w> {
     pub fn new(ty: &'w Ty, key: (Site, u32)) -> Self {
-        Want { ty, written: None, whole: None, is_given: false, is_made: false, key }
+        Want {
+            ty,
+            written: None,
+            whole: None,
+            is_given: false,
+            is_made: false,
+            is_asked: false,
+            key,
+        }
     }
 }
 
@@ -1265,7 +1275,7 @@ impl Walk<'_> {
                 let from = above.len().saturating_sub(depth);
                 lent.retain(|v| !above[from..].contains(&v.at));
             }
-            let is_closed = self.is_closed(written);
+            let is_closed = !wanted.is_asked && self.is_closed(written);
             for v in held.iter() {
                 if v.lender {
                     done.find(*v, out);
