@@ -760,7 +760,7 @@ fn usable_slots(slots: usize) -> usize {
 /// bits still tells its entries apart.
 #[inline]
 fn tag_of(h: u64) -> u8 {
-    return (h * 0x9E3779B97F4A7C15 >> 57) as u8
+    return (h.wrapping_mul(0x9E3779B97F4A7C15) >> 57) as u8
 }
 
 /// The eight control bytes from `at`, as one word with byte `k` in bits `8k` to `8k + 7`
@@ -805,7 +805,7 @@ fn swap_bytes(x: u64) -> u64 {
 #[inline]
 fn match_tag(group: u64, tag: u8) -> u64 {
     let x = group ^^ CTRL_LOW_BITS * tag as u64
-    return x - CTRL_LOW_BITS & ~x & CTRL_HIGH_BITS
+    return x.wrapping_sub(CTRL_LOW_BITS) & ~x & CTRL_HIGH_BITS
 }
 
 /// The empty bytes of `group`, each as its top bit: an empty byte has its top two bits
@@ -820,8 +820,8 @@ fn match_empty(group: u64) -> u64 {
 /// in the top byte.
 #[inline]
 fn first_byte(bits: u64) -> usize {
-    let lowest = bits & ~bits + 1
-    return ((lowest >> 7) * 0x0001020304050607 >> 56) as usize
+    let lowest = bits & (~bits).wrapping_add(1)
+    return ((lowest >> 7).wrapping_mul(0x0001020304050607) >> 56) as usize
 }
 
 /// Where a walk over a map's entries is, for its iterators. What a group's control bytes said is

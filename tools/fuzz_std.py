@@ -1517,7 +1517,7 @@ def text_case(r):
             c.op(f"print!(\"{{}} \", s.is_char_boundary({i}))",
                  str(i <= len(b) and (i == len(b) or b[i] & 0xc0 != 0x80)).lower())
         elif o == "bytes":
-            c.op("let mut sum: u32 = 0\nfor b in s.as_bytes() { sum = sum * 31 + b as u32 }\nprint!(\"{} \", sum)",
+            c.op("let mut sum: u32 = 0\nfor b in s.as_bytes() { sum = sum.wrapping_mul(31).wrapping_add(b as u32) }\nprint!(\"{} \", sum)",
                  str(poly(enc(s))))
         elif o == "chars":
             c.op("let mut last: usize = 0\nlet mut it = s.chars()\nwhile it.valid() {\n    last = it.offset()\n"
@@ -1849,7 +1849,8 @@ def ints_case(r):
         put = lambda code, want: c.op(f"let a = {A}\nlet b = {B}\nprint!(\"{{}} \", {code})", str(want))
         if o in ("add", "sub", "mul"):
             exact_ = {"add": a + b, "sub": a - b, "mul": a * b}[o]
-            put(f"a {dict(add='+', sub='-', mul='*')[o]} b", wrap(exact_, t))
+            if lo <= exact_ <= hi:  # one that does not fit stops a debug build (spec 5.1)
+                put(f"a {dict(add='+', sub='-', mul='*')[o]} b", exact_)
             put(f"a.wrapping_{o}(b)", wrap(exact_, t))
         elif o in ("checked", "saturating"):
             op = r.choice(["add", "sub", "mul"] if o == "checked" else ["add", "sub"])
@@ -1861,7 +1862,8 @@ def ints_case(r):
                 put(f"a.saturating_{op}(b)", min(max(n, lo), hi))
         elif o in ("div", "rem") and b:
             q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
-            put("a / b" if o == "div" else "a % b", wrap(q if o == "div" else a - q * b, t))
+            if o == "rem" or q <= hi:
+                put("a / b" if o == "div" else "a % b", q if o == "div" else a - q * b)
         elif o == "min":
             c.op(f"print!(\"{{}} {{}} \", {A}.min({B}), {A}.max({B}))", f"{min(a, b)} {max(a, b)}")
         elif o == "clamp":

@@ -1,28 +1,31 @@
 // Arithmetic and conversions that C leaves undefined, each defined by spec §5.1 and §10.6,
 // and run under UBSan by the sanitizer job: a C operator lowered as it is written would draw
 // a report here. Values come through functions, so the C compiler cannot fold them away.
+//
+// It is a release build, where a sum that does not fit wraps; `tests/run/overflow` has what a debug
+// build does, which is to stop there.
 
 const BIG: i32 = 2147483647
 
 const SMALL: i32 = -2147483648
 
-const WRAPPED: i32 = BIG + 1
+const WRAPPED: i32 = BIG.wrapping_add(1)
 
 const SHIFTED: i32 = 1 << 40
 
-const DIVIDED: i32 = SMALL / -1
+const DIVIDED: i32 = SMALL.wrapping_neg()
 
 const REM: i32 = SMALL % -1
 
-const UNDER: usize = 3 - 5
+const UNDER: usize = 3usize.wrapping_sub(5)
 
-const NEG: i32 = -SMALL
+const NEG: i32 = SMALL.wrapping_neg()
 
 const SAT: i32 = 1e20 as i32
 
 const NARROW: i8 = 300 as i8
 
-static DOUBLED: i32 = BIG * 2
+static DOUBLED: i32 = BIG.wrapping_mul(2)
 
 fn id_i32(x: i32) -> i32 {
     return x
@@ -117,10 +120,10 @@ fn wrapping() {
 // The same, folded at compile time.
 #[main_thread]
 fn constants() {
-    let x: i32 = 2147483647 + 1
+    let x: i32 = 2147483647.wrapping_add(1)
     let y: i32 = 1 << 33
-    let z: i64 = -9223372036854775808 / -1
-    let w: u8 = 255 + 1
+    let z: i64 = i64::MIN.wrapping_neg()
+    let w: u8 = 255u8.wrapping_add(1)
     let v: i32 = -2147483648 % -1
     let s: i32 = -1 >> 40
     println!("{} {} {} {} {} {}", x, y, z, w, v, s)

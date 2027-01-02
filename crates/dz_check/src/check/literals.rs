@@ -349,7 +349,8 @@ impl Body<'_, '_> {
 
 /// An integer literal that nothing typed is an `i32` (spec §2.5), and must fit one, as a
 /// literal given any other type must fit it: `let d = 3000000000` wrapped silently (T-0571).
-/// Asked once its body is finished, since a later use may still type the literal (T-0475).
+/// Asked once its body is finished, since a later use may still type the literal (T-0475). So is
+/// whether a sum of constants fits its type, `255 + 1` in a `u8` (T-1639).
 ///
 /// A shift by a constant past the width of what it shifts is a warning, asked here for the same
 /// reason. And a float literal its type holds only as infinity, `let x: f32 = 1e40` (T-0831).
@@ -372,6 +373,11 @@ pub(super) fn report_literals_past_type(cx: &mut Ctx, hir: &crate::build::BodyBu
             format!("outside the range of `{name}`"),
             format!("the largest value an `{name}` holds is {max} (spec §2.5)"),
         );
+    }
+    for (id, e) in &hir.constant_sums {
+        if let Ty::Int(i) = hir.type_of(*id).peeled_refs().defaulted() {
+            cx.refuse_overflow(e, i);
+        }
     }
     for (span, by, width, ty) in hir.shifts_past_width(&cx.table.foreign_ints) {
         let name = cx.name_of(&ty);

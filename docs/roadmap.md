@@ -83,6 +83,14 @@ A module says which Dazzle it is for, `dazzle = "0.6"`, and one that does not bu
 | Dates and a calendar | T-1626 |
 | Network, compression and regular expressions, as packages beside it | T-1567 |
 
+## Mistakes found while you develop
+
+| What | Tasks |
+|---|---|
+| A sum that does not fit its type stops a debug build, naming both numbers and the line, and one of constants is an error | T-1640, T-1639 |
+| A test with parameters, run with many values | T-1636 |
+| `dz query uses`: where a program touches files, the network, other programs, and each library it uses | T-1637 |
+
 ## Speed
 
 | What | Tasks |

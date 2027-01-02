@@ -25,10 +25,10 @@ struct Rng {
     }
 
     pub fn next(&mut self) -> u64 {
-        m_state += 0x9E3779B97F4A7C15
+        m_state = m_state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = m_state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -214,7 +214,7 @@ fn trace(came_from: &HashMap<Cell, Cell>, start: Cell, goal: Cell, width: i32) -
     path.reverse()
     let mut h: u64 = 1469598103934665603
     for c in path {
-        h = (h ^^ (c.y * width + c.x) as u64) * 1099511628211
+        h = (h ^^ (c.y * width + c.x) as u64).wrapping_mul(1099511628211)
     }
     return ((path.len() - 1) as i32, h)
 }
@@ -244,12 +244,12 @@ on start() {
         let goal = grid.random_open(&mut rng)
         let found = find_path(&grid, start, goal)
         total_expanded += found.expanded as i64
-        checksum = checksum * 31 + found.expanded as u64
+        checksum = checksum.wrapping_mul(31).wrapping_add(found.expanded as u64)
         if let path = found.path {
             let (length, h) = path
             reached += 1
             total_length += length as i64
-            checksum = (checksum ^^ h) * 31 + length as u64
+            checksum = (checksum ^^ h).wrapping_mul(31).wrapping_add(length as u64)
         }
     }
     println!("reached {} of {}, total length {}, expanded {}", reached, queries, total_length, total_expanded)

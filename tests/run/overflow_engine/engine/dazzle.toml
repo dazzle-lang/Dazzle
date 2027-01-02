@@ -1,0 +1,10 @@
+[module]
+name    = "engine"
+sources = ["src/**/*.dz"]
+dazzle  = "0.6"
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "static-lib"

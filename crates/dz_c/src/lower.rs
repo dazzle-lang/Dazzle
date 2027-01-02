@@ -44,7 +44,7 @@ mod exprs;
 mod into;
 mod literals;
 mod loops;
-mod operators;
+pub(crate) mod operators;
 mod or_clause;
 mod parallel;
 mod places;
@@ -1633,9 +1633,21 @@ fn literal_tree(body: &Body, e: ExprId) -> bool {
 /// are written as the value they make rather than as the cast. Division and remainder are
 /// left out: they can panic, and the runtime names where.
 /// `pointer_bits` is the target's, the width `usize` and `isize` wrap at (T-0660). With
-/// `consts`, the constants it names count as what they are.
-fn folded_int(body: &Body, e: ExprId, pointer_bits: u32, consts: Option<&Hir>) -> Option<i128> {
+/// `consts`, the constants it names count as what they are. A sum that does not fit is left to
+/// the program where `stops` says that it stops there: one of a generic's `T`, which the checker
+/// could not refuse (`DZ0942`).
+fn folded_int(
+    body: &Body,
+    e: ExprId,
+    pointer_bits: u32,
+    consts: Option<&Hir>,
+    stops: bool,
+) -> Option<i128> {
     let ex = body.expr(e);
+    let summed = |v: i128| match ex.ty {
+        Ty::Int(i) => Some(wrap_int(v, i, pointer_bits)).filter(|w| !stops || *w == v),
+        _ => None,
+    };
     let wrapped = |v: i128| match ex.ty {
         Ty::Int(i) => Some(wrap_int(v, i, pointer_bits)),
         _ => None,
@@ -1646,30 +1658,34 @@ fn folded_int(body: &Body, e: ExprId, pointer_bits: u32, consts: Option<&Hir>) -
             _ => None,
         },
         ExprKind::Unary { op: UnaryOp::Neg, operand } => {
-            wrapped(-folded_int(body, *operand, pointer_bits, consts)?)
+            summed(-folded_int(body, *operand, pointer_bits, consts, stops)?)
         }
         ExprKind::Unary { op: UnaryOp::BitNot, operand } => {
-            wrapped(!folded_int(body, *operand, pointer_bits, consts)?)
+            wrapped(!folded_int(body, *operand, pointer_bits, consts, stops)?)
         }
         // Another constant's, and a character's, only for an object C sets before the program
         // starts ([`initializer`]).
         ExprKind::Const(_) | ExprKind::AssocConst { .. } => {
             let (value, x) = storage::constant_value(consts?, body, e)?;
-            (value.ty(x) == &ex.ty).then(|| folded_int(value, x, pointer_bits, consts)).flatten()
+            (value.ty(x) == &ex.ty)
+                .then(|| folded_int(value, x, pointer_bits, consts, stops))
+                .flatten()
         }
         ExprKind::Cast { operand, .. } => match body.expr(*operand).ty {
             Ty::Char => match body.expr(*operand).kind {
                 ExprKind::Char(c) if consts.is_some() => wrapped(c as i128),
                 _ => None,
             },
-            Ty::Int(_) | Ty::IntLit => wrapped(folded_int(body, *operand, pointer_bits, consts)?),
+            Ty::Int(_) | Ty::IntLit => {
+                wrapped(folded_int(body, *operand, pointer_bits, consts, stops)?)
+            }
             _ => None,
         },
         ExprKind::Binary { op, lhs, rhs } => {
             let Ty::Int(i) = ex.ty else { return None };
             let (a, b) = (
-                folded_int(body, *lhs, pointer_bits, consts)?,
-                folded_int(body, *rhs, pointer_bits, consts)?,
+                folded_int(body, *lhs, pointer_bits, consts, stops)?,
+                folded_int(body, *rhs, pointer_bits, consts, stops)?,
             );
             // Wrapping in 128 bits keeps the low 64 exact, which is all `wrap_int` keeps.
             let count = (b & (fold_bits(i, pointer_bits) as i128 - 1)) as u32;
@@ -1686,7 +1702,10 @@ fn folded_int(body: &Body, e: ExprId, pointer_bits: u32, consts: Option<&Hir>) -
                 BinaryOp::Shr => wrap_int(a, i, pointer_bits) >> count,
                 _ => return None,
             };
-            Some(wrap_int(v, i, pointer_bits))
+            match op {
+                BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => summed(v),
+                _ => wrapped(v),
+            }
         }
         _ => None,
     }
@@ -1920,7 +1939,7 @@ fn initializer(g: &mut Gen<'_>, body: &Body, e: ExprId, depth: usize) -> Option<
             (value.ty(x) == &ex.ty).then(|| initializer(g, value, x, depth + 1)).flatten()
         }
         _ if literal_tree(body, e) => literal_text(g, body, e),
-        _ => folded_int(body, e, bits, Some(hir)).map(|v| int_literal(v, &ex.ty).text()),
+        _ => folded_int(body, e, bits, Some(hir), false).map(|v| int_literal(v, &ex.ty).text()),
     }
 }
 

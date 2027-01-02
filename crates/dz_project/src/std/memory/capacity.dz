@@ -1,7 +1,8 @@
-// How big a container may be. An index is computed as any number is, and arithmetic wraps
-// (spec §5.1), so a count read from a damaged file, or a negative one cast to `usize`, used to
-// become a small size: the container got a small block and wrote past it (T-0788). Every
-// count a program gives a container goes through here before an allocator is asked for it.
+// How big a container may be. An index is computed as any number is, and a release build's
+// arithmetic wraps (spec §5.1), so a count read from a damaged file, or a negative one cast to
+// `usize`, used to become a small size: the container got a small block and wrote past it
+// (T-0788). Every count a program gives a container goes through here before an allocator is
+// asked for it.
 //
 // Growing by pushing is not such a count: it doubles memory the program already has, which
 // wraps nothing in 64 bits, and checking it there took 10% more instructions of a program

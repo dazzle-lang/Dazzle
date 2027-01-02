@@ -60,6 +60,10 @@ pub struct BuildConfig {
     /// its elements own when its `kills` clause says it does (spec §6.7, T-0116). It walks
     /// every element on each call, so it is for test runs; it turns `track_memory` on.
     pub check_trusted: bool,
+    /// `check_overflow = true`: a release build stops at a sum that does not fit its type, as
+    /// every debug build does (spec §5.1, D-0063). The root manifest's holds for the whole
+    /// program, a dependency's for that module's code alone.
+    pub check_overflow: bool,
     /// `regions = false`: every value goes on the heap, and the compiler places no memory
     /// (spec §14.6). On by default; only the root manifest's counts.
     pub regions: bool,
@@ -118,6 +122,7 @@ impl Default for BuildConfig {
             type_info: TypeInfo::Used,
             track_memory: false,
             check_trusted: false,
+            check_overflow: false,
             regions: true,
             asyncify: true,
             files: Vec::new(),

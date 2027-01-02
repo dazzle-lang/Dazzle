@@ -1,6 +1,7 @@
 //! Constants whose value the compiler needs: an array's length, an enum's value, a `case`
-//! label, a divisor. One folder for all of them, which carries each number's type and wraps
-//! as the program does (spec §5.1), so a constant has one value wherever it is read (T-1200).
+//! label, a divisor. One folder for all of them, which carries each number's type, so a constant
+//! has one value wherever it is read (T-1200). A sum that does not fit its type has none (spec §5.1,
+//! T-1639), but in a module for Dazzle 0.6, whose constants wrap as they did.
 
 use super::*;
 
@@ -85,6 +86,8 @@ pub(crate) enum Stop {
     /// An operand of a type the operator does not take.
     Operand(Span, &'static str, Const),
     ZeroDivisor(Span),
+    /// A sum its type does not hold, with its operands. A unary `-` has the second alone.
+    Overflow(Span, &'static str, Option<i128>, i128, IntTy),
     /// A value that needs itself.
     Itself(Span),
     /// Already an error.
@@ -93,8 +96,10 @@ pub(crate) enum Stop {
 
 /// Why a declared constant has no value to fold.
 #[derive(Clone, Copy)]
-enum NoValue {
+pub(crate) enum NoValue {
     Unknown,
+    /// It overflows, which its declaration says.
+    Said,
     Itself,
 }
 
@@ -102,6 +107,7 @@ impl NoValue {
     fn at(self, span: Span) -> Stop {
         match self {
             NoValue::Unknown => Stop::Unknown(span),
+            NoValue::Said => Stop::Reported,
             NoValue::Itself => Stop::Itself(span),
         }
     }
@@ -111,9 +117,21 @@ impl From<Stop> for NoValue {
     fn from(stop: Stop) -> NoValue {
         match stop {
             Stop::Itself(_) => NoValue::Itself,
+            Stop::Overflow(..) | Stop::Reported => NoValue::Said,
             _ => NoValue::Unknown,
         }
     }
+}
+
+/// The methods of an integer that a constant may be made with: a sum that is meant to wrap.
+pub(crate) const WRAPPING: [&str; 4] =
+    ["wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_neg"];
+
+/// The receiver and the name of `x.wrapping_add`, of `x.wrapping_add(1)`, and of its like.
+pub(crate) fn wrapping_method(callee: &Expr) -> Option<(&Expr, &str)> {
+    let ExprKind::Field { base, name, .. } = &callee.kind else { return None };
+    let name = name.name.as_str();
+    WRAPPING.contains(&name).then_some((&**base, name))
 }
 
 /// What a value is kept by, so that each is worked out once and one that needs itself ends.
@@ -130,9 +148,8 @@ pub(crate) enum ConstKey {
 #[derive(Clone, Copy)]
 pub(crate) enum Folded {
     OnTheWay,
-    Done(Option<Const>),
-    /// It needs itself, or a value that does, so it has no value.
-    Itself,
+    Done(Const),
+    None(NoValue),
 }
 
 /// Values that need each other, in the order they do, and whether that has been said.
@@ -280,8 +297,9 @@ impl<'a> Ctx<'a> {
         self.diags.truncate(said);
         match first {
             Ok(Const::Int(_, None)) => self.fold(e, Some(Want::Int(default)), &site),
-            // `10000000000 / 4294967296` divides by zero as an `i32` only.
-            Err(Stop::ZeroDivisor(_)) => {
+            // `10000000000 / 4294967296` divides by zero as an `i32` only, and `2147483647 + 1`
+            // is past one only.
+            Err(Stop::ZeroDivisor(_) | Stop::Overflow(..)) => {
                 let typed = self.fold(e, Some(Want::Int(default)), &site);
                 if typed.is_ok() {
                     return typed;
@@ -337,6 +355,7 @@ impl<'a> Ctx<'a> {
                 "this divisor is always zero",
                 "an integer division by zero has no value (spec §5.1); divide by something else",
             ),
+            Stop::Overflow(at, op, a, b, i) => self.report_overflow(self.file, at, (op, a, b, i)),
             Stop::Itself(at) => self.error_help(
                 codes::VALUE_NEEDS_ITSELF,
                 at,
@@ -356,8 +375,8 @@ impl<'a> Ctx<'a> {
     /// The value of a declared constant or variant, worked out the first time it is asked for.
     fn named_const(&mut self, key: ConstKey) -> Result<Const, NoValue> {
         match self.folded.get(&key) {
-            Some(Folded::Done(v)) => return v.ok_or(NoValue::Unknown),
-            Some(Folded::Itself) => return Err(NoValue::Itself),
+            Some(Folded::Done(v)) => return Ok(*v),
+            Some(Folded::None(why)) => return Err(*why),
             Some(Folded::OnTheWay) => {
                 if let Some(at) = self.folding.iter().position(|k| *k == key) {
                     let values = self.folding[at..].to_vec();
@@ -381,8 +400,8 @@ impl<'a> Ctx<'a> {
         self.param_scopes = scopes;
         self.self_tys = selves;
         let kept = match value {
-            Err(NoValue::Itself) => Folded::Itself,
-            value => Folded::Done(value.ok()),
+            Ok(v) => Folded::Done(v),
+            Err(why) => Folded::None(why),
         };
         self.folded.insert(key, kept);
         value
@@ -470,6 +489,67 @@ impl<'a> Ctx<'a> {
             .collect()
     }
 
+    /// Says that the constant sum `e`, which its body gives the type `i`, does not fit it. One with
+    /// such a sum in it is not said: that sum is.
+    pub(crate) fn refuse_overflow(&mut self, e: &Expr, i: IntTy) {
+        let site = Site { module: self.module, file: self.file, strict: false };
+        if let Err(Stop::Overflow(at, op, a, b, i)) = self.fold(e, Some(Want::Int(i)), &site) {
+            if at == e.span {
+                self.report_overflow(self.file, at, (op, a, b, i));
+            }
+        }
+    }
+
+    /// Once for each place: a body may be checked more than once, and a type is read again.
+    fn report_overflow(
+        &mut self,
+        file: FileId,
+        at: Span,
+        (op, a, b, i): (&'static str, Option<i128>, i128, IntTy),
+    ) {
+        let said = |d: &Diagnostic| {
+            d.code == Some(codes::CONSTANT_OVERFLOWS) && d.primary_span() == Some((file, at))
+        };
+        if self.diags.iter().any(said) {
+            return;
+        }
+        let (lo, hi) = i.range(self.ws.target.pointer_bits());
+        let name = i.name();
+        let (what, wraps) = match (a, op) {
+            (None, _) => (format!("`-` of {b}"), "wrapping_neg()"),
+            (Some(a), "+") => (format!("{a} + {b}"), "wrapping_add(…)"),
+            (Some(a), "-") => (format!("{a} - {b}"), "wrapping_sub(…)"),
+            (Some(a), "*") => (format!("{a} * {b}"), "wrapping_mul(…)"),
+            (Some(a), _) => (format!("{a} {op} {b}"), "wrapping_neg()"),
+        };
+        let d = Diagnostic::error(
+            codes::CONSTANT_OVERFLOWS,
+            format!("{what} does not fit in `{name}`"),
+        )
+        .at(file, at, format!("`{name}` holds {lo} to {hi}"))
+        .with_help(format!(
+            "give the numbers a wider type, or write `.{wraps}` where a wrap is meant (spec §5.1)"
+        ));
+        self.diags.push(d);
+    }
+
+    /// `v`, what `op` makes of `a` and `b`, in the type they have. One that does not fit it has no
+    /// value.
+    fn sum(
+        &self,
+        v: Option<i128>,
+        (op, a, b): (&'static str, Option<i128>, i128),
+        i: Option<IntTy>,
+        at: Span,
+    ) -> Result<Const, Stop> {
+        let of = i.unwrap_or(IntTy::I32);
+        let (lo, hi) = of.range(self.ws.target.pointer_bits());
+        match v {
+            Some(v) if lo <= v && v <= hi => Ok(Const::Int(v, i)),
+            _ => Err(Stop::Overflow(at, op, a, b, of)),
+        }
+    }
+
     fn wrap(&self, v: i128, i: IntTy) -> i128 {
         let (lo, hi) = i.range(self.ws.target.pointer_bits());
         lo + (v.wrapping_sub(lo)).rem_euclid(hi - lo + 1)
@@ -548,7 +628,9 @@ impl<'a> Ctx<'a> {
                 }
                 let v = self.fold(operand, want, site)?;
                 match (op, self.settled(v, operand.span, site)?) {
-                    (UnaryOp::Neg, Const::Int(v, i)) => Ok(self.int(-v, i)),
+                    (UnaryOp::Neg, Const::Int(v, i)) => {
+                        self.sum(Some(-v), ("-", None, v), i, e.span)
+                    }
                     (UnaryOp::BitNot, Const::Int(v, i)) => Ok(self.int(!v, i)),
                     (UnaryOp::Neg, Const::Float(v, f)) => Ok(Const::Float(-v, f)),
                     (UnaryOp::Not, Const::Bool(b)) => Ok(Const::Bool(!b)),
@@ -593,6 +675,7 @@ impl<'a> Ctx<'a> {
             ExprKind::If(i) => self.fold_if(i, e, want, site),
             ExprKind::Block(b) => self.fold_block(b, e.span, want, site),
             ExprKind::Path(p) => self.fold_path(p, e.span, want, site),
+            ExprKind::Call { callee, args } => self.fold_wrapping(callee, args, e, want, site),
             // A constant array's length, which its type says.
             ExprKind::Field { base, name, .. } if name.name == "len" => {
                 let ExprKind::Path(p) = &base.kind else { return unknown };
@@ -602,6 +685,36 @@ impl<'a> Ctx<'a> {
             }
             _ => unknown,
         }
+    }
+
+    /// `SEED.wrapping_mul(31)`, the sum of a constant that is meant to wrap.
+    fn fold_wrapping(
+        &mut self,
+        callee: &Expr,
+        args: &[Expr],
+        e: &Expr,
+        want: Option<Want>,
+        site: &Site,
+    ) -> Result<Const, Stop> {
+        let unknown = Err(Stop::Unknown(e.span));
+        let Some((base, name)) = wrapping_method(callee) else { return unknown };
+        let a = self.fold(base, want, site)?;
+        let Const::Int(x, i) = self.settled(a, base.span, site)? else { return unknown };
+        let (v, i) = match args {
+            [] if name == "wrapping_neg" => (-x, i),
+            [by] if name != "wrapping_neg" => {
+                let b = self.fold(by, a.typed().or(want), site)?;
+                let Const::Int(y, j) = self.settled(b, by.span, site)? else { return unknown };
+                let v = match name {
+                    "wrapping_add" => x + y,
+                    "wrapping_sub" => x - y,
+                    _ => x.wrapping_mul(y),
+                };
+                (v, i.or(j))
+            }
+            _ => return unknown,
+        };
+        Ok(self.int(v, i))
     }
 
     /// `v` of the type `i`, wrapped to it: an `i32`'s where nothing typed it.
@@ -675,13 +788,13 @@ impl<'a> Ctx<'a> {
                 let of = i.unwrap_or(IntTy::I32);
                 let (lo, hi) = of.range(self.ws.target.pointer_bits());
                 let width = 128 - (hi - lo).leading_zeros();
-                // An `i128` holds no product of two `u64`s, whose low bits are what is kept.
+                let sum = |v| self.sum(v, (op.as_str(), Some(x), y), i, e.span);
                 let v = match op {
-                    Add => x + y,
-                    Sub => x - y,
-                    Mul => x.wrapping_mul(y),
+                    Add => return sum(Some(x + y)),
+                    Sub => return sum(Some(x - y)),
+                    Mul => return sum(x.checked_mul(y)),
                     Div | Rem if y == 0 => return Err(Stop::ZeroDivisor(rhs.span)),
-                    Div => x / y,
+                    Div => return sum(Some(x / y)),
                     Rem => x % y,
                     BitAnd => x & y,
                     BitOr => x | y,
@@ -954,6 +1067,11 @@ impl<'a> Ctx<'a> {
             ExprKind::Unary { op: UnaryOp::Not, .. } => Ty::Bool,
             // `5 as i64` says its type itself, read where it is written (T-0840).
             ExprKind::Cast { ty, .. } => self.lower_type_in(ty, module, file),
+            // And `BASE.wrapping_add(1)` is what `BASE` is.
+            ExprKind::Call { callee, .. } => match wrapping_method(callee) {
+                Some((base, _)) => self.const_value_type(base, module, file, depth + 1),
+                None => Ty::Error,
+            },
             ExprKind::Binary { op, lhs, rhs } => match op {
                 BinaryOp::Eq
                 | BinaryOp::Ne

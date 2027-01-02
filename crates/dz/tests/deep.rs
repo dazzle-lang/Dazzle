@@ -80,9 +80,12 @@ fn long_sums_build() {
     let sum = |ty: &str, n: usize| {
         format!("fn s(x: {ty}) -> {ty} {{\n    return {}\n}}\n", vec!["x"; n].join(" + "))
     };
-    for (ty, given, answer) in
-        [("i32", "1", "1000"), ("u8", "3", "184"), ("i64", "-2", "-2000"), ("f64", "0.5", "500")]
-    {
+    for (ty, given, answer) in [
+        ("i32", "1", "1000"),
+        ("u16", "65", "65000"),
+        ("i64", "-2", "-2000"),
+        ("f64", "0.5", "500"),
+    ] {
         let main =
             sum(ty, 1000) + &format!("on start() {{\n    println!(\"{{}}\", s({given}))\n}}\n");
         assert_eq!(prints(&format!("sum_{ty}"), &main).trim(), answer);

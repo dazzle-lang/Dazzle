@@ -3370,3 +3370,28 @@ on start() {
     Process::exit(3)
 }
 ```
+
+## DZ0942
+
+What is known while the program is built has to fit its type (spec §5.1). A sum that does not stops
+a debug build when it runs, and wraps in a release one; here the answer is known already, and a wrap
+is almost never what was meant. A wider type holds it. Where a wrap is meant, as in a hash,
+`wrapping_add`, `wrapping_sub`, `wrapping_mul` and `wrapping_neg` say so.
+
+```dz
+const FULL: u8 = 200
+
+on start() {
+    let healed = FULL + 100
+    println!("{}", healed)
+}
+```
+
+```dz
+const FULL: u8 = 200
+
+on start() {
+    let healed = FULL as i32 + 100
+    println!("{}", healed)
+}
+```

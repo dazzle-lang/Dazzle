@@ -78,7 +78,8 @@ fn tamper(dir: &Path) {
     let mut found = false;
     for part in ["pieces", "pieces.lowered"] {
         let Ok(text) = std::fs::read_to_string(store.join(part)) else { continue };
-        let changed = text.replacen("((uint32_t)2)", "((uint32_t)3)", 1);
+        let Some(at) = text.find("dz_prod_i32(") else { continue };
+        let changed = text[..at].to_owned() + &text[at..].replacen(", 2, ", ", 3, ", 1);
         if changed != text {
             std::fs::write(store.join(part), changed).unwrap();
             found = true;

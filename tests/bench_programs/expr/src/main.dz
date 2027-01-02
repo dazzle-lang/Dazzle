@@ -25,10 +25,10 @@ struct Rng {
     }
 
     pub fn next(&mut self) -> u64 {
-        m_state += 0x9E3779B97F4A7C15
+        m_state = m_state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = m_state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -444,14 +444,14 @@ on start() {
 
         let (name, tree) = parser.statement() or { e ->
             failures[e.code as usize] += 1
-            checksum = checksum * 31 + e.code as u64
+            checksum = checksum.wrapping_mul(31).wrapping_add(e.code as u64)
             continue
         }
         // A statement that fails still defines its name, as one, so one failure does not
         // make every statement that mentions it fail too.
         let value = eval(&tree, &program, &names) or { e ->
             failures[e.code as usize] += 1
-            checksum = checksum * 31 + e.code as u64
+            checksum = checksum.wrapping_mul(31).wrapping_add(e.code as u64)
             1
         }
         // A name defined again keeps its key; only a new one builds a `String`.
@@ -460,7 +460,7 @@ on start() {
         } else {
             names.insert(String(name), value)
         }
-        checksum = checksum * 31 + value as u64
+        checksum = checksum.wrapping_mul(31).wrapping_add(value as u64)
     }
     println!("{} bytes, {} tokens, {} names, {} unknown-name, {} divide-by-zero, {} syntax", program.byte_len(), all.len, names.len(), failures[2], failures[3], failures[1])
     println!("checksum {}", checksum)

@@ -4,6 +4,7 @@
 Random expressions of every number type, `bool` and `char`, worked out here by the rules of §5.1 and §10.6, and by a
 program in every place one may be: a `const`, a `static`, an array's length, an enum's value, a `case`, a field's and a
 parameter's default, a local, and with each number read from a local nobody knows the value of. All must agree.
+A sum its type does not hold is refused, `DZ0942`, and stops a debug build (§5.1), so one is written to wrap.
 
     python3 tools/fuzz_constants.py DZ [--seed 1] [--count 20] [--each 60] [--jobs 6] [--work DIR]
 
@@ -82,6 +83,21 @@ def arith(op, t, a, b):
     return f32(r) if t == "f32" else r
 
 
+def fits(op, t, a, b):
+    if t not in INTS or op not in "+-*/":
+        return True
+    lo, hi = limits(t)
+    n = a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+    return lo <= n <= hi
+
+
+def written(op, t, a, b, x, y, r):
+    """`x op y`, whose values are `a` and `b`, or the method that wraps where that does not fit and now and then."""
+    if op in "+-*" and t in INTS and (not fits(op, t, a, b) or r.random() < 0.1):
+        return f"({x}).wrapping_{ {'+': 'add', '-': 'sub', '*': 'mul'}[op] }({y})"
+    return f"({x}).wrapping_neg()" if not fits(op, t, a, b) else f"({x} {op} {y})"
+
+
 class Gen:
     def __init__(self, r):
         self.r, self.known, self.locals, self.n = r, [], [], 0
@@ -157,13 +173,18 @@ class Gen:
             # `-31usize` is a number that does not fit, `DZ0502`, and not a negation that wraps.
             if t in INTS and (r.random() < 0.5 or c[0].isdigit() and not INTS[t][1]):
                 return f"(~{c})", f"(~{w})", wrap(t, ~v)
-            return f"(-{c})", f"(-{w})", wrap(t, -v) if t in INTS else -v
+            if t in INTS and not fits("-", t, 0, v):
+                return f"({c}).wrapping_neg()", f"({w}).wrapping_neg()", wrap(t, -v)
+            return f"(-{c})", f"(-{w})", -v
         op = r.choice(["+", "-", "*", "/", "%"] + (["&", "|", "^^", "<<", ">>"] if t in INTS else []))
         a = self.expr(t, depth - 1)
         b = self.expr(t, depth - 1)
         while op in "/%" and t in INTS and b[2] == 0:  # a constant zero is refused, `DZ0580`
             b = self.literal(t)
-        return f"({a[0]} {op} {b[0]})", f"({a[1]} {op} {b[1]})", arith(op, t, a[2], b[2])
+        seen = r.getstate()
+        c = written(op, t, a[2], b[2], a[0], b[0], r)
+        r.setstate(seen)  # the same way in both
+        return c, written(op, t, a[2], b[2], a[1], b[1], r), arith(op, t, a[2], b[2])
 
 
 def shown(t, v):
@@ -221,10 +242,13 @@ def program(seed, each):
                 b = g.literal(t)
             lets = "".join(f"    let {n}: {u} = same_{u}({s})\n" for n, u, s in g.locals)
             fns.append(f"struct B{i} {{ pub a: u8 = 1  pub v: {t} }}")
-            fns.append(f"fn through{i}(x: &mut {t}, y: {t}) {{ x {op}= y }}")
+            # A sum that does not fit is written to wrap, where the one that does is `a op= b`.
+            by = b[1]
+            to = (lambda x, y: f"{x} {op}= {y}") if fits(op, t, v, b[2]) else (lambda x, y: f"{x} = " + written(op, t, v, b[2], x, y, r))
+            fns.append(f"fn through{i}(x: &mut {t}, y: {t}) {{ {to('x', 'y')} }}")
             fns.append(f"fn changed{i}(n: usize) -> {t} {{\n{lets}    let mut a = run{i}()\n    let mut s = B{i}{{ v: a }}\n"
                        f"    let mut xs: [3]{t} = [a, a, a]\n    let mut p = (true, a)\n    let mut q = a\n    let i = n % 3\n"
-                       f"    a {op}= {b[1]}\n    s.v {op}= {b[1]}\n    xs[i] {op}= {b[1]}\n    p.1 {op}= {b[1]}\n    through{i}(&mut q, {b[1]})\n"
+                       f"    {to('a', by)}\n    {to('s.v', by)}\n    {to('xs[i]', by)}\n    {to('p.1', by)}\n    through{i}(&mut q, {by})\n"
                        f"    return if n == 0 {{ a }} else if n == 1 {{ s.v }} else if n == 2 {{ xs[2] }} else if n == 3 {{ p.1 }} else {{ q }}\n}}")
             for n in range(5):
                 calls.append("    " + said(t, f"changed{i}({n})"))

@@ -111,6 +111,12 @@ impl<'a> Loader<'a> {
                 other => self.type_error(file, other, "build.check_trusted", "true or false"),
             }
         }
+        if let Some(v) = table.get("check_overflow") {
+            match v {
+                Value::Bool(b, _) => cfg.check_overflow = *b,
+                other => self.type_error(file, other, "build.check_overflow", "true or false"),
+            }
+        }
         if let Some(v) = table.get("regions") {
             match v {
                 Value::Bool(b, _) => cfg.regions = *b,

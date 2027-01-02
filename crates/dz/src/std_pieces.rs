@@ -140,8 +140,8 @@ impl StdPieces {
         key.push_str(&format!("flags {}\n", c.std_flags.join(" ")));
         key.push_str(&format!("target {:?}\n", c.ws.target));
         key.push_str(&format!(
-            "build {:?} {:?} check_trusted {} regions {regions}\n",
-            build.optimize, build.type_info, build.check_trusted
+            "build {:?} {:?} check_trusted {} check_overflow {} regions {regions}\n",
+            build.optimize, build.type_info, build.check_trusted, build.check_overflow
         ));
         key.push_str(&format!("answers {:016x}\n", fnv1a(answers.join("\n").as_bytes())));
         key.push_str(&format!("atomic {:016x}\n", fnv1a(&atomic)));

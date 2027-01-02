@@ -712,6 +712,10 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 ExprKind::Cast { expr, .. } => names_a_local(cx, expr),
                 ExprKind::Field { base, .. } => names_a_local(cx, base),
+                // `N.wrapping_add(1)`, whose callee is a field of `N`.
+                ExprKind::Call { callee, args } => {
+                    names_a_local(cx, callee) || args.iter().any(|a| names_a_local(cx, a))
+                }
                 ExprKind::If(i) => {
                     names_a_local(cx, &i.cond)
                         || in_block(&i.then)

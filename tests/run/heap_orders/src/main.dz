@@ -4,10 +4,10 @@ struct Rng {
     pub state: u64
 
     pub fn next(&mut self) -> u64 {
-        state = state + 0x9E3779B97F4A7C15
+        state = state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -19,7 +19,7 @@ struct Rng {
 fn mix(h: u64, text: &str) -> u64 {
     let mut out = h
     for b in text as &[]u8 {
-        out = (out ^^ b as u64) * 1099511628211
+        out = (out ^^ b as u64).wrapping_mul(1099511628211)
     }
     return out
 }

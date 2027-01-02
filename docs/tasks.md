@@ -562,7 +562,7 @@ milestones' open tasks come after.
 - **[T-1617](tasks/T-1617-what-left-on-heap-field-replaced.md)** "What is left on the heap: a field replaced in a loop, and values taken out of a container and moved on" · feature, ownership
 - **[T-1643](tasks/T-1643-each-part-that-parallel-for-into.md)** Each part that parallel for into gathers in a region of its own, handed over whole · feature, memory
 
-## none — not scheduled (33 open)
+## none — not scheduled (32 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
@@ -592,8 +592,7 @@ milestones' open tasks come after.
 - **[T-1635](tasks/T-1635-chain-over-view-i-whose-function.md)** A chain over a `view I` whose function captured a slice is refused: the slice is taken for put in the iterator · bug, flow
 - **[T-1636](tasks/T-1636-test-with-parameters-run-with-many.md)** A test with parameters is run with many values · feature, testing
 - **[T-1637](tasks/T-1637-dz-query-uses-what-project-touches.md)** dz query uses: what a project touches, and where · feature, cli
-- **[T-1639](tasks/T-1639-constant-that-overflows-taken-wraps-with.md)** A constant that overflows is taken, and wraps with no word · bug, checker
-- **[T-1640](tasks/T-1640-overflow-stops-program-in-every-build.md)** Overflow stops the program, in every build · design, language
 - **[T-1641](tasks/T-1641-parallel-for-into-list-references.md)** parallel for into a list of references · feature, concurrency
 - **[T-1642](tasks/T-1642-consuming-parallel-for-with-into.md)** A consuming parallel for with into · feature, concurrency
 - **[T-1645](tasks/T-1645-on-tick-has-write-lends-state.md)** on tick has to write lends state to hand its state to another thread, and need not write kills · feature, language
+- **[T-1653](tasks/T-1653-two-threads-that-panic-at-once.md)** Two threads that panic at once write over each other's lines · bug, threads

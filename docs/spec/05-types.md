@@ -32,29 +32,49 @@ on start() {
 }
 ```
 
-**Integer overflow wraps, in every build, and never panics.** `+`, `-` and `*` on an `i32`
-that go past its range come back round, for signed types as well as unsigned ones. Java and
-C# do the same; C leaves signed overflow undefined. A program that wants something else says
-so with the methods of `Integer` (§14.4): `a.checked_add(b)` gives a `T?`, and
-`a.saturating_sub(b)` stops at the limit. (D-0063)
+**A sum that does not fit its type stops the program in a debug build, and wraps in a release
+one.** `+`, `-`, `*` and a unary `-` on an integer, and `MIN / -1`, are held to the type's range by
+every build that is not `--release` or `--shipping`, whatever makes it: the program panics, as at an
+index out of bounds, saying both numbers and the line. A release build comes back round, for signed
+types as well as unsigned ones, since a test on every sum costs a loop of them too much. No sum is
+undefined in either, as signed overflow is in C, and since an index is checked in both (§5.3) a sum
+that went wrong never reaches outside a list. (D-0063)
 
 ```dz
-on start() {
-    let big: i32 = 2147483647
-    println!("{}", big + 1)                      // -2147483648
-    println!("{}", big.checked_add(1) == none)   // true
-    let small: u8 = 3
-    println!("{}", small.saturating_sub(5))      // 0
+struct Player {
+    pub hp: u8 = 20
+
+    pub fn take_damage(&mut self, amount: u8) {
+        hp -= amount        // debug: panic: 20 - 25 does not fit in `u8`. Release: 251
+    }
+
+    pub fn take_damage_to_zero(&mut self, amount: u8) {
+        hp = hp.saturating_sub(amount)    // 0, in both
+    }
 }
 ```
 
-The rest of integer arithmetic is defined too, so no operator has undefined behaviour. Where
-an answer exists, it wraps. Where none does, it panics, as an index out of bounds does:
+The methods of `Integer` (§14.4) say what should happen instead, the same in every build:
+`a.checked_add(b)` gives a `T?`, `a.saturating_sub(b)` stops at the limit, and `a.wrapping_mul(b)`
+comes round, as a hash or a random generator means to.
+
+**`[build] check_overflow = true`** (§3.1) makes a release build stop too. Said by the program's own
+manifest it holds for the whole program, its dependencies and `std` in it. Said by a dependency's, it
+holds for the code written in that module: in its functions, in its generic ones for whatever type
+they are made, and in its closures and defaults; what a macro of its makes is the code of the module
+that invokes it. `false` is what a manifest without the line says, and turns nothing off: not in a
+debug build, nor what the program asks for.
+
+**A sum of constants that does not fit is an error** (`DZ0942`), in every build: `255 + 1` in a `u8`,
+and `FULL + 1` after `const FULL: u8 = 255`. One that is meant says so, `FULL.wrapping_add(1)`, which
+is a constant as the sum is.
+
+The rest of integer arithmetic is defined too, so no operator has undefined behaviour:
 
 | Operation | Result |
 |---|---|
 | `a / 0`, `a % 0` | panics, naming the line; a divisor that is a constant zero is an error (`DZ0580`) |
-| `MIN / -1` | `MIN`: the overflow wraps, as above |
+| `MIN / -1` | does not fit, as `-MIN` does not: a debug build panics, and a release one gives `MIN` |
 | `MIN % -1` | `0` |
 | `a << n`, `a >> n` | `n` is taken modulo the width, so `1 << 40` on an `i32` is `1 << 8`; a negative `n` is a large one. A constant that is not one of the width's places is a warning (`DZ0930`) |
 | a negative value shifted left | wraps, as a multiplication by a power of two would |
@@ -382,8 +402,8 @@ const &[]f32    a slice of elements in static storage, such as reflection's tabl
 **A length is worked out while compiling**, from literals, `const`s, an enum's variants with
 `as`, a constant array's `.len`, operators, `as` and `if`: `[COLS * ROWS]Tile`, `[Kind::Count as
 usize]i32`, `[if SMALL { 8 } else { 64 }]u8`. It has the value the same expression has when the
-program runs: each part has its type and wraps as §5.1 says, so after `const N: u16 = 300u16 *
-300u16` an `[N]u8` has 24464 elements. Numbers that nothing gives a type are `isize`. A length
+program runs: each part has its type, and a sum that does not fit it is an error (§5.1). Numbers
+that nothing gives a type are `isize`. A length
 that is not known while compiling, is no integer, is negative or is more than `isize::MAX` is
 `DZ0501`. A local is not known while compiling, and hides a constant of its name here as anywhere
 (T-1218). `sizeof(T)` and `T::size` are not constants here: they are the C compiler's to say, as

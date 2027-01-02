@@ -562,6 +562,27 @@ void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where
     dz_abort();
 }
 
+void dz_panic_overflow(uint32_t what, uint64_t a, uint64_t b, const dz_SourceLocation* where) {
+    static const char* const types[] = {"i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize"};
+    const char op = (char)(what & 0xff);
+    const bool is_signed = what >> 8 < 5;
+    char x[24], y[24];
+    snprintf(x, sizeof x, is_signed ? "%lld" : "%llu", (unsigned long long)a);
+    snprintf(y, sizeof y, is_signed ? "%lld" : "%llu", (unsigned long long)b);
+    fflush(stdout);
+    if (op == 'n') {
+        dz_say("panic: `-` of %s does not fit in `%s`\n", x, types[what >> 8]);
+    } else {
+        dz_say("panic: %s %c %s does not fit in `%s`\n", x, op, y, types[what >> 8]);
+    }
+    dz_write_location(*where);
+    // Nothing of the language wraps a quotient but the negation that `/ -1` is.
+    const char* wraps = op == '+' ? "add" : op == '-' ? "sub" : op == '*' ? "mul" : "neg";
+    dz_say("  `wrapping_%s` is for a wrap that is meant\n", wraps);
+    fflush(stderr);
+    dz_abort();
+}
+
 // A slice too long for the C parameter that counts it (spec §15.1, T-1188).
 void dz_panic_span(size_t length, uint64_t max, const dz_SourceLocation* where) {
     fflush(stdout);

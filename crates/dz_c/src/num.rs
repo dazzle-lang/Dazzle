@@ -10,6 +10,7 @@ use std::fmt::Write;
 use dz_hir::ty::{FloatTy, IntTy, Ty};
 
 use crate::ir::Expr;
+use crate::lower::operators::wrapped;
 use crate::types::{int_name, unsigned_of};
 use crate::Gen;
 
@@ -131,6 +132,16 @@ impl Gen<'_> {
                 Some(Expr::call(f, operands))
             }
             Ty::Int(i) => {
+                let wraps = match name {
+                    "wrapping_add" => Some("+"),
+                    "wrapping_sub" => Some("-"),
+                    "wrapping_mul" => Some("*"),
+                    _ => None,
+                };
+                if let (Some(sym), [_, _]) = (wraps, &operands[..]) {
+                    let b = operands.pop()?;
+                    return Some(wrapped(sym, *i, operands.pop()?, b));
+                }
                 let c = int_name(*i);
                 let u = unsigned_of(*i);
                 let t = i.name();
@@ -160,9 +171,7 @@ impl Gen<'_> {
                         format!("{c} x, uint32_t e"),
                         format!("{w} r = 1, b = ({w})({u})x;\n    while (e) {{ if (e & 1u) {{ r = ({w})(r * b); }} b = ({w})(b * b); e >>= 1; }}\n    return ({c})({u})r;"),
                     ),
-                    "wrapping_add" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})({u})(({w})x + ({w})a);")),
-                    "wrapping_sub" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})({u})(({w})x - ({w})a);")),
-                    "wrapping_mul" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})({u})(({w})x * ({w})a);")),
+                    "wrapping_neg" => (c.into(), format!("{c} x"), format!("return ({c})({u})(({w})0 - ({w})x);")),
                     "checked_add" | "checked_sub" | "checked_mul" | "saturating_add" | "saturating_sub" => {
                         let op = &name[name.find('_').unwrap() + 1..];
                         let check = overflow_check(op, c, u, signed, &min, &max);

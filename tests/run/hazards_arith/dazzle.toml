@@ -6,4 +6,5 @@ sources = ["src/**/*.dz"]
 std = { open = true }
 
 [build]
-output = "executable"
+output   = "executable"
+optimize = "release"

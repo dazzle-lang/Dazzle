@@ -478,7 +478,49 @@ impl Body<'_, '_> {
         if matches!(op, Eq | Ne | Lt | Gt | Le | Ge) && self.same_place(a.id, b.id) {
             self.warn_self_compared(op, lhs, &a.ty, span);
         }
-        self.mk(e, ty, hir::ExprKind::Binary { op, lhs: a.id, rhs: b.id })
+        let made = self.mk(e, ty, hir::ExprKind::Binary { op, lhs: a.id, rhs: b.id });
+        if matches!(op, Add | Sub | Mul | Div) {
+            self.note_constant_sum(&made, e);
+        }
+        made
+    }
+
+    /// Keeps `e`, a sum `made` is, where its operands are constants: whether it fits its type is
+    /// asked as the body ends ([`report_literals_past_type`]).
+    pub(super) fn note_constant_sum(&mut self, made: &Checked, e: &Expr) {
+        fn constant(cx: &Body<'_, '_>, e: &Expr) -> bool {
+            let in_block = |b: &Block| match &b.stmts[..] {
+                [Stmt { kind: StmtKind::Expr(x), .. }] => constant(cx, x),
+                _ => false,
+            };
+            match &e.kind {
+                ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Char(_) => {
+                    true
+                }
+                ExprKind::Unary { operand, .. } => constant(cx, operand),
+                ExprKind::Binary { lhs, rhs, .. } => constant(cx, rhs) && constant(cx, lhs),
+                ExprKind::Cast { expr, .. } => constant(cx, expr),
+                ExprKind::Field { base, name, .. } => name.name == "len" && constant(cx, base),
+                ExprKind::Call { callee, args } => {
+                    crate::constants::wrapping_method(callee).is_some_and(|(x, _)| constant(cx, x))
+                        && args.iter().all(|a| constant(cx, a))
+                }
+                ExprKind::If(i) => {
+                    constant(cx, &i.cond)
+                        && in_block(&i.then)
+                        && i.else_branch.as_ref().is_some_and(|x| constant(cx, x))
+                }
+                ExprKind::Block(b) => in_block(b),
+                ExprKind::Path(p) => {
+                    !matches!(&p.segments[..], [one] if cx.local(&one.name.name).is_some())
+                }
+                _ => false,
+            }
+        }
+        let number = matches!(made.ty.peeled_refs(), Ty::Int(_) | Ty::IntLit);
+        if number && constant(self, e) {
+            self.hir.constant_sums.push((made.id, e.clone()));
+        }
     }
 
     /// `h == null` and `h != null` on a handle, or on a reference to one, ask the handle, which

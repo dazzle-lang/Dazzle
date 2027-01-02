@@ -68,7 +68,7 @@ on start() {
     println!("{} {}", r.low, r.high)
     println!("{} {} {} {}", kind(i32::MIN), kind(1), kind(i32::MAX), kind(2))
     println!("{} {}", or_most(), or_most(3))
-    // They wrap as any value of the type does.
+    // They are values of the type, and wrap where that is asked for.
     let top = i32::MAX
-    println!("{} {}", top + 1 == i32::MIN, u8::MAX.checked_add(1) == none)
+    println!("{} {}", top.wrapping_add(1) == i32::MIN, u8::MAX.checked_add(1) == none)
 }

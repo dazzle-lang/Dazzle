@@ -32,7 +32,7 @@ fn every_key_a_manifest_has_is_taken() {
         "{MODULE}version = \"1.0\"\ndazzle = \"0.1\"\nexclude = [\"src/old/**\"]\n{DEPS}[names]\n[flags]\nFAST = true\n\
          [build]\ncc = \"clang\"\ncxx = \"clang++\"\ncpp_standard = \"c++17\"\noutput = \"static-lib\"\n\
          init = \"K_Init\"\nshutdown = \"K_End\"\noptimize = \"debug\"\ntype_info = \"used\"\n\
-         track_memory = false\ncheck_trusted = false\nregions = true\ntarget = \"web\"\n\
+         track_memory = false\ncheck_trusted = false\ncheck_overflow = true\nregions = true\ntarget = \"web\"\n\
          files = [\"src\"]\n[build.target.web]\nasyncify = true\ncc = \"emcc\"\n\
          [build.target.windows]\nconsole = false\n[build.target.linux]\ncxx = \"g++\"\n\
          [cpp]\ndefines = [\"A\"]\n[fmt]\nmax_width = 100\n"

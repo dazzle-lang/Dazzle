@@ -484,19 +484,25 @@ fn a_checks_location_is_a_constant_of_its_function() {
     let c = std::fs::read_to_string(dir.join("build/c/located.c")).unwrap();
     let start = c.find("located__pick(sl_i32 xs, size_t i, int32_t d) {").unwrap();
     let pick = &c[start..start + c[start..].find("\n}\n").unwrap()];
-    // Two indexes and two divisions, each division starting where its index does: two
-    // places, so two constants, each passed twice by its address.
+    // Two indexes and two divisions, each division starting where its index does, the sum of them
+    // all, which starts where the first does, and `i + 1`: three places, so three rows of the one
+    // constant a debug build has for a function, each passed by its address (T-1640).
     let mut names: Vec<&str> = pick
         .match_indices("&dz_l_")
-        .map(|(i, _)| &pick[i + 1..i + 1 + "dz_l_".len() + 16])
+        .map(|(i, _)| &pick[i + 1..i + 1 + "dz_l_".len() + 16 + "[0]".len()])
         .collect();
-    assert_eq!(names.len(), 4, "{pick}");
+    assert_eq!(names.len(), 6, "{pick}");
     names.sort();
     names.dedup();
-    assert_eq!(names.len(), 2, "{pick}");
-    for n in names {
-        assert!(c.contains(&format!("static const dz_SourceLocation {n} = ")), "{n}");
-    }
+    let table = names[0].strip_suffix("[0]").unwrap();
+    assert_eq!(names, [0, 1, 2].map(|n| format!("{table}[{n}]")), "{pick}");
+    assert!(c.contains(&format!("static const dz_SourceLocation {table}[] = {{ {{ ")), "{table}");
+    // An optimised build has a constant for each.
+    let out = Command::new(dz()).args(["c", "--release", dir.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = std::fs::read_to_string(dir.join("build/c/located.c")).unwrap();
+    assert!(c.contains("static const dz_SourceLocation dz_l_"), "{c}");
+    assert!(!c.contains("[] = { { dz_s_"), "{c}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

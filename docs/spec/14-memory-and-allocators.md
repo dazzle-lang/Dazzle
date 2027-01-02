@@ -549,10 +549,11 @@ the one its bare name means, as for any opened dependency; `std::take` names `st
   `bits.trailing_zeros()`, `bits.leading_zeros()` (each a `u32`). A float also has what
   games reach for between `lerp` and `clamp`: `inverse_lerp`, `remap`, `smoothstep`,
   `move_towards`, `wrap`, `rem_euclid`, `ping_pong`, `angle_difference` and `lerp_angle`
-  (the short way round), `approx_eq(rhs, epsilon)`, and `sinh`, `cosh`, `tanh`. Plain integer arithmetic
-  wraps on overflow (§5.1), which `hash_combine` relies on; these methods are how a program
-  asks for anything else. A method of the wrong kind of number is an error that says which
-  kind has it.
+  (the short way round), `approx_eq(rhs, epsilon)`, and `sinh`, `cosh`, `tanh`. A plain sum that
+  does not fit stops a debug build and wraps in a release one (§5.1); an integer's `wrapping_add`,
+  `wrapping_sub`, `wrapping_mul` and `wrapping_neg`, and the `checked_` and `saturating_` ones, do the
+  same in both. `abs` of the most negative value is itself, and `pow` and an `Atomic`'s sums wrap, in
+  both. A method of the wrong kind of number is an error that says which kind has it.
 - **`FloatBits`**, implemented by `f32` and `f64`: `x.to_bits()` is the float as the bits it is held
   in, a `u32` for an `f32` and a `u64` for an `f64`, and `f32::from_bits(n)` the float of those bits.
   Both are safe, since every pattern of bits is a float.

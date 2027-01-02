@@ -1,0 +1,51 @@
+// expect: DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942, DZ0942
+// A sum of constants that its type does not hold is an error where it is written, in every build
+// (spec §5.1, T-1639), once for each: what reads `TOP` says nothing more. What fits, what is written
+// to wrap, and what a local has a part in are none.
+
+const TOP: i32 = 2147483647 + 1
+const FULL: u8 = 200
+const MORE = FULL + 100
+const LEAST: i8 = i8::MIN / -1
+const INSIDE: i32 = (2147483647 + 1) - 1
+const PICKED: u8 = if FULL > 10 { FULL * 2 } else { 1 }
+const FITS: i32 = -2147483647 - 1
+const MEANT: u8 = FULL.wrapping_add(100)
+
+static LIVES: u8 = FULL - 201
+
+enum Level : u8 {
+    Low  = FULL - 200
+    High = FULL + 56
+}
+
+struct Player {
+    pub hp: u8 = FULL + 56
+}
+
+fn wide(x: i64) -> i64 {
+    return x
+}
+
+fn heal(amount: u8 = FULL * 2) -> u8 {
+    return amount
+}
+
+on start() {
+    let a: u8 = 255 + 1
+    let b = 2147483647 + 1
+    let c: i8 = -128 - 1
+    let d: u32 = 0 - 1
+    let e: u8 = -FULL
+    let most = 2147483647 + 1
+    println!("{}", wide(most))
+    let hp: u8 = 250
+    println!("{} {}", hp + 10, FULL as i32 + 100)
+    let bag: [TOP]u8
+    let row: [FULL + 100]u8
+    println!("{} {} {} {} {} {} {}", a, b, c, d, e, bag.len, row.len)
+    switch hp {
+        case MORE { println!("more") }
+        default { println!("{} {}", 7 / INSIDE, FITS + MEANT as i32) }
+    }
+}

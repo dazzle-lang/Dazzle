@@ -5,7 +5,7 @@
 struct Rng {
     pub s: u64 = 1
     pub fn next(&mut self) -> u64 {
-        s = s * 6364136223846793005 + 1442695040888963407
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
         return s >> 33
     }
 }
@@ -21,15 +21,15 @@ fn use_all(t: &str, r: &mut Rng) -> u64 {
     for c in t.chars() {
         assert(legal(c))
         n += 1
-        h = h * 31 + c as u32 as u64
+        h = h.wrapping_mul(31).wrapping_add(c as u32 as u64)
     }
     assert(n <= t.byte_len)
     for c in t {
-        h = h * 31 + c as u32 as u64
+        h = h.wrapping_mul(31).wrapping_add(c as u32 as u64)
     }
     let mut mine = String::from(t)
     assert(mine.byte_len() == t.byte_len)
-    h += mine.hash()
+    h = h.wrapping_add(mine.hash())
     for i in 0..t.byte_len + 2 {
         if let c = t.get_char(i) {
             assert(legal(c))
@@ -149,7 +149,7 @@ on start() {
                 view[i] = (k >> 16) as u8
             }
         }
-        total += use_all(text, &mut r)
+        total = total.wrapping_add(use_all(text, &mut r))
     }
     let mut a: [4]u8 = [0x61, 0x61, 0x61, 0x61]
     let t = str::from_utf8(a) or panic!("ascii")

@@ -339,6 +339,7 @@ impl<'a> Loader<'a> {
                         "type_info",
                         "track_memory",
                         "check_trusted",
+                        "check_overflow",
                         "regions",
                         "target",
                         "files",

@@ -711,29 +711,39 @@ impl<'p> Emit<'p> {
     /// The constant `s`, which is `plain`, as [`Emit::define`] makes it from its C.
     fn define_plain(&mut self, s: Sym, plain: Plain<'p>) -> Result<(), Refused> {
         let mut d = DataDescription::new();
-        let texts = match plain {
-            Plain::Text(text) => {
-                d.set_align(1);
-                d.define([text, &[0]].concat().into());
-                None
-            }
-            Plain::Location(names, [line, column]) => {
-                let mut bytes = vec![0; 24];
-                bytes[16..20].copy_from_slice(&line.to_le_bytes());
-                bytes[20..].copy_from_slice(&column.to_le_bytes());
+        d.set_align(if matches!(plain, Plain::Text(_)) { 1 } else { 8 });
+        match plain {
+            Plain::Text(text) => d.define([text, &[0]].concat().into()),
+            Plain::Locations(rows) => {
+                let mut bytes = Vec::with_capacity(rows.len() * 24);
+                let mut had: Option<([&str; 2], [ir::GlobalValue; 2])> = None;
+                for (at, (names, [line, column])) in (0..).step_by(24).zip(rows) {
+                    // Those of a table name the same two.
+                    let texts = match had {
+                        Some((of, texts)) if of == names => texts,
+                        _ => {
+                            let [file, function] = names.map(|n| self.prog.names.sym(n));
+                            let of = [self.global_of(file)?, self.global_of(function)?];
+                            of.map(|id| self.module.declare_data_in_data(id, &mut d))
+                        }
+                    };
+                    had = Some((names, texts));
+                    d.write_data_addr(at, texts[0], 0);
+                    d.write_data_addr(at + 8, texts[1], 0);
+                    bytes.extend([0; 16]);
+                    bytes.extend(line.to_le_bytes());
+                    bytes.extend(column.to_le_bytes());
+                }
                 d.define(bytes.into());
-                let [file, function] = names.map(|n| self.prog.names.sym(n));
-                Some([self.global_of(file)?, self.global_of(function)?])
             }
             Plain::Site([name, file]) => {
                 d.define(vec![0; 16].into());
-                Some([self.literal(name)?, self.literal(file)?])
+                for (at, text) in [(0, name), (8, file)] {
+                    let id = self.literal(text)?;
+                    let v = self.module.declare_data_in_data(id, &mut d);
+                    d.write_data_addr(at, v, 0);
+                }
             }
-        };
-        for (at, id) in [0, 8].into_iter().zip(texts.into_iter().flatten()) {
-            d.set_align(8);
-            let v = self.module.declare_data_in_data(id, &mut d);
-            d.write_data_addr(at, v, 0);
         }
         let id = self.global_of(s)?;
         self.module.define_data(id, &d).map_err(backend)

@@ -693,6 +693,17 @@ impl Body<'_, '_> {
             hir::ExprKind::Binary { lhs, rhs, .. } => {
                 self.is_constant(*lhs) && self.is_constant(*rhs)
             }
+            // `SEED.wrapping_mul(31)`, the sum that is meant to wrap (spec §5.1).
+            hir::ExprKind::Call { callee: hir::Callee::Method { recv, owner, name, .. }, args } => {
+                let recv = match self.hir.kind(*recv) {
+                    hir::ExprKind::Ref { place, .. } => *place,
+                    _ => *recv,
+                };
+                crate::constants::WRAPPING.contains(&name.as_str())
+                    && self.cx.table.prelude_trait_named("Integer") == Some(*owner)
+                    && self.is_constant(recv)
+                    && args.iter().all(|a| self.is_constant(*a))
+            }
             _ => false,
         }
     }

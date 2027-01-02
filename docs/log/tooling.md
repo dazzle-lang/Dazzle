@@ -5419,3 +5419,23 @@ A target was looked for among the paths of declarations, which begin with the na
 binding's type was the way that did not find it. It is resolved as a path in the project's own files now, after the project's own declarations
 and before the others', which finds what a dependency exports, what a C header declares and a dependency itself. Renaming a dependency is
 refused, and says where its name is: a manifest is not a file that a rename is tried on.
+
+## A sum that does not fit stops a debug build (T-1640, T-1639; 2027-01-01)
+
+It was to be in every build, and the table said no: a loop over a list that is nothing but sums ran five times as long, since no C compiler
+vectorises a sum that may stop. So a release build wraps as it did, its C the same text as before but for the wraps that `std` now writes out, and `[build]
+check_overflow` turns the stop on there.
+
+In a debug build's C a sum is a call, `dz_sum_i32(a, b, &where)`, so that each operand is worked out once and the C stays one expression. Cranelift knows those calls by
+name and makes each the processor's sum and a jump to a cold block. The wraps written out, `wrapping_add` and its like, are in every build the C that `a + b` is in a
+release one: with that the bench programs built with `--release` have the same instructions as before the change.
+
+Each sum has a place to name, and a reload puts every place in its object: 20 ms more in a program of fifty modules. So in a debug build a function's places are one
+constant with a row for each, and `std`'s, whose lines never move, are named by what they say. A release build's are as they were.
+
+What is worked out while compiling says whether it fitted, and the checker asks each sum once, at the end of a body, when the literals have their types. A constant that did
+not fit has no value, so what reads it says nothing more.
+
+Which sums are checked in release goes by the file of the body being lowered, so nothing had to be marked: a generic's instance has its writer's file, a default is a body
+of its own, and what a macro makes is in the body that invokes it. A module for 0.6 was to keep its wraps, and was not: a debug build that checks the game and not
+the engine it stands on was no help to the owner.

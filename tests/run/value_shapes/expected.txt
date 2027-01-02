@@ -20,7 +20,7 @@ literals
   step 2
   step 3
 2 3 1
--56 464 2
+120 65000 2
 0.5 9 8 1.5
 areas 0 12 363 12
 branches true

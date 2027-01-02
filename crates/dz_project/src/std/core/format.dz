@@ -111,7 +111,7 @@ fn write_signed(f: &mut Formatter, value: i64, bits: u64) {
         write_digits(f, bits, 16, false)
     } else if value < 0 {
         // Wraps for `i64::MIN`, whose magnitude has no `i64` but is the right `u64`.
-        write_digits(f, 0 - (value as u64), 10, true)
+        write_digits(f, (0 as u64).wrapping_sub(value as u64), 10, true)
     } else {
         write_digits(f, value as u64, 10, false)
     }

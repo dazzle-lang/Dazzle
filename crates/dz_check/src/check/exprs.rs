@@ -632,7 +632,11 @@ impl Body<'_, '_> {
                         }
                     }
                 };
-                self.mk(e, ty, hir::ExprKind::Unary { op: *op, operand: c.id })
+                let made = self.mk(e, ty, hir::ExprKind::Unary { op: *op, operand: c.id });
+                if *op == UnaryOp::Neg {
+                    self.note_constant_sum(&made, e);
+                }
+                made
             }
             ExprKind::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs, e, expected),
             ExprKind::Cast { expr, ty } => {

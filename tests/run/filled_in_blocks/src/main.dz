@@ -143,7 +143,7 @@ fn digits() {
     let mut n: u64 = 1
     let mut wrong = 0
     for _ in 0..20 {
-        for v in [n - 1, n, n + 1, n * 9, n + n / 2] {
+        for v in [n - 1, n, n + 1, n.wrapping_mul(9), n + n / 2] {
             let text = format!("{}", v)
             let mut back: u64 = 0
             for c in text.as_str().as_bytes() {
@@ -151,7 +151,7 @@ fn digits() {
             }
             wrong += (back != v || text.byte_len() > 1 && text.as_str().starts_with("0")) as i32
         }
-        n *= 10
+        n = n.wrapping_mul(10)
     }
     println!("digits: {} wrong, {} {} {} {}", wrong, i64::MIN, i64::MAX, u64::MAX, -100)
 }

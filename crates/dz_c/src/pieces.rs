@@ -633,8 +633,10 @@ fn string_line(name: &str, text: &str) -> String {
     format!("static const char {name}[] = {text};\n")
 }
 
-fn location_line(name: &str, value: &str) -> String {
-    format!("static const dz_SourceLocation {name} = {value};\n")
+/// A source location, or a table of them (`Gen::location`).
+pub fn location_line(name: &str, value: &str) -> String {
+    let of = if value.starts_with("{ {") { "[]" } else { "" };
+    format!("static const dz_SourceLocation {name}{of} = {value};\n")
 }
 
 /// The runtime's two files, the same in every program.

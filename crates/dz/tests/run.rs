@@ -326,8 +326,19 @@ fn build_flags_choose_the_branches() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Integer overflow wraps in every build (spec §5.1, 18.63), including at `-O2`, where an
-/// optimiser assuming signed overflow never happens would fold `x + 1 > x` to `true`. And
+/// `source` with each sum that does not fit written as one that is meant to wrap, which a debug
+/// build does not stop at (spec §5.1).
+fn written_to_wrap(source: &str) -> String {
+    source
+        .replace("x + 1", "x.wrapping_add(1)")
+        .replace("small + 10", "small.wrapping_add(10)")
+        .replace("min / minus_one()", "min.wrapping_neg()")
+        .replace("m8 / neg", "m8.wrapping_neg()")
+}
+
+/// Integer overflow wraps in a release build (spec §5.1, D-0063), including at `-O2`, where an
+/// optimiser assuming signed overflow never happens would fold `x + 1 > x` to `true`; a debug
+/// build, which would stop there, is given sums written to wrap. And
 /// `or unreachable` panics in every build; only inside an `unsafe` block, which an `unsafe
 /// fn`'s body is not (T-0613), may an optimised build assume success (§9.4, D-0020, D-0094 point 4). The assumption is
 /// checked in the generated C, since the behaviour is undefined when it is wrong.
@@ -342,7 +353,13 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
         "[module]\nname = \"overflow\"\nsources = [\"src/**/*.dz\"]\n",
         "fn grows(x: i32) -> bool {\n    return x + 1 > x\n}\n\nfn find(n: i32) -> i32? {\n    if n > 0 {\n        return n\n    }\n    return none\n}\n\nunsafe fn first(n: i32) -> i32 {\n    return unsafe { find(n) or unreachable }\n}\n\nunsafe fn checked(n: i32) -> i32 {\n    return find(n) or unreachable\n}\n\non start() {\n    let max: i32 = 2147483647\n    let small = 250u8\n    let v = find(3) or unreachable\n    let w = unsafe { find(4) or unreachable }\n    let f = unsafe { first(5) }\n    let g = unsafe { checked(6) }\n    println!(\"{} {} {} {} {} {} {}\", max + 1, grows(max), small + 10, v, w, f, g)\n}\n",
     );
+    let plain = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
     for mode in ["--debug", "--release", "--shipping"] {
+        let source = match mode {
+            "--debug" => written_to_wrap(&plain),
+            _ => plain.clone(),
+        };
+        std::fs::write(dir.join("src/main.dz"), source).unwrap();
         let out = Command::new(dz())
             .args(["run", dir.to_str().unwrap(), mode, "--backend", "c"])
             .output()
@@ -369,8 +386,8 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `+`, `-` and `*` wrap without leaning on `-fwrapv`, which `cl.exe` does not have (T-0255):
-/// signed and narrow operands are computed in an unsigned type at least as wide as `int`.
+/// In a release build `+`, `-` and `*` wrap without leaning on `-fwrapv`, which `cl.exe` does not
+/// have (T-0255), and with no test of them (T-1640): signed and narrow operands are computed in an unsigned type at least as wide as `int`.
 /// `x * 2 / 2` is the fold `cl /O2` made when it was not; `u16 * u16` overflowed `int`, which
 /// C promotes both to. And a loop with no effect is run as written (D-0094, T-0133): it
 /// starts with `DZ_LOOP_ALIVE()`, a barrier under `cl.exe` (GCC and Clang are given
@@ -384,33 +401,32 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
     let dir = scratch(
         "dz_wrap_portable",
         "[module]\nname = \"wrap\"\nsources = [\"src/**/*.dz\"]\n",
-        "struct Counter {\n    pub n: i32\n}\n\nfn half_of_double(x: i32) -> i32 {\n    return x * 2 / 2\n}\n\nfn negate(x: i32) -> i32 {\n    return -x\n}\n\nfn top() -> u16 {\n    return 65535\n}\n\nfn spin(x: i32) -> i32 {\n    while x < 10 {}\n    return x\n}\n\non start() {\n    let max: i32 = 2147483647\n    let min: i32 = -2147483648\n    let w = top()\n    let mut c = Counter { n: max }\n    c.n += 1\n    let mut m = max\n    m *= 2\n    println!(\"{} {} {} {} {}\", half_of_double(max), negate(min), w * w, c.n, m)\n    println!(\"{}\", spin(10))\n    loop {\n        println!(\"once\")\n        break\n    }\n}\n",
+        "struct Counter {\n    pub n: i32\n}\n\nfn half_of_double(x: i32) -> i32 {\n    return x * 2 / 2\n}\n\nfn negate(x: i32) -> i32 {\n    return -x\n}\n\nfn top() -> u16 {\n    return 65535\n}\n\nfn spin(x: i32) -> i32 {\n    let mut n = x\n    while x < 10 {\n        n = n.wrapping_add(1)\n    }\n    return n\n}\n\non start() {\n    let max: i32 = 2147483647\n    let min: i32 = -2147483648\n    let w = top()\n    let mut c = Counter { n: max }\n    c.n += 1\n    let mut m = max\n    m *= 2\n    println!(\"{} {} {} {} {}\", half_of_double(max), negate(min), w * w, c.n, m)\n    println!(\"{}\", spin(10))\n    loop {\n        println!(\"once\")\n        break\n    }\n}\n",
     );
-    for mode in ["--debug", "--release"] {
-        let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode, "--backend", "c"])
-            .output()
-            .expect("failed to run dz");
-        assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
-        assert_eq!(
-            normalise(&String::from_utf8_lossy(&out.stdout)),
-            "-1 -2147483648 1 -2147483648 -2\n10\nonce",
-            "{mode}"
-        );
-        let c = std::fs::read_to_string(dir.join("build/c/wrap.c")).unwrap();
-        assert!(c.contains("((uint32_t)x) * ((uint32_t)2)"), "{mode}\n{c}");
-        assert!(c.contains("((uint32_t)w) * ((uint32_t)w)"), "{mode}\n{c}");
-        assert!(c.contains("c.n = (int32_t)(((uint32_t)c.n) + ((uint32_t)1))"), "{mode}\n{c}");
-        assert!(c.contains("m = (int32_t)(((uint32_t)m) * ((uint32_t)2))"), "{mode}\n{c}");
-        // `spin`'s loop is marked and `main`'s, which prints, is not (a loop in `std` that
-        // only counts a local may be too).
-        let body = |f: &str| {
-            let at = c.find(&format!("{f} {{\n")).unwrap_or_else(|| panic!("{f}\n{c}"));
-            &c[at..at + c[at..].find("\n}\n").unwrap()]
-        };
-        assert_eq!(body("int32_t wrap__spin(int32_t x)").matches("DZ_LOOP_ALIVE()").count(), 1);
-        assert!(!body("void wrap__on_0estart(void)").contains("DZ_LOOP_ALIVE()"), "{mode}\n{c}");
-    }
+    let mode = "--release";
+    let out = Command::new(dz())
+        .args(["run", dir.to_str().unwrap(), mode, "--backend", "c"])
+        .output()
+        .expect("failed to run dz");
+    assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        normalise(&String::from_utf8_lossy(&out.stdout)),
+        "-1 -2147483648 1 -2147483648 -2\n10\nonce",
+        "{mode}"
+    );
+    let c = std::fs::read_to_string(dir.join("build/c/wrap.c")).unwrap();
+    assert!(c.contains("((uint32_t)x) * ((uint32_t)2)"), "{mode}\n{c}");
+    assert!(c.contains("((uint32_t)w) * ((uint32_t)w)"), "{mode}\n{c}");
+    assert!(c.contains("c.n = (int32_t)(((uint32_t)c.n) + ((uint32_t)1))"), "{mode}\n{c}");
+    assert!(c.contains("m = (int32_t)(((uint32_t)m) * ((uint32_t)2))"), "{mode}\n{c}");
+    // `spin`'s loop is marked and `main`'s, which prints, is not (a loop in `std` that
+    // only counts a local may be too).
+    let body = |f: &str| {
+        let at = c.find(&format!("{f} {{\n")).unwrap_or_else(|| panic!("{f}\n{c}"));
+        &c[at..at + c[at..].find("\n}\n").unwrap()]
+    };
+    assert_eq!(body("int32_t wrap__spin(int32_t x)").matches("DZ_LOOP_ALIVE()").count(), 1);
+    assert!(!body("void wrap__on_0estart(void)").contains("DZ_LOOP_ALIVE()"), "{mode}\n{c}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -448,7 +464,7 @@ fn drops_do_not_depend_on_copy_elision() {
 }
 
 /// What C leaves undefined is defined, in every build (spec §5.1, §10.6, §11; D-0094 point
-/// 5, T-0129): `MIN / -1` wraps and `MIN % -1` is 0, a shift count is taken modulo the width
+/// 5, T-0129): `MIN / -1` wraps, in a release build, and `MIN % -1` is 0, a shift count is taken modulo the width
 /// and a negative value shifted left wraps, a float converted to an integer saturates and
 /// NaN is 0. The operands come from calls, so no compiler can fold them away. A literal
 /// divisor keeps C's own operator, and a division by zero panics, naming its line.
@@ -463,7 +479,13 @@ fn arithmetic_c_leaves_undefined_is_defined() {
         "[module]\nname = \"arith\"\nsources = [\"src/**/*.dz\"]\n",
         "fn minus_one() -> i32 {\n    return -1\n}\n\nfn forty() -> i32 {\n    return 40\n}\n\nfn huge() -> f64 {\n    return 1e20\n}\n\nfn nan() -> f64 {\n    return 0.0 / 0.0\n}\n\nfn zero() -> i32 {\n    return 0\n}\n\non start() {\n    let min: i32 = -2147483648\n    let m8: i8 = -128\n    let neg: i8 = -1\n    println!(\"{} {} {} {}\", min / minus_one(), min % minus_one(), m8 / neg, m8 % neg)\n    println!(\"{} {} {} {}\", 1 << forty(), 1u8 << 9u8, -1 << 3, min << 1)\n    println!(\"{} {} {}\", huge() as i32, (-huge()) as i32, nan() as i32)\n    println!(\"{} {} {}\", 300.7 as u8, (-5.5) as u8, 7 / 2)\n    let mut x = 100\n    x /= minus_one()\n    x %= 7\n    println!(\"{}\", x)\n    println!(\"{}\", 10 / zero())\n}\n",
     );
+    let plain = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
     for mode in ["--debug", "--release"] {
+        let source = match mode {
+            "--debug" => written_to_wrap(&plain),
+            _ => plain.clone(),
+        };
+        std::fs::write(dir.join("src/main.dz"), source).unwrap();
         let out = Command::new(dz())
             .args(["run", dir.to_str().unwrap(), mode, "--backend", "c"])
             .output()
@@ -478,8 +500,10 @@ fn arithmetic_c_leaves_undefined_is_defined() {
         assert!(stderr.contains("division by zero"), "{mode}: {stderr}");
         assert!(stderr.contains("main.dz:33:"), "{mode}: the panic names its line\n{stderr}");
         let c = std::fs::read_to_string(dir.join("build/c/arith.c")).unwrap();
-        assert!(c.contains("dz_div_i32(10, arith__zero(), &dz_l_"), "{mode}\n{c}");
-        assert!(c.contains("x = dz_div_i32("), "{mode}: `x /= …`\n{c}");
+        // A debug build's stops at `MIN / -1` as well.
+        let divided = if mode == "--debug" { "dz_quot_i32" } else { "dz_div_i32" };
+        assert!(c.contains(&format!("{divided}(10, arith__zero(), &dz_l_")), "{mode}\n{c}");
+        assert!(c.contains(&format!("x = {divided}(")), "{mode}: `x /= …`\n{c}");
         assert!(c.contains("dz_f2i_i32("), "{mode}\n{c}");
         assert!(c.contains("(7 / 2)"), "a literal divisor keeps C's `/`\n{c}");
     }

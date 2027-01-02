@@ -59,10 +59,10 @@ struct Rng {
     pub state: u64
 
     pub fn next(&mut self) -> u64 {
-        state += 0x9E3779B97F4A7C15
+        state = state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -209,7 +209,7 @@ fn present(w: &mut World) {
     let snapshot = w.resource<Snapshot>()
     for &s in snapshot.seen {
         for v in [s.entity.index as u64, s.x as u64, s.y as u64, s.side as u64] {
-            hash = (hash ^^ v) * 1099511628211
+            hash = (hash ^^ v).wrapping_mul(1099511628211)
         }
     }
     w.resource<Score>().hash = hash
@@ -344,7 +344,7 @@ fn report(world: &mut World, units: i64, frames: i64) kills world {
         let h = world.storage<Health>().get(e) or unreachable
         let a = world.storage<Age>().get(e) or unreachable
         for v in [e.index as u64, e.generation as u64, h.hp as u64, a.frames as u64, p.x as u64, p.y as u64] {
-            checksum = (checksum ^^ v) * 1099511628211
+            checksum = (checksum ^^ v).wrapping_mul(1099511628211)
         }
         alive += 1
     }

@@ -4180,7 +4180,7 @@ body fn tag_of -> u8
     return: !
       cast: u8
         binary >>: u64
-          binary *: u64
+          call-method Integer::wrapping_mul: u64
             local _0 h: u64
             int 11400714819323198485: u64
           int 57: u64
@@ -4266,7 +4266,7 @@ body fn match_tag -> u64
     return: !
       binary &: u64
         binary &: u64
-          binary -: u64
+          call-method Integer::wrapping_sub: u64
             local _2 x: u64
             const CTRL_LOW_BITS: u64
           unary ~: u64
@@ -4289,14 +4289,14 @@ body fn first_byte -> usize
     let _1 lowest: u64
       binary &: u64
         local _0 bits: u64
-        binary +: u64
+        call-method Integer::wrapping_add: u64
           unary ~: u64
             local _0 bits: u64
           int 1: u64
     return: !
       cast: usize
         binary >>: u64
-          binary *: u64
+          call-method Integer::wrapping_mul: u64
             binary >>: u64
               local _1 lowest: u64
               int 7: u64
@@ -11919,8 +11919,9 @@ body fn write_signed -> void
           block
             call write_digits: void
               local _0 f: &mut Formatter
-              binary -: u64
-                int 0: u64
+              call-method Integer::wrapping_sub: u64
+                cast: u64
+                  int 0: i32
                 cast: u64
                   local _1 value: i64
               int 10: u64
@@ -13808,9 +13809,9 @@ body fn hash_combine -> u64
     return: !
       binary ^^: u64
         local _0 seed: u64
-        binary +: u64
-          binary +: u64
-            binary +: u64
+        call-method Integer::wrapping_add: u64
+          call-method Integer::wrapping_add: u64
+            call-method Integer::wrapping_add: u64
               local _1 h: u64
               int 11400714819323198485: u64
             binary <<: u64
@@ -19957,9 +19958,9 @@ body fn sha256_block -> void
           index: u32
             local _2 w: [64]u32
             local _4 i: i32
-          binary +: u32
-            binary +: u32
-              binary +: u32
+          call-method Integer::wrapping_add: u32
+            call-method Integer::wrapping_add: u32
+              call-method Integer::wrapping_add: u32
                 index: u32
                   local _2 w: [64]u32
                   binary -: i32
@@ -20016,10 +20017,10 @@ body fn sha256_block -> void
                 local _9 v: [8]u32
                 int 6: usize
         let _13 t1: u32
-          binary +: u32
-            binary +: u32
-              binary +: u32
-                binary +: u32
+          call-method Integer::wrapping_add: u32
+            call-method Integer::wrapping_add: u32
+              call-method Integer::wrapping_add: u32
+                call-method Integer::wrapping_add: u32
                   index: u32
                     local _9 v: [8]u32
                     int 7: usize
@@ -20076,8 +20077,8 @@ body fn sha256_block -> void
         assign =
           local _9 v: [8]u32
           array: [8]u32
-            binary +: u32
-              binary +: u32
+            call-method Integer::wrapping_add: u32
+              call-method Integer::wrapping_add: u32
                 local _13 t1: u32
                 local _14 s0: u32
               local _15 most: u32
@@ -20090,7 +20091,7 @@ body fn sha256_block -> void
             index: u32
               local _9 v: [8]u32
               int 2: usize
-            binary +: u32
+            call-method Integer::wrapping_add: u32
               index: u32
                 local _9 v: [8]u32
                 int 3: usize
@@ -20109,13 +20110,17 @@ body fn sha256_block -> void
         int 0: i32
         int 8: i32
       block
-        assign +=
+        assign =
           index: u32
             local _0 h: &mut [8]u32
             local _16 i: i32
-          index: u32
-            local _9 v: [8]u32
-            local _16 i: i32
+          call-method Integer::wrapping_add: u32
+            index: u32
+              local _0 h: &mut [8]u32
+              local _16 i: i32
+            index: u32
+              local _9 v: [8]u32
+              local _16 i: i32
 body fn turned -> u32
   param _0 x: u32
   param _1 by: u32
@@ -51932,7 +51937,7 @@ body method Text::parse_i64 -> i64?
               local _1 bytes: &[]u8
           block
             let _7 d: u8
-              binary -: u8
+              call-method Integer::wrapping_sub: u8
                 index: u8
                   local _1 bytes: &[]u8
                   local _6 i: usize
@@ -52144,7 +52149,7 @@ body method Text::parse_u64 -> u64?
           local _1 bytes: &[]u8
           block
             let _4 d: u8
-              binary -: u8
+              call-method Integer::wrapping_sub: u8
                 local _3 b: u8
                 cast: u8
                   char '0': char
@@ -52467,7 +52472,7 @@ body fn count_chars -> usize
           local _2 continuing: usize
           cast: usize
             binary >>: u64
-              binary *: u64
+              call-method Integer::wrapping_mul: u64
                 binary >>: u64
                   local _5 marks: u64
                   int 7: u64
@@ -53085,7 +53090,7 @@ body fn ascii_case -> String
                 local _5 i: usize
         let _7 letter: bool
           binary <: bool
-            binary -: u8
+            call-method Integer::wrapping_sub: u8
               local _6 b: u8
               local _4 first: u8
             int 26: u8

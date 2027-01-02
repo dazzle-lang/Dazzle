@@ -17,6 +17,9 @@ revised: r225 (T-0378)
 > after the call as a moved value is, and **`spans`** pairs a pointer with its length, so
 > the call takes one slice.
 
+> **Point 5 revised, 2027-01-01 (D-0063, r567)**: a sum that does not fit its type, `MIN / -1` among them, stops a
+> debug build, and wraps in a release one unless `check_overflow` is on. Neither is undefined.
+
 **Decided: option A, all of it.** Points 1, 2 and 3 were decided as proposed on 2026-11-02,
 with point 2 as option A (one place per `T`), and are built (r103). Points 4–8 were decided
 as proposed on 2026-11-03 (r107); points 4 to 7 are built (r108, r109, r111, r112), and

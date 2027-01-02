@@ -63,6 +63,12 @@ pub(crate) fn expr_effects(body: &hir::Body, e: ExprId) -> bool {
     let fields = |fs: &[Option<ExprId>]| fs.iter().any(opt);
     let blk = |b: &Option<BlockId>| b.is_some_and(|b| block_effects(body, b));
     match &body.expr(e).kind {
+        // `x.wrapping_add(1)` is a sum, as `x + 1` is.
+        K::Call { callee: hir::Callee::Method { recv, name, .. }, args }
+            if name.starts_with("wrapping_") && matches!(body.expr(*recv).ty, Ty::Int(_)) =>
+        {
+            one(*recv) || all(args)
+        }
         // A type parameter's defaults may run a constructor.
         K::Call { .. }
         | K::Builtin { .. }

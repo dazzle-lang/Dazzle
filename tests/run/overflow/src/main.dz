@@ -1,0 +1,172 @@
+// A sum that does not fit its type stops the program in a debug build, and wraps in a release one
+// (spec §5.1, D-0063). With no argument it prints what is the same in both: what just fits, and what
+// is written to wrap. With two, a type and a sum, it does that sum, which `dz/tests/overflow.rs` asks
+// of every type in every kind of build.
+
+struct Player {
+    pub hp:    u8 = 20
+    pub coins: i32
+
+    pub fn take_damage(&mut self, amount: u8) {
+        hp -= amount
+    }
+}
+
+/// A sum of a type that is not known here: the same rule, in a body that is made for each type.
+fn product<T: Mul>(a: T, b: T) -> T::Output {
+    return a * b
+}
+
+/// What just fits, and what is written to wrap: the same in every build.
+macro fits -> stmt {
+    pattern { ( $t: type , $name: expr ) }
+    expand {
+        let (min, max) = ($t::MIN, $t::MAX)
+        let mut up: $t = max - 1
+        up += 1
+        let mut down: $t = min + 1
+        down -= 1
+        println!("{}: {} {} {} {}", $name, up, down, max / 2 * 2, product(max, 1))
+        println!("{}: {} {} {}", $name, max.wrapping_add(1), min.wrapping_sub(1), max.wrapping_mul(2))
+        println!("{}: {} {}", $name, min.wrapping_neg(), max.wrapping_neg().wrapping_neg())
+    }
+}
+
+/// One sum that does not fit, of any integer type.
+macro past -> stmt {
+    pattern { ( $t: type , $what: expr ) }
+    expand {
+        let (min, max) = ($t::MIN, $t::MAX)
+        switch $what {
+            case "add" { println!("{}", max + 1) }
+            case "sub" { println!("{}", min - 1) }
+            case "mul" { println!("{}", max * 2) }
+            case "generic" { println!("{}", product(max, 2)) }
+            case "add_to" {
+                let mut x = max
+                x += 1
+                println!("{}", x)
+            }
+            case "sub_from" {
+                let mut xs = [max, min]
+                xs[1] -= 1
+                println!("{}", xs[1])
+            }
+            case "mul_by" {
+                let mut pair = (true, max)
+                pair.1 *= 2
+                println!("{}", pair.1)
+            }
+            default { println!("no {}", $what) }
+        }
+    }
+}
+
+/// The ones a signed type has besides, whose least value has no opposite.
+macro past_signed -> stmt {
+    pattern { ( $t: type , $what: expr ) }
+    expand {
+        let (least, one) = ($t::MIN, $t::MAX / $t::MAX)
+        switch $what {
+            case "neg" { println!("{}", -least) }
+            case "div" { println!("{}", least / -one) }
+            case "div_by" {
+                let mut x = least
+                x /= -one
+                println!("{}", x)
+            }
+            default { past!($t, $what) }
+        }
+    }
+}
+
+/// What a program does that means no wrap at all.
+fn in_a_game(what: &str) {
+    switch what {
+        case "damage" {
+            let mut player = Player{}
+            player.take_damage(25)
+            println!("{}", player.hp)
+        }
+        case "index" {
+            let mut xs = List<i32>()
+            xs.push(7)
+            let first = xs.len() - 1
+            println!("{}", xs[first - 1])
+        }
+        case "parallel" {
+            let mut players = [Player{ hp: 30 }, Player{ hp: 10 }]
+            parallel for &mut p in players {
+                p.take_damage(25)
+            }
+            println!("{}", players[1].hp)
+        }
+        case "thread" {
+            let mut counting = spawn(count_up, i32::MAX - 2)
+            counting.join()
+        }
+        default {
+            println!("no {}", what)
+        }
+    }
+}
+
+fn count_up(from: i32) {
+    let mut n = from
+    for _i in 0..5 {
+        n += 1
+    }
+    println!("{}", n)
+}
+
+on start() {
+    let args = Process::args()
+    if args.len() < 3 {
+        fits!(i8, "i8")
+        fits!(i16, "i16")
+        fits!(i32, "i32")
+        fits!(i64, "i64")
+        fits!(u8, "u8")
+        fits!(u16, "u16")
+        fits!(u32, "u32")
+        fits!(u64, "u64")
+        return
+    }
+    let of = args[1] as &str
+    let what = args[2] as &str
+    switch of {
+        case "i8" {
+            past_signed!(i8, what)
+        }
+        case "i16" {
+            past_signed!(i16, what)
+        }
+        case "i32" {
+            past_signed!(i32, what)
+        }
+        case "i64" {
+            past_signed!(i64, what)
+        }
+        case "u8" {
+            past!(u8, what)
+        }
+        case "u16" {
+            past!(u16, what)
+        }
+        case "u32" {
+            past!(u32, what)
+        }
+        case "u64" {
+            past!(u64, what)
+        }
+        case "isize" {
+            past_signed!(isize, what)
+        }
+        case "usize" {
+            past!(usize, what)
+        }
+        default {
+            in_a_game(what)
+        }
+    }
+}

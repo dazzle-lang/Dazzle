@@ -194,7 +194,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
-    /// Arithmetic on `ty`, wrapping as Dazzle's integers do (spec §5.1).
+    /// Arithmetic on `ty`. A sum that does not fit its type stops the program in a debug build,
+    /// and wraps in a release one (spec §5.1, [`Self::stops_at_overflow`]).
     /// `at` is where the operation is written, which a division by zero names.
     pub(super) fn arith(
         &mut self,
@@ -220,6 +221,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         match ty {
             Ty::Int(i) => {
                 let c = int_name(*i);
+                let stops = match op {
+                    BinaryOp::Add => Some("sum"),
+                    BinaryOp::Sub => Some("diff"),
+                    BinaryOp::Mul => Some("prod"),
+                    // Only `MIN / -1` does not fit, so a literal divisor that is not -1 needs no test.
+                    BinaryOp::Div if i.is_signed() => Some("quot"),
+                    _ => None,
+                };
+                if let Some(what) = stops.filter(|_| self.stops_at_overflow()) {
+                    let other = |n: i128| n != 0 && n != -1;
+                    if what != "quot" || !literal_int(&b).is_some_and(other) {
+                        let where_ = self.location(at).addr();
+                        return Expr::call(format!("dz_{what}_{}", i.name()), vec![a, b, where_]);
+                    }
+                }
                 match op {
                     BinaryOp::Div | BinaryOp::Rem => {
                         let f = format!(
@@ -229,26 +245,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                         );
                         // A literal divisor other than 0 and -1 cannot make C's operator
                         // undefined, so it is C's, which a C compiler folds as it likes.
-                        let literal = match &b {
-                            Expr::Raw(t) => {
-                                t.trim_end_matches(['u', 'U', 'l', 'L']).parse::<i128>().ok()
-                            }
-                            _ => None,
-                        };
-                        if literal.is_some_and(|n| n != 0 && n != -1) {
+                        if literal_int(&b).is_some_and(|n| n != 0 && n != -1) {
                             let sym = if op == BinaryOp::Div { "/" } else { "%" };
                             return Expr::cast(c, Expr::binary(sym, a, b));
                         }
                         let where_ = self.location(at).addr();
                         Expr::call(f, vec![a, b, where_])
                     }
-                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul
-                        if i.is_signed() || int_bits(*i) < 32 =>
-                    {
-                        let u = wrapping_of(*i);
-                        let a = wrapping_operand(u, c, a);
-                        Expr::cast(c, Expr::binary(sym, a, Expr::cast(u, b)))
-                    }
+                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => wrapped(sym, *i, a, b),
                     BinaryOp::Shl | BinaryOp::Shr => {
                         // The shift count is taken modulo the width, as on the machine.
                         let bits = int_bits(*i);
@@ -438,6 +442,24 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// Integer arithmetic on literals alone, as the value it makes.
+    pub(super) fn folded_int(&self, e: ExprId) -> Option<i128> {
+        let bits = self.g.ws.target.pointer_bits();
+        folded_int(self.body, e, bits, None, self.stops_at_overflow())
+    }
+
+    /// Whether a sum that does not fit its type stops the program here (spec §5.1, D-0063): in a
+    /// debug build, and in a release one where the program's `check_overflow` says so, or that of
+    /// the module this body is written in. A generic's instance, a closure and a default are their
+    /// writer's, and what a macro makes is a part of the body its invocation is in.
+    pub(super) fn stops_at_overflow(&self) -> bool {
+        let asked = || {
+            let of = self.g.res.module_of_file(self.body.file);
+            of.is_some_and(|m| self.g.ws.module(m).build.check_overflow)
+        };
+        self.g.checks_overflow || asked()
+    }
+
     /// A number known at compile time: a literal, arithmetic of literals, or `T::count`.
     fn folded_number(&self, e: ExprId) -> Option<i128> {
         match &self.body.expr(e).kind {
@@ -445,7 +467,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Ty::Tuple(ts) => Some(ts.len() as i128),
                 _ => Some(1),
             },
-            _ => folded_int(self.body, e, self.g.ws.target.pointer_bits(), None),
+            _ => self.folded_int(e),
         }
     }
 
@@ -486,4 +508,23 @@ impl<'g, 'a> Lower<'g, 'a> {
 /// `compared_by_bytes(T)` of `std`, where [`hir::TypeQuery::ComparedByBytes`] says of what.
 fn compared_by_bytes(t: &Ty) -> bool {
     matches!(t, Ty::Int(_) | Ty::Bool | Ty::Char)
+}
+
+/// The integer `e` is, where it is written as one.
+fn literal_int(e: &Expr) -> Option<i128> {
+    match e {
+        Expr::Raw(t) => t.trim_end_matches(['u', 'U', 'l', 'L']).parse().ok(),
+        _ => None,
+    }
+}
+
+/// `a + b`, `a - b` or `a * b` of `i`, which wraps: a release build's sum, and `wrapping_add` and its
+/// like in every build, so that one written out costs what the other does.
+pub(crate) fn wrapped(sym: &'static str, i: IntTy, a: Expr, b: Expr) -> Expr {
+    let c = int_name(i);
+    if !i.is_signed() && int_bits(i) >= 32 {
+        return Expr::cast(c, Expr::binary(sym, a, b));
+    }
+    let u = wrapping_of(i);
+    Expr::cast(c, Expr::binary(sym, wrapping_operand(u, c, a), Expr::cast(u, b)))
 }

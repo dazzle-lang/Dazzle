@@ -544,6 +544,89 @@ DZ_DIVISION(u32, uint32_t, uint32_t, 0)
 DZ_DIVISION(u64, uint64_t, uint64_t, 0)
 DZ_DIVISION(usize, size_t, size_t, 0)
 
+/// A sum that does not fit its type, which stops the program as an index out of bounds does
+/// (spec §5.1, D-0063): what every debug build calls for `+ - *`, a unary `-` and `/`, and a
+/// release one of a program whose manifest says `check_overflow`. `what` is the operator, `n` for
+/// the unary `-`, and above it the type's place in the list below.
+DZ_COLD DZ_NORETURN void dz_panic_overflow(uint32_t what, uint64_t a, uint64_t b, const dz_SourceLocation* where);
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
+#define DZ_SUMS(at, name, T, MIN, MAX) \
+    DZ_ACCESS T dz_sum_##name(T a, T b, const dz_SourceLocation* where) { \
+        T r; \
+        if (__builtin_expect(__builtin_add_overflow(a, b, &r), 0)) { dz_panic_overflow('+' | at << 8, (uint64_t)a, (uint64_t)b, where); } \
+        return r; \
+    } \
+    DZ_ACCESS T dz_diff_##name(T a, T b, const dz_SourceLocation* where) { \
+        T r; \
+        if (__builtin_expect(__builtin_sub_overflow(a, b, &r), 0)) { dz_panic_overflow('-' | at << 8, (uint64_t)a, (uint64_t)b, where); } \
+        return r; \
+    } \
+    DZ_ACCESS T dz_prod_##name(T a, T b, const dz_SourceLocation* where) { \
+        T r; \
+        if (__builtin_expect(__builtin_mul_overflow(a, b, &r), 0)) { dz_panic_overflow('*' | at << 8, (uint64_t)a, (uint64_t)b, where); } \
+        return r; \
+    }
+#define DZ_SUMS_SIGNED DZ_SUMS
+#define DZ_SUMS_UNSIGNED DZ_SUMS
+#else
+#define DZ_SUMS_SIGNED(at, name, T, MIN, MAX) \
+    DZ_ACCESS T dz_sum_##name(T a, T b, const dz_SourceLocation* where) { \
+        if (b < 0 ? a < MIN - b : a > MAX - b) { dz_panic_overflow('+' | at << 8, (uint64_t)a, (uint64_t)b, where); } \
+        return (T)(a + b); \
+    } \
+    DZ_ACCESS T dz_diff_##name(T a, T b, const dz_SourceLocation* where) { \
+        if (b < 0 ? a > MAX + b : a < MIN + b) { dz_panic_overflow('-' | at << 8, (uint64_t)a, (uint64_t)b, where); } \
+        return (T)(a - b); \
+    } \
+    DZ_ACCESS T dz_prod_##name(T a, T b, const dz_SourceLocation* where) { \
+        if (a > 0 ? (b > 0 ? a > MAX / b : b < MIN / a) : (b > 0 ? a < MIN / b : a != 0 && b < MAX / a)) { \
+            dz_panic_overflow('*' | at << 8, (uint64_t)a, (uint64_t)b, where); \
+        } \
+        return (T)(a * b); \
+    }
+#define DZ_SUMS_UNSIGNED(at, name, T, MIN, MAX) \
+    DZ_ACCESS T dz_sum_##name(T a, T b, const dz_SourceLocation* where) { \
+        if (a > MAX - b) { dz_panic_overflow('+' | at << 8, a, b, where); } \
+        return (T)(a + b); \
+    } \
+    DZ_ACCESS T dz_diff_##name(T a, T b, const dz_SourceLocation* where) { \
+        if (a < b) { dz_panic_overflow('-' | at << 8, a, b, where); } \
+        return (T)(a - b); \
+    } \
+    DZ_ACCESS T dz_prod_##name(T a, T b, const dz_SourceLocation* where) { \
+        if (a != 0 && b > MAX / a) { dz_panic_overflow('*' | at << 8, a, b, where); } \
+        return (T)((uint64_t)a * b); \
+    }
+#endif
+/// `MIN` alone has no negative, and `-1` is the one divisor whose quotient may not fit.
+#define DZ_CHECKED_SIGNED(at, name, T, MIN, MAX) \
+    DZ_SUMS_SIGNED(at, name, T, MIN, MAX) \
+    DZ_ACCESS T dz_neg_##name(T a, const dz_SourceLocation* where) { \
+        if (a == MIN) { dz_panic_overflow('n' | at << 8, (uint64_t)a, 0, where); } \
+        return (T)-a; \
+    } \
+    static inline T dz_quot_##name(T a, T b, const dz_SourceLocation* where) { \
+        if (b == 0) { dz_panic_at("division by zero", where); } \
+        if (b == -1 && a == MIN) { dz_panic_overflow('/' | at << 8, (uint64_t)a, (uint64_t)b, where); } \
+        return (T)(a / b); \
+    }
+#define DZ_CHECKED_UNSIGNED(at, name, T, MAX) \
+    DZ_SUMS_UNSIGNED(at, name, T, 0, MAX) \
+    DZ_ACCESS T dz_neg_##name(T a, const dz_SourceLocation* where) { \
+        if (a != 0) { dz_panic_overflow('n' | at << 8, a, 0, where); } \
+        return a; \
+    }
+DZ_CHECKED_SIGNED(0, i8, int8_t, INT8_MIN, INT8_MAX)
+DZ_CHECKED_SIGNED(1, i16, int16_t, INT16_MIN, INT16_MAX)
+DZ_CHECKED_SIGNED(2, i32, int32_t, INT32_MIN, INT32_MAX)
+DZ_CHECKED_SIGNED(3, i64, int64_t, INT64_MIN, INT64_MAX)
+DZ_CHECKED_SIGNED(4, isize, intptr_t, INTPTR_MIN, INTPTR_MAX)
+DZ_CHECKED_UNSIGNED(5, u8, uint8_t, UINT8_MAX)
+DZ_CHECKED_UNSIGNED(6, u16, uint16_t, UINT16_MAX)
+DZ_CHECKED_UNSIGNED(7, u32, uint32_t, UINT32_MAX)
+DZ_CHECKED_UNSIGNED(8, u64, uint64_t, UINT64_MAX)
+DZ_CHECKED_UNSIGNED(9, usize, size_t, SIZE_MAX)
+
 /// A float divided by a literal zero, IEEE's infinity or NaN (spec §5.1): MSVC refuses `x /
 /// 0.0` as a constant division by zero (C2124), which through a function it is not.
 static inline float dz_fdiv_f32(float a, float b) { return a / b; }

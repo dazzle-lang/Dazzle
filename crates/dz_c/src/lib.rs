@@ -61,7 +61,7 @@ pub use lower::OUT_SUFFIX;
 pub use names::{foreign_field, is_temporary};
 pub use pieces::prelude;
 use pieces::Program;
-pub use pieces::{FnPiece, Helper, Pieces, Program as ProgramText};
+pub use pieces::{location_line, FnPiece, Helper, Pieces, Program as ProgramText};
 pub use types::TypeDef;
 use types::Types;
 pub use wrap::{units as wrapper_units, wrapped_elsewhere, Unit as WrapperUnit};
@@ -221,6 +221,10 @@ pub struct Gen<'a> {
     small_spans: HashSet<(dz_span::FileId, dz_span::Span)>,
     /// An optimised build: each file has copies of more than `#[inline]` functions.
     optimized: bool,
+    /// Whether a sum that does not fit its type stops the program, whoever wrote it: in a debug
+    /// build, and in any with the root's `check_overflow` (spec §5.1, D-0063). Without it a
+    /// module's own may still say so of its code.
+    checks_overflow: bool,
     /// A shipping build: each file has copies of the generic instances it calls too.
     copy_instances: bool,
     /// Where the compiler placed each allocating call's memory (spec §14.6), when regions
@@ -384,6 +388,7 @@ impl<'a> Gen<'a> {
             forced_names: HashSet::new(),
             small_spans: HashSet::new(),
             optimized: false,
+            checks_overflow: true,
             copy_instances: false,
             placements,
             natives: HashSet::new(),
@@ -495,6 +500,7 @@ pub fn lower(
     g.excluded = excluded;
     g.line_directives = line_directives;
     g.optimized = optimized;
+    g.checks_overflow = !optimized || ws.module(ws.root).build.check_overflow;
     g.copy_instances = copy_instances;
     g.lower_only = lower_only.cloned();
     g.profile = profile.map(str::to_owned);
@@ -2218,7 +2224,8 @@ impl<'a> Gen<'a> {
         shown
     }
 
-    /// A source location as a constant of each file that names it, `dz_l_…`, named by the C
+    /// A source location as a constant of each file that names it, `dz_l_…`, or in a debug build
+    /// a row of one, `dz_l_…[2]`, named by the C
     /// function `within` it is in and its place there. Written in place, `(dz_SourceLocation){ … }`, each call built it on the
     /// stack in three 8-byte stores and copied it out in 16-byte loads no store could
     /// forward: clang's `frame` ran 12% more cycles than reading it from a constant.
@@ -2230,6 +2237,7 @@ impl<'a> Gen<'a> {
         line: u32,
         column: u32,
     ) -> String {
+        let within_std = file.starts_with("<std>");
         let file = self.string_literal(file);
         let function = self.string_literal(function);
         let init = format!("{{ {file}, {function}, {line}, {column} }}");
@@ -2246,12 +2254,33 @@ impl<'a> Gen<'a> {
         // incremental build puts into the files without putting them together (T-0650).
         // A location named again in the same function, as a drop's on each path out, is the
         // one constant.
+        //
+        // A debug build has one for every sum too (T-1640), and a reload puts all of them in its
+        // object. So there `std`'s, whose lines never move, are named by what they say, one for all
+        // of a generic's instances, and any other function's are one constant, a row for each.
+        if !self.optimized && within_std {
+            let name = format!("dz_l_{:016x}", fnv(init.as_bytes()));
+            self.locations.insert(name.clone(), init);
+            return name;
+        }
         let names = match self.location_names.get_mut(within) {
             Some(names) => names,
             None => self.location_names.entry(within.to_owned()).or_default(),
         };
         if let Some(n) = names.get(&init) {
             return n.clone();
+        }
+        if !self.optimized {
+            let table = format!("dz_l_{:016x}", fnv(within.as_bytes()));
+            let name = format!("{table}[{}]", names.len());
+            names.insert(init.clone(), name.clone());
+            match self.locations.get_mut(&table) {
+                Some(rows) => rows.insert_str(rows.len() - 2, &format!(", {init}")),
+                None => {
+                    self.locations.insert(table, format!("{{ {init} }}"));
+                }
+            }
+            return name;
         }
         let mut key = within.as_bytes().to_vec();
         key.extend_from_slice(format!(" {}", names.len()).as_bytes());

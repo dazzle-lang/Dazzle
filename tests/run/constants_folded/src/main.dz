@@ -1,17 +1,18 @@
 // What a constant is while compiling is what it is when the program runs (spec §5.1, §5.3, §7.4,
 // T-1200): an array's length, an enum's value, a `case` and a divisor are worked out in the type
-// the expression has, and wrap as it does. Each constant is printed beside the length it gives.
+// the expression has, and wrap only where it says so. Each constant is printed beside the length it
+// gives.
 
-const SQUARE: u16 = 300u16 * 300u16
-const SUM: u8 = 200u8 + 100u8
+const SQUARE: u16 = 300u16.wrapping_mul(300)
+const SUM: u8 = 200u8.wrapping_add(100)
 const BASE: u8 = 200
-const UNSAID = BASE + 100
-const PAST: usize = usize::MAX + 5
-const LEAST: i8 = i8::MIN / -1
+const UNSAID = BASE.wrapping_add(100)
+const PAST: usize = usize::MAX.wrapping_add(5)
+const LEAST: i8 = i8::MIN.wrapping_neg()
 const SHIFTED: i8 = -128 >> 3
-const NEGATED: u8 = -BASE
+const NEGATED: u8 = BASE.wrapping_neg()
 const FLIPPED: u8 = ~BASE
-const HALF: u32 = (0u32 - 1u32) / 2
+const HALF: u32 = 0u32.wrapping_sub(1) / 2
 const NARROWED: u8 = 300 as u8
 
 const BIG = true
@@ -47,7 +48,7 @@ enum Built {
 }
 
 enum Small : u8 {
-    Wrapped = 200u8 + 100u8
+    Wrapped = 200u8.wrapping_add(100)
     Picked  = if FIRST == 5 { 1 } else { 2 }
     Letter  = LETTER as u8
     All     = ~0
@@ -119,5 +120,5 @@ on start() {
     values()
     println!("{} {} {}", matched(0), matched(HALF), matched(7))
     // Neither divisor is zero, though each has a 256 in it.
-    println!("{} {}", 4294967295u32 / HALF, 9u8 / (128u8 + 128u8 + 2))
+    println!("{} {}", 4294967295u32 / HALF, 9u8 / (128u8.wrapping_add(128) + 2))
 }

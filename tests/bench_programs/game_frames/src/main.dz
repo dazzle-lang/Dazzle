@@ -63,10 +63,10 @@ struct Rng {
     }
 
     pub fn next(&mut self) -> u64 {
-        m_state += 0x9E3779B97F4A7C15
+        m_state = m_state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = m_state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -553,10 +553,10 @@ fn render(world: &World, frame: i64, sum: u64) -> u64 {
             texture = t
         }
         if i % 64 == 0 {
-            h = (h ^^ draws[i]) * 1099511628211
+            h = (h ^^ draws[i]).wrapping_mul(1099511628211)
         }
     }
-    h = (h ^^ batches) * 1099511628211
+    h = (h ^^ batches).wrapping_mul(1099511628211)
     // The minimap: every unit, in a 256×256 heat buffer, and its hottest cell.
     let mut heat = List<u16>()
     heat.resize(65536)
@@ -570,7 +570,7 @@ fn render(world: &World, frame: i64, sum: u64) -> u64 {
             hottest = heat[i]
         }
     }
-    return (h ^^ hottest as u64) * 1099511628211
+    return (h ^^ hottest as u64).wrapping_mul(1099511628211)
 }
 
 /// Health labels over the damaged units on screen, the score, the feed.
@@ -591,7 +591,7 @@ fn hud(world: &World, frame: i64, sum: u64) -> u64 {
     }
     let mut h = sum
     for &s in labels {
-        h = (h ^^ s.len() as u64) * 1099511628211
+        h = (h ^^ s.len() as u64).wrapping_mul(1099511628211)
     }
     return h
 }
@@ -606,7 +606,7 @@ fn autosave(world: &World, sum: u64) -> u64 {
     for &p in world.pickups {
         text.push_str(format!("p {} {} {}\n", p.x, p.y, p.value).as_str())
     }
-    return (sum ^^ text.byte_len() as u64) * 1099511628211
+    return (sum ^^ text.byte_len() as u64).wrapping_mul(1099511628211)
 }
 
 /// Each frame's time, from the end of the frame before it to the end of this one. Counted in

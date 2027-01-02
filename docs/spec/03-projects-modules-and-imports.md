@@ -44,6 +44,7 @@ optimize      = "debug"        # "debug" | "release" | "shipping"
 type_info     = "used"         # "none" | "used" | "all" (§13)
 track_memory  = false          # the allocators' tracking (§14.2); the root's counts
 check_trusted = false          # tests check std's trusted clauses (§14.2); the root's counts
+check_overflow = false         # true: a release build stops at a sum that does not fit, as a debug one does (§5.1); the root's is for the whole program, a dependency's for its own code
 regions       = true           # false: every value on the heap (§14.6); the root's counts
 target        = "web"          # what it is built for unless the command says (§12.10); the root's counts
 files         = ["assets"]     # files and folders that go with the program, read at the same paths (§16.5); the root's counts

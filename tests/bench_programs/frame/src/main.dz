@@ -24,10 +24,10 @@ struct Rng {
     }
 
     pub fn next(&mut self) -> u64 {
-        m_state += 0x9E3779B97F4A7C15
+        m_state = m_state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = m_state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -98,12 +98,12 @@ struct Renderer {
     pub fn flush(&mut self) {
         for &c in m_commands {
             for b in c.label.as_str() as &[]u8 {
-                checksum = (checksum ^^ b as u64) * 1099511628211
+                checksum = (checksum ^^ b as u64).wrapping_mul(1099511628211)
             }
-            checksum = (checksum ^^ c.depth as u64) * 1099511628211
+            checksum = (checksum ^^ c.depth as u64).wrapping_mul(1099511628211)
             for &p in c.trail {
-                checksum = (checksum ^^ (p.x + 100000) as u64) * 1099511628211
-                checksum = (checksum ^^ (p.y + 100000) as u64) * 1099511628211
+                checksum = (checksum ^^ (p.x + 100000) as u64).wrapping_mul(1099511628211)
+                checksum = (checksum ^^ (p.y + 100000) as u64).wrapping_mul(1099511628211)
             }
         }
         drawn += m_commands.len() as i64

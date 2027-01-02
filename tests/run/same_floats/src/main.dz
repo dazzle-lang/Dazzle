@@ -7,7 +7,7 @@ struct Rng {
     pub state: u64
 
     pub fn next(&mut self) -> u64 {
-        state = state * 6364136223846793005 + 1442695040888963407
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
         return state >> 11
     }
 
@@ -24,7 +24,7 @@ struct Bits {
     pub hash: u64
 
     pub fn put(&mut self, bits: u64) {
-        hash = (hash ^^ bits) * 1099511628211
+        hash = (hash ^^ bits).wrapping_mul(1099511628211)
     }
 
     pub fn add(&mut self, x: f64) {

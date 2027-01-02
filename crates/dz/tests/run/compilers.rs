@@ -115,6 +115,11 @@ fn the_bundled_tcc_builds_every_c_program() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             return;
         }
+        // TCC makes debug builds: a release one takes a compiler that optimizes.
+        let manifest = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap();
+        if manifest.contains("optimize = \"release\"") {
+            return;
+        }
         let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let copy = copy_fixture(name, &format!("dz_bundled_tcc_{name}"));
         // Both, so `dz` pairs the compilers itself: where TCC cannot build a library, the

@@ -84,6 +84,33 @@ const INLINE_BYTES: u64 = 128;
 /// A trap where the program can never be: what follows a call that does not return.
 const NEVER: TrapCode = TrapCode::unwrap_user(1);
 
+/// The integer types, each at its place in `dz_rt.h`'s list: the signed ones first.
+const INTS: [(&str, Ty); 10] = [
+    ("i8", Ty::I8),
+    ("i16", Ty::I16),
+    ("i32", Ty::I32),
+    ("i64", Ty::I64),
+    ("isize", Ty::I64),
+    ("u8", Ty::U8),
+    ("u16", Ty::U16),
+    ("u32", Ty::U32),
+    ("u64", Ty::U64),
+    ("usize", Ty::U64),
+];
+
+/// The operator, the type and its place of `dz_sum_i32` and its like, `dz_rt.h`'s.
+fn sum_of(name: &str) -> Option<(u8, Ty, i64)> {
+    let (what, of) = name.strip_prefix("dz_")?.split_once('_')?;
+    let op = match what {
+        "sum" => b'+',
+        "diff" => b'-',
+        "prod" => b'*',
+        _ => return None,
+    };
+    let at = INTS.iter().position(|(n, _)| *n == of)?;
+    Some((op, INTS[at].1, at as i64))
+}
+
 pub struct Lower<'a, 'p> {
     em: &'a mut Emit<'p>,
     body: &'a Body,
@@ -710,6 +737,37 @@ impl Lower<'_, '_> {
                 self.b.ins().trap(NEVER);
                 self.b.switch_to_block(ok);
                 Ok(Some((V::One(i), Ty::U64)))
+            }
+            // A debug build's `a + b`: the sum here, and a call only where it does not fit.
+            (sum, &[a, b, at]) if sum_of(sum).is_some() => {
+                let Some((op, ty, kind)) = sum_of(sum) else { return Ok(None) };
+                let signed = kind < 5;
+                let (a, b) = (self.scalar_as(a, ty)?, self.scalar_as(b, ty)?);
+                let ins = self.b.ins();
+                let (r, past) = match (op, signed) {
+                    (b'+', true) => ins.sadd_overflow(a, b),
+                    (b'+', false) => ins.uadd_overflow(a, b),
+                    (b'-', true) => ins.ssub_overflow(a, b),
+                    (b'-', false) => ins.usub_overflow(a, b),
+                    (_, true) => ins.smul_overflow(a, b),
+                    (_, false) => ins.umul_overflow(a, b),
+                };
+                let (ok, bad) = (self.b.create_block(), self.b.create_block());
+                self.b.set_cold_block(bad);
+                self.b.ins().brif(past, bad, &[], ok, &[]);
+                self.b.switch_to_block(bad);
+                let wide = |l: &mut Self, v: Value| match l.b.func.dfg.value_type(v) {
+                    types::I64 => v,
+                    _ if signed => l.b.ins().sextend(types::I64, v),
+                    _ => l.b.ins().uextend(types::I64, v),
+                };
+                let (a, b) = (wide(self, a), wide(self, b));
+                let what = self.b.ins().iconst(types::I32, i64::from(op) | kind << 8);
+                let at = self.scalar(at)?;
+                self.call_named("dz_panic_overflow", &[what, a, b, at])?;
+                self.b.ins().trap(NEVER);
+                self.b.switch_to_block(ok);
+                Ok(Some((V::One(r), ty)))
             }
             ("dz_clif_sqrt" | "dz_clif_fabs", &[x]) => {
                 let x = self.scalar_as(x, Ty::F64)?;

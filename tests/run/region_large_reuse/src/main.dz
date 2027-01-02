@@ -85,7 +85,7 @@ on start() {
     for f in 0..40 as i64 {
         let mut sum = frame(f)
         sum += many(f)
-        total = total * 31 + sum
+        total = total.wrapping_mul(31).wrapping_add(sum)
         if f % 10 == 9 {
             println!("frame {} {}", f, sum)
         }

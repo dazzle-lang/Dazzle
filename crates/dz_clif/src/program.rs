@@ -436,7 +436,7 @@ impl<'p> Program<'p> {
         } else if let Some(t) = p.strings.get(&*name) {
             self.unit(&format!("static const char {name}[] = {t};"))?;
         } else if let Some(l) = p.locations.get(&*name) {
-            self.unit(&format!("static const dz_SourceLocation {name} = {l};"))?;
+            self.unit(&dz_c::location_line(&name, l))?;
         } else if let Some(of) = name.strip_prefix("dz_none__") {
             // Written with its type's definition.
             let of = self.names.sym(of);

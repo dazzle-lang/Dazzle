@@ -1,12 +1,46 @@
 ---
 id: T-1640
-title: Overflow stops the program, in every build
+title: A sum that overflows stops a debug build
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 filed: 2027-01-01
 ---
+
+**Built (r567), not as it was first settled.** What it costs in a release build, below, was put to the owner: "ok yes, release has no overflow, the performance
+degrades a lot". So a sum that does not fit its type stops every build but `--release` and `--shipping`, which wrap as they did; `[build]
+check_overflow = true` has them stop too, for the whole program in its own manifest and for a module's own code in a dependency's. A sum of constants is an error in every
+build (T-1639). D-0063 has the rule and whose code a sum is.
+
+| What | Where |
+|---|---|
+| where a sum is checked | `stops_at_overflow` in `crates/dz_c/src/lower/operators.rs`; `Gen::checks_overflow` |
+| the check, in C | `DZ_SUMS` and after in `crates/dz_c/src/runtime/dz_rt.h`, `dz_panic_overflow` in `start.c` |
+| the check, by Cranelift | `sum_of` in `crates/dz_clif/src/lower.rs` |
+| the setting | `BuildConfig::check_overflow`, `crates/dz_project/src/lib.rs` |
+| the tests | `crates/dz/tests/overflow.rs`, `tests/run/overflow`, `tests/run/overflow_engine` |
+
+**What was found on the way.** Every program of `tests/run` and of the bench suite, the examples and the eight bindings, tests and examples, were run in a debug build. No sum
+that stopped was a mistake: each was a hash, a random number or a checksum that is meant to wrap, in `std`, the bench programs, the roguelike's `rng.dz` and some programs of
+`tests/run`, and says so now. In the bindings nothing stopped.
+
+- **An edit took longer to reach a running program**, 20 ms of 256 in fifty modules: a debug build had a constant for the place of each sum, and every reload puts them
+  all in the object. Now it has one for each function, a row for each place, and those of `std` are shared by a generic's instances. The time is what it was: 359 ms from
+  the save to the running program in fifty modules before and 361 after, 117 and 118 ms to build the 40-line raylib program again.
+- **`wrapping_add` and its like were calls of helper functions**, which `std`'s hashes now made by the thousand. They are written as a release build's `a + b` is. Each program of
+  the bench suite, built with `--release` before this task and after it, has the same instructions, one for one (clang on Windows). `bench_ab` had `json` 4 to 9% slower in three
+  runs of three, and it is the machine: the two `json.exe` are the same bytes in every section, code, data and where each function is (only the symbol table, which is not
+  loaded, is 36 bytes longer). Run on their own, in a new order each round, with a copy of each under another name, 110 runs each: 169.3 and 170.6 ms before, 169.0 and 170.8
+  after. `bench_ab` again with 41 runs a side: the new one 5% faster twice, and with the sides swapped 7% and 1% faster. The compiler from before against itself, seven times: from
+  0.974x to 1.050x.
+- **A loop of nothing but wrapping sums lost what keeps it alive** under `cl.exe`, since `wrapping_add` was taken for a call with an effect (`effects.rs`).
+- On the web a sum stops the page, in a `parallel for` too, with what `dz run` says.
+- Two threads that panic at once write over each other's lines, as they did before (T-1653).
+
+Not run on Linux or macOS here.
+
+What follows is the task as it stood.
 
 **The owner settled it, 2027-01-01**, if the cost is small: "overflows should be errors. I think on game dev that is the way to go", and yes, in the released game too. It reverses D-0063, by which every overflow wraps, in every build.
 

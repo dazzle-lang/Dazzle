@@ -314,7 +314,7 @@ pub trait Text {
         if bytes.len - digits <= 18 {
             // Eighteen digits always fit, so nothing is asked of each step (T-1463).
             while i < bytes.len {
-                let d = bytes[i] - '0' as u8
+                let d = bytes[i].wrapping_sub('0' as u8)
                 if d > 9 {
                     return none
                 }
@@ -395,7 +395,7 @@ pub trait Text {
         if bytes.len <= 19 {
             // Nineteen digits always fit (T-1463).
             for b in bytes {
-                let d = b - '0' as u8
+                let d = b.wrapping_sub('0' as u8)
                 if d > 9 {
                     return none
                 }
@@ -531,7 +531,7 @@ fn count_chars(bytes: &[]u8) -> usize {
         // Bit 7 of each byte set and bit 6 clear; shifting moves each byte's bit 6 to its
         // bit 7, and what crosses into the next byte lands in its bit 0, outside the mask.
         let marks = word & ~(word << 1) & 0x8080808080808080
-        continuing += ((marks >> 7) * 0x0101010101010101 >> 56) as usize
+        continuing += ((marks >> 7).wrapping_mul(0x0101010101010101) >> 56) as usize
         i += 8
     }
     while i < n {
@@ -799,7 +799,7 @@ fn ascii_case(t: &str, lower: bool) -> String {
             p[i]
         }
         // Below `first` wraps past 26 too.
-        let letter = b - first < 26
+        let letter = b.wrapping_sub(first) < 26
         // Bit 5 is what the two cases differ by.
         unsafe {
             p[i] = b ^^ letter as u8 << 5

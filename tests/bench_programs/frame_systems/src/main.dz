@@ -33,10 +33,10 @@ struct Rng {
     }
 
     pub fn next(&mut self) -> u64 {
-        m_state += 0x9E3779B97F4A7C15
+        m_state = m_state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = m_state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -83,7 +83,7 @@ fn movement(rng: &mut Rng, sum: u64) -> u64 {
     let mut h = sum
     for i in 0..keys.len() {
         if i % 64 == 0 {
-            h = (h ^^ keys[i] as u64) * 1099511628211
+            h = (h ^^ keys[i] as u64).wrapping_mul(1099511628211)
         }
     }
     return h
@@ -225,7 +225,7 @@ fn find_path(grid: &Grid, start: Cell, goal: Cell) -> u64 {
             let mut h: u64 = node.g as u64
             let mut at = goal
             while at != start {
-                h = (h ^^ (at.y * grid.width + at.x) as u64) * 1099511628211
+                h = (h ^^ (at.y * grid.width + at.x) as u64).wrapping_mul(1099511628211)
                 at = came_from.get(&at) or unreachable
             }
             return h
@@ -258,7 +258,7 @@ fn plan(grid: &Grid, rng: &mut Rng, sum: u64) -> u64 {
     for _ in 0..queries {
         let start = grid.random_open(rng)
         let goal = grid.random_open(rng)
-        h = (h ^^ find_path(grid, start, goal)) * 1099511628211
+        h = (h ^^ find_path(grid, start, goal)).wrapping_mul(1099511628211)
     }
     return h
 }
@@ -280,7 +280,7 @@ fn flows(rng: &mut Rng, sum: u64) -> u64 {
     let mut h = sum
     for i in 0..keys.len() {
         if i % 256 == 0 {
-            h = (h ^^ keys[i] ^^ (amounts.get(&keys[i]) or unreachable)) * 1099511628211
+            h = (h ^^ keys[i] ^^ (amounts.get(&keys[i]) or unreachable)).wrapping_mul(1099511628211)
         }
     }
     return h
@@ -294,7 +294,7 @@ fn ui(rng: &mut Rng, frame: i64, sum: u64) -> u64 {
     }
     let mut h = sum
     for &s in labels {
-        h = (h ^^ s.len() as u64) * 1099511628211
+        h = (h ^^ s.len() as u64).wrapping_mul(1099511628211)
     }
     return h
 }

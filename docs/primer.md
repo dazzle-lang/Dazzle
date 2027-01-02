@@ -73,7 +73,8 @@ on start() {
 ```
 
 Types: `i8` to `i64`, `u8` to `u64`, `isize`, `usize`, `f32`, `f64`, `bool`. A length or an
-index is a `usize`. Integer overflow wraps.
+index is a `usize`. A sum that does not fit its integer type panics
+in a debug build and wraps in a `--release` one.
 
 A function's result is never its last line: it is `return`ed. A block used as a value does
 give its last expression, as the `if` that makes `parity` does, and an `or { … }` block.
@@ -663,6 +664,8 @@ A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
 | `interface`, inheritance first | `trait` and `impl`; a struct may inherit one struct |
 | `s.len` or `s.size()` on text | `s.byte_len` for bytes, `s.len()` counts characters |
 | `x++` | `x += 1` |
+| a sum that wraps: `hash * 31 + c`, `b - '0' > 9` | `hash.wrapping_mul(31).wrapping_add(c)`: a plain sum that does not fit its type panics in a debug build |
+| `hp - damage` of two `u8`, held at 0 | `hp.saturating_sub(damage)`; `a.checked_add(b)` is a `T?` |
 | the last expression as a function's result | `return`; a block used as a value, an `if`, does give its last expression |
 | `bump()` for a method of the same type | `self.bump()`; fields are bare, methods are not |
 | `assert!(…)`, `error!(…)` | `assert(…)`, `error(…)`: only macros take `!` |

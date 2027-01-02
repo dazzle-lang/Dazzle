@@ -1,0 +1,61 @@
+// A game and the library it is made with: whose code a sum is, which says whether it stops where it
+// does not fit its type (spec §5.1, D-0063). `dz/tests/overflow.rs` builds it with `check_overflow` in
+// either manifest, and asks for each sum with an argument.
+
+fn heal(hp: u8, by: u8) -> u8 {
+    return hp + by
+}
+
+fn heal_any<T: Add>(hp: T, by: T) -> T::Output {
+    return hp + by
+}
+
+on start() {
+    let args = Process::args()
+    let by: u8 = if args.len() > 1 {
+        10
+    } else {
+        5
+    }
+    let hp: u8 = 250
+    let what = if args.len() > 1 {
+        args[1] as &str
+    } else {
+        ""
+    }
+    switch what {
+        case "own" {
+            println!("{}", heal(hp, by))
+        }
+        case "own_generic" {
+            println!("{}", heal_any(hp, by))
+        }
+        case "macro" {
+            println!("{}", engine::healed!(hp, by))
+        }
+        case "function" {
+            println!("{}", engine::heal(hp, by))
+        }
+        case "inline" {
+            println!("{}", engine::heal_inline(hp, by))
+        }
+        case "generic" {
+            println!("{}", engine::heal_any(hp, by))
+        }
+        case "closure" {
+            println!("{}", engine::heal_in_a_closure(hp, by))
+        }
+        case "field" {
+            println!("{}", engine::Armour{}.strength)
+        }
+        case "parameter" {
+            println!("{}", engine::heal_fully())
+        }
+        default {
+            println!("{} {}", heal(hp, by), heal_any(hp, by))
+            println!("{} {}", engine::heal(hp, by), engine::heal_inline(hp, by))
+            println!("{} {}", engine::heal_any(hp, by), engine::heal_in_a_closure(hp, by))
+            println!("{}", engine::healed!(hp, by))
+        }
+    }
+}

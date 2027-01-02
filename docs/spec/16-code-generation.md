@@ -199,10 +199,12 @@ its defaults.
 **What C leaves undefined and safe Dazzle could otherwise reach (§1.1) is defined** by the
 generated code itself where it can be, and by the flags where it cannot:
 
-- **Signed arithmetic wraps**, as §5.1 requires, by being done in the unsigned type and cast
-  back, which every optimiser turns into one instruction (§16.3's example). An 8- or 16-bit
-  operand is widened to `uint32_t` first, since C would compute it as an `int`. No flag is
-  needed, so it is the same under every compiler.
+- **Signed arithmetic wraps in a release build**, as §5.1 requires, by being done in the unsigned
+  type and cast back, which every optimiser turns into one instruction (§16.3's example). An 8- or
+  16-bit operand is widened to `uint32_t` first, since C would compute it as an `int`. No flag is
+  needed, so it is the same under every compiler. **A debug build's sum is a call of the runtime's**,
+  `dz_sum_i32` and its like, which panics where the result does not fit; Cranelift makes it the sum
+  and a jump. `check_overflow` (§3.1) has a release build make those calls too.
 - **A loop with no side effects runs as written.** C11 lets an optimiser assume such a loop
   ends, and clang has deleted `while x < 10 {}` with `x` unchanged, carrying on past it.
   `-fno-finite-loops` says not to; under MSVC, which has no such flag, the loop starts with a

@@ -1,5 +1,6 @@
-/// What every integer type can do, beyond `+ - * / %`. Plain arithmetic wraps on
-/// overflow; these say what should happen instead.
+/// What every integer type can do, beyond `+ - * / %`. A sum that does not fit the type stops
+/// the program in a debug build and wraps in a release one; these say what should happen, the
+/// same in both.
 pub trait Integer : Number {
     fn min(&self, rhs: Self) -> Self
     fn max(&self, rhs: Self) -> Self
@@ -18,6 +19,8 @@ pub trait Integer : Number {
     fn wrapping_add(&self, rhs: Self) -> Self
     fn wrapping_sub(&self, rhs: Self) -> Self
     fn wrapping_mul(&self, rhs: Self) -> Self
+    /// `-x`, where the most negative value is its own.
+    fn wrapping_neg(&self) -> Self
     /// `none` when the result does not fit.
     fn checked_add(&self, rhs: Self) -> Self?
     fn checked_sub(&self, rhs: Self) -> Self?

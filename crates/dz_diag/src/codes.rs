@@ -752,6 +752,9 @@ pub const RELOAD_ENDS_HOLDER: &str = "DZ0940";
 /// A warning: `on start` gives back a number and there is no `on tick`. It is the state, which nothing
 /// is then lent, and not the exit code it is of `main` in C (spec §3.1, T-1593).
 pub const NUMBER_IS_NOT_THE_EXIT_CODE: &str = "DZ0941";
+/// A sum of constants its type does not hold, `255 + 1` in a `u8`: the program would stop there
+/// in a debug build, and wrap in a release one (spec §5.1, T-1639).
+pub const CONSTANT_OVERFLOWS: &str = "DZ0942";
 /// A construct the code generator does not handle yet.
 pub const CODEGEN_UNSUPPORTED: &str = "DZ0801";
 /// The project has no `on start`, so nothing begins it.

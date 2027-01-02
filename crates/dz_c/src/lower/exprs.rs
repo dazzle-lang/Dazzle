@@ -435,8 +435,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.held(place, v)
             }
             ExprKind::Unary { .. } | ExprKind::Binary { .. } | ExprKind::Cast { .. }
-                if let Some(v) =
-                    folded_int(self.body, e, self.g.ws.target.pointer_bits(), None) =>
+                if let Some(v) = self.folded_int(e) =>
             {
                 int_literal(v, &ty)
             }
@@ -447,6 +446,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                     UnaryOp::Not => Expr::Unary("!", Box::new(v)),
                     UnaryOp::BitNot => Expr::cast(self.g.c_ty(&ty), Expr::Unary("~", Box::new(v))),
                     UnaryOp::Neg => match &ty {
+                        Ty::Int(i) if self.stops_at_overflow() => {
+                            let where_ = self.location(self.body.expr(e).span).addr();
+                            Expr::call(format!("dz_neg_{}", i.name()), vec![v, where_])
+                        }
                         Ty::Int(i) if i.is_signed() => {
                             let u = unsigned_of(*i);
                             Expr::cast(

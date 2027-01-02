@@ -1,0 +1,36 @@
+// The library of `overflow_engine`: one sum in each place that is a library's to write.
+
+fn most() -> u8 {
+    return 250
+}
+
+pub struct Armour {
+    pub strength: u8 = most() + 10
+}
+
+pub fn heal(hp: u8, by: u8) -> u8 {
+    return hp + by
+}
+
+#[inline]
+pub fn heal_inline(hp: u8, by: u8) -> u8 {
+    return hp + by
+}
+
+pub fn heal_any<T: Add>(hp: T, by: T) -> T::Output {
+    return hp + by
+}
+
+pub fn heal_in_a_closure(hp: u8, by: u8) -> u8 {
+    let healed = fn(n: u8) -> u8 { return n + by }
+    return healed(hp)
+}
+
+pub fn heal_fully(hp: u8 = most() + 10) -> u8 {
+    return hp
+}
+
+pub macro healed -> expr {
+    pattern { ( $hp: expr , $by: expr ) }
+    expand { $hp + $by }
+}

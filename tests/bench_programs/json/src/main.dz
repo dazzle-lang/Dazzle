@@ -31,10 +31,10 @@ struct Rng {
     }
 
     pub fn next(&mut self) -> u64 {
-        m_state += 0x9E3779B97F4A7C15
+        m_state = m_state.wrapping_add(0x9E3779B97F4A7C15)
         let mut z = m_state
-        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
-        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        z = (z ^^ z >> 30).wrapping_mul(0xBF58476D1CE4E5B9)
+        z = (z ^^ z >> 27).wrapping_mul(0x94D049BB133111EB)
         return z ^^ z >> 31
     }
 
@@ -750,7 +750,7 @@ on start() {
     // FNV-1a over every byte written.
     let mut checksum: u64 = 1469598103934665603
     for b in out.as_str() as &[]u8 {
-        checksum = (checksum ^^ b as u64) * 1099511628211
+        checksum = (checksum ^^ b as u64).wrapping_mul(1099511628211)
     }
     println!("{} bytes read, {} records, {} bytes written", text.byte_len(), records.len(), out.byte_len())
     println!("checksum {}", checksum)

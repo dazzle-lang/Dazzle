@@ -93,8 +93,8 @@ fn literals() {
     println!("{} {} {}", d.x, d.y, d.z)
     // Narrow integers from arithmetic, which C++ computes as `int`, and a block whose value
     // is an untyped number, in a field of another type.
-    let i: i8 = 100
-    let u: u16 = 65000
+    let i: i8 = 20
+    let u: u16 = 64000
     let s = Small{
         a: i + 100,
         b: u + 1000,

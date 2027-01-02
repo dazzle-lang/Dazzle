@@ -2,11 +2,15 @@
 id: T-1639
 title: A constant that overflows is taken, and wraps with no word
 milestone: none
-status: open
+status: done
 kind: bug
 area: checker
 filed: 2027-01-01
 ---
+
+**Done (r567), with T-1640.** Each is `DZ0942`, `2147483647 + 1 does not fit in `i32``, once, at the sum, and what reads the constant says nothing more. It holds in a module
+for an older Dazzle too, the owner's. One that is meant to wrap says so, and `BASE.wrapping_add(1)` is a constant: an array's length, a `case`, an enum's value, what
+a static starts as, and its constant takes its type from it.
 
 ```dz
 const TOP: i32 = 2147483647 + 1

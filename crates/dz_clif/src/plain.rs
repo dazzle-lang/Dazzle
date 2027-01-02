@@ -13,11 +13,14 @@ use crate::program::{LINE, SITE};
 pub enum Plain<'p> {
     /// `"text"`: its bytes, without the zero after them.
     Text(&'p [u8]),
-    /// `{ file, function, line, column }`, a `dz_SourceLocation`: the names of two texts, and two numbers.
-    Location([&'p str; 2], [u32; 2]),
+    /// `{ file, function, line, column }`, a `dz_SourceLocation`, or a table of them, `{ { … }, { … } }`.
+    Locations(Vec<Row<'p>>),
     /// `{"name", "file"}`, a `dz_trace_site`.
     Site([&'p [u8]; 2]),
 }
+
+/// The names of a location's two texts, and its two numbers.
+pub type Row<'p> = ([&'p str; 2], [u32; 2]);
 
 /// What is between the quotes of `lit`, where that is what it says.
 fn quoted(lit: &str) -> Option<&[u8]> {
@@ -25,13 +28,21 @@ fn quoted(lit: &str) -> Option<&[u8]> {
     (!inside.iter().any(|b| matches!(b, b'"' | b'\\'))).then_some(inside)
 }
 
-fn location(text: &str) -> Option<Plain<'_>> {
-    let mut parts = text.strip_prefix("{ ")?.strip_suffix(" }")?.split(", ");
+fn locations(text: &str) -> Option<Plain<'_>> {
+    let rows: Option<Vec<Row<'_>>> = match text.strip_prefix("{ { ") {
+        Some(rows) => rows.strip_suffix(" } }")?.split(" }, { ").map(row).collect(),
+        None => Some(vec![row(text.strip_prefix("{ ")?.strip_suffix(" }")?)?]),
+    };
+    rows.map(Plain::Locations)
+}
+
+fn row(text: &str) -> Option<Row<'_>> {
+    let mut parts = text.split(", ");
     let mut next = || parts.next();
     let names = [next()?, next()?];
     let numbers = [next()?.parse().ok()?, next()?.parse().ok()?];
     let named = names.iter().all(|n| n.starts_with("dz_s_"));
-    (named && next().is_none()).then_some(Plain::Location(names, numbers))
+    (named && next().is_none()).then_some((names, numbers))
 }
 
 /// The line that says what a trace calls the function `name`. It is written before the function, and before
@@ -83,7 +94,7 @@ pub fn of<'p>(pieces: &'p Pieces, name: &str) -> Option<Plain<'p>> {
         return quoted(pieces.strings.get(name)?).map(Plain::Text);
     }
     if name.starts_with("dz_l_") {
-        return location(pieces.locations.get(name)?);
+        return locations(pieces.locations.get(name)?);
     }
     site(site_line(pieces, name.strip_prefix("dz_ts_")?)?).map(Plain::Site)
 }
@@ -144,12 +155,18 @@ mod tests {
         for escaped in ["\"a\\n\"", "\"\\303\" \"1\"", "\"a\\\"\"", "a", "\""] {
             assert_eq!(quoted(escaped), None, "{escaped}");
         }
-        let two = Plain::Location(["dz_s_1", "dz_s_2"], [231, 16]);
-        assert_eq!(location("{ dz_s_1, dz_s_2, 231, 16 }"), Some(two));
-        for other in
-            ["{ dz_s_1, dz_s_2, 231 }", "{ dz_s_1, dz_s_2, 1, 2, 3 }", "{ \"\", \"\", 0, 0 }"]
-        {
-            assert_eq!(location(other), None, "{other}");
+        let at = |line| (["dz_s_1", "dz_s_2"], [line, 16]);
+        let (one, two) = (Plain::Locations(vec![at(231)]), Plain::Locations(vec![at(231), at(7)]));
+        assert_eq!(locations("{ dz_s_1, dz_s_2, 231, 16 }"), Some(one));
+        let rows = "{ { dz_s_1, dz_s_2, 231, 16 }, { dz_s_1, dz_s_2, 7, 16 } }";
+        assert_eq!(locations(rows), Some(two));
+        for other in [
+            "{ dz_s_1, dz_s_2, 231 }",
+            "{ dz_s_1, dz_s_2, 1, 2, 3 }",
+            "{ \"\", \"\", 0, 0 }",
+            "{ { dz_s_1, dz_s_2, 231, 16 }, { dz_s_1, dz_s_2, 7 } }",
+        ] {
+            assert_eq!(locations(other), None, "{other}");
         }
         let line = format!("{SITE}dz_ts_f = {{\"m::f, g\", \"src/m.dz\"}};");
         assert_eq!(site(&line), None, "a name with a comma may be cut in the wrong place");

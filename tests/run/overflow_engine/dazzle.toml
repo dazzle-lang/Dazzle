@@ -1,0 +1,10 @@
+[module]
+name    = "overflow_engine"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std    = { open = true }
+engine = { path = "engine" }
+
+[build]
+output = "executable"

@@ -61,6 +61,9 @@ pub(crate) struct BodyBuilder {
     arg_orders: Vec<(Vec<ExprId>, Vec<u32>)>,
     /// Each argument passed by name, with its label: the call is found by it at the end.
     labels: Vec<(ExprId, hir::ArgLabel)>,
+    /// Each sum of constants, `LIMIT + 1`, as it is written: whether it fits is asked once the
+    /// body is finished, since a later use may still give it its type (T-1639).
+    pub(crate) constant_sums: Vec<(ExprId, dz_ast::Expr)>,
     pub(crate) pack_param: Option<LocalId>,
     /// The closures checked in this body so far (spec §7.8).
     pub(crate) closures: Vec<hir::Body>,
@@ -102,6 +105,7 @@ impl BodyBuilder {
             method_keys: Vec::new(),
             arg_orders: Vec::new(),
             labels: Vec::new(),
+            constant_sums: Vec::new(),
             closures: Vec::new(),
             captures: 0,
             captured: Vec::new(),
@@ -418,6 +422,7 @@ impl BodyBuilder {
         self.method_keys.retain(|(e, _)| e.index() < mark.exprs);
         self.arg_orders.retain(|(args, _)| args.iter().all(|e| e.index() < mark.exprs));
         self.labels.retain(|(arg, _)| arg.index() < mark.exprs);
+        self.constant_sums.retain(|(e, _)| e.index() < mark.exprs);
     }
 
     /// The float literals whose type holds them only as infinity: each one's span and type.
@@ -523,6 +528,11 @@ impl BodyBuilder {
             }
         }
         past
+    }
+
+    /// The type `e` has by now.
+    pub(crate) fn type_of(&self, e: ExprId) -> &Ty {
+        &self.exprs[e.index()].ty
     }
 
     /// Where something of type `void` is given as a value: a part of a tuple, an array, a struct
