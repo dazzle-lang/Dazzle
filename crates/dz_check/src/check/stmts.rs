@@ -826,7 +826,7 @@ impl Body<'_, '_> {
         let Some(((first, _), rest)) = arms.split_first() else { return Ty::Void };
         let mut joined = Some(first.clone());
         for (t, _) in rest {
-            joined = joined.and_then(|j| join(&j, t));
+            joined = joined.and_then(|j| self.joined(&j, t));
         }
         let want = expected.filter(|_| wanted).map(|t| self.subst(t));
         if let Some(want) = want.filter(|w| !w.mentions_error() && !matches!(w, Ty::Void)) {
@@ -850,7 +850,7 @@ impl Body<'_, '_> {
         }
         let mut so_far = first.clone();
         for (t, end) in rest {
-            so_far = match join(&so_far, t) {
+            so_far = match self.joined(&so_far, t) {
                 Some(j) => j,
                 None => return self.arms_disagree(&so_far, t, end.span(), what),
             };

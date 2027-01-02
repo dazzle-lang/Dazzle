@@ -66099,6 +66099,222 @@ body fn captions -> usize
         cast: usize
           field #0: i32
             local _4 number: NumberedCell<i32>
+body impl#412 method word -> &str
+  param _0 self: Lettered
+  block
+    return: !
+      field #0: &str
+        local _0 self: Lettered
+body field-default Paired.1 -> void
+  block
+    call-ctor List#0: List<&str>
+body impl#413 method word -> &str
+  param _0 self: Paired
+  block
+    if: void
+      binary >: bool
+        call-method List::len: usize
+          field #1: List<&str>
+            local _0 self: Paired
+        int 1: usize
+      block
+        return: !
+          deref: &str
+            call-method Index::index: &&str
+              field #1: List<&str>
+                local _0 self: Paired
+              int 1: usize
+    return: !
+      call-method Worded::word: &str
+        field #0: Lettered
+          local _0 self: Paired
+body impl#414 method word -> &str
+  param _0 self: Wrapped
+  block
+    return: !
+      call-method Worded::word: &str
+        field #0: Lettered
+          local _0 self: Wrapped
+body ctor Tagged#0 -> void
+  param _0 self: Tagged
+  param _1 text: &str
+  block
+    assign =
+      field #0: &str
+        local _0 self: Tagged
+      local _1 text: &str
+body impl#415 method word -> &str
+  param _0 self: Tagged
+  block
+    return: !
+      field #0: &str
+        local _0 self: Tagged
+body field-default Signed.0 -> void
+  block
+    call-ctor String#0: String
+body impl#416 method word -> &str
+  param _0 self: Signed
+  block
+    return: !
+      call-method String::as_str: &str
+        field #0: String
+          local _0 self: Signed
+body fn word_of -> &str
+  param _0 t: &T
+  block
+    return: !
+      call-method Worded::word: &str
+        local _0 t: &T
+body fn words_lent -> usize
+  param _0 s: &str
+  block
+    let _1 inner: Lettered
+      struct-lit Lettered: Lettered
+        #0
+          local _0 s: &str
+        #1
+          int 1: i32
+    let _3 words: &str
+      call word_of: &str
+        ref: &Paired
+          struct-lit Paired: Paired
+            #0
+              struct-lit Lettered: Lettered
+                #0
+                  local _0 s: &str
+                #1
+                  int 2: i32
+            #1
+              block-value: List<&str>
+                block
+                  let _2 made·: List<&str>
+                    call-ctor List#0: List<&str>
+                      int 2: usize
+                  call-method List::push: void
+                    local _2 made·: List<&str>
+                    local _0 s: &str
+                  call-method List::push: void
+                    local _2 made·: List<&str>
+                    local _0 s: &str
+                  move: List<&str>
+                    local _2 made·: List<&str>
+    return: !
+      binary +: usize
+        binary +: usize
+          binary +: usize
+            call-method Text::len: usize
+              call word_of: &str
+                ref: &Lettered
+                  local _1 inner: Lettered
+            call-method Text::len: usize
+              local _3 words: &str
+          call-method Text::len: usize
+            call word_of: &str
+              ref: &Wrapped
+                struct-lit Wrapped: Wrapped
+                  #0
+                    local _1 inner: Lettered
+        call-method Text::len: usize
+          call word_of: &str
+            ref: &Tagged
+              call-ctor Tagged#0: Tagged
+                local _0 s: &str
+body field-default Deck.0 -> void
+  block
+    call-ctor List#0: List<i32>
+body impl#417 method index -> &i32
+  param _0 self: Deck
+  param _1 i: usize
+  param _2 _loc: SourceLocation
+  block
+    return: !
+      ref: &i32
+        deref: i32
+          call-method Index::index: &i32
+            field #0: List<i32>
+              local _0 self: Deck
+            local _1 i: usize
+body fn top_of -> &T::Output
+  param _0 t: &T
+  block
+    return: !
+      call-method Index::index: &T::Output
+        local _0 t: &T
+        int 0: usize
+body fn decks_read -> i32
+  param _0 owner: &str
+  block
+    let _2 deck: Deck
+      struct-lit Deck: Deck
+        #0
+          block-value: List<i32>
+            block
+              let _1 made·: List<i32>
+                call-ctor List#0: List<i32>
+                  int 2: usize
+              call-method List::push: void
+                local _1 made·: List<i32>
+                int 3: i32
+              call-method List::push: void
+                local _1 made·: List<i32>
+                int 4: i32
+              move: List<i32>
+                local _1 made·: List<i32>
+        #1
+          local _0 owner: &str
+    let _3 sum: i32
+      binary +: i32
+        deref: i32
+          call-method Index::index: &i32
+            local _2 deck: Deck
+            int 0: usize
+        deref: i32
+          call top_of: &i32
+            ref: &Deck
+              local _2 deck: Deck
+    call-method List::push: void
+      field #0: List<i32>
+        local _2 deck: Deck
+      int 5: i32
+    return: !
+      binary +: i32
+        local _3 sum: i32
+        deref: i32
+          call-method Index::index: &i32
+            local _2 deck: Deck
+            int 2: usize
+body field-default Table.0 -> void
+  block
+    call-ctor List#0: List<Deck>
+body fn deck_of -> &Deck
+  param _0 t: &Table
+  block
+    return: !
+      ref: &Deck
+        deref: Deck
+          call-method Index::index: &Deck
+            field #0: List<Deck>
+              local _0 t: &Table
+            int 0: usize
+body fn dealt -> i32
+  param _0 f: fn(t: &Table) -> &Deck in t@*
+  param _1 t: &Table
+  block
+    return: !
+      deref: i32
+        call-method Index::index: &i32
+          field #0: List<i32>
+            call-value: &Deck
+              local _0 f: fn(t: &Table) -> &Deck in t@*
+              local _1 t: &Table
+          int 0: usize
+body fn tables_read -> i32
+  param _0 t: &Table
+  block
+    return: !
+      call dealt: i32
+        fn-item deck_of: fn(t: &Table) -> &Deck in t.decks@items
+        local _0 t: &Table
 body field-default Fixture.0 -> void
   block
     int 1: i32

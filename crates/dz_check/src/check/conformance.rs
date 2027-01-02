@@ -312,7 +312,7 @@ fn check_impl_conformance(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &st
                         .with_help(format!("`{trait_name}` declares `{shown}`")),
                     );
                 } else {
-                    clauses_within_trait(cx, method, trait_name, &want, got);
+                    clauses_within_trait(cx, &imp.self_ty, (method, trait_name), &want, got);
                 }
             }
         }
@@ -537,7 +537,7 @@ pub(super) fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
                     // Reported where the override is written, its `impl` block's file.
                     let written = method_file(cx, sym, key);
                     let here = std::mem::replace(&mut cx.file, written);
-                    clauses_within_base(cx, &me, name, b, &theirs, mine);
+                    clauses_within_base(cx, (sym, &me), name, b, &theirs, mine);
                     cx.file = here;
                 }
             }
@@ -593,7 +593,7 @@ fn check_override_signature(
         ))
     } else if let Some(i) = (0..mine.params.len()).find(|&i| {
         let (m, t) = (&mine.params[i].ty, &theirs.params[i].ty);
-        m != t || !ty::same_clauses(m, t)
+        m != t || !same_promises(&cx.table, m, t)
     }) {
         Some(format!(
             "argument {} is `{}` where `{bname}::{name}` has `{}`",
@@ -601,7 +601,7 @@ fn check_override_signature(
             cx.name_of(&mine.params[i].ty),
             cx.name_of(&theirs.params[i].ty)
         ))
-    } else if mine.ret != theirs.ret || !ty::same_clauses(&mine.ret, &theirs.ret) {
+    } else if mine.ret != theirs.ret || !same_promises(&cx.table, &mine.ret, &theirs.ret) {
         Some(format!(
             "it returns `{}` where `{bname}::{name}` returns `{}`",
             cx.name_of(&mine.ret),
@@ -668,7 +668,13 @@ pub(super) fn report_duplicate_methods(cx: &mut Ctx, sym: SymbolId) {
 /// unseen. Each path the implementation names is one the trait names, or under one, by
 /// parameter position, `self` first; with no `in`, either side's result is in its one view
 /// input, as everywhere.
-fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnSig, got: &FnSig) {
+fn clauses_within_trait(
+    cx: &mut Ctx,
+    me: &Ty,
+    (method, trait_name): (&str, &str),
+    want: &FnSig,
+    got: &FnSig,
+) {
     let ceiling = Ceiling {
         code: codes::IMPL_CLAUSE_WIDER,
         method,
@@ -680,7 +686,7 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
         declared: None,
     };
     if !got.entry_point {
-        return clauses_within(cx, &ceiling, want, got);
+        return clauses_within(cx, me, &ceiling, want, got);
     }
     // A handler says of the program's statics what no library can: whoever calls what may run it reads
     // that of the handler (`steps/ties/calls.rs`, spec §3.1).
@@ -689,7 +695,7 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
         p.module.is_empty()
             && (p.root.name == "self" || got.params.iter().any(|x| x.name == p.root.name))
     });
-    clauses_within(cx, &ceiling, want, &of_args);
+    clauses_within(cx, me, &ceiling, want, &of_args);
 }
 
 /// An override's clauses promise no more than the method it overrides (spec §6.7, §7.3,
@@ -699,7 +705,7 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
 /// position. An override that promises less is fine.
 fn clauses_within_base(
     cx: &mut Ctx,
-    me: &str,
+    (own, me): (SymbolId, &str),
     name: &str,
     base: SymbolId,
     want: &FnSig,
@@ -716,12 +722,13 @@ fn clauses_within_base(
         through: format!("a `&{bname}`"),
         declared: Some((method_file(cx, base, name), want.span)),
     };
-    clauses_within(cx, &ceiling, want, got);
+    let args = cx.table.type_params(own).iter().map(|p| Ty::Param(p.param.clone())).collect();
+    clauses_within(cx, &Ty::Named { sym: own, args }, &ceiling, want, got);
 }
 
 /// Each clause of `got` within `want`'s, as [`clauses_within_trait`] says, reported in the
-/// words of `ceiling`.
-fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
+/// words of `ceiling`. `of` is the type whose method `got` is.
+fn clauses_within(cx: &mut Ctx, of: &Ty, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
     let Ceiling { code, method, mine: me, theirs: them, owner, owners, through, .. } = ceiling;
     let code = *code;
     let report = |cx: &mut Ctx, span: Span, msg: String, label: &str, help: String| {
@@ -812,6 +819,30 @@ fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
                  widen {them}'s (spec §6.7)"
             ),
         );
+    }
+    if mine.results_within(&theirs, &params) {
+        // What a method lends of its own struct's by a trait is seen where the struct is given for the
+        // trait (`ties::lends_by_a_trait`). Another parameter's may be named, and so may a base's.
+        let found =
+            crate::ties::lends_its_own(&cx.table, &mine, &theirs, &crate::ties::with_self(of, got));
+        if let Some((path, owner)) = found.filter(|(path, _)| {
+            let by_a_trait = code == codes::IMPL_CLAUSE_WIDER && path.root.name == "self";
+            !by_a_trait && !crate::ties::is_of_a_view(&cx.table, &want.ret)
+        }) {
+            let (own, path) = (cx.res.symbol(owner).name.clone(), dz_ast::dump::tie_path_str(path));
+            let allowed = listed(&want.ret_ties);
+            report(
+                cx,
+                got.span,
+                format!("{me}'s result may point into `{path}`, which is `{own}`'s own"),
+                "its result ends with the view struct",
+                format!(
+                    "{them} says its result is in {allowed}, and a view struct stands for what it views: a call \
+                     through {through} keeps the result when the `{own}` is gone. Have the \
+                     `{own}` view what it lends, or lend it by a method of its own (spec §6.7)"
+                ),
+            );
+        }
     }
     // `sends` and an owned result's `in … @home` (D-0097) are promises too: a call through
     // the trait, or through a bound, places what it hands the method and keeps what comes
@@ -922,13 +953,13 @@ fn signature_differs(cx: &Ctx, want: &FnSig, got: &FnSig) -> Option<String> {
     }
     for (i, (w, g)) in want.params.iter().zip(&got.params).enumerate() {
         // One that names no type was reported where it is written.
-        if !g.ty.mentions_error() && (w.ty != g.ty || !ty::same_clauses(&w.ty, &g.ty)) {
+        if !g.ty.mentions_error() && (w.ty != g.ty || !same_promises(&cx.table, &w.ty, &g.ty)) {
             let (wn, gn) = (type_name(cx.res, &w.ty), type_name(cx.res, &g.ty));
             return Some(format!("parameter {} is `{gn}`, but the trait declares `{wn}`", i + 1));
         }
     }
     let known = !got.ret.mentions_error();
-    if known && (want.ret != got.ret || !ty::same_clauses(&want.ret, &got.ret)) {
+    if known && (want.ret != got.ret || !same_promises(&cx.table, &want.ret, &got.ret)) {
         let (wn, gn) = (type_name(cx.res, &want.ret), type_name(cx.res, &got.ret));
         return Some(format!("returns `{gn}`, but the trait declares `{wn}`"));
     }
@@ -1009,4 +1040,9 @@ fn signature_of(cx: &Ctx, name: &str, sig: &FnSig) -> String {
         format!("<{}>", each.join(", "))
     };
     format!("{unsafe_}fn {name}{generics}({}){ret}", params.join(", "))
+}
+
+/// Whether two types that are the same one promise the same of every function type in them.
+fn same_promises(table: &crate::TypeTable, a: &Ty, b: &Ty) -> bool {
+    ty::same_clauses(a, b) && !crate::ties::lends_apart(table, a, b)
 }

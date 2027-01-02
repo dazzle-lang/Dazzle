@@ -1,6 +1,6 @@
-"""fuzz_closures.py: what a call of a closure does to what is in use around it (T-1365, T-1366).
+"""fuzz_closures.py: what a call of a closure does to what is in use around it (T-1365, T-1366), and a function of less said (T-1656).
 
-A closure's type says only what it kills, and a call of one says nothing of what the closure captured. Six
+A closure's type says only what it kills, and a call of one says nothing of what the closure captured. Seven
 families of program are made of the ways that could matter:
 
 - `rc`: a closure replaces an `Rc` while a block uses its value, by each way to replace one, each way to
@@ -15,6 +15,10 @@ families of program are made of the ways that could matter:
   Refused, unless it captured nothing, was given, or is called where it was made.
 - `chain`: `map`, `filter` and `indexed` after one another in a generic function, each with a closure, and a function kept beside
   a value of a type parameter (T-1631). A `bad` one is refused, and a `good` one accepted.
+- `lends`: a function gives a reference into a struct it is given, and is called by what says less of where: a trait, an
+  object, a base, or a function type, which it comes to through a tuple, an `if`, an array (T-1656). The struct is plain or a
+  view struct, which stands for what it views; what is lent is its own or what it views, and after the call the struct is used,
+  changed or gone. A `bad` one is refused, and a `good` one accepted.
 - `kill`: a closure ends what is in use around its call, a payload, an element or a `Box`'s value. Refused, or
   right.
 
@@ -56,6 +60,9 @@ union Shape {
 
 #[thread_local]
 pub static NAMES: List<String> = List<String>()
+
+#[thread_local]
+pub static ONE: i32 = 1
 
 #[thread_local]
 static KEPT: Rc<Bag> = null
@@ -495,7 +502,11 @@ def given_cases():
                text + fn("@", SET_UP + decl + "\n" + call.format(c=c), "", " kills NAMES"), None, True)
 
 
-HELPERS = """fn three_fn() -> i32 {
+HELPERS = """fn one() -> List<i32> {
+    return List<i32>([1, 1])
+}
+
+fn three_fn() -> i32 {
     return 3
 }
 
@@ -772,7 +783,117 @@ def chain_cases():
         yield f"chain_{name}_{kind}", KEEPS + head + main, "3\n" if end == "good_used" else None, True
 
 
-FAMILIES = {"rc": rc_cases, "view": view_cases, "kill": kill_cases, "given": given_cases, "leaves": leaves_cases,
+# What is lent from: its declaration, how one is made, and its parts, each with the place and how it is read.
+INNER = """view struct @I {
+    pub xs: List<i32>
+    pub n:  i32
+    pub v:  &[]i32
+}
+
+"""
+LENDERS = {
+    "plain": ("struct @S {\n    pub xs: List<i32>\n    pub n:  i32\n}\n\n", "@S{{ xs: one(), n: 1 }}", {
+        "own": ("o.xs%items", "return &o.xs[0]", "o_.xs.clear()\no_.xs.push(9)"),
+        "number": ("o.n", "return &o.n", "o_.n = 9")}),
+    "view": (INNER.replace("@I", "@S"), "@S{{ xs: one(), n: 1, v: {v} }}", {
+        "own": ("o.xs%items", "return &o.xs[0]", "o_.xs.clear()\no_.xs.push(9)"),
+        "number": ("o.n", "return &o.n", "o_.n = 9"),
+        "viewed": ("o.v", "return &o.v[0]", "o_.xs.clear()\no_.n = 9")}),
+    "nested": (INNER + "view struct @S {\n    pub i: @I\n}\n\n", "@S{{ i: @I{{ xs: one(), n: 1, v: {v} }} }}", {
+        "own": ("o.i.xs%items", "return &o.i.xs[0]", "o_.i.xs.clear()\no_.i.xs.push(9)"),
+        "number": ("o.i.n", "return &o.i.n", "o_.i.n = 9"),
+        "viewed": ("o.i.v", "return &o.i.v[0]", "o_.i.xs.clear()\no_.i.n = 9"),
+        "under": ("o.i%*", "return &o.i.v[0]", "o_.i.xs.clear()\no_.i.n = 9")}),
+    "maybe": (INNER + "view struct @S {\n    pub i: @I?\n}\n\n", "@S{{ i: @I{{ xs: one(), n: 1, v: {v} }} }}", {
+        "own": ("o.i%*", 'if let &p = o.i {\nreturn &p.xs[0]\n}\npanic!("none")', "o_.i = none"),
+        "number": ("o.i%*", 'if let &p = o.i {\nreturn &p.n\n}\npanic!("none")', "o_.i = none")}),
+    "listed": (INNER + "view struct @S {\n    pub i: List<@I>\n}\n\n",
+               "@S{{ i: List<@I>([@I{{ xs: one(), n: 1, v: {v} }}]) }}", {
+        "own": ("o.i[*].xs%items", "return &o.i[0].xs[0]", "o_.i[0].xs.clear()\no_.i[0].xs.push(9)"),
+        "viewed": ("o.i[*].v", "return &o.i[0].v[0]", "o_.i.clear()")}),
+}
+# How it is called: declarations, what goes before the call in `by`, and the function called there. `{w}` is what the
+# type says, `{n}` what the function does.
+LESS = {
+    "value": ("", "", "f"),
+    "tuple": ("", "let a_ = (1, @f)\nlet b_: (i32, {w}) = a_\n", "(b_.1)"),
+    "if": ("", "let b_ = if o.len() > 90 {{ @z }} else {{ @f }}\n", "b_"),
+    "switch": ("", "let b_ = switch o.len() {{\ncase 1 {{ @f }}\ndefault {{ @z }}\n}}\n", "b_"),
+    "array": ("", "let a_ = [@z, @f]\nlet b_ = a_[1]\n", "b_"),
+    "slice": ("", "let a_: [1]{n} = [@f]\nlet c_: &[]{w} = a_[..]\nlet b_ = c_[0]\n", "b_"),
+    "optional": ("", "let a_: ({n})? = @f\nlet c_: ({w})? = a_\nlet b_ = c_ or @z\n", "b_"),
+    "or": ("", "let a_: ({w})? = none\nlet b_ = a_ or @f\n", "b_"),
+    "result": ("fn @r() -> {n} {{\n    return @f\n}}\n\nfn @c(g: fn() -> {w}) -> {w} {{\n    return g()\n}}\n\n", "let b_ = @c(@r)\n", "b_"),
+    "field": ("struct @H {{\n    pub f: {w}\n}}\n\n", "let h_ = @H{{ f: @f }}\nlet b_ = h_.f\n", "b_"),
+}
+
+
+def lends_cases():
+    """A function that says where what it lends is, called by a type, a trait or a base that says less (T-1656)."""
+    for (kind, (decl, made, parts)), (part, (place, body, change)) in (
+            (k, p) for k in LENDERS.items() for p in k[1][2].items()):
+        lent = part == "viewed"
+        ways = [(f"{how}_{said}", how, said) for how in LESS for said in ("any", "both", "same") + (("part",) if kind not in ("plain", "view") else ())]
+        ways += [(how, how, "any") for how in ("trait", "moved", "object", "base", "generic")]
+        for (way, how, said), end in itertools.product(ways, ("used", "changed", "gone")):
+            wide = {"any": "o%*", "both": f"(o%*, {place})", "same": place, "part": "o.i[*]%*" if kind == "listed" else "o.i%*"}[said]
+            of = kind != "plain" and "view " or ""
+            say = wide.replace("o", "self", 1) if wide[0] == "o" else wide
+            body_ = indent(body).replace("\n", "\n    ")
+            f = f"fn @f(o: &@S) -> &i32 in {place} {{\n    {body_}\n}}\n\n"
+            z = f"fn @z(_o: &@S) -> &i32 in {wide.replace('o.', '_o.').replace('o%', '_o%')} {{\n    panic!(\"none\")\n}}\n\n"
+            z += "fn @n(_o: &@S) -> usize {\n    return 1\n}\n\n"
+            make = made.format(v="s_[..]")
+            by, head = "@by(&o_)", decl + f + z
+            mine = place.replace("o", "self", 1)
+            if how in LESS:
+                more, pre, call = LESS[how]
+                w, n = f"fn(o: &@S) -> &i32 in {wide}", f"fn(o: &@S) -> &i32 in {place}"
+                pre = indent(literal(pre.format(w=w, n=n).replace("o.len()", "@n(o)"))).replace("\n", "\n    ")
+                head += more.format(w=w, n=n)
+                head += f"fn @by(f: {w}, o: &@S) -> &i32 in {wide} {{\n    let _ = f\n    {pre}\n    return {call}(o)\n}}\n\n" if call != "f" \
+                    else f"fn @by(f: {w}, o: &@S) -> &i32 in {wide} {{\n    return f(o)\n}}\n\n"
+                by = "@by(@f, &o_)" if call == "f" else "@by(@z, &o_)"
+            elif how == "generic":
+                head += "fn @by<view T>(f: fn(o: &T) -> &i32 in o%*, o: &T) -> &i32 in o%* {\n    return f(o)\n}\n\n"
+                by = "@by(@f, &o_)"
+            elif how == "base":
+                # A `by` of the base, and the struct's own part lent by what is derived of it.
+                head = decl.replace(" {\n", " {\n    pub virtual fn lend(&self) -> &i32 in self%* {\n        panic!(\"none\")\n    }\n\n", 1) \
+                    if kind in ("plain", "view") else None
+                if head is None:
+                    continue
+                inner = body_.replace("o.", "self.")
+                head += f"{of}struct @D : @S {{\n    pub override fn lend(&self) -> &i32 in {mine} {{\n        {inner}\n    }}\n}}\n\n"
+                head += "fn @by(o: &@S) -> &i32 in o%* {\n    return o.lend()\n}\n\n"
+                make = make.replace("@S{", "@D{", 1)
+            else:
+                head += "trait @T {\n    fn lend(&self) -> &i32 in self%*\n}\n\n"
+                head += f"impl @T for @S {{\n    fn lend(&self) -> &i32 in {mine} {{\n        return @f(&self)\n    }}\n}}\n\n"
+                o = {"trait": "<view T: @T>(o: &T)", "moved": "<view T: @T>(o: T)", "object": "(o: &@T)"}[how]
+                head += f"fn @by{o} -> &i32 in o%* {{\n    return o.lend()\n}}\n\n"
+                if how == "moved":
+                    if end != "gone":
+                        continue
+                    by = "@by(o_)"
+            main = "let s_ = List<i32>([1, 1])\n"
+            if end == "gone":
+                main += f"let mut q_: (&i32)? = &ONE\n{{\nlet o_ = {make}\nq_ = {by}\n}}\nlet t_ = List<i32>([9, 9])\n"
+            else:
+                main += f"let mut o_ = {make}\nlet q_ = {by}\n" + (change + "\n" if end == "changed" else "")
+            main += f'println!("{{}}", {"q_ or &ONE" if end == "gone" else "q_"})' + ("\nlet _ = t_[0]" if end == "gone" else "")
+            # A number that is written over is still there. `o.i%*` is in what `o.i` owns too, but an element of a list
+            # of view structs stands for what it views, as `o` does. What is called by a trait may lend the struct's
+            # own, and a caller then keeps the struct (T-1656).
+            lent_ = lent and said != "part"
+            here = end == "used" or part == "number" and end == "changed" and kind != "maybe"
+            views = said == "any" or said == "part" and kind == "listed"
+            good = lent_ and part != "under" or here and (kind == "plain" or not views or how in ("trait", "object"))
+            name = f"lends_{'good' if good else 'may' if here or lent or part == 'under' else 'bad'}_{kind}_{part}_{way}_{end}"
+            yield name, head + fn("@", main), "9\n" if here and end == "changed" else "1\n", not good
+
+
+FAMILIES = {"lends": lends_cases, "rc": rc_cases, "view": view_cases, "kill": kill_cases, "given": given_cases, "leaves": leaves_cases,
             "chain": chain_cases}
 
 
@@ -888,18 +1009,21 @@ def main():
         batches = groups([c for c in taken if c not in alone], o.batch) + [[c] for c in taken if c in alone]
         wrong = [] if o.no_run else [w for g in pool.map(run, batches) for w in g]
     ownership = {"DZ0410", "DZ0413", "DZ0414", "DZ0415", "DZ0416", "DZ0420", "DZ0421", "DZ0422", "DZ0436", "DZ0438",
-                 "DZ0568", "DZ0573", "DZ0584"}
+                 "DZ0568", "DZ0573", "DZ0584", "DZ0572", "DZ0909"}
     counts = collections.defaultdict(collections.Counter)
     if o.list:
         said = sorted(f"{name} {' '.join(codes) or 'accepted'}\n" for (name, *_), codes in results)
         Path(o.list).write_text("".join(said), encoding="utf-8")
     for (name, _, _, may), codes in results:
-        kind = "_".join(name.split("_")[:2]) if name.startswith(("view", "given", "chain")) else name.split("_")[0]
+        kind = "_".join(name.split("_")[:2]) if name.startswith(("view", "given", "chain", "lends")) else name.split("_")[0]
         counts[kind]["+".join(codes) or "accepted"] += 1
         # What lets a closure of a pass go is told beside what the pass does to what it is given.
-        if set(codes) - ownership and not (name.startswith("leaves_bad") and "DZ0413" in codes):
+        # Arms that say different things of a view struct's own disagree, as two types do.
+        arms = name.startswith("lends_") and re.search("_(if|switch|array|or)_", name)
+        if set(codes) - ownership - ({"DZ0501", "DZ0523"} if arms else set()) and not (
+                name.startswith("leaves_bad") and "DZ0413" in codes):
             print("NOT A TEST", name, codes)
-        elif codes and (not may or name.startswith(("view_good", "given_good", "chain_good"))):
+        elif codes and (not may or name.startswith(("view_good", "given_good", "chain_good", "lends_good"))):
             print("REFUSED", name, codes)
     bad = {name for name, _ in wrong}
     for (name, *_), codes in results:

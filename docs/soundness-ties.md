@@ -210,7 +210,10 @@ reference to what may hold a view is not spared, since that view may be of what 
 values and closures, the analysis reads the declared clause. Every body such a call can
 reach has a clause covered by it: an implementation by its trait's (`DZ0573`), an override
 by the method it overrides (`DZ0909`), a stored function by its function type (`DZ0568`).
-Covering is transitive. A result's `in self@home` in such a clause is the receiver's home,
+Covering is transitive. Paths are compared as they are written, and for a view struct one thing is then
+not covered: `self@*` is what it views, and `self.xs@items` under it is its own. An override and a function
+that lend such a place are refused (`DZ0909`, `DZ0572`), and a caller who knows an implementation by its trait takes
+the result to be in the struct as well (`lends_by_a_trait`, T-1656). A result's `in self@home` in such a clause is the receiver's home,
 which the caller knows from where it placed the value, never from the value's fields, so a
 base that owns no memory may name it for an override that does (D-0170), as a trait may for
 an implementation; placement (A4) is held to it at both ends. A `sends` in one is a promise too, where

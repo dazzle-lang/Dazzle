@@ -599,7 +599,7 @@ impl Body<'_, '_> {
         let mut expected = self.subst(expected);
         let actual = self.subst(actual);
         if matches!(actual, Ty::Never) || assignable(&expected, &actual) {
-            return true;
+            return !self.refuse_lending_its_own(&expected, &actual, span);
         }
         // A fallible fallback — `a() or b()` where `b` can fail too. Nesting is a real
         // thing to want; it just has to be written out, so that each failure has a clause

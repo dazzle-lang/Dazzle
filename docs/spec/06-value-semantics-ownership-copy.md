@@ -627,7 +627,8 @@ payload, or a short `String`'s text, `@text`. Such a result says the deeper plac
 
 See D-0155.
 
-**`@*` is anywhere under a place, what it owns included**: `-> &T in self@*`. It is for a
+**`@*` is anywhere under a place, what it owns included**: `-> &T in self@*`; of a view struct, which
+stands for what it views, it is anywhere in that (below). It is for a
 result that may be anywhere: a trait method's or a function type's, which have no body to say
 more, or a `pub` function's that keeps room to change, as a wide `kills` does. A change made
 through such a result is a change anywhere under the place, so it ends every other view into
@@ -1311,7 +1312,35 @@ let a = first(&mut it)          // in `xs`, not `it`; dies when `xs` grows
 
 Here `Peek` is a view struct with a plain field `at`. Such a result may not be a field holding no
 view, since a caller ties it to what the struct views. Naming the field in `in` ties it to the
-struct instead (`DZ0414` otherwise). A result of a `view` parameter's type, or of a projection of a `view type`
+struct instead (`DZ0414` otherwise).
+
+**What a view struct lends of its own is not lost where less is said of it** (T-1656). A trait cannot name a
+field of a struct it does not know, so it says `in self@*`, and an implementation may say `in self.xs@items`,
+a list of the struct's own. Where such a struct is given for a type parameter or as an object, what is got by
+the trait is in the struct as well as in what it views:
+
+```dz
+struct Deck {
+    pub cards: List<i32>
+}
+impl Index<usize> for Deck {
+    type Output = i32
+    fn index(&self, i: usize, _loc: SourceLocation) -> &i32 in self.cards@items { return &self.cards[i] }
+}
+fn top<view T: Index<usize>>(t: &T) -> &T::Output in t@* { return t.index(0) }
+
+let mut deck = Deck{ cards: [7, 9] }
+let card = top(&deck)
+deck.cards.clear()
+println!("{}", card)                    // error[DZ0413]: points into `deck`
+```
+
+A base and a function type know the struct, and name the field. An override whose result is in a field of the
+struct's own, where the base says `in self@*`, is `DZ0909`, and a function given for a type that says `in o@*`
+is `DZ0572`, in a tuple, an optional or a function's result too. Each is fine where the result is a reference to
+a view struct, `-> &Card in o@*`, which a caller takes to be in the struct anyway.
+
+A result of a `view` parameter's type, or of a projection of a `view type`
 (`T::Item`), holds a view by the same rule, and is tied as one. Text and slices are views by
 this rule too: `&str`, `&[]T`, and an optional of either (§5.3). `view` is a keyword only
 before `struct`, `type` and a type parameter, so `let view = camera.view_matrix()` still means

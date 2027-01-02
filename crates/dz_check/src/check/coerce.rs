@@ -267,6 +267,49 @@ impl Body<'_, '_> {
         }
     }
 
+    /// A function whose result may be memory of a view struct's own, where the type's `in` names the
+    /// struct whole, and so only what it views ([`crate::ties::lends_its_own`]).
+    /// Gives whether it was.
+    pub(super) fn refuse_lending_its_own(
+        &mut self,
+        expected: &Ty,
+        actual: &Ty,
+        span: Span,
+    ) -> bool {
+        let found = crate::ties::lends_inside(&self.cx.table, expected, actual);
+        let Some((path, owner)) = found else { return false };
+        let (own, path) =
+            (self.cx.res.symbol(owner).name.clone(), dz_ast::dump::tie_path_str(path));
+        self.cx.error_help(
+            codes::FN_RESULT_TOO_WIDE,
+            span,
+            format!("this function's result may point into `{path}`, which is `{own}`'s own"),
+            "its result ends with the view struct",
+            format!(
+                "a view struct stands for what it views, so a call through the function type keeps \
+                 the result when the `{own}` is gone: name the field in the type, `in {path}` \
+                 (spec §6.7)"
+            ),
+        );
+        true
+    }
+
+    /// The type two arms or elements settle on, [`join`], with what each lends of a view struct's own
+    /// said by it ([`crate::ties::lends_inside`]).
+    pub(super) fn joined(&self, a: &Ty, b: &Ty) -> Option<Ty> {
+        let t = join(a, b)?;
+        let says = |t: &Ty| {
+            [a, b].iter().all(|x| {
+                assignable(t, x) && crate::ties::lends_inside(&self.cx.table, t, x).is_none()
+            })
+        };
+        let lends = |x: &Ty| crate::ties::lends_inside(&self.cx.table, &t, x).is_some();
+        if !lends(a) && !lends(b) {
+            return Some(t);
+        }
+        [a, b].into_iter().find(|t| says(t)).cloned()
+    }
+
     pub(super) fn expect(&mut self, expected: &Ty, actual: &Ty, span: Span) {
         let expected = self.subst(expected);
         let given = self.subst(actual);
@@ -278,6 +321,7 @@ impl Body<'_, '_> {
         // 6). Only that: a `null` is a pointer to nothing known, which nobody was told of.
         let failed = |t: &Ty| matches!(t, Ty::Named { args, .. } if args.contains(&Ty::Error));
         if assignable(&expected, &actual) || failed(&expected) || failed(&actual) {
+            self.refuse_lending_its_own(&expected, &actual, span);
             return;
         }
         // `null` has no type of its own to name, but for the pointer it was wanted as.

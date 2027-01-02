@@ -8,6 +8,8 @@
 //! what [`check`] and [`check_struct`] find wrong, once each; `dz_flow` calls [`resolve`]
 //! and [`export_path`] for the paths themselves, which by then all resolve.
 
+use std::sync::Arc;
+
 use dz_ast::{TiePath, TieStep, Vis};
 use dz_diag::codes;
 use dz_hir::ty::{FnKills, IntTy, Ty};
@@ -16,7 +18,7 @@ use dz_resolve::{Resolution, SymbolId};
 use dz_span::Span;
 
 use crate::sigs::asked;
-use crate::{FnSig, ParamSig, TieSig, TraitRef, TypeTable};
+use crate::{FnSig, ItemSig, ParamSig, TieSig, TraitRef, TypeTable};
 
 /// A tie path with every name looked up.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -585,6 +587,198 @@ fn mutable_within(table: &TypeTable, t: &Ty, seen: &std::cell::RefCell<Vec<Ty>>)
 /// stands for what it views (spec §6.7, D-0093).
 pub fn view_input(table: &TypeTable, t: &Ty) -> bool {
     points(t) || table.placed_as_view(t)
+}
+
+/// A place of a view struct's own, memory of a field that is no view, where a result of `narrow` may
+/// point and one of `wider` may not: `in self.xs@items` of a trait's `in self@*`. A view struct stands
+/// for what it views (D-0093), so whoever calls by `wider` keeps the result past the struct (T-1656).
+/// The paths are those of [`FnKills::results_within`], which has to hold; `params` is what each
+/// parameter is, `self` first. Gives the path and the struct.
+pub fn lends_its_own<'n>(
+    table: &TypeTable,
+    narrow: &'n FnKills,
+    wider: &FnKills,
+    params: &[Ty],
+) -> Option<(&'n TiePath, SymbolId)> {
+    narrow.results_under(wider, params).into_iter().find_map(|(path, of, under)| {
+        let mut owner = None;
+        for steps in under {
+            // One that names the place itself lends it.
+            let (to, rest) = path.steps.split_at_checked(steps?)?;
+            let at = after(table, params.get(of)?, to)?;
+            // What is given stands for what it views, and so do an element and what a reference is of.
+            // A part named by its field is in what the part owns too.
+            let is_part = matches!(to.last(), Some(TieStep::Field(_))) && !points(&at);
+            let Ty::Named { sym, .. } = at.peeled() else { return None };
+            if is_part || !table.is_view_struct(*sym) || !is_its_own(table, at.peeled(), rest, 0) {
+                return None;
+            }
+            owner = Some(*sym);
+        }
+        owner.map(|sym| (path, sym))
+    })
+}
+
+/// Whether a view struct lends what is its own by a method of a trait: its `in` is a field that is no
+/// view, where the trait says `in self@*`. Whoever knows only the trait takes what it gives to be in
+/// what the struct views, so where one is given for a type parameter it is in the struct too (T-1656).
+pub fn lends_by_a_trait(table: &TypeTable, sym: SymbolId) -> bool {
+    table.impls().iter().filter(|i| i.self_ty.named() == Some(sym)).any(|i| {
+        let Some(ItemSig::Trait(t)) = table.get(i.trait_ref.trait_sym) else { return false };
+        i.methods.iter().any(|(name, got)| {
+            t.methods.get(name).is_some_and(|want| {
+                got.takes_self.is_some() && !is_of_a_view(table, &want.ret) && {
+                    let params = with_self(&i.self_ty, got);
+                    lends_its_own(table, &result_clauses(got), &result_clauses(want), &params)
+                        .is_some_and(|(path, _)| path.root.name == "self")
+                }
+            })
+        })
+    })
+}
+
+/// Whether `t` is a reference to a view struct, or to a value of a type parameter. Whoever is given one
+/// by an `in` takes it to be in the struct that the `in` names, and not only in what that views (T-1140).
+pub fn is_of_a_view(table: &TypeTable, t: &Ty) -> bool {
+    match t {
+        Ty::Optional(t) => is_of_a_view(table, t),
+        Ty::Ref { inner: to, .. } | Ty::Slice { elem: to, .. } => match &**to {
+            Ty::Param(_) | Ty::Assoc(_) => true,
+            Ty::Named { sym, .. } => table.is_view_struct(*sym) && holds_view(table, to, false),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// What `sig` says of its result, as a function type's `in` does, `self` first.
+pub fn result_clauses(sig: &FnSig) -> FnKills {
+    let own = sig.takes_self.map(|_| "self".to_owned());
+    FnKills::Known {
+        names: own.into_iter().chain(sig.params.iter().map(|p| p.name.clone())).collect(),
+        results: sig.ret_ties.iter().cloned().collect(),
+        paths: Arc::from([]),
+        statics: Arc::from([]),
+        sends: Arc::from([]),
+        homes: Arc::from([]),
+        lends: Arc::from([]),
+        keys: sig.tie_keys.iter().cloned().collect(),
+    }
+}
+
+/// The types of a method's parameters, its receiver a reference to an `of`.
+pub fn with_self(of: &Ty, sig: &FnSig) -> Vec<Ty> {
+    let own = sig.takes_self.map(|mutable| Ty::Ref { mutable, inner: Arc::new(of.clone()) });
+    own.into_iter().chain(sig.params.iter().map(|p| p.ty.clone())).collect()
+}
+
+/// Whether a value of the struct `sym` has one of its type parameter `id` in it, and not only a
+/// reference to one.
+pub fn holds_param(table: &TypeTable, sym: SymbolId, id: u32) -> bool {
+    fn has(t: &Ty, id: u32) -> bool {
+        match t {
+            Ty::Param(p) => p.id == id,
+            Ty::Assoc(p) => has(&p.on, id),
+            Ty::OwnPtr { inner: t, .. } | Ty::Optional(t) | Ty::Array { elem: t, .. } => has(t, id),
+            Ty::Tuple(parts) | Ty::Named { args: parts, .. } => parts.iter().any(|t| has(t, id)),
+            Ty::Each(e) => has(&e.ty, id),
+            _ => false,
+        }
+    }
+    table.struct_sig(sym).is_some_and(|s| s.fields.iter().any(|f| has(&f.ty, id)))
+}
+
+/// [`lends_its_own`], of each function type in a `have` that is given where a `want` is, which it
+/// fits ([`dz_hir::ty::assignable`]): an optional's, a tuple's, a function's result.
+pub fn lends_inside<'n>(
+    table: &TypeTable,
+    want: &Ty,
+    have: &'n Ty,
+) -> Option<(&'n TiePath, SymbolId)> {
+    let all = |w: &[Ty], h: &'n [Ty]| w.iter().zip(h).find_map(|(w, h)| lends_inside(table, w, h));
+    match (want, have) {
+        // Its parameters are the same types, whose clauses may still be written in more than one way.
+        (
+            Ty::Fn { params: p, ret: r, kills: wider, .. },
+            Ty::Fn { params, ret, kills: narrow, .. },
+        ) => lends_its_own(table, narrow, wider, params)
+            .filter(|_| !is_of_a_view(table, r))
+            .or_else(|| lends_inside(table, r, ret))
+            .or_else(|| all(p, params)),
+        (Ty::Optional(w), Ty::Optional(h)) => lends_inside(table, w, h),
+        (Ty::Optional(w), h) => lends_inside(table, w, h),
+        (
+            Ty::Ref { inner: w, .. } | Ty::Ptr { inner: w, .. } | Ty::OwnPtr { inner: w, .. },
+            Ty::Ref { inner: h, .. } | Ty::Ptr { inner: h, .. } | Ty::OwnPtr { inner: h, .. },
+        )
+        | (Ty::Fallible(w) | Ty::Range(w), Ty::Fallible(h) | Ty::Range(h))
+        | (
+            Ty::Array { elem: w, .. } | Ty::Slice { elem: w, .. } | Ty::ConstSlice(w),
+            Ty::Array { elem: h, .. } | Ty::Slice { elem: h, .. } | Ty::ConstSlice(h),
+        ) => lends_inside(table, w, h),
+        (Ty::Slice { .. }, Ty::Ref { inner: h, .. }) => lends_inside(table, want, h),
+        (Ty::Tuple(w), Ty::Tuple(h))
+        | (Ty::Named { args: w, .. }, Ty::Named { args: h, .. })
+        | (Ty::Variant(_, _, w), Ty::Variant(_, _, h)) => all(w, h),
+        _ => None,
+    }
+}
+
+/// Whether two types that are the same one promise different things of what a view struct owns.
+pub fn lends_apart(table: &TypeTable, a: &Ty, b: &Ty) -> bool {
+    lends_inside(table, a, b).is_some() || lends_inside(table, b, a).is_some()
+}
+
+/// The type at the end of `steps` from a `ty`, where they are fields and elements.
+fn after(table: &TypeTable, ty: &Ty, steps: &[TieStep]) -> Option<Ty> {
+    steps.iter().try_fold(ty.clone(), |ty, step| match step {
+        TieStep::Field(f) => {
+            let Ty::Named { sym, args } = ty.peeled() else { return None };
+            let field = table.struct_sig(*sym)?.fields.iter().find(|x| x.name == f.name)?;
+            Some(table.field_types(*sym, args, std::slice::from_ref(field)).remove(0))
+        }
+        TieStep::Elements(_) => elements_in(table, &ty).flatten(),
+        _ => None,
+    })
+}
+
+/// Whether `steps` from a view struct `ty` stay in what it owns, and so never go through a view.
+fn is_its_own(table: &TypeTable, ty: &Ty, steps: &[TieStep], depth: usize) -> bool {
+    let views = |t: &Ty| points(t) || matches!(t, Ty::ConstStr | Ty::ConstSlice(_));
+    let mut ty = ty.clone();
+    for (i, step) in steps.iter().enumerate() {
+        if i > 0 && views(&ty) {
+            return false;
+        }
+        match step {
+            // Under a view that is what it views. Under a part, what the part owns is there too.
+            TieStep::Tie(t) if t.name == "*" => return i > 0 && !views(&ty),
+            TieStep::Tie(t) => {
+                let Ty::Named { sym, .. } = ty.peeled() else { return false };
+                // A container's own, as a pointer of a struct that is no view struct is.
+                if !table.is_view_struct(*sym) {
+                    return t.name != "home";
+                }
+                let decls = tie_decls(table, *sym);
+                let named = decls.iter().filter(|d| d.name.as_deref() == Some(&*t.name));
+                return depth < MAX_DEPTH
+                    && named.flat_map(|d| &d.paths).any(|p| {
+                        let field = std::iter::once(TieStep::Field(p.root.clone()));
+                        let steps: Vec<_> = field.chain(p.steps.iter().cloned()).collect();
+                        is_its_own(table, &ty, &steps, depth + 1)
+                    });
+            }
+            TieStep::Keyed(..) => return true,
+            TieStep::Field(_) | TieStep::Elements(_) => {
+                match after(table, &ty, std::slice::from_ref(step)) {
+                    Some(next) => ty = next,
+                    // A map's entries, which are its own.
+                    None => return matches!(step, TieStep::Elements(_)),
+                }
+            }
+        }
+    }
+    !steps.is_empty() && !views(&ty) && !table.placed_as_view(&ty)
 }
 
 /// Whether `sig` is a C or C++ function whose result elision would tie to nothing but raw

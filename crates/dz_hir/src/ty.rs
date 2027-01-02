@@ -451,6 +451,33 @@ impl FnKills {
         !paths.iter().any(|p| matches!(root_of(names, statics, p), Some(At::Static(_))))
     }
 
+    /// Each place its `in` names, with the parameter it is under, and for each of `wider`'s that it is
+    /// within, how many of its steps come to that one's `@*`: `None` for a place they both name.
+    pub fn results_under<'a>(
+        &'a self,
+        wider: &FnKills,
+        params: &[Ty],
+    ) -> Vec<(&'a dz_ast::TiePath, usize, Vec<Option<usize>>)> {
+        let (FnKills::Known { names, results, .. }, FnKills::Known { names: n, results: r, .. }) =
+            (self, wider)
+        else {
+            return Vec::new();
+        };
+        let (Some(mine), Some(theirs)) =
+            (result_places(names, results, params), result_places(n, r, params))
+        else {
+            return Vec::new();
+        };
+        let (k1, k2) = (self.side().keys, wider.side().keys);
+        let under =
+            |place, there| reaches(place, k1, there, k2).then(|| there.2.then_some(there.1.len()));
+        // With no `in` written, its one view is named whole.
+        let places = results.iter().zip(mine);
+        places
+            .map(|(p, m)| (p, m.0, theirs.iter().filter_map(|t| under(m, *t)).collect()))
+            .collect()
+    }
+
     /// Whether everything `self`'s result may point into, by its `in` or by elision, is
     /// something `wider`'s may point into, or under it. Where either side cannot say (no
     /// `in` and other than one view input, or a pointer from C), it fits: that signature
@@ -466,18 +493,9 @@ impl FnKills {
         // A place is its own bytes, so a narrower `in` is the same place; one that may be
         // anywhere under a place, `@*` or no `in`, allows any place under it (T-0460).
         match (result_places(mine, narrow, params), result_places(theirs, broad, params)) {
-            (Some(narrow), Some(broad)) => narrow.iter().all(|(at, steps, anywhere)| {
-                broad.iter().any(|(there, wide, everywhere)| {
-                    let fits = if *everywhere {
-                        wide.len() <= steps.len()
-                    } else {
-                        !anywhere && wide.len() == steps.len()
-                    };
-                    at == there
-                        && fits
-                        && wide.iter().zip(*steps).all(|(a, b)| same_step((a, k2), (b, k1)))
-                })
-            }),
+            (Some(narrow), Some(broad)) => {
+                narrow.iter().all(|p| broad.iter().any(|q| reaches(*p, k1, *q, k2)))
+            }
             _ => true,
         }
     }
@@ -547,6 +565,22 @@ impl Side<'_> {
     }
 }
 
+/// A parameter, the steps under it, and whether it is anywhere under those ([`result_places`]).
+type ResultPlace<'a> = (usize, &'a [dz_ast::TieStep], bool);
+
+/// Whether `narrow` is a place of `wide`: a place is its own bytes, so it is the same one, or any under
+/// one that says anywhere (T-0460). Each comes with the types its keyed steps name.
+fn reaches(
+    (at, steps, anywhere): ResultPlace<'_>,
+    mine: &[(dz_span::Span, Ty)],
+    (there, wide, everywhere): ResultPlace<'_>,
+    theirs: &[(dz_span::Span, Ty)],
+) -> bool {
+    let fits =
+        if everywhere { wide.len() <= steps.len() } else { !anywhere && wide.len() == steps.len() };
+    at == there && fits && wide.iter().zip(steps).all(|(a, b)| same_step((a, theirs), (b, mine)))
+}
+
 /// Where a result may point, as parameter positions and the steps below them: each `in`
 /// path, or, with none written, the one parameter that is a view, as a whole (spec §6.7).
 /// `None` when that cannot be said: a path naming no parameter, or no `in` and other than
@@ -555,7 +589,7 @@ fn result_places<'a>(
     names: &[String],
     written: &'a [dz_ast::TiePath],
     params: &[Ty],
-) -> Option<Vec<(usize, &'a [dz_ast::TieStep], bool)>> {
+) -> Option<Vec<ResultPlace<'a>>> {
     if !written.is_empty() {
         return written
             .iter()

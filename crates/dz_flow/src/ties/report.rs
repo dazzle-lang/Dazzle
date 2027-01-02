@@ -770,6 +770,10 @@ pub fn report(
                 let l = body.local(r.actual.local);
                 l.name != "self" && !matches!(l.ty, Ty::Ref { .. }) && table.placed_as_view(&l.ty)
             };
+        let is_view_struct = |e: &Place| {
+            e.steps.is_empty()
+                && matches!(body.local(e.local).ty.peeled(), Ty::Named { sym, .. } if table.is_view_struct(*sym))
+        };
         let (message, help) = if copied {
             (
                 format!("this refers to `{actual}` itself, which goes as the function returns"),
@@ -818,6 +822,13 @@ pub fn report(
                         && !e.names_a_part()
                         && r.actual.steps.starts_with(&e.steps)
                 }) {
+                    // A view struct's own, which `in` the whole of it is not (T-1656).
+                    Some(e) if is_view_struct(e) => format!(
+                        "`{0}` is a view struct, and `in {0}` or `in {0}@*` is in what it views, \
+                         which a caller keeps when the struct is gone: name what it owns, \
+                         `in {actual}` (spec §6.7)",
+                        show(e)
+                    ),
                     // What a call of the same function gives back, further down (T-1400).
                     Some(e) => format!(
                         "a returned reference must point where its signature's `in` says, since \

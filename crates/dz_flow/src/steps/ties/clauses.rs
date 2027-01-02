@@ -561,6 +561,45 @@ impl Walk<'_> {
         })
     }
 
+    fn is_trait(&self, sym: dz_resolve::SymbolId) -> bool {
+        matches!(self.table().get(sym), Some(ItemSig::Trait(_)))
+    }
+
+    /// Whether what a body gives of an `is`, which it knows as a `written`, may be the value's own
+    /// where the body takes it for a view: it was given a view struct that lends its own by a trait,
+    /// or one with a value in it that does (T-1656).
+    fn lends_its_own(&self, is: &Ty, written: &Ty) -> bool {
+        let Ty::Named { sym, args } = is else { return false };
+        let table = self.table();
+        let is_object = matches!(written, Ty::Named { sym, .. } if self.is_trait(*sym));
+        let is_open = super::slots::is_open(written) || is_object;
+        if is_open && self.types.lends_by_a_trait(is) {
+            return true;
+        }
+        let as_written = match written {
+            Ty::Named { sym: s, args } if s == sym => Some(args),
+            _ if is_open => None,
+            _ => return false,
+        };
+        table.type_params(*sym).iter().zip(args).enumerate().any(|(i, (p, arg))| {
+            let param = Ty::Param(p.param.clone());
+            let written = as_written.and_then(|a| a.get(i)).unwrap_or(&param);
+            p.param.view
+                && super::slots::is_open(written)
+                && dz_check::ties::holds_param(table, *sym, p.param.id)
+                && match arg {
+                    Ty::Named { sym, .. } if table.is_view_struct(*sym) => {
+                        self.lends_its_own(arg, written)
+                    }
+                    Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Fn { .. } | Ty::Slice { .. } => false,
+                    Ty::Str | Ty::ConstStr | Ty::CStr | Ty::ConstCStr | Ty::ConstSlice(_) => false,
+                    // Its body is as a type parameter's.
+                    Ty::Param(_) | Ty::Assoc(_) | Ty::SelfTy => false,
+                    _ => self.may_call(&param, |m| self.gives_a_view(m)),
+                }
+        })
+    }
+
     /// One step on from `n`.
     fn down(&self, n: &Named, hop: Hop, hint: Option<(&Ty, bool)>) -> Named {
         let written = self.places.child(n.written, hop.clone(), hint);
@@ -1034,7 +1073,11 @@ impl Walk<'_> {
         };
         let of_a_view = !super::slots::is_open(want)
             && (super::slots::is_open(&seen.0) || !self.types.slots(&seen.0, seen.1).is_empty());
-        let stands = is_view_struct && !named.field && !of_a_view;
+        // A trait's own body knows no more of the type than the trait says.
+        let by_trait = sig.owner.is_some_and(|o| self.is_trait(o));
+        let written = if by_trait { Ty::SelfTy } else { self.places.ty(named.written) };
+        let lends_its_own = self.lends_its_own(&ty, &written);
+        let stands = is_view_struct && !named.field && !of_a_view && !lends_its_own;
         // The callee's own copy of what it was given by value is gone when it returns.
         let is_copy =
             named.via.is_empty() && matches!(self.places.root_of(named.at), Root::Name(_));
@@ -1081,7 +1124,7 @@ impl Walk<'_> {
         if is_copy
             && !stands
             && wanted.whole.is_none()
-            && sig.open.iter().enumerate().any(is_given_whole)
+            && (lends_its_own || sig.open.iter().enumerate().any(is_given_whole))
         {
             // The body takes what it was given for a view, and this one owns what it gives views
             // of, which went with it.

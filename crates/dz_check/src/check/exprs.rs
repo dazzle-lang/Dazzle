@@ -392,6 +392,7 @@ impl Body<'_, '_> {
                                 self.expect(&want, ty, x.span);
                                 *ty = want;
                             } else if crate::lift::converts(&want, ty) && assignable(&want, ty) {
+                                self.refuse_lending_its_own(&want, ty, x.span);
                                 *ty = want;
                             }
                         }

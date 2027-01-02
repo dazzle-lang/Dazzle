@@ -555,6 +555,12 @@ impl<'a> Types<'a> {
         }
     }
 
+    /// Whether a view struct's method lends its own where a trait says what it views.
+    pub fn lends_by_a_trait(&self, t: &Ty) -> bool {
+        let Ty::Named { sym, .. } = t else { return false };
+        *self.known.get(t).lends.get_or_init(|| dz_check::ties::lends_by_a_trait(self.table, *sym))
+    }
+
     /// Whether dropping a `t` runs a `drop` the program or `std` wrote for it.
     pub fn drops_itself(&self, t: &Ty) -> bool {
         let Ty::Named { sym, .. } = t else { return false };

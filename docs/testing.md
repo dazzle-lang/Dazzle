@@ -88,6 +88,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 | `tests/run/exit_beside_a_thread`, `exit_on_a_thread`, `exit_in_parallel`, `exit_after_threads` | " | r326: the program's end beside other threads (§7.7, D-0186, T-0799): no static dropped while a detached thread runs, when `exit` is called on another thread or inside a `parallel` block, and every static dropped, in order, once the threads have ended |
 | `a_program_ends_with_its_code_beside_threads_that_run_on`, `tests/run/exit_on_many_threads` | `dz/tests/run/memory.rs` | **a program ends with its code** (§14.4, T-1513) as `main` returns or `exit` is called, once or on many threads, while threads print: each run thirty times, since it crashed only now and then; and with all it printed, as threads of it end (T-1607), run two hundred times |
 | `tests/run/channels` | `dz/tests/run.rs` | `Once` and channels (§22.13, §22.14): what no one received is dropped with the receiver, so who waits for the answer of a request in the queue hears that there is none (T-1488) |
+| `tests/errors/view_struct_lends_its_own`, `tests/errors/view_struct_lends_by_a_trait`, `tests/workspace/typed/src/view_structs_through_a_trait.dz` | `dz_driver`, `dz_check/tests/check.rs` | what a view struct lends of its own by a trait is in the struct for who is given it, and a base or a function type that says less is refused (§6.7, T-1656) |
 | `tests/run/thread_statics_large`, `tests/dev/swap` | `dz/tests/run.rs`, `dz/tests/dev.rs` | a thread's own statics past 8 KiB, which the Cranelift backend has on the heap (T-1658): each thread's start as the program says, one that is dropped still reads another, and new code finds them |
 | `tests/run/spawn_thread_statics`, `tests/errors/spawned_function_kills.dz` | `dz/tests/run.rs`, `dz_driver` | a spawned function may change what its thread's own statics own, and no other function given to another may (§22.11, T-1486) |
 | `tests/run/clone_without_defaults`, `tests/errors/clone_gives_a_field_no_value.dz` | `dz/tests/run.rs`, `dz_driver` | a `clone` builds a field whose type has no default by its first assignment, which it must have (§6.2, T-1485) |
@@ -565,9 +566,9 @@ python3 tools/fuzz_std_views.py target/release/dz --sample 200 --seed 7   # ever
 
 ## Fuzzing the threads checks
 
-**`tools/fuzz_closures.py`** (T-1365, T-1366, T-1368, T-1631, T-1633) runs closures in twenty ways, called by name, handed on, kept in a view struct, given to
+**`tools/fuzz_closures.py`** (T-1365, T-1366, T-1368, T-1631, T-1633, T-1656) runs closures in twenty ways, called by name, handed on, kept in a view struct, given to
 `retain`, `sort_by` or an iterator's adaptor, run by a `drop`, and has each do what a signature does not say: let an `Rc` go
-that is in use, keep a view, or free what is being read or what it was given. Its `leaves` programs give a closure away, by every way out of the function that made it, and its `chain` ones keep `map`, `filter` and `indexed` with closures of their own, up to three in a row, in a generic function. What is accepted is run under AddressSanitizer:
+that is in use, keep a view, or free what is being read or what it was given. Its `leaves` programs give a closure away, by every way out of the function that made it, and its `chain` ones keep `map`, `filter` and `indexed` with closures of their own, up to three in a row, in a generic function. Its `lends` ones have a trait, a base or a function type say less than a function does of where its result is, over a struct and a view struct that is used, changed or gone after. What is accepted is run under AddressSanitizer:
 
 ```
 python3 tools/fuzz_closures.py                # all of it, some ten minutes

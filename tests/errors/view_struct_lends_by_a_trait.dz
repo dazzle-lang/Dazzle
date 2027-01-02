@@ -1,0 +1,91 @@
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+//
+// A view struct whose implementation of a trait lends a list of its own. The trait says `in self@*`, so who
+// knows the trait alone takes what it gives to be in what the struct views. Where one is given for a type
+// parameter or an object it is in the struct as well (spec §6.7, T-1656): each of these read freed memory.
+
+trait Listed {
+    fn all(&self) -> &[]i32 in self@*
+
+    fn rest(&self) -> &[]i32 in self@* {
+        return self.all()[1..]
+    }
+}
+
+view struct Order {
+    pub xs: List<i32>
+    pub by: &i32
+}
+
+impl Listed for Order {
+    fn all(&self) -> &[]i32 in self.xs@items {
+        return xs[..]
+    }
+}
+
+impl Index<usize> for Order {
+    type Output = i32
+
+    fn index(&self, i: usize, _loc: SourceLocation = #location) -> &i32 in self.xs@items {
+        return &xs[i]
+    }
+}
+
+fn taken<view T: Listed>(t: T) -> &[]i32 in t@* {
+    return t.all()
+}
+
+fn lent<view T: Listed>(t: &T) -> &[]i32 in t@* {
+    return t.all()
+}
+
+fn object(t: &Listed) -> &[]i32 in t@* {
+    return t.all()
+}
+
+fn first<view T: Index<usize>>(t: &T) -> &T::Output in t@* {
+    return t.index(0)
+}
+
+fn by_value(one: &i32) {
+    let all = taken(Order{ xs: List<i32>([1, 2]), by: one })
+    println!("{}", all[1])
+}
+
+fn by_reference(o: &mut Order) kills o.xs@items {
+    let all = lent(&o)
+    o.xs.clear()
+    println!("{}", all[1])
+}
+
+fn by_object(o: &mut Order) kills o.xs@items {
+    let all = object(&o)
+    o.xs.clear()
+    println!("{}", all[1])
+}
+
+fn by_index(o: &mut Order) kills o.xs@items {
+    let x = first(&o)
+    o.xs.clear()
+    println!("{}", x)
+}
+
+fn by_default(o: &mut Order) kills o.xs@items {
+    let rest = o.rest()
+    o.xs.clear()
+    println!("{}", rest[0])
+}
+
+on start() {
+    let one = 1
+    by_value(&one)
+    let mut o = Order{ xs: List<i32>([1, 2]), by: &one }
+    by_reference(&mut o)
+    by_object(&mut o)
+    by_index(&mut o)
+    by_default(&mut o)
+}

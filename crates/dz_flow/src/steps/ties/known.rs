@@ -154,6 +154,8 @@ pub(crate) struct Type {
     pub(super) lets_go: [OnceCell<bool>; 2],
     pub(super) drop_reads: OnceCell<bool>,
     pub(super) is_guard: OnceCell<bool>,
+    /// [`super::slots::Types::lends_by_a_trait`].
+    pub(super) lends: OnceCell<bool>,
     pub(super) nests: [OnceCell<bool>; 2],
     /// What a view of this type is of, a type by its number.
     seen: OnceCell<(u32, bool)>,
@@ -233,6 +235,7 @@ impl Known {
             lets_go: Default::default(),
             drop_reads: OnceCell::new(),
             is_guard: OnceCell::new(),
+            lends: OnceCell::new(),
             nests: Default::default(),
             seen: OnceCell::new(),
             owned: OnceCell::new(),

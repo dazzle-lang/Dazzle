@@ -1,0 +1,74 @@
+// expect: DZ0909
+// expect: DZ0572
+// expect: DZ0572
+// expect: DZ0572
+// expect: DZ0501
+// expect: DZ0572
+//
+// A view struct stands for what it views (spec §6.7, D-0093), so `in o@*` of one is not in a list or a number
+// of its own. Whoever calls through a base or a function type has only that to go by, and kept the result past
+// the struct: each of these read freed memory (T-1656).
+
+view struct Order {
+    pub xs: List<i32>
+    pub by: &i32
+
+    // Said by its own name, it is right.
+    pub fn first(&self) -> &i32 in self.xs@items {
+        return &xs[0]
+    }
+}
+
+view struct Base {
+    pub by: &i32
+
+    pub virtual fn number(&self) -> &i32 in self@* {
+        return by
+    }
+}
+
+view struct Derived : Base {
+    pub at: i32
+
+    pub override fn number(&self) -> &i32 in self.at {
+        return &at
+    }
+}
+
+fn first_of(o: &Order) -> &i32 in o.xs@items {
+    return &o.xs[0]
+}
+
+fn by_of(o: &Order) -> &i32 in o@* {
+    return o.by
+}
+
+fn ask(f: fn(o: &Order) -> &i32 in o@*, o: &Order) -> &i32 in o@* {
+    return f(o)
+}
+
+on start() {
+    let one = 1
+    let o = Order{ xs: List<i32>([1, 2]), by: &one }
+    println!("{}", ask(first_of, &o))
+    println!("{}", ask(Order::first, &o))
+
+    // The same inside another type, and where two arms become one.
+    let pair = (1, first_of)
+    let wide: (i32, fn(o: &Order) -> &i32 in o@*) = pair
+    println!("{}", wide.1(&o))
+    let either = if one > 0 {
+        first_of
+    } else {
+        by_of
+    }
+    println!("{}", either(&o))
+
+    // An element stands for what it views, as the struct does.
+    let firsts: fn(os: &List<Order>) -> &i32 in os[*]@* = first_in
+    println!("{}", firsts(&List<Order>([o])))
+}
+
+fn first_in(os: &List<Order>) -> &i32 in os[*].xs@items {
+    return &os[0].xs[0]
+}

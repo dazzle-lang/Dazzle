@@ -1,0 +1,121 @@
+// A view struct behind a trait lends what it views, by whatever path: a field that is a view, one of a part
+// that is a view struct, an element, a tie (spec §6.7, T-1656). One that is no view struct lends its own.
+
+trait Worded {
+    fn word(&self) -> &str in self@*
+}
+
+view struct Lettered {
+    pub text: &str
+    pub n:    i32
+}
+
+impl Worded for Lettered {
+    fn word(&self) -> &str in self.text {
+        return text
+    }
+}
+
+view struct Paired {
+    pub inner: Lettered
+    pub words: List<&str>
+}
+
+impl Worded for Paired {
+    fn word(&self) -> &str in (self.inner.text, self.words[*]) {
+        if words.len() > 1 {
+            return words[1]
+        }
+        return inner.word()
+    }
+}
+
+view struct Wrapped {
+    pub inner: Lettered
+}
+
+impl Worded for Wrapped {
+    fn word(&self) -> &str in self@* {
+        return inner.word()
+    }
+}
+
+view struct Tagged {
+    m_text: &str
+
+    tie @text = m_text
+
+    pub Tagged(text: &str into @text) {
+        m_text = text
+    }
+}
+
+impl Worded for Tagged {
+    fn word(&self) -> &str in self@text {
+        return m_text
+    }
+}
+
+struct Signed {
+    pub name: String
+}
+
+impl Worded for Signed {
+    fn word(&self) -> &str in self.name@text {
+        return name.as_str()
+    }
+}
+
+fn word_of<view T: Worded>(t: &T) -> &str in t@* {
+    return t.word()
+}
+
+fn words_lent(s: &str) -> usize {
+    let inner = Lettered{ text: s, n: 1 }
+    let words = word_of(&Paired{ inner: Lettered{ text: s, n: 2 }, words: List<&str>([s, s]) })
+    return word_of(&inner).len() + words.len() + word_of(&Wrapped{ inner: inner }).len() + word_of(&Tagged(s)).len()
+}
+
+// A view struct may lend a list of its own by a trait. Who calls by the trait keeps the struct as long
+// (T-1656).
+view struct Deck {
+    pub cards: List<i32>
+    pub owner: &str
+}
+
+impl Index<usize> for Deck {
+    type Output = i32
+
+    fn index(&self, i: usize, _loc: SourceLocation = #location) -> &i32 in self.cards@items {
+        return &cards[i]
+    }
+}
+
+fn top_of<view T: Index<usize>>(t: &T) -> &T::Output in t@* {
+    return t.index(0)
+}
+
+fn decks_read(owner: &str) -> i32 {
+    let mut deck = Deck{ cards: List<i32>([3, 4]), owner: owner }
+    let sum = deck[0] + top_of(&deck)
+    deck.cards.push(5)
+    return sum + deck[2]
+}
+
+// A reference to a view struct is in the struct it comes from, as its caller takes it, so a function that says
+// where may be given for a type that says only `in t@*`.
+view struct Table {
+    pub decks: List<Deck>
+}
+
+fn deck_of(t: &Table) -> &Deck in t.decks@items {
+    return &t.decks[0]
+}
+
+fn dealt(f: fn(t: &Table) -> &Deck in t@*, t: &Table) -> i32 {
+    return f(t).cards[0]
+}
+
+fn tables_read(t: &Table) -> i32 {
+    return dealt(deck_of, t)
+}

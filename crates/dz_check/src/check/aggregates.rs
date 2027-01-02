@@ -577,7 +577,7 @@ impl Body<'_, '_> {
                 _ => {
                     found = match found {
                         None => Some(c.ty.clone()),
-                        Some(prev) => match join(&prev, &c.ty) {
+                        Some(prev) => match self.joined(&prev, &c.ty) {
                             Some(j) => Some(j),
                             None if prev.mentions_error() || c.ty.mentions_error() => {
                                 Some(Ty::Error)
