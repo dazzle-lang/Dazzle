@@ -1121,9 +1121,16 @@ impl Walk<'_> {
         let is_given_whole = |(i, open): (usize, &bool)| {
             *open && bind.params.get(i).is_some_and(|p| p.contains(&named.at))
         };
+        // What the body hands on whole is not of the value itself, but a `T::Item` is what a method of
+        // the value's gave.
+        let may_be_its_own = match &wanted.whole {
+            None => true,
+            Some(Ty::Assoc(a)) => self.may_call(&a.on, |m| self.gives_a_view(m)),
+            Some(_) => false,
+        };
         if is_copy
             && !stands
-            && wanted.whole.is_none()
+            && may_be_its_own
             && (lends_its_own || sig.open.iter().enumerate().any(is_given_whole))
         {
             // The body takes what it was given for a view, and this one owns what it gives views

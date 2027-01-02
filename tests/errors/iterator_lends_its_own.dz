@@ -1,0 +1,64 @@
+// expect: DZ0413
+// expect: DZ0413
+// expect: DZ0413
+//
+// An iterator that owns what it walks, given by value to what gives back an item. The item is in the iterator,
+// which is gone when the call returns (spec §6.7, T-1659): each of these read freed memory.
+
+struct Wave {
+    pub scores: List<i32>
+    pub at:     usize
+}
+
+impl Iterate for Wave {
+    type Item = &i32
+
+    fn valid(&self) -> bool {
+        return at < scores.len()
+    }
+
+    fn get(&mut self) -> &i32 in self.scores@items {
+        return &scores[at]
+    }
+
+    fn advance(&mut self) {
+        at += 1
+    }
+}
+
+view struct Kept<view I: Iterate> {
+    pub from: I
+}
+
+fn first<view I: Iterate>(it: I) -> I::Item in it {
+    let mut walk = it
+    return walk.get()
+}
+
+fn all<view I: Iterate>(it: I) -> List<I::Item> in it {
+    let mut out = List<I::Item>()
+    let mut walk = it
+    while walk.valid() {
+        out.push(walk.get())
+        walk.advance()
+    }
+    return out
+}
+
+fn first_kept<view I: Iterate>(k: Kept<I>) -> I::Item in k {
+    let mut walk = k
+    return walk.from.get()
+}
+
+on start() {
+    let a = first(Wave{ scores: List<i32>([1, 2]), at: 0 })
+    println!("{}", a)
+    let b = all(Wave{ scores: List<i32>([1, 2]), at: 0 })
+    println!("{}", b[0])
+    let c = first_kept(Kept<Wave>{ from: Wave{ scores: List<i32>([1, 2]), at: 0 } })
+    println!("{}", c)
+
+    // One that views what it walks gives what lasts.
+    let scores = List<i32>([1, 2])
+    println!("{} {}", first(scores.iter()), all(scores.iter())[1])
+}
