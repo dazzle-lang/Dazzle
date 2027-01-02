@@ -75,10 +75,17 @@ impl Loaded {
         }
     }
 
-    /// A path as a person would name it: from the project's folder when it is inside it.
+    /// A path as a person would name it: from the project's folder when it is inside it, by
+    /// whatever name that folder was reached. A C header's is the one the system gives it, with no
+    /// link and no short name of Windows' left in it, which the folder's need not be.
     pub fn shown(&self, path: &Path) -> String {
-        let short = self.root.as_deref().and_then(|r| path.strip_prefix(r).ok());
-        short.unwrap_or(path).to_string_lossy().replace('\\', "/")
+        let root = self.root.as_deref();
+        let real = |p: &Path| std::fs::canonicalize(p).ok();
+        let short = root
+            .and_then(|r| path.strip_prefix(r).ok())
+            .map(Path::to_owned)
+            .or_else(|| real(path)?.strip_prefix(real(root?)?).ok().map(Path::to_owned));
+        short.as_deref().unwrap_or(path).to_string_lossy().replace('\\', "/")
     }
 }
 

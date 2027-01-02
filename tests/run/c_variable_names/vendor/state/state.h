@@ -8,6 +8,7 @@ struct conf { int level; };
 extern struct conf conf;
 extern int level;
 extern int lives;
+extern int t_1;
 
 typedef struct Area { int level; int lives; } Area;
 Area area_now(void);

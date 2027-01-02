@@ -502,8 +502,10 @@ pub fn unguarded(g: &Gen<'_>, bodies: &[&Body]) -> Vec<HashSet<ExprId>> {
 }
 
 pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str, unguarded: HashSet<ExprId>) -> Lowered {
-    let names = local_names(body, &library_names(g, body));
-    let local_set = names.iter().cloned().collect();
+    let library = library_names(g, body);
+    let names = local_names(body, &library);
+    let hidden = library.iter().map(|n| (*n).to_owned());
+    let local_set = names.iter().cloned().chain(hidden).collect();
     let file_name = g
         .map
         .try_get(body.file)
@@ -765,7 +767,8 @@ fn is_wrapping(u: &str, e: &Expr) -> bool {
 
 /// The names an imported C library gives the functions, variables and types `body` uses: C
 /// has them as they are, so `let area = shapes::area(a)` would hide the function from a second
-/// call (T-0819).
+/// call (T-0819). One that is a macro is written too, and with it every name that a macro says: a
+/// parameter called `state_add` was what `#define stateAdd state_add` called (T-1651).
 fn library_names<'a>(g: &Gen<'a>, body: &Body) -> HashSet<&'a str> {
     let mut out = HashSet::new();
     let (ws, res) = (g.ws, g.res);
@@ -777,11 +780,17 @@ fn library_names<'a>(g: &Gen<'a>, body: &Body) -> HashSet<&'a str> {
             out.extend(res.cpp_path(s).and_then(|p| p.strip_prefix("::")));
         }
     };
+    let mut macros: Vec<&'a str> = Vec::new();
     for e in &body.exprs {
         match &e.kind {
             ExprKind::Call { callee: hir::Callee::Fn { sym, .. }, .. }
             | ExprKind::FnItem { sym, .. }
             | ExprKind::Static(sym) => add(*sym),
+            ExprKind::Const(sym) => {
+                if let Some(f) = &ws.module(res.symbol(*sym).module).foreign {
+                    macros.extend(f.header.macro_names.iter().map(String::as_str));
+                }
+            }
             _ => {}
         }
         let mut ty = &e.ty;
@@ -797,6 +806,7 @@ fn library_names<'a>(g: &Gen<'a>, body: &Body) -> HashSet<&'a str> {
             add(*sym);
         }
     }
+    out.extend(macros);
     out
 }
 

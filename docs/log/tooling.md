@@ -5409,6 +5409,10 @@ a build starts inherits a locked file, and the lock lasts as long as any of them
 A variable in a DLL was reached by `#define lives (*__imp_lives)`, which replaced every `lives` of the program's C, a field included. Dazzle's C says `DZ_VAR(lives)`
 for it, in both backends, and the plain name is replaced only for a variable that a macro of the header's says. The header reader keeps which those are.
 
+`cl.exe` warned that `std`'s locals called `level` hide the header's variable (C4459), which is off now. Looking for a function where that is wrong found two: a parameter with the name that
+a macro of the header's says was what the macro called, and a temporary could have the name of a variable it was made from (T-1651). And `dz query` shows a header by its path in the project where the project is
+reached through a link, or by a short name of Windows' (T-1652).
+
 ## `dz query rl::Window`, and `rl` alone (T-1638; 2027-01-01)
 
 A target was looked for among the paths of declarations, which begin with the name a module gives itself, so the one way a program writes a

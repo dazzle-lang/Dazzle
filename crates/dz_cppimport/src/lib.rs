@@ -117,6 +117,10 @@ pub struct Header {
     /// a macro is used (T-1647).
     #[serde(default)]
     pub macro_variables: Vec<String>,
+    /// Every name that a macro written by its name says, sorted: where the C writes the macro, a
+    /// local of one of these names would be what the macro says (T-1651).
+    #[serde(default)]
+    pub macro_names: Vec<String>,
 }
 
 /// One C++ class in memory, as the compiler that reads the header lays it out.

@@ -25,7 +25,7 @@ use crate::clang::{by_hand, unchanged, Stamp};
 use crate::Header;
 
 /// Bumped when an entry's layout changes.
-const FORMAT: &str = "dz header cache 32";
+const FORMAT: &str = "dz header cache 33";
 
 /// How many entries are kept, the most recently written; one written within `IN_USE` is
 /// kept regardless, since another process may be about to read it.
@@ -248,6 +248,7 @@ mod tests {
             forwarders: Default::default(),
             defines: Vec::new(),
             macro_variables: Vec::new(),
+            macro_names: Vec::new(),
         }
     }
 

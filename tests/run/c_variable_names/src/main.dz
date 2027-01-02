@@ -11,6 +11,33 @@ fn lives(p: &Player) -> i32 {
     return p.lives
 }
 
+// A parameter named as a variable that the function reads, one that a macro of the header says, and one
+// of the header's with the name that the compiler gives what it keeps for a moment (T-1651).
+fn raised(level: i32, lives: i32) -> i32 {
+    unsafe {
+        return state::level * 100 + level * 10 + lives
+    }
+}
+
+#[main_thread]
+fn through_a_macro(state_add: i32, n: i32) -> i32 {
+    unsafe {
+        return state::stateAdd(state_add, n)
+    }
+}
+
+fn next(n: &mut i32) -> i32 {
+    n += 1
+    return n
+}
+
+fn kept_for_a_moment() -> i32 {
+    let mut n = 10
+    unsafe {
+        return state::t_1 * next(&mut n) + state::t_1
+    }
+}
+
 on start() {
     let level = 40
     let player = Player{ level: level, lives: 5 }
@@ -22,6 +49,7 @@ on start() {
         println!("{} {}", state::the_conf.level, state::level)
         println!("{}", state::stateAdd(2, 3))
     }
+    println!("{} {} {}", raised(4, 3), through_a_macro(20, 1), kept_for_a_moment())
     let area = state::area_now()
     println!("{} {} {}", area.level, area.lives, level)
 }

@@ -742,6 +742,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             forwarders: w.forwarders,
             defines: mentioned(req.defines, &inputs),
             macro_variables: w.macro_variables,
+            macro_names: w.macro_names,
         };
         Ok((header, inputs))
     } else {
@@ -1035,6 +1036,9 @@ unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CS
     let is_said = |d: &&Decl| matches!(d.kind, DeclKind::Static { .. }) && said.contains(&d.name);
     w.macro_variables = w.decls.iter().filter(is_said).map(|d| d.name.clone()).collect();
     w.macro_variables.sort();
+    let is_name = |t: &String| t.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+    w.macro_names = said.into_iter().filter(is_name).collect();
+    w.macro_names.sort();
 }
 
 /// The macros whose brackets do not pair, in their own text or in that of a macro they name:
@@ -1595,6 +1599,8 @@ struct Walker {
     macro_candidates: Vec<(String, Loc, Vec<String>)>,
     /// [`Header::macro_variables`].
     macro_variables: Vec<String>,
+    /// [`Header::macro_names`].
+    macro_names: Vec<String>,
     /// Where a declaration read outside the header itself is recorded as being — the
     /// template instantiation pass, whose class lives in a header the main walk passes
     /// over (spec §15.4).

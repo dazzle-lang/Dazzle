@@ -611,6 +611,9 @@ pub fn build(
         // carries a constant such as `INT64_MIN / -1` or `1e20 as i32` into `dz_div_*` or
         // `dz_f2i_*` and folds the C operation in the branch their guard rules out. Under
         // `/GL` it is reported at the link, on a line of whatever was inlined beside it.
+        // C4459, "declaration of `level` hides global declaration", of a C header's variable and a
+        // local: each function that uses the header's has its local called another name (T-0819,
+        // T-1651), and in the others hiding it is what is meant.
         // C4717, "recursive on all control paths": a recursion with no way out overflows the
         // stack, which is a defined panic (spec §1.1, T-0578), as GCC's and clang's
         // `-Winfinite-recursion` below.
@@ -1986,9 +1989,9 @@ impl Written {
 /// The warnings `cl.exe` gives about a correct program, which every compile of the C output
 /// turns off, and its link too, where an optimised build's code is generated. Why each is in
 /// the comment where the flags are built.
-const MSVC_QUIET: [&str; 10] = [
-    "/wd4100", "/wd4189", "/wd4310", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4717",
-    "/wd4723", "/wd4756",
+const MSVC_QUIET: [&str; 11] = [
+    "/wd4100", "/wd4189", "/wd4310", "/wd4459", "/wd4701", "/wd4702", "/wd4703", "/wd4714",
+    "/wd4717", "/wd4723", "/wd4756",
 ];
 
 /// Whether the marker of a link that failed with link-time optimisation is to be heeded: for a

@@ -188,6 +188,43 @@ fn a_rename_that_would_not_check_writes_nothing() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// T-1652: a project reached through a link is shown by the paths it was given, its C headers' too,
+/// which libclang names by where they really are.
+#[test]
+fn a_header_is_shown_from_the_project_however_it_was_reached() {
+    let dir = project("linked");
+    for (path, text) in [
+        (
+            "real/dazzle.toml",
+            "[module]\nname = \"game\"\nsources = [\"src/*.dz\"]\n\n[dependencies]\n\
+             snd = { cpp = \"snd\" }\n\n[build]\noutput = \"executable\"\n\n\
+             [cpp.libs.snd]\nroot = \"snd\"\ninclude_dirs = [\".\"]\nimport = [\"snd.h\"]\n",
+        ),
+        ("real/src/main.dz", "on start() {\n    println!(\"{}\", snd::loudness(2))\n}\n"),
+        ("real/snd/snd.h", "int loudness(int n);\n"),
+    ] {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let (real, link) = (dir.join("real"), dir.join("link"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // A junction, which needs no right that a link of Windows' other kind does.
+    #[cfg(windows)]
+    assert!(Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([&link, &real])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let said = prints(&dir, &["query", "snd::loudness", "--path", "link"]);
+    assert!(said.starts_with("declared at snd/snd.h:1:5\n"), "{said}");
+    let _ = std::fs::remove_dir(&link).or_else(|_| std::fs::remove_file(&link));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// T-1638: a name as the program writes it, by what its manifest calls the dependency: a binding
 /// whose types are in a core of its own, and a C library.
 #[test]
