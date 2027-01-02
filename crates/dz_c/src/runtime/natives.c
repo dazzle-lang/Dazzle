@@ -31,6 +31,10 @@ static void dz_write_stream(int32_t which, const char* p, size_t n) {
     }
 #endif
     if (n > 0) { fwrite(p, 1, n, f); }
+#if defined(_WIN32)
+    // Windows' C keeps what goes to a file or a pipe, standard error's too, which C elsewhere never does.
+    if (which == 1) { fflush(f); }
+#endif
 }
 
 #ifdef DZ_WIN_MATH

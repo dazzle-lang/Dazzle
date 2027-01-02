@@ -387,7 +387,8 @@ fn a_crash_is_said() {
 
 /// `io::flush` sends out what `println!` holds (spec §14.4, D-0233). Into a pipe, C keeps it
 /// until its buffer is full or the program ends, so the line is read while the program still
-/// waits for a file this test makes only once it has it.
+/// waits for a file this test makes only once it has it. What `eprintln!` writes needs no call,
+/// though Windows' C keeps it as it does the other (T-1655).
 #[test]
 fn io_flush_sends_out_what_was_printed() {
     use std::io::BufRead;
@@ -400,7 +401,8 @@ fn io_flush_sends_out_what_was_printed() {
         "dz_flush",
         "[module]\nname = \"flushes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         concat!(
-            "on start() {\n    println!(\"first\")\n    print!(\"sec\")\n    println!(\"ond\")\n",
+            "on start() {\n    eprintln!(\"said\")\n    println!(\"first\")\n    print!(\"sec\")\n",
+            "    println!(\"ond\")\n",
             "    io::flush()\n    let args = Process::args()\n    let go = Path(args[1])\n",
             "    for _ in 0..6000 {\n        if go.exists() { break }\n",
             "        Time::sleep(Duration::from_millis(10))\n    }\n    println!(\"last\")\n}\n"
@@ -413,21 +415,27 @@ fn io_flush_sends_out_what_was_printed() {
     let mut child = Command::new(&exe)
         .arg(&go)
         .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("run the program");
-    let out = child.stdout.take().unwrap();
-    let (send, lines) = std::sync::mpsc::channel();
-    let reader = std::thread::spawn(move || {
-        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-            let _ = send.send(line);
-        }
-    });
+    fn read(from: impl std::io::Read + Send + 'static) -> std::sync::mpsc::Receiver<String> {
+        let (send, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(from).lines().map_while(Result::ok) {
+                let _ = send.send(line);
+            }
+        });
+        lines
+    }
+    let lines = read(child.stdout.take().unwrap());
+    let errors = read(child.stderr.take().unwrap());
     let wait = std::time::Duration::from_secs(30);
     let early: Vec<_> = (0..2).map(|_| lines.recv_timeout(wait).ok()).collect();
+    let said = errors.recv_timeout(std::time::Duration::from_secs(5)).ok();
     std::fs::write(&go, "").unwrap();
     assert!(child.wait().unwrap().success());
-    reader.join().unwrap();
+    assert_eq!(said.as_deref(), Some("said"));
     assert_eq!(early, [Some("first".to_owned()), Some("second".to_owned())]);
-    assert_eq!(lines.try_iter().collect::<Vec<_>>(), ["last"]);
+    assert_eq!(lines.iter().collect::<Vec<_>>(), ["last"]);
     let _ = std::fs::remove_dir_all(&dir);
 }

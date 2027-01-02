@@ -5439,3 +5439,8 @@ not fit has no value, so what reads it says nothing more.
 Which sums are checked in release goes by the file of the body being lowered, so nothing had to be marked: a generic's instance has its writer's file, a default is a body
 of its own, and what a macro makes is in the body that invokes it. A module for 0.6 was to keep its wraps, and was not: a debug build that checks the game and not
 the engine it stands on was no help to the owner.
+
+## `eprintln!` into a pipe on Windows (T-1655; 2027-01-02)
+
+Windows' C holds what goes to standard error in a pipe or a file, as it does standard output's, so a program that ran on, or was stopped, had said nothing. `dz_write_stream`
+sends it out at each write there. It was found by a test whose program never ended: what it had been given was not to be read.
