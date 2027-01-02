@@ -1,0 +1,30 @@
+// An event that its library calls on many threads at once is lent the state to read, `app: &App`
+// (spec §3.1, T-1662). What it changes is in a `Mutex`.
+
+struct App {
+    pub pages:  List<String>
+    pub served: Mutex<i32>
+}
+
+on serve::start() -> App {
+    let mut pages = List<String>()
+    for i in 0..4 {
+        pages.push(format!("page {}", i))
+    }
+    return App{ pages: pages, served: Mutex(0) }
+}
+
+on serve::request(app: &App, req: &serve::Request) -> String {
+    let mut held = app.served.lock()
+    let n = held.get_mut()
+    n += 1
+    if req.page == app.pages.len() {
+        return String("missing")
+    }
+    return format!("{} bytes of {}", app.pages[req.page].byte_len(), app.pages[req.page])
+}
+
+on serve::idle(app: &mut App) {
+    let held = app.served.lock()
+    println!("served {}, the last by nobody", held.get())
+}

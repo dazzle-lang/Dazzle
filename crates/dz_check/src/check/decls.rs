@@ -444,6 +444,7 @@ fn check_member<'a>(
                     no_return: false,
                     part_left_out: false,
                     entry_point: false,
+                    any_thread: false,
                     sends: Vec::new(),
                     sends_span: None,
                     lends: Vec::new(),

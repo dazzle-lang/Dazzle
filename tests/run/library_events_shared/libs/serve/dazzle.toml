@@ -1,0 +1,6 @@
+[module]
+name    = "serve"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

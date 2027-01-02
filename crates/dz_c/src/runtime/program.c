@@ -27,6 +27,14 @@ bool dz_native_program_goes_on(void) {
 #endif
 }
 
+bool dz_native_program_should_return(void) {
+#if defined(DZ_SWAP)
+    return dz_hot_calls_back();
+#else
+    return false;
+#endif
+}
+
 void dz_native_program_end(void) {
     if (!dz_program_has) { return; }
     dz_program_has = false;

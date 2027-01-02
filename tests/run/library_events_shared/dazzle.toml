@@ -1,0 +1,7 @@
+[module]
+name    = "library_events_shared"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+serve = { path = "libs/serve" }

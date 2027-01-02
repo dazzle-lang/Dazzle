@@ -362,6 +362,9 @@ on tick<T>(state: &mut T) -> Flow {
 }
 ```
 
+An event that many threads may run at once, a server's, is lent the state to read: `request(state: &T, req: &Request)` in
+`pub events<T: Share>`, handled by `on http::request(app: &App, req: &http::Request)`. Keep what it changes in a `Mutex` or an atomic.
+
 `dz dev` runs such a program and stays: `dz dev reload`, from another terminal, builds what has changed, puts
 it in between two ticks with the state kept, and prints the build's errors or what became of it. A type that has
 something to do then, such as building a shader again from the text in the code, says so, and most need nothing:

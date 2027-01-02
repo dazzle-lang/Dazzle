@@ -201,7 +201,7 @@ on win::frame(game: &mut Game) -> Flow {
   events handles one's, and calls the functions of the other; or it handles neither's, and calls both from its own
   `on start` and `on tick`, in the order it wants.
 - **`pub events<T> { … }`**, one block to a library, lists them. One of them makes the state and gives it back,
-  `init() !-> T` or `init() -> T`, and may take what the library has for it. Each of the others is lent the state first, as `&mut T`, and
+  `init() !-> T` or `init() -> T`, and may take what the library has for it. Each of the others is lent the state first, as `&mut T` or `&T`, and
   may take and give back anything a function may, a failure too (`!->`). One with a body, `{}` or what it does
   by itself, may be left out by the program; one without must be handled. An `#if` may stand around some.
 - **The library calls an event by its own name**, `frame(state)`, and `init<T>()`. Only what it runs a program with can,
@@ -216,10 +216,32 @@ on win::frame(game: &mut Game) -> Flow {
   and has its own, one that makes the state among them. A program on its events is run by what the first brings, with nothing said
   of the first, unless the second has an `on tick<T>` of its own, which calls `win::tick(state)` where it wants. `events<T: Named>` asks more
   of the state, a trait the program implements for it (§8.1).
-- **An event may do anything to the state**, so no reference into it lives across one (§6.7), and all of them run on the
+- **An event lent `&mut T` may do anything to the state**, so no reference into it lives across one (§6.7), and it runs on the
   main thread (§22.5).
+- **An event lent `&T` may run on any thread, and on many at once**: a server's `request(state: &T, req: &Request) -> Response`. The block
+  then says `pub events<T: Share>`, since a state that two threads may not read at once cannot be lent so (§22.2): `T: events`,
+  `on start<T>` and `on tick<T>` ask it too, with nothing written. The program's handler takes `app: &App`, needs nothing of the main thread
+  (`DZ0595`), and changes only what is in a `Mutex` or an atomic (§22.10). A program whose state is not `Share` is told the field that is not
+  (`DZ0531`). While threads are lent the state the library calls none of the others, which would change it under them. (T-1662)
+- **`Program::should_return()`** is for a step that lasts, as a server's does: any thread may ask it, and it is `true` once `dz dev` has new
+  code or a stop, which waits until the library's `on tick`, or what its `on run` handed over, has returned, all its threads with it. It is
+  always `false` in a program that `dz run` or `dz build` makes.
+
+```dz
+on tick<T>(app: &mut T) -> Flow {
+    let app: &T = app
+    parallel for _ in 0..THREADS {
+        while !Program::should_return() {
+            answer_one(app)         // calls the event `request(app, &req)`
+        }
+    }
+    return .Continue
+}
+```
+
 - **A handler that ends what a static holds says so**, `-> Flow kills NAMES`, as a function does (§6.7). A library cannot know what its
-  handlers end, so it keeps no reference into any static over an event. What calls events is called, and never kept as
+  handlers end, so it keeps no reference into any static over an event: what a step uses is taken out first,
+  `let mut server = take(&mut SERVER) or return .Stop`, and put back after it. What calls events is called, and never kept as
   a value (`DZ0938`), but in `unsafe`, where the code that hands it over answers for that.
 
 A handler of an event the library does not have, a second one, or one of another form is `DZ0938` too.

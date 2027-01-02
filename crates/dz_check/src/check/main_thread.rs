@@ -215,10 +215,25 @@ impl Body<'_, '_> {
         let name = f.name.name.clone();
         let file = self.cx.file;
         if let Some((span, why)) = needs.first().cloned() {
-            if sig.entry_point {
+            if sig.entry_point && !sig.any_thread {
                 return;
             }
+            let may_need_it = ceiling.as_ref().map_or(sig.main_thread, |c| c.0);
             match ceiling {
+                _ if f.is_event() && !may_need_it => {
+                    let name = self.cx.text(f.name.span).unwrap_or(&name).to_owned();
+                    let d = Diagnostic::error(
+                        codes::MAIN_THREAD_NOT_IN_TRAIT,
+                        format!("`{name}` may run on many threads at once, and this needs the main one"),
+                    )
+                    .at(file, span, why)
+                    .with_help(
+                        "its library calls it from any thread, with the state lent as `&`: keep what it \
+                         changes in the state, in a `Mutex` or an atomic, and call what needs the main \
+                         thread from an event that is lent `&mut` (spec §3.1, §22.5)",
+                    );
+                    self.cx.diags.push(d);
+                }
                 Some((false, theirs)) => {
                     self.cx.diags.push(
                         Diagnostic::error(
@@ -290,7 +305,7 @@ impl Body<'_, '_> {
         if speaks_for_others || for_an_instance || in_another_build {
             return;
         }
-        let why = if sig.entry_point {
+        let why = if sig.entry_point && !sig.any_thread {
             "an entry point is on the main thread already"
         } else {
             "nothing in the body needs the main thread"

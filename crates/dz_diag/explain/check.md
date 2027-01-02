@@ -3259,7 +3259,8 @@ cannot fail, as nobody would have its error: it handles it, and goes on or stops
 
 Or a program is on the events a library declares, `pub events<T> { init() !-> T  frame(state: &mut T) -> Flow }`, and
 has none of its own two: `on win::init() !-> Game { … }` makes the state, and `on win::frame(game: &mut Game) -> Flow { … }`
-is lent it. Each is handled once, in the form the library calls it with, and the ones with no body in the library must be.
+is lent it. An event the library lends the state to read, `request(state: &T)`, takes `game: &Game`, and may run on many threads at
+once: what it changes is in a `Mutex` or an atomic. Each is handled once, in the form the library calls it with, and the ones with no body in the library must be.
 Never both ways in one program, nor the events of two libraries: there, call both from an `on start` and an `on tick` of yours.
 
 ```dz

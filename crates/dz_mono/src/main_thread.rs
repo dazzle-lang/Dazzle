@@ -279,7 +279,7 @@ fn facts(g: &Graph, node: &Node) -> Facts {
     // A static is built before `main` starts another thread, but for one each thread builds.
     let first = matches!(owner, BodyOwner::Static(s) if !g.table.is_thread_local(*s));
     Facts {
-        marked: first || sig.is_some_and(|s| s.main_thread || s.entry_point),
+        marked: first || sig.is_some_and(|s| s.main_thread || s.entry_point && !s.any_thread),
         through: through(g, owner, sig),
         direct,
         edges,
@@ -409,9 +409,11 @@ fn report(g: &Graph, all: &[Facts]) -> Diagnostics {
             let shown = g.name(&reached.body.owner, &reached.args);
             let elsewhere = to.never.is_some() || e.how == How::Elsewhere;
             let own = || g.name(&node.body.owner, &node.args);
+            let event = is_event(&node.body.owner);
             let d = match (&facts.through, e.how) {
                 (_, How::Value) => value(),
                 _ if elsewhere => on_another_thread(),
+                _ if event.is_some() => not_in_event(event.unwrap_or_default()),
                 (Some(theirs), _) => not_in_trait(&own(), theirs),
                 _ => not_declared(&own()),
             };
@@ -468,6 +470,24 @@ fn value() -> Diagnostic {
     .with_help(
         "a function type without `#[main_thread]` may be called on any thread; write the type \
          `#[main_thread] fn(…)`, or use a type that any thread may make and drop (spec §22.5)",
+    )
+}
+
+/// The event whose handler `owner` is, `on request`.
+fn is_event(owner: &BodyOwner) -> Option<&str> {
+    match owner {
+        BodyOwner::ImplMethod { name, .. } if name.starts_with(dz_ast::EVENT) => Some(name),
+        _ => None,
+    }
+}
+
+fn not_in_event(name: &str) -> Diagnostic {
+    Diagnostic::error(
+        codes::MAIN_THREAD_NOT_IN_TRAIT,
+        format!("`{name}` may run on many threads at once, and this needs the main one"),
+    )
+    .with_help(
+        "its library calls it from any thread, with the state lent as `&`, so it may not make a value          that is the main thread's: do that in an event that is lent `&mut` (spec §3.1, §22.5)",
     )
 }
 

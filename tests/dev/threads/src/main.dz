@@ -1,0 +1,33 @@
+// Its events run on many threads at once, and each step ends only where `dz dev` has something for it
+// (spec §3.1, §17.6): `crates/dz/tests/dev.rs` changes the state and the handlers.
+
+struct State {
+    pub greet: String
+    pub work:  Mutex<List<String>>
+    pub n:     i32 = 0
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        println!("dropped")
+    }
+}
+
+on crew::begin() -> State {
+    return State{ greet: String("made-by-v1"), work: Mutex(List<String>()) }
+}
+
+on crew::told(s: &mut State) {
+    s.n += 1
+    let held = s.work.lock()
+    println!("v1 n={} done={} greet={}", s.n, held.get().len(), s.greet)
+}
+
+on crew::work(s: &State, by: i32) {
+    let mut held = s.work.lock()
+    let done = held.get_mut()
+    if done.len() == 64 {
+        done.clear()
+    }
+    done.push(format!("{} {}", s.greet, by))
+}

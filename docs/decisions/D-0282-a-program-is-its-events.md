@@ -28,6 +28,10 @@ The user's calls, 2026-12-30, after several shapes were turned down.
    **Where a C library has callbacks, they are the ones called**, and it has the loop: `on run<T>() -> i32` hands them over in the place of
    `on tick<T>`. SDL 3's binding does, `on sdl::app_init`, `app_event` and `app_iterate`, by `SDL_EnterAppMainCallbacks`. A library with none,
    raylib, declares no events: a program has an `on start` and an `on tick`, and calls it.
+   **An event may be lent the state to read** (the user, 2027-01-02, shown a web server): `on http::request(app: &App, req: &http::Request) ->
+   http::Response`. The library declares it `request(app: &T, …)` in `pub events<T: Share>` and may call it on many threads at once; a state that is
+   not safe to share does not compile. Every event was lent `&mut T` on the main thread until then, and still is where it says so. New code waits for the
+   step to end, so a library whose threads stay in one asks `Program::should_return()` (T-1662).
 5. **`dz dev`** stays running. A reload is asked for from another terminal, `dz dev reload`, which an agent can send; a save
    does it only with `--watch`. The keyboard is the program's, all of it: `dz dev` took `r`, `s` and `q` typed in its window at
    first, which a program that reads its input then never got (the user, 2026-12-30). `dz run` and a release build have none of it.

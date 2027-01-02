@@ -317,7 +317,7 @@ default to start at". It is one where
 A mistake in the program is told, and what is running runs on. **A pointer that C keeps to a value of a type that changes is
 not known of**: a `Box`, a `List`, an `Rc` or a static has its values in other memory after.
 
-Limits: a tick that takes long keeps the new code waiting; a static's changed first value waits for a start; and
+Limits: a tick that takes long keeps the new code waiting, unless it asks `Program::should_return()` (§3.1); a static's changed first value waits for a start; and
 code that was replaced stays loaded, some hundred KiB for each reload.
 
 **`impl Reload for T` is what a `T` does at each reload**, before the next tick (D-0282). Most types need none, as the

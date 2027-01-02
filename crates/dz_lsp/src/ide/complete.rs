@@ -527,7 +527,10 @@ impl<'a> Query<'a> {
             let Some(sig) = table.struct_sig(s).and_then(|t| t.methods.get(name)) else { continue };
             // The one that makes the state is not lent it.
             let makes = matches!(sig.ret, Ty::Param(_));
-            let lent = (!makes).then(|| format!("state: &mut {state}"));
+            let to_read =
+                matches!(sig.params.first().map(|p| &p.ty), Some(Ty::Ref { mutable: false, .. }));
+            let form = if to_read { "&" } else { "&mut " };
+            let lent = (!makes).then(|| format!("state: {form}{state}"));
             let mut params = Vec::from_iter(lent);
             params.extend(
                 sig.params

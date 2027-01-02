@@ -41,6 +41,31 @@ on tick<T>(state: &mut T) -> Flow {
 }
 ";
 
+/// A library that calls `request` on many threads at once (T-1662).
+const SERVE: &str = "pub struct Request {
+    pub n: i32
+}
+
+pub events<T: Share> {
+    init() -> T
+    request(state: &T, req: &Request) -> i32
+    frame(state: &mut T) {}
+}
+
+on start<T>() -> T {
+    return init<T>()
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    frame(state)
+    let lent: &T = state
+    parallel for i in 0..4 {
+        let _n = request(lent, &Request{ n: i })
+    }
+    return .Stop
+}
+";
+
 const START: &str = "struct Game {
     pub n: i32 = 0
 }
@@ -432,4 +457,143 @@ on tick<T>(state: &mut T) -> Flow {
     says("library", &win.replace("BODY", kept), &start, codes::USE_AFTER_KILL, &["one"]);
     let fine = errors("library-read", &win.replace("BODY", read), &start);
     assert!(fine.is_empty(), "{fine:#?}");
+}
+
+/// A program on the events of `SERVE`, whose state has the field `held`.
+fn served(held: &str, body: &str) -> String {
+    format!(
+        "struct Game {{\n    pub n:    i32 = 0\n    pub held: {held}\n}}\n\non win::init() -> Game {{\n    \
+         return Game{{}}\n}}\n\non win::request(game: &Game, req: &win::Request) -> i32 {{\n    \
+         {body}\n}}\n"
+    )
+}
+
+#[test]
+fn an_event_lent_the_state_to_read_may_run_on_any_thread() {
+    let adds = "let mut held = game.held.lock()\n    let n = held.get_mut()\n    n += req.n\n    return game.n";
+    let fine = served("Mutex<i32> = Mutex(0)", adds);
+    assert_eq!(errors("shared", SERVE, &fine), []);
+    let bad = codes::BAD_EVENT;
+    let changes = fine.replace("game: &Game", "game: &mut Game");
+    let words = ["to read, not to change", "write `on win::request(state: &Game, …)`", "`Mutex`"];
+    says("shared-mut", SERVE, &changes, bad, &words);
+    let writes = served("i32 = 0", "game.n += 1\n    return req.n");
+    says("shared-writes", SERVE, &writes, "DZ0507", &["game.n"]);
+    let nothing = fine.split("on win::request").next().unwrap();
+    says(
+        "shared-left-out",
+        SERVE,
+        nothing,
+        bad,
+        &["write `on win::request(state: &Game, req: &win::Request) -> i32 { … }`"],
+    );
+}
+
+/// The field is named, whichever way the state is not `Share`, and once.
+#[test]
+fn a_state_that_threads_may_not_read_at_once_is_refused_at_its_field() {
+    let bad = codes::UNSATISFIED_BOUND;
+    let rc = served("Rc<i32> = Rc(1)", "return game.n + req.n");
+    let words = [
+        "`Game` is lent to events that many threads may run at once",
+        "pub held: Rc<i32>",
+        "`Rc<i32>`",
+    ];
+    says("not-shared", SERVE, &rc, bad, &words);
+    let inner =
+        "struct Door {\n    pub open: bool\n    pub by:   List<Rc<i32>> = List<Rc<i32>>()\n}\n\n";
+    let deep = format!("{inner}{}", served("List<Door> = List<Door>()", "return game.n + req.n"));
+    says("not-shared-inside", SERVE, &deep, bad, &["pub by:   List<Rc<i32>>"]);
+    let whole = "on win::init() -> Rc<i32> {\n    return Rc(1)\n}\n\n\
+                 on win::request(_game: &Rc<i32>, req: &win::Request) -> i32 {\n    return req.n\n}\n";
+    says("not-shared-whole", SERVE, whole, bad, &["`Rc<i32>` is lent to events"]);
+}
+
+#[test]
+fn a_handler_that_many_threads_run_needs_no_main_thread() {
+    let text = served("i32 = 0", "COUNT += req.n\n    return game.n");
+    let text = format!("static COUNT: i32 = 0\n\n{text}");
+    let code = codes::MAIN_THREAD_NOT_IN_TRAIT;
+    let says_what = |name: &str, text: &str| {
+        let said = errors(name, SERVE, text);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].0, code, "{}", said[0].1);
+        for w in ["`on win::request` may run on many threads at once", "touches the static `COUNT`"]
+        {
+            assert!(said[0].1.contains(w), "{}", said[0].1);
+        }
+    };
+    says_what("static", &text);
+    let window = "\nstruct Window {\n    pub id: i32 = 0\n}\n\nimpl Drop for Window {\n    #[main_thread]\n    \
+                  fn drop(&mut self) {\n        COUNT -= 1\n    }\n}\n\nfn churn<T>() {\n    let _x: T\n}\n";
+    let drops = text.replace("COUNT += req.n", "churn<Window>()\n    let _n = req.n") + window;
+    let said = errors("static-of-a-drop", SERVE, &drops);
+    assert!(said.len() == 1 && said[0].0 == code, "{said:?}");
+    // What the library does by itself where the program has no handler is one of them.
+    let by_itself = SERVE.replace(
+        "frame(state: &mut T) {}",
+        "frame(state: &mut T) {}\n    seen(state: &T) {\n        SEEN += 1\n    }",
+    );
+    let by_itself = format!("{by_itself}\nstatic SEEN: i32 = 0\n");
+    let said =
+        errors("static-by-itself", &by_itself, &text.replace("COUNT += req.n", "let _n = req.n"));
+    assert!(said.len() == 1 && said[0].0 == code && said[0].1.contains("SEEN"), "{said:?}");
+    // The same in the one that only the main thread runs is right.
+    let fine = text.replace("COUNT += req.n", "");
+    let fine = format!("{fine}\non win::frame(_game: &mut Game) {{\n    COUNT += 1\n}}\n");
+    assert_eq!(errors("static-main", SERVE, &fine), []);
+}
+
+#[test]
+fn a_library_says_that_the_state_it_lends_to_read_is_shared() {
+    let main = "on start() {\n    win::here()\n}\n";
+    let with = |text: &str| format!("pub fn here() {{}}\n\n{text}");
+    let bad = codes::BAD_EVENT;
+    let words = ["`request` is lent `&T`", "write `pub events<T: Share>`"];
+    says("no-share", &with(&SERVE.replace("<T: Share>", "<T>")), main, bad, &words);
+    let asks = format!("{SERVE}\npub fn one<T>(state: &T) -> i32 {{\n    return request(state, &Request{{ n: 1 }})\n}}\n");
+    says("no-events", &with(&asks), main, bad, &["`<T: events>`"]);
+    // An event that may change the state is the main thread's, and no thread has the state to lend it.
+    let lends =
+        with(&SERVE.replace(
+            "let _n = request(lent, &Request{ n: i })",
+            "let _n = i\n        frame(state)",
+        ));
+    let said = errors("frame-in-parallel", &lends, main);
+    assert!(!said.is_empty());
+    assert!(said.iter().any(|(c, _)| c == codes::PARALLEL_MAIN_THREAD), "{said:?}");
+}
+
+/// A library built on one that shares the state asks it of its own programs, with nothing written.
+#[test]
+fn a_library_built_on_one_that_shares_the_state_shares_it_too() {
+    let on_it = "pub events<T> {\n    begin() -> T\n    step(state: &mut T)\n}\n\n\
+                 on win::init<T>() -> T {\n    return begin<T>()\n}\n\n\
+                 on win::request<T>(_state: &T, req: &win::Request) -> i32 {\n    return req.n\n}\n\n\
+                 on win::frame<T>(state: &mut T) {\n    step(state)\n}\n";
+    let main = |held: &str| {
+        format!(
+            "struct Game {{\n    pub held: {held}\n}}\n\non term::begin() -> Game {{\n    return Game{{}}\n}}\n\n\
+             on term::step(_game: &mut Game) {{}}\n"
+        )
+    };
+    let run = |name: &str, held: &str| {
+        let dir = std::env::temp_dir().join(format!("dz-events-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        module(&dir.join("win"), "win", "", SERVE);
+        module(&dir.join("term"), "term", "win = { path = \"../win\" }\n", on_it);
+        module(&dir.join("game"), "game", "term = { path = \"../term\" }\n", &main(held));
+        let a = dz_driver::analyse(&dir.join("game"));
+        let mut one = dz_diag::Diagnostics::default();
+        a.diags
+            .iter()
+            .filter(|d| d.severity == dz_diag::Severity::Error)
+            .for_each(|d| one.push(d.clone()));
+        let _ = std::fs::remove_dir_all(&dir);
+        (one.iter().count(), dz_diag::render_to_string(&a.map, &one))
+    };
+    let (n, said) = run("built-on", "i32 = 0");
+    assert_eq!(n, 0, "{said}");
+    let (n, said) = run("built-on-rc", "Rc<i32> = Rc(1)");
+    assert!(n == 1 && said.contains("pub held: Rc<i32>"), "{said}");
 }

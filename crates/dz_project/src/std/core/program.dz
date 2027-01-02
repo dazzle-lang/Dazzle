@@ -40,6 +40,25 @@ pub struct Program {
         return program_goes_on()
     }
 
+    /// Whether a library that stays in one step for long is to return from it, all its threads with it:
+    /// `dz dev` has new code to put in, or a stop, and both wait until the step is over. Any thread may
+    /// ask, as often as it likes. It is `false` for ever in a program that `dz run` or `dz build` makes.
+    ///
+    /// ```dz
+    /// on tick<T>(app: &mut T) -> Flow {
+    ///     let app: &T = app
+    ///     parallel for _ in 0..THREADS {
+    ///         while !Program::should_return() {
+    ///             answer_one(app)
+    ///         }
+    ///     }
+    ///     return .Continue
+    /// }
+    /// ```
+    pub fn should_return() -> bool {
+        return program_should_return()
+    }
+
     /// Drop the state, once, after the last event. Nothing where there is none.
     pub unsafe fn end() {
         program_end()
@@ -51,5 +70,7 @@ extern fn program_start() -> i32
 extern fn program_state() -> ^mut void
 
 extern fn program_goes_on() -> bool
+
+extern fn program_should_return() -> bool
 
 extern fn program_end()

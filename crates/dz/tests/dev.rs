@@ -836,6 +836,48 @@ fn a_library_s_events_are_new_code_too() {
     assert_eq!(number(&three, "tick"), number(&three, "n") * 1000, "{three:?}");
 }
 
+/// A library's step that ends only where `dz dev` has something for it, with the handlers on four threads
+/// (T-1662): each reload ends the step it is in and no other, and the state, which has another layout after
+/// it, is whole. The stop, and a `dz dev` that has gone, end it too.
+#[test]
+fn threads_that_serve_come_back_for_new_code() {
+    if no_compiler() {
+        return;
+    }
+    let dev = Dev::new("threads", "threads", &[]);
+    let one = dev.first("v1");
+    assert_eq!((&*one["n"], &*one["done"]), ("1", "0"), "{one:?}");
+    // Each has one field more, before the others, which its handler reads and fills.
+    for v in 2..8 {
+        let (was, is) = (format!("v{} n=", v - 1), format!("v{v} n="));
+        let field = format!(
+            "struct State {{\n    pub more{v}: Mutex<List<i32>> = Mutex(List<i32>([{v}, 2, 3]))"
+        );
+        let uses = format!(
+            "    let mut more{v} = s.more{v}.lock()\n    if more{v}.get()[0] != {v} {{\n        panic!(\"moved\")\n    }}\n    \
+             more{v}.get_mut().push(by)\n    if more{v}.get().len() > 99 {{\n        more{v}.get_mut().truncate(1)\n    }}\n"
+        );
+        let head = "on crew::work(s: &State, by: i32) {\n";
+        dev.edit(&[(&was, &is), ("struct State {", &field), (head, &format!("{head}{uses}"))]);
+        std::thread::sleep(Duration::from_millis(50));
+        let said = dev.swap();
+        assert!(said.contains(&format!("more{v}")), "{said}");
+        let t = dev.first(&format!("v{v}"));
+        assert_eq!(number(&t, "n"), v, "the steps that ended: {t:?}");
+        assert!(number(&t, "done") > 0, "{t:?}");
+        assert_eq!(&*t["greet"], "made-by-v1", "{t:?}");
+    }
+    let (good, said) = dev.ask("stop");
+    assert!(good && said.contains("stopped"), "{said}");
+    dev.wait("the state's drop", |l| l == "dropped");
+
+    let mut dev = Dev::new("threads", "threads_killed", &[]);
+    dev.first("v1");
+    dev.child.kill().unwrap();
+    dev.wait("the end", |l| l.contains("`dz dev` has gone"));
+    dev.wait("the state's drop", |l| l == "dropped");
+}
+
 /// The functions a C library was handed call the newest handlers, and it never stops calling
 /// (T-1585); `dz dev stop` ends it, and the state is dropped.
 #[test]

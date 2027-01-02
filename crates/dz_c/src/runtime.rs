@@ -82,6 +82,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "program_start" => "int32_t dz_native_program_start(void);",
         "program_state" => "void* dz_native_program_state(void);",
         "program_goes_on" => "bool dz_native_program_goes_on(void);",
+        "program_should_return" => "bool dz_native_program_should_return(void);",
         "program_end" => "void dz_native_program_end(void);",
         "output_flush" => "void dz_native_output_flush(void);",
         "output_write" => "bool dz_native_output_write(sl_u8 bytes);",

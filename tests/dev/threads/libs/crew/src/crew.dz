@@ -1,0 +1,24 @@
+// A library that stays in one step, on many threads, until `dz dev` has new code or a stop.
+
+pub events<T: Share> {
+    begin() -> T
+    /// Before each step.
+    told(state: &mut T)
+    /// On every thread, again and again.
+    work(state: &T, by: i32)
+}
+
+on start<T>() -> T {
+    return begin<T>()
+}
+
+on tick<T>(state: &mut T) -> Flow {
+    told(state)
+    let lent: &T = state
+    parallel for by in 0..4 {
+        while !Program::should_return() {
+            work(lent, by)
+        }
+    }
+    return .Continue
+}

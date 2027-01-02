@@ -667,6 +667,12 @@ tests/run/lent_part
   src/main.dz:53:52 List<String>  shared region: `on start`, lent to another thread
 tests/run/library_events_mixed
   src/main.dz:14:41 a copy of `names`  heap: returned
+tests/run/library_events_shared
+  libs/serve/src/serve.dz:40:21 List<Turn>  shared region: `on tick<T>`, lent to another thread
+  libs/serve/src/serve.dz:42:45 String  shared region: `on tick<T>`, lent to another thread
+  libs/serve/src/serve.dz:48:25 answer  heap: assigned to `turn.text` on every pass of a loop
+  src/main.dz:10:21 List<String>  heap: returned (line 14)
+  src/main.dz:12:20 String  heap: stored in `pages`: returned (line 14)
 tests/run/library_run
   libs/engine/src/engine.dz:8:27 List<char>  heap: a static's value
   src/main.dz:4:31 List<String>  heap: a static's value
@@ -1455,4 +1461,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-471 programs, 53 importing C++ or fetching with git left out
+472 programs, 53 importing C++ or fetching with git left out

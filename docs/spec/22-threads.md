@@ -497,6 +497,9 @@ that no program names.
   may need the main thread only where the method it implements says `#[main_thread]`, since a
   call through the trait or the base may run anywhere (DZ0595). A `virtual` method and a
   trait's default body may say it without needing it, for what replaces them.
+- **The handler of a library's event** runs on the main thread where it is lent `&mut` state, and needs no mark to
+  touch a plain static. One that is lent the state as `&` may run on any thread, so it may need nothing of the
+  main one (DZ0595, §3.1).
 - **A `drop` may be `#[main_thread]`**, as one that gives back what a GPU or a window made
   must be. A value of such a type, or of anything holding one, must die on the main thread.
   It is neither `Send` nor `Share`, and a function that makes one, by a literal or a call, or

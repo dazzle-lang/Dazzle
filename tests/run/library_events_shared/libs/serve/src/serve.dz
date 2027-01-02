@@ -1,0 +1,55 @@
+// A server with no network: each pass of its loop is a request, on a thread of its own.
+
+pub struct Request {
+    pub page: usize
+}
+
+// A request and, once it is served, what was answered.
+struct Turn {
+    pub page: usize
+    pub text: String
+}
+
+pub events<T: Share> {
+    start() -> T
+    /// On any thread, many at once.
+    request(app: &T, req: &Request) -> String
+    /// As `request`, by itself where the program has none.
+    after(app: &T, count: &Mutex<i32>) {
+        let mut held = count.lock()
+        let n = held.get_mut()
+        n += 1
+    }
+    /// On the main thread, between two rounds.
+    idle(app: &mut T)
+}
+
+on start<T>() -> T {
+    return start<T>()
+}
+
+// Any thread may call this one too: it is a plain function.
+fn answer<T: events>(app: &T, page: usize, count: &Mutex<i32>) -> String {
+    let text = request(app, &Request{ page })
+    after(app, count)
+    return text
+}
+
+on tick<T>(app: &mut T) -> Flow {
+    let after = Mutex(0)
+    let mut turns = List<Turn>()
+    for i in 0..40 {
+        turns.push(Turn{ page: i % 5, text: String() })
+    }
+    {
+        let lent: &T = app
+        let count = &after
+        parallel for &mut turn in turns {
+            turn.text = answer(lent, turn.page, count)
+        }
+    }
+    idle(app)
+    println!("{} counted, {}", after.lock().get(), turns[13].text)
+    println!("{}", turns[4].text)
+    return .Stop
+}

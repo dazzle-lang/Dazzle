@@ -92,7 +92,8 @@ impl Body<'_, '_> {
         // Said of the program as a whole where there is none.
         let Some(start) = self.start() else { return };
         let state = start.ret.clone();
-        let Some(Ty::Ref { inner, .. }) = sig.params.first().map(|p| &p.ty) else { return };
+        let Some(Ty::Ref { inner, mutable }) = sig.params.first().map(|p| &p.ty) else { return };
+        let form = if *mutable { "&mut " } else { "&" };
         if state == Ty::Error || **inner == Ty::Error || **inner == state {
             return;
         }
@@ -113,7 +114,7 @@ impl Body<'_, '_> {
             let n = self.cx.name_of(&state);
             (
                 format!("`{written}` does not take the program's state"),
-                format!("`{maker}` makes a `{n}`, so write `state: &mut {n}` (spec §3.1)"),
+                format!("`{maker}` makes a `{n}`, so write `state: {form}{n}` (spec §3.1)"),
             )
         };
         self.cx.error_help(codes::BAD_EVENT, f.params[0].ty.span, message, "not it", help);
@@ -384,11 +385,103 @@ impl crate::Ctx<'_> {
         }
     }
 
+    /// Whether `span` is where a handler is named, `on serve::request`: what the macro made of it is
+    /// said there.
+    fn is_a_handler_s_name(&self, span: Span) -> bool {
+        self.text(span).is_some_and(|w| w.starts_with(EVENT) && w.contains("::"))
+    }
+
+    /// The program's state is not `Share`, and an event of its library is lent `&state`, which many
+    /// threads may have at once (spec §3.1): said once, at the field that is to blame. Whether this is
+    /// that.
+    pub(crate) fn state_not_shared(
+        &mut self,
+        state: &Ty,
+        which: crate::threads::Crossing,
+        span: Span,
+        named: Option<SymbolId>,
+    ) -> bool {
+        let of_an_event = named.is_some_and(|s| self.res.symbol(s).name.starts_with(EVENT))
+            || self.is_a_handler_s_name(span);
+        if which != crate::threads::Crossing::Share || !of_an_event || matches!(state, Ty::Param(_))
+        {
+            return false;
+        }
+        let Some(blocker) = self.table.crossing_blocker(state, which) else { return false };
+        let found = self.field_to_blame(state, &blocker.path);
+        let n = self.name_of(state);
+        let what = self.describe_blocker(&crate::threads::Blocker {
+            path: found.iter().map(|(_, _, name)| name.clone()).collect(),
+            derived: None,
+            in_value: false,
+            ..blocker
+        });
+        let (file, at, label) = match &found {
+            Some((file, at, _)) => (*file, *at, what),
+            None => (self.file, span, what),
+        };
+        let message = format!(
+            "`{n}` is lent to events that many threads may run at once, and it is not `Share`"
+        );
+        let said = self
+            .diags
+            .iter()
+            .any(|d| d.code == Some(codes::UNSATISFIED_BOUND) && d.message == message);
+        if said {
+            return true;
+        }
+        let mut d = Diagnostic::error(codes::UNSATISFIED_BOUND, message)
+            .at(file, at, label)
+            .with_help(
+            "keep what the program changes in a `Mutex` or an atomic, which every thread may use, \
+                 and what only reads share as it is (spec §22.2, §22.10)",
+        );
+        if found.is_some() {
+            let label = format!("lends it to one that takes `&{n}`");
+            d = d.with_secondary(self.file, span, label);
+        }
+        self.diags.push(d);
+        true
+    }
+
+    /// The last field of `path`, from `state` down, that is in a struct of the program's own.
+    fn field_to_blame(
+        &self,
+        state: &Ty,
+        path: &[String],
+    ) -> Option<(dz_span::FileId, Span, String)> {
+        let (mut at, mut found) = (state.clone(), None);
+        // The field `name` of a `t`, or of what it is a container of.
+        fn field(table: &crate::TypeTable, t: &Ty, name: &str) -> Option<(SymbolId, Span, Ty)> {
+            let Ty::Named { sym, args } = t.peeled() else { return None };
+            let of = table.with_bases(*sym).into_iter().find_map(|o| {
+                let s = table.struct_sig(o)?;
+                let i = s.fields.iter().position(|f| f.name == *name)?;
+                let types = table.field_types(o, &table.args_as(*sym, args, o), &s.fields);
+                Some((o, s.fields[i].span, types.get(i)?.clone()))
+            });
+            of.or_else(|| args.iter().find_map(|a| field(table, a, name)))
+        }
+        for name in path {
+            let of = field(&self.table, &at, name);
+            let Some((owner, span, ty)) = of else { break };
+            let symbol = self.res.symbol(owner);
+            if symbol.module == self.ws.root {
+                found = Some((symbol.file, span, name.clone()));
+            }
+            at = match ty {
+                Ty::OwnPtr { inner, .. } => (*inner).clone(),
+                t => t,
+            };
+        }
+        found
+    }
+
     /// `win::tick(state)`, or an event of the library's own, lent something no handler is for.
     pub(crate) fn no_handlers(&mut self, def: &ParamDef, chosen: &Ty, span: Span) {
         // The `on tick` a program is given for a library is written where a handler is. Every event
         // it needs was looked for by name, so what is wrong is in one of the handlers, and said there.
-        if self.text(span).is_some_and(|w| w.starts_with(EVENT) && w.contains("::")) {
+        if self.is_a_handler_s_name(span) {
             return;
         }
         let events = def.bounds.iter().map(|b| b.trait_sym);
@@ -411,7 +504,8 @@ impl crate::Ctx<'_> {
         let deps = &self.ws.module(self.module).deps;
         let alias = deps.iter().find(|d| d.module == library).map_or(name, |d| d.alias.clone());
         if let Some(p) = sig.params.first_mut() {
-            p.ty = Ty::Ref { mutable: true, inner: chosen.clone().into() };
+            let mutable = !matches!(p.ty, Ty::Ref { mutable: false, .. });
+            p.ty = Ty::Ref { mutable, inner: chosen.clone().into() };
         }
         let handler = self.handler_of(event, &alias, &sig);
         let message = format!("no event of `{alias}` is handled for a `{t}`");

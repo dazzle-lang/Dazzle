@@ -14109,6 +14109,10 @@ body method Program::goes_on -> bool
   block
     return: !
       call program_goes_on: bool
+body method Program::should_return -> bool
+  block
+    return: !
+      call program_should_return: bool
 body method Program::end -> void
   block
     call program_end: void
@@ -14119,6 +14123,9 @@ body fn program_state -> ^mut void
   block
     (empty)
 body fn program_goes_on -> bool
+  block
+    (empty)
+body fn program_should_return -> bool
   block
     (empty)
 body fn program_end -> void

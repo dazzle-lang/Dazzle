@@ -345,6 +345,9 @@ pub struct FnSig {
     /// `main`, a `#[test]` or a `#[bench]`: called by no Dazzle code, on the main thread
     /// already, so `#[main_thread]` is never needed on one (spec §22.5).
     pub entry_point: bool,
+    /// An event of a library, or its handler, that is lent the state to read: an `entry_point` that
+    /// any thread may run (spec §3.1).
+    pub any_thread: bool,
 }
 
 impl FnSig {
@@ -2641,6 +2644,7 @@ impl Ctx<'_> {
                         no_return: false,
                         part_left_out: false,
                         entry_point: false,
+                        any_thread: false,
                         sends: Vec::new(),
                         sends_span: None,
                         lends: Vec::new(),
@@ -2999,6 +3003,7 @@ impl Ctx<'_> {
                 no_return: false,
                 part_left_out: false,
                 entry_point: false,
+                any_thread: false,
                 sends: Vec::new(),
                 sends_span: None,
                 lends: Vec::new(),

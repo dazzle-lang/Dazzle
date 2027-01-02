@@ -198,6 +198,7 @@ static bool dz_hot_alone(const char* on, uint64_t now) {
     static char last[64];
     static uint64_t looked;
     static int same;
+    if (same >= 4) { return true; }
     if (now - looked < 1000000000) { return false; }
     looked = now;
     char* text = dz_hot_read(on);
@@ -249,16 +250,67 @@ static bool dz_hot_reload(void) {
     return true;
 }
 
+// When a thread last looked at what `dz dev` says, whether one is at it, and whether there is something
+// that waits for the main thread to come between two ticks.
+static _Atomic uint64_t dz_hot_looked;
+static _Atomic int dz_hot_looking;
+static _Atomic int dz_hot_waits;
+
+static bool dz_hot_looks(void) {
+    int nobody = 0;
+    return atomic_compare_exchange_strong(&dz_hot_looking, &nobody, 1);
+}
+
+// Whether a thread is to come back from the tick it is in, since there is something between two
+// (`Program::should_return`). Any thread may ask, as often as it likes: one of them looks, two hundred
+// times a second.
+static bool dz_hot_calls_back(void) {
+    if (atomic_load(&dz_hot_waits) != 0) { return true; }
+    const uint64_t now = dz_native_monotonic_nanos();
+    const uint64_t last = atomic_load(&dz_hot_looked);
+    // Another may have looked after this one read the clock.
+    if (now < last || now - last < 5000000 || !dz_hot_looks()) { return false; }
+    atomic_store(&dz_hot_looked, now);
+    fflush(stdout);
+    char next[4200], on[4200];
+    const char* folder = dz_hot_folder();
+    snprintf(next, sizeof next, "%s/next", folder);
+    snprintf(on, sizeof on, "%s/on", folder);
+    const uint64_t written = dz_hot_written(next);
+    const bool waits = dz_hot_alone(on, now) || (written != 0 && written != dz_hot_seen);
+    if (waits) { atomic_store(&dz_hot_waits, 1); }
+    atomic_store(&dz_hot_looking, 0);
+    return waits;
+}
+
+static bool dz_hot_take(uint64_t now);
+
 // What happens between two ticks: new code goes in where there is some, and the program is told to end
 // where `dz dev` says so, or has gone. Whether it goes on.
 static bool dz_hot_between(void) {
-    static uint64_t looked;
     // A pipe, which is what an agent reads, would keep it for thousands of lines.
     fflush(stdout);
     // Not at each tick: a program with nothing to wait for has millions a second.
     const uint64_t now = dz_native_monotonic_nanos();
-    if (now - looked < 5000000) { return true; }
-    looked = now;
+    const uint64_t last = atomic_load(&dz_hot_looked);
+    if (atomic_load(&dz_hot_waits) == 0 && (now < last || now - last < 5000000)) { return true; }
+    // A thread that looks is done soon.
+    while (!dz_hot_looks()) {
+#if defined(_WIN32)
+        SwitchToThread();
+#else
+        sched_yield();
+#endif
+    }
+    atomic_store(&dz_hot_looked, now);
+    const bool goes_on = dz_hot_take(now);
+    // A thread that runs on beside the end is still to come back.
+    atomic_store(&dz_hot_waits, goes_on ? 0 : 1);
+    atomic_store(&dz_hot_looking, 0);
+    return goes_on;
+}
+
+static bool dz_hot_take(uint64_t now) {
     char next[4200], on[4200], why[4200];
     const char* folder = dz_hot_folder();
     snprintf(next, sizeof next, "%s/next", folder);

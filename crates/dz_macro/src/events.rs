@@ -26,6 +26,8 @@ struct Declared {
     state: String,
     /// Whether it makes the state, `init() !-> T`: every other one is lent it.
     makes: bool,
+    /// Whether it is lent the state to read, `state: &T`: it may be called on many threads at once.
+    shared: bool,
 }
 
 /// A library's events, in the order they are declared, and what else says how it is used.
@@ -69,8 +71,18 @@ impl Handler {
 /// Where a function is written, by its name.
 type At = (FileId, Span);
 
+/// The trait of a value that many threads may read at once (spec §22.2).
+const SHARE: &str = "Share";
+
 /// An event as a type parameter's bound: its library's name where it is written, and its own.
 type Asked = (Option<String>, String);
+
+/// What a library asks of the program's state.
+struct Asks {
+    /// That it is `Share`, since many threads read it at once.
+    shares: bool,
+    events: Vec<Asked>,
+}
 
 /// The modules a program's own events reach: each with the handlers it has.
 type Handlers = BTreeMap<ModuleId, Vec<Handler>>;
@@ -100,6 +112,7 @@ pub fn write_events(
     let mut libraries = libraries(ws, files, diags);
     let program = is_program(ws, files);
     let (mut handlers, broken) = handlers(ws, files, &libraries, program, diags);
+    let shares = shares(ws, &libraries, &handlers);
     let refused = one_way(ws, files, &libraries, &mut handlers, diags);
     runs_nobody(files, &libraries, &handlers, diags);
     let makers: HashSet<At> = (handlers.values().flatten().filter(|h| h.makes))
@@ -108,7 +121,7 @@ pub fn write_events(
     let played = played(ws.root, &handlers);
     let mut added: HashMap<(ModuleId, FileId), Vec<Item>> = HashMap::new();
     said_twice(running(ws.root, &handlers, &played), diags);
-    left_out(&libraries, running(ws.root, &handlers, &played), &broken, &mut added, diags);
+    left_out(&libraries, running(ws.root, &handlers, &played), &broken, &shares, &mut added, diags);
     // The libraries first, since one built on another is given its events, and the program last.
     let plays = |m: ModuleId| m == ws.root || played.contains(&m);
     for m in in_order(ws, &handlers).into_iter().filter(|m| plays(*m)) {
@@ -116,16 +129,20 @@ pub fn write_events(
     }
     for (module, parsed) in files.iter_mut() {
         let own: Vec<Asked> = names_of(&libraries, *module, None).collect();
-        let all = all_asked(&libraries, &handlers, *module, &own);
+        let all = Asks {
+            shares: shares.contains(module),
+            events: all_asked(&libraries, &handlers, *module, &own),
+        };
+        let own = Asks { shares: all.shares, events: own };
         let mut taken = libraries.get(module).map(|l| l.names.clone()).unwrap_or_default();
-        taken.extend(own.iter().map(|(_, event)| event.clone()));
+        taken.extend(own.events.iter().map(|(_, event)| event.clone()));
         // A library that handles another's events, used for its functions alone, handles none:
         // its handlers would be second ones, and its `on tick` has nobody's to call.
         let idle = !plays(*module) && handlers.contains_key(module);
         let runs = program && *module == ws.root;
         for pf in parsed {
             let more = added.remove(&(*module, pf.file)).unwrap_or_default();
-            let asks = !all.is_empty() && pf.ast.items.iter().any(asks_for_events);
+            let asks = !all.events.is_empty() && pf.ast.items.iter().any(asks_for_events);
             if more.is_empty() && !asks && !pf.ast.items.iter().any(is) {
                 continue;
             }
@@ -172,6 +189,24 @@ fn all_asked(
     out
 }
 
+/// The libraries whose program's state is `Share`: one with an event that many threads may run at
+/// once, and one built on such a one.
+fn shares(
+    ws: &Workspace,
+    libraries: &HashMap<ModuleId, Library>,
+    handlers: &Handlers,
+) -> HashSet<ModuleId> {
+    let has_one = |l: &Library| l.events.iter().any(|e| e.shared);
+    let mut out: HashSet<_> =
+        libraries.iter().filter(|(_, l)| has_one(l)).map(|(m, _)| *m).collect();
+    for m in in_order(ws, handlers) {
+        if handlers.get(&m).into_iter().flatten().any(|h| out.contains(&h.of)) {
+            out.insert(m);
+        }
+    }
+    out
+}
+
 /// `sdl::frame` of `on sdl::frame`.
 fn named(f: &FnDecl) -> Option<(&str, &str)> {
     f.name.name.strip_prefix(EVENT)?.rsplit_once("::")
@@ -181,12 +216,22 @@ fn bad(file: FileId, at: Span, message: String, label: &str, help: String) -> Di
     Diagnostic::error(codes::BAD_EVENT, message).at(file, at, label).with_help(help)
 }
 
-/// The type an event is lent to change, `Game` of `game: &mut Game`.
+/// The type an event is lent, `Game` of `game: &mut Game` or of `game: &Game`.
 fn state_of(f: &FnDecl) -> Option<&Type> {
     match &f.params.first()?.ty.kind {
-        TypeKind::Ref { mutable: true, inner } => Some(inner),
+        TypeKind::Ref { inner, .. } => Some(inner),
         _ => None,
     }
+}
+
+/// Whether what `f` is lent first is lent to be read.
+fn is_lent_to_read(f: &FnDecl) -> bool {
+    f.params.first().is_some_and(|p| matches!(p.ty.kind, TypeKind::Ref { mutable: false, .. }))
+}
+
+/// Whether one of a type parameter's bounds is `Share`.
+fn asks_to_share(p: &GenericParam) -> bool {
+    p.bounds.iter().any(|b| b.segments.last().is_some_and(|s| s.name.name == SHARE))
 }
 
 /// The program's state, as an event that makes it, or that is lent it, says it.
@@ -295,6 +340,21 @@ fn events_of(l: &mut Library, file: FileId, item: &Item, e: &EventsDecl, diags: 
                 format!("`{}` makes the program's state, which no library can", f.name.name);
             diags.push(bad(file, f.name.span, message, "has a body", help.to_owned()));
         }
+        let shared = lent && is_lent_to_read(f);
+        if shared && !asks_to_share(p) {
+            whole = false;
+            let help = format!(
+                "write `pub events<{state}: {SHARE}>`, so that a program whose state two threads may not \
+                 read at once is refused; or lend it to be changed, `state: &mut {state}`, in an event \
+                 that only the main thread runs (spec §3.1, §22.2)"
+            );
+            let message = format!(
+                "`{}` is lent `&{state}`, which many threads may have at once, and `{state}` need not be \
+                 `{SHARE}`",
+                f.name.name
+            );
+            diags.push(bad(file, f.params[0].ty.span, message, "lent to be read", help));
+        }
         let first = l.events.iter().find(|d| d.makes && makes);
         if let Some(first) = first {
             let help = "a program has one state, made once: give one of them the state to change, \
@@ -309,7 +369,7 @@ fn events_of(l: &mut Library, file: FileId, item: &Item, e: &EventsDecl, diags: 
             );
         }
         // Declared all the same, so what handles it is not told that it is none.
-        l.events.push(Declared { file, f: f.clone(), state: state.clone(), makes });
+        l.events.push(Declared { file, f: f.clone(), state: state.clone(), makes, shared });
     }
     l.broken |= !whole;
     if whole
@@ -397,11 +457,32 @@ fn handlers(
                     refuse(format!("`{alias}` has no event `{event}`"), "not one of its", help);
                     continue;
                 }
-                let makes = events.iter().any(|e| e.makes && e.f.name.name == event);
+                let of_it = |is: fn(&Declared) -> bool| {
+                    events.iter().any(|e| e.f.name.name == event && is(e))
+                };
+                let (makes, shared) = (of_it(|e| e.makes), of_it(|e| e.shared));
                 let in_program = m.id == ws.root && program;
-                let Some(state) = state_in(f, makes) else {
+                let form = if shared { "&" } else { "&mut " };
+                let in_its_form = makes || is_lent_to_read(f) == shared;
+                let Some(state) = state_in(f, makes).filter(|_| in_its_form) else {
                     broken();
-                    let t = if in_program { "Game" } else { "T" };
+                    let t = match state_of(f).filter(|_| !makes) {
+                        Some(t) => type_str(t),
+                        None => if in_program { "Game" } else { "T" }.to_owned(),
+                    };
+                    if shared && state_of(f).is_some() {
+                        refuse(
+                            format!(
+                                "`on {alias}::{event}` is lent the program's state to read, not to change"
+                            ),
+                            "many threads may run it at once",
+                            format!(
+                                "write `on {alias}::{event}(state: &{t}, …)`, and keep what it changes in \
+                                 a `Mutex` or an atomic (spec §3.1, §22.10)"
+                            ),
+                        );
+                        continue;
+                    }
                     if makes {
                         refuse(
                             format!("`on {alias}::{event}` gives back the program's state"),
@@ -414,7 +495,7 @@ fn handlers(
                     refuse(
                         format!("`on {alias}::{event}` does not take the program's state first"),
                         &format!("it is lent what `on {alias}::{maker}` made"),
-                        format!("write `on {alias}::{event}(state: &mut {t}, …)` (spec §3.1)"),
+                        format!("write `on {alias}::{event}(state: {form}{t}, …)` (spec §3.1)"),
                     );
                     continue;
                 };
@@ -599,6 +680,7 @@ fn left_out<'h>(
     libraries: &HashMap<ModuleId, Library>,
     running: impl Iterator<Item = &'h Handler>,
     broken: &Broken,
+    shares: &HashSet<ModuleId>,
     added: &mut HashMap<(ModuleId, FileId), Vec<Item>>,
     diags: &mut Diagnostics,
 ) {
@@ -635,7 +717,8 @@ fn left_out<'h>(
                 continue;
             }
             let handler = Handler { event: name.to_owned(), ..h.clone() };
-            added.entry((h.module, h.file)).or_default().push(handles(&handler, None, &[]));
+            let nothing = Asks { shares: shares.contains(&h.module), events: Vec::new() };
+            added.entry((h.module, h.file)).or_default().push(handles(&handler, None, &nothing));
         }
     }
 }
@@ -790,18 +873,24 @@ fn only_calls(f: &mut FnDecl, callee: Path) {
     f.body = Some(Block { span, stmts: vec![stmt] });
 }
 
-/// Each of the type parameters a program's state, with the events `asked`.
-fn ask_for(generics: &mut Generics, asked: &[Asked]) {
+/// Each of the type parameters a program's state, which is what `asked` says.
+fn ask_for(generics: &mut Generics, asked: &Asks) {
     for p in &mut generics.params {
-        let (span, name) = (p.name.span, p.name.name.clone());
-        let bound =
-            |(alias, e): &Asked| trait_path(span, alias.as_deref(), e, named_type(span, &name));
-        p.bounds.extend(asked.iter().map(bound));
+        ask_of(p, asked);
     }
 }
 
+fn ask_of(p: &mut GenericParam, asked: &Asks) {
+    let (span, name) = (p.name.span, p.name.name.clone());
+    if asked.shares && !asks_to_share(p) {
+        p.bounds.push(path(span, &[SHARE]));
+    }
+    let bound = |(alias, e): &Asked| trait_path(span, alias.as_deref(), e, named_type(span, &name));
+    p.bounds.extend(asked.events.iter().map(bound));
+}
+
 /// The implementation that `h` is, with `body`, its function, or with what the event does by itself.
-fn handles(h: &Handler, body: Option<Item>, own: &[Asked]) -> Item {
+fn handles(h: &Handler, body: Option<Item>, own: &Asks) -> Item {
     let span = h.f.name.span;
     let state = h.state().cloned().unwrap_or(Type { span, kind: TypeKind::Error });
     let mut generics = h.f.generics.clone();
@@ -904,16 +993,13 @@ fn is_events(p: &Path) -> bool {
 }
 
 /// `<T: events>`, where this library declares them: `T` is a program's state, which has them all.
-fn spell_out(g: &mut Generics, asked: &[Asked]) {
+fn spell_out(g: &mut Generics, asked: &Asks) {
     for p in &mut g.params {
         if !p.bounds.iter().any(is_events) {
             continue;
         }
         p.bounds.retain(|b| !is_events(b));
-        let (span, name) = (p.name.span, p.name.name.clone());
-        let bound =
-            |(alias, e): &Asked| trait_path(span, alias.as_deref(), e, named_type(span, &name));
-        p.bounds.extend(asked.iter().map(bound));
+        ask_of(p, asked);
     }
 }
 
@@ -923,8 +1009,8 @@ fn lower(
     (program, idle): (bool, bool),
     makes: bool,
     taken: &HashSet<String>,
-    own: &[Asked],
-    all: &[Asked],
+    own: &Asks,
+    all: &Asks,
     out: &mut Vec<Item>,
 ) {
     match &mut item.kind {
@@ -1015,7 +1101,7 @@ fn lower(
     out.push(item);
 }
 
-fn spell_out_members(ms: &mut [Member], all: &[Asked]) {
+fn spell_out_members(ms: &mut [Member], all: &Asks) {
     for m in ms {
         if let MemberKind::Fn(f) = &mut m.kind {
             spell_out(&mut f.generics, all);
@@ -1032,6 +1118,11 @@ fn declares(item: Item, out: &mut Vec<Item>) {
         let MemberKind::Fn(mut f) = m.kind else { continue };
         let (span, event) = (f.name.span, f.name.name.clone());
         may_change_all(&mut f);
+        // One that is lent the state to read may be called on any thread.
+        let mark = match is_lent_to_read(&f) {
+            true => m.attrs.iter().filter(|a| a.name.name == "main_thread").cloned().collect(),
+            false => on_the_main_thread(span),
+        };
         let mut calls = f.clone();
         let asked = trait_path(span, None, &event, named_type(span, &state));
         calls.generics = e.generics.clone();
@@ -1040,7 +1131,7 @@ fn declares(item: Item, out: &mut Vec<Item>) {
         out.push(Item {
             span: m.span,
             docs: m.docs.clone(),
-            attrs: on_the_main_thread(span),
+            attrs: mark.clone(),
             vis: Vis::Private,
             kind: ItemKind::Fn(calls),
         });
@@ -1048,7 +1139,7 @@ fn declares(item: Item, out: &mut Vec<Item>) {
         let name = f.name.clone();
         let mut attrs = m.attrs;
         if attrs.iter().all(|a| a.name.name != "main_thread") {
-            attrs.extend(on_the_main_thread(span));
+            attrs.extend(mark);
         }
         let own = Member {
             span: m.span,

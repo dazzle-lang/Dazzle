@@ -1893,6 +1893,7 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
         no_return: false,
         part_left_out: false,
         entry_point: false,
+        any_thread: false,
         // What a function stored in it may send, and whose home its result may be in: a
         // call through the value places by these as by a declaration's (T-0202).
         sends: sends.to_vec(),

@@ -61,6 +61,8 @@ impl<'a> Ctx<'a> {
         sig.entry_point = f.is_event()
             || sym.is_some()
                 && attrs.iter().any(|a| matches!(a.name.name.as_str(), "test" | "bench"));
+        sig.any_thread = f.is_event()
+            && matches!(sig.params.first().map(|p| &p.ty), Some(Ty::Ref { mutable: false, .. }));
         sig
     }
 
@@ -211,6 +213,7 @@ impl<'a> Ctx<'a> {
             no_return: false,
             part_left_out: false,
             entry_point: false,
+            any_thread: false,
             sends: f.sends.clone(),
             sends_span: f.sends_span,
             lends: f.lends.clone(),

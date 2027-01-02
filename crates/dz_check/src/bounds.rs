@@ -222,20 +222,23 @@ impl Ctx<'_> {
         let mut ok = true;
         let mut map = solved.clone();
         map.insert(def.param.id, chosen.clone());
+        let wanted = |bound: &TraitRef| TraitRef {
+            trait_sym: bound.trait_sym,
+            args: bound.args.iter().map(|a| ty::substitute(a, &map)).collect(),
+            span: bound.span,
+        };
+        // What a library's `on tick` and its events ask of the state they are lent. All of them are
+        // missing, or none; and what else they ask of it, `Share`, comes with them.
+        let is_event = |b: &TraitRef| self.res.symbol(b.trait_sym).name.starts_with(dz_ast::EVENT);
+        let mut events = def.bounds.iter().filter(|b| is_event(b));
+        if events.any(|b| !self.table.implements(chosen, &wanted(b))) {
+            self.no_handlers(def, chosen, span);
+            return false;
+        }
         for bound in &def.bounds {
-            let wanted = TraitRef {
-                trait_sym: bound.trait_sym,
-                args: bound.args.iter().map(|a| ty::substitute(a, &map)).collect(),
-                span: bound.span,
-            };
+            let wanted = wanted(bound);
             if self.table.implements(chosen, &wanted) {
                 continue;
-            }
-            // What a library's `on tick` and its events ask of the state they are lent. All of them
-            // are missing, or none.
-            if self.res.symbol(bound.trait_sym).name.starts_with(dz_ast::EVENT) {
-                self.no_handlers(def, chosen, span);
-                return false;
             }
             let t = self.name_of(chosen);
             let shown = self.trait_ref_name(&wanted);
@@ -254,6 +257,10 @@ impl Ctx<'_> {
                 );
                 ok = false;
                 continue;
+            }
+            let crossing = self.table.crossing_of(bound.trait_sym);
+            if crossing.is_some_and(|which| self.state_not_shared(chosen, which, span, named)) {
+                return false;
             }
             // A type the language provides has no module for an `impl` to live in, so the
             // way to give it a trait is a struct around it (spec §7.6).

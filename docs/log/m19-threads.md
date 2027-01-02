@@ -1591,3 +1591,8 @@ one. It is now asked of where it is used, in three places:
 Which fields a constructor builds by its opening statements was written twice, in `dz_c` and in `dz_flow`'s steps, and the two did not agree on a
 default such as `2 * 3`. It is one now, `crates/dz_flow/src/opening.rs`, and an empty container of `std`'s after the field no longer counts
 as code that must run first.
+
+## An event on many threads (T-1662, r571; 2027-01-02)
+
+A web server's handler runs on each of its threads, and an event was the main thread's alone, lent `&mut`. An event is a trait of one function, so lending it `&T` and leaving out the mark gave all the rest: what a handler may touch, and that the library may not call a `&mut` one while threads have the state. What was
+missing was the reload. New code goes in between two ticks, and a server's tick would never end. Ending it every few milliseconds to ask would stop all threads each time, so the threads ask, `Program::should_return()`, and come back only for something.
