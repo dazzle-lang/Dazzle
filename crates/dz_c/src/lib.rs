@@ -485,6 +485,13 @@ pub fn lower(
         .iter()
         .chain(&table.benches)
         .filter(|s| !harnessed.contains(s))
+        // One with parameters is called by the test that `dz test` wrote for it.
+        .chain(
+            table
+                .value_tests
+                .iter()
+                .filter(|s| mode != Mode::Tests || !ws.is_the_projects(res.symbol(**s).module)),
+        )
         .copied()
         .collect();
     // A body with a `#for` over a type's fields is read as instantiation wrote it out.
@@ -1153,7 +1160,7 @@ fn harness_main(tests: &[(String, String)], bench: bool, profile: bool) -> Strin
          {list}\
          \x20       return 0;\n\
          \x20   }}\n\
-         \x20   if (argc != 2) {{\n\
+         \x20   if (argc < 2) {{\n\
          \x20       fputs(\"usage: <binary> --list | <name>\\n\", stderr);\n\
          \x20       return 2;\n\
          \x20   }}\n\

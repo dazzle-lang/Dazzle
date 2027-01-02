@@ -166,6 +166,16 @@ ways:
    }
    ```
 
+   A rule that must hold for any value is a test with parameters: `dz test` makes many of
+   each and prints the smallest that fails, `player = Player{ hp: 0, armor: 0 }, amount = 1`.
+
+   ```dz
+   #[test]
+   fn damage(mut player: Player, amount: u32) {
+       player.take_damage(amount)
+   }
+   ```
+
    To check much of the state at once, print it in a program that plays the rules with no
    window and compare the output with the text it should be.
 3. **Let the game stop itself**, to check that the real program starts and draws without

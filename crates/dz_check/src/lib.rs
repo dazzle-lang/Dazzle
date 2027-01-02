@@ -47,6 +47,7 @@ mod reload;
 pub mod reuse;
 mod sigs;
 pub mod storage;
+pub mod test_values;
 mod threads;
 pub mod ties;
 pub mod walk;
@@ -584,6 +585,9 @@ pub struct TypeTable {
     /// these functions out entirely, and `dz test` generates an entry point that is
     /// nothing but calls to them.
     pub tests: Vec<SymbolId>,
+    /// Every `#[test] fn` with parameters, which `dz test` calls with many values of each, from a
+    /// test it writes itself (spec §17.3, T-1636; [`test_values`]).
+    pub value_tests: Vec<SymbolId>,
     /// Every `#[bench] fn`, the same way (spec §19 M15). Separate from `tests` because
     /// the two are run by different commands and neither belongs in the other's binary.
     pub benches: Vec<SymbolId>,
@@ -2249,6 +2253,7 @@ impl<'a> Ctx<'a> {
             diags: Diagnostics::new(),
             table: shared::Shared::new(TypeTable {
                 tests: Vec::new(),
+                value_tests: Vec::new(),
                 benches: Vec::new(),
                 exports: Vec::new(),
                 sigs: Default::default(),
@@ -2510,6 +2515,7 @@ impl<'a> Ctx<'a> {
         // What an exported struct holds is in its header (spec §15.5), so every field is
         // known by now.
         run(self, &|cx, it| cx.check_export(it));
+        run(self, &|cx, it| cx.check_test_values(it));
         let made = self.hir.len();
         run(self, &check::item);
         self.check_waiting();

@@ -1,0 +1,373 @@
+
+// What `dz test` adds to a file with a test that has parameters (T-1636): where their values come from.
+// A value is made from whole numbers, 0 the simplest of each, so that `dz` can look for a smaller failure
+// by trying smaller numbers, whatever the type is.
+
+enum DzValuesFrom {
+    /// Each combination of the edges, in turn.
+    Edges
+    /// An edge for each, at random.
+    SomeEdges
+    Random
+    /// Those that `dz` gave.
+    Given
+}
+
+/// Whether the test came to its end, and did not return before.
+static DZ_REACHED_THE_END: bool = false
+
+#[main_thread]
+fn dz_reached_the_end() {
+    DZ_REACHED_THE_END = true
+}
+
+struct DzValues {
+    from:    DzValuesFrom
+    given:   std::List<u64>
+    /// The numbers of this run, and which of them say how long a list is, with where each item's begin.
+    taken:   std::List<u64>
+    lists:   std::String
+    /// The edge that each number is at, and how many it has.
+    at:      std::List<usize>
+    of:      std::List<usize>
+    rng:     std::Rng
+    runs:    u64
+    sampled: u64
+    random:  u64
+    pub(module) early: u64
+    started: std::Instant
+    depth:   usize
+    /// What is made, as a program writes it.
+    said:    std::String
+
+    pub(module) DzValues() {
+        rng = std::Rng(0)
+        started = std::Instant::now()
+        let args = std::Process::args()
+        if args.len() < 4 {
+            return
+        }
+        if args[2].as_str() == "--values" {
+            from = DzValuesFrom::Given
+            for part in args[3].split(",") {
+                given.push(part.parse_u64() or 0)
+            }
+        } else {
+            rng = std::Rng(args[3].parse_u64() or 0)
+        }
+    }
+
+    /// Whether there is another run, and made ready for it.
+    pub(module) fn next(&mut self) -> bool kills self {
+        taken.clear()
+        said.clear()
+        lists.clear()
+        depth = 0
+        runs += 1
+        if from == DzValuesFrom::Given {
+            return runs == 1
+        }
+        if runs > 1 && started.elapsed().as_secs_f64() > 1.0 {
+            return false
+        }
+        if from == DzValuesFrom::Edges && runs > 1 {
+            if runs == 2 {
+                let mut all: u64 = 1
+                for n in of {
+                    if all <= 1000 {
+                        all *= n as u64
+                    }
+                }
+                if all > 1000 {
+                    from = DzValuesFrom::SomeEdges
+                }
+            }
+            // A list that is not empty has more edges, which were not counted before it was one.
+            if runs > 1000 {
+                from = DzValuesFrom::SomeEdges
+            }
+            if from == DzValuesFrom::Edges && !self.step() {
+                from = DzValuesFrom::Random
+            }
+        }
+        if from == DzValuesFrom::SomeEdges {
+            sampled += 1
+            if sampled >= 1000 {
+                from = DzValuesFrom::Random
+            }
+        }
+        if from == DzValuesFrom::Random {
+            random += 1
+            return random <= 1000
+        }
+        return true
+    }
+
+    /// The next combination of the edges.
+    pub(module) fn step(&mut self) -> bool kills self {
+        while at.len() > 0 {
+            let last = at.len() - 1
+            at[last] += 1
+            if at[last] < of[last] {
+                return true
+            }
+            let _ = at.pop()
+            let _ = of.pop()
+        }
+        return false
+    }
+
+    /// A number from 0 to `most`. `edges` are those tried first.
+    pub(module) fn take(&mut self, most: u64, edges: &[]u64) -> u64 kills self {
+        let i = taken.len()
+        let mut n: u64 = 0
+        switch from {
+            case Edges {
+                if i == at.len() {
+                    at.push(0)
+                    of.push(edges.len())
+                }
+                n = edges[at[i]]
+            }
+            case SomeEdges {
+                n = edges[self.below(edges.len() as u64) as usize]
+            }
+            case Random {
+                switch self.below(4) {
+                    case 0 { n = edges[self.below(edges.len() as u64) as usize] }
+                    case 1 { n = self.below(200) }
+                    default { n = rng.next_u64() >> self.below(64) }
+                }
+            }
+            case Given {
+                if i < given.len() {
+                    n = given[i]
+                }
+            }
+        }
+        if n > most {
+            n = n % (most + 1)
+        }
+        taken.push(n)
+        return n
+    }
+
+    pub(module) fn below(&mut self, n: u64) -> u64 kills self {
+        return rng.next_u64() % n
+    }
+
+    pub(module) fn say(&mut self, text: &str) kills self {
+        said.push_str(text)
+    }
+
+    /// 0, 1, -1, 2, -2 and so on to the smallest, which `most` stands for.
+    pub(module) fn signed(&mut self, most: u64) -> i64 kills self {
+        let n = self.take(most, &[0, 1, 2, most - 2, most])
+        let size = (n >> 1) as i64
+        return if n == most { -1 - size } else if (n & 1) == 1 { size + 1 } else { -size }
+    }
+
+    pub(module) fn make_i8(&mut self) -> i8 kills self {
+        let n = self.signed(u8::MAX as u64) as i8
+        said.push_str(format!("{}", n))
+        return n
+    }
+
+    pub(module) fn make_i16(&mut self) -> i16 kills self {
+        let n = self.signed(u16::MAX as u64) as i16
+        said.push_str(format!("{}", n))
+        return n
+    }
+
+    pub(module) fn make_i32(&mut self) -> i32 kills self {
+        let n = self.signed(u32::MAX as u64) as i32
+        said.push_str(format!("{}", n))
+        return n
+    }
+
+    pub(module) fn make_i64(&mut self) -> i64 kills self {
+        let n = self.signed(u64::MAX)
+        said.push_str(format!("{}", n))
+        return n
+    }
+
+    pub(module) fn make_isize(&mut self) -> isize kills self {
+        return self.make_i64() as isize
+    }
+
+    pub(module) fn make_u8(&mut self) -> u8 kills self {
+        return self.unsigned(u8::MAX as u64) as u8
+    }
+
+    pub(module) fn make_u16(&mut self) -> u16 kills self {
+        return self.unsigned(u16::MAX as u64) as u16
+    }
+
+    pub(module) fn make_u32(&mut self) -> u32 kills self {
+        return self.unsigned(u32::MAX as u64) as u32
+    }
+
+    pub(module) fn make_u64(&mut self) -> u64 kills self {
+        return self.unsigned(u64::MAX)
+    }
+
+    pub(module) fn make_usize(&mut self) -> usize kills self {
+        return self.unsigned(usize::MAX as u64) as usize
+    }
+
+    pub(module) fn unsigned(&mut self, most: u64) -> u64 kills self {
+        let n = self.take(most, &[0, 1, most])
+        said.push_str(format!("{}", n))
+        return n
+    }
+
+    /// The whole numbers, then hundredths, then the biggest and the smallest there is.
+    pub(module) fn float(&mut self, biggest: f64) -> f64 kills self {
+        let whole: u64 = 1 << 24
+        let n = self.take(whole * 2 + 1, &[0, 1, 2, whole * 2, whole * 2 + 1])
+        if n == whole * 2 {
+            return biggest
+        }
+        if n > whole * 2 {
+            return -biggest
+        }
+        let of = if n < whole { n } else { n - whole }
+        let size = (of >> 1) as f64
+        let v = if (of & 1) == 1 { size + 1.0 } else { 0.0 - size }
+        return if n < whole { v } else { v / 100.0 }
+    }
+
+    pub(module) fn make_f32(&mut self) -> f32 kills self {
+        let n = self.float(3.4028234663852886e38) as f32
+        said.push_str(format!("{}", n))
+        return n
+    }
+
+    pub(module) fn make_f64(&mut self) -> f64 kills self {
+        let n = self.float(1.7976931348623157e308)
+        said.push_str(format!("{}", n))
+        return n
+    }
+
+    pub(module) fn make_bool(&mut self) -> bool kills self {
+        let yes = self.take(1, &[0, 1]) == 1
+        said.push_str(if yes { "true" } else { "false" })
+        return yes
+    }
+
+    pub(module) fn letter(&mut self) -> char kills self {
+        let known: [8]char = ['a', ' ', '0', 'Z', '\n', 'é', '€', '😀']
+        let n = self.take(0x10F7FF + 8, &[0, 1, 5, 7]) as u32
+        if n < 8 {
+            return known[n as usize]
+        }
+        // Those from 0xD800 to 0xDFFF are no characters.
+        let code = n - 8
+        return char::from_u32(if code < 0xD800 { code } else { code + 0x800 }) or 'a'
+    }
+
+    pub(module) fn make_char(&mut self) -> char kills self {
+        let c = self.letter()
+        said.push('\'')
+        self.say_letter(c, '\'')
+        said.push('\'')
+        return c
+    }
+
+    pub(module) fn make_text(&mut self) -> std::String kills self {
+        let n = self.list(20)
+        let mut text: std::String
+        for _ in 0..n {
+            self.item()
+            text.push(self.letter())
+        }
+        self.end_list()
+        self.say_text(text)
+        return text
+    }
+
+    pub(module) fn say_text(&mut self, text: &str) kills self {
+        said.push('"')
+        for c in text.chars() {
+            self.say_letter(c, '"')
+        }
+        said.push('"')
+    }
+
+    pub(module) fn say_letter(&mut self, c: char, end: char) kills self {
+        if c == end || c == '\\' {
+            said.push('\\')
+            said.push(c)
+        } else if c == '\n' {
+            said.push_str("\\n")
+        } else if c < ' ' || c == '\u{7f}' {
+            said.push_str(format!("\\u{{{:x}}}", c as u32))
+        } else {
+            said.push(c)
+        }
+    }
+
+    /// A text that is always there, for a field that only borrows one.
+    pub(module) fn make_const_text(&mut self) -> const &str kills self {
+        let known: [6]const &str = ["a", "", "Ann", "two words", "é€😀", "a longer text, of more than thirty-two bytes"]
+        let text = known[self.take(5, &[0, 1, 4, 5]) as usize]
+        self.say_text(text)
+        return text
+    }
+
+    /// One of `n`, the first the simplest.
+    pub(module) fn one_of(&mut self, n: u64) -> u64 kills self {
+        let mut all: std::List<u64>
+        for i in 0..n {
+            all.push(i)
+        }
+        return self.take(n - 1, all[..])
+    }
+
+    /// How many items a list has. What holds lists of itself ends.
+    pub(module) fn list(&mut self, most: u64) -> usize kills self {
+        depth += 1
+        let n = if depth > 3 { 0 } else { self.take(most, &[0, 1, 2]) }
+        if depth <= 3 {
+            lists.push_str(format!(" ( {}", taken.len() - 1))
+        }
+        return n as usize
+    }
+
+    /// The next item of the last list asked for begins here.
+    pub(module) fn item(&mut self) kills self {
+        lists.push_str(format!(" {}", taken.len()))
+    }
+
+    pub(module) fn end_list(&mut self) kills self {
+        if depth <= 3 {
+            lists.push_str(format!(" {} )", taken.len()))
+        }
+        depth -= 1
+    }
+
+    /// Says to `dz` what this run is given, before it begins: nothing may be left to say after.
+    pub(module) fn begin(&self) {
+        self.tell("values")
+    }
+
+    /// The same of what is made so far, before a constructor, which may stop the program.
+    pub(module) fn making(&self) {
+        self.tell("making")
+    }
+
+    pub(module) fn tell(&self, what: &str) {
+        eprint!("\u{1}dz {}", what)
+        for n in taken {
+            eprint!(" {}", n)
+        }
+        if from == DzValuesFrom::Given {
+            eprint!("\n\u{1}dz lists{}\n\u{1}dz made {}", lists, said)
+        }
+        eprintln!("")
+    }
+
+    pub(module) fn end(&self) {
+        eprintln!("\u{1}dz runs {} {}", runs - 1, early)
+    }
+}

@@ -476,8 +476,8 @@ pub const BAD_OVERRIDE: &str = "DZ0544";
 /// A value of a type with a `virtual` method that has no body. The body is missing, so
 /// there is nothing to call: only a derived type that supplies one can exist (spec §7.3).
 pub const ABSTRACT_TYPE: &str = "DZ0545";
-/// A `#[test]` on something that cannot be run as one: a function that takes an argument,
-/// returns a value, is fallible, is generic, or has no body (spec §19 M14). Until r538 a program's
+/// A `#[test]` on something that cannot be run as one: a function that returns a value, is fallible,
+/// is generic, has no body, or has a parameter of a type that no value is made of (spec §17.3). Until r538 a program's
 /// `main` of the wrong form too, which is `BAD_EVENT` now.
 pub const BAD_TEST: &str = "DZ0546";
 /// A `case` label that is not a constant, or not the kind of label the subject takes: a

@@ -557,24 +557,35 @@ on start() {
 
 ## DZ0546
 
-`dz test` calls each `#[test]` function with nothing and expects nothing back: a test passes
-by returning and fails by panicking (spec §19 M14). So it takes no arguments, returns no
-value, cannot fail, is not generic, and has a body.
+`dz test` calls each `#[test]` function and expects nothing back: a test passes by returning
+and fails by panicking (spec §17.3). So it returns no value, cannot fail, is not generic, and
+has a body. Its parameters are given many values, which `dz test` makes: numbers, `bool`,
+`char`, text, lists, arrays, optionals, tuples, enums, unions and the structs of those. A type
+there is no value of, such as a `File`, a pointer or a function, is refused; take what the value
+is made from, and make it in the test. A `#[bench]` takes nothing.
 
 ```dz
+struct Save {
+    pub score: i32
+    pub file: File
+}
+
 #[test]
-fn adds(n: i32) {
-    assert(n + n == 2 * n)
+fn keeps_the_score(save: Save) {
+    assert(save.score >= 0)
 }
 
 on start() {}
 ```
 
 ```dz
+fn score_line(score: i32) -> String {
+    return format!("score {}", score)
+}
+
 #[test]
-fn adds() {
-    let n = 3
-    assert(n + n == 2 * n)
+fn keeps_the_score(score: i32) {
+    assert(score_line(score).len() > 6)
 }
 
 on start() {}

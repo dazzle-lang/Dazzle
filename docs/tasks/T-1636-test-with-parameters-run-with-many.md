@@ -2,11 +2,25 @@
 id: T-1636
 title: A test with parameters is run with many values
 milestone: none
-status: open
+status: done
 kind: feature
 area: testing
 filed: 2027-01-01
 ---
+
+**Done 2027-01-02** (r568, D-0290): `dz test` runs a test with parameters with many values of each, and prints the smallest that fails.
+
+How: the project is analysed as it is, and then once more with text added at the end of each file that has such a test, which nobody's file holds: a function that makes a value of each type,
+by a literal or a constructor, and a test with no parameters that calls the one written in a loop. So what makes a value is the program's own code to the compiler, private fields and all. A value is
+made from whole numbers, 0 the simplest of each, which the program says before each run. Smaller values are smaller numbers, given to the program in another run of it, since a panic ends one.
+
+What is only in a project that has such tests: a second analysis. A project without them is built as before, and `dz run` and `dz build` leave these out as they do every test.
+
+What was found on the way: on Windows a pipe got what `eprintln!` writes only when the program ended (T-1655, done).
+
+Not run on Linux or macOS here.
+
+What follows is the task as it stood.
 
 **The owner approved it, 2027-01-01**, as sampled: a game has a `Player`, and a test calls what the game calls.
 
@@ -56,5 +70,10 @@ the list of types, was not put to the owner in full**: its recommended list is w
 
 | What | Where |
 |---|---|
-| the refusal of parameters, and what runs a test | `DZ0546` in `crates/dz_diag/src/codes.rs` and who uses it in `crates/dz_check/src`, `crates/dz/src` |
-| the spec | §12.8's table, §17.3, §19 M14 |
+| which types are made, the error at a parameter, and the text that is added | `crates/dz_check/src/test_values.rs` |
+| the numbers, the edges, and how each simple type is made of them and written | `crates/dz_check/src/test_values.dz` |
+| the second analysis, and what is printed | `cmd_harness` in `crates/dz/src/main.rs` |
+| the runs, and the search for smaller values | `crates/dz/src/test_values.rs` |
+| which function is such a test | `check_test_attribute` in `crates/dz_check/src/collect.rs`, `TypeTable::value_tests` |
+| the tests | `crates/dz/tests/harness.rs`; `tests/workspace/typeerrors/src/errors.dz` for what is refused |
+| the spec | §17.3, §12.8's table |

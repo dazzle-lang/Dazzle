@@ -887,10 +887,11 @@ impl<'a> Ctx<'a> {
     /// `#[test] fn it_adds() { … }` and `#[bench] fn adding() { … }` (spec §19 M14, M15).
     ///
     /// Both are functions a runner calls with nothing and reads nothing back from: a test
-    /// either returns or panics, and a benchmark is timed. Taking an argument would leave
-    /// the runner deciding what to pass, returning a value would leave it deciding what
-    /// the value meant, and a generic one has no single instance to call — so all three
-    /// are refused here, where the declaration is, rather than at some later point.
+    /// either returns or panics, and a benchmark is timed. Returning a value would leave the
+    /// runner deciding what the value meant, and a generic one has no single instance to call, so
+    /// both are refused here, where the declaration is, rather than at some later point. A
+    /// benchmark is timed on what it says itself, so it takes nothing; a test's parameters are
+    /// given many values, and [`crate::test_values`] says which types have some (T-1636).
     fn check_test_attribute(&mut self, item: &Item, f: &FnDecl, sig: &FnSig, sym: SymbolId) {
         let which =
             ["test", "bench"].into_iter().find(|w| item.attrs.iter().any(|a| a.name.name == *w));
@@ -912,7 +913,7 @@ impl<'a> Ctx<'a> {
 
         // Fallibility is checked before the return type, so `!-> i32` is reported as the
         // fallible signature it is rather than as a non-void return.
-        let bad = if !sig.params.is_empty() {
+        let bad = if which == "bench" && !sig.params.is_empty() {
             Some((format!("a {which} takes no arguments"), "the runner has nothing to pass"))
         } else if sig.fallible {
             Some((
@@ -936,7 +937,7 @@ impl<'a> Ctx<'a> {
             let name = f.name.name.clone();
             let how = if which == "test" {
                 "a test is `#[test] fn name() { … }`; it passes by returning and fails by \
-                 panicking (spec §19 M14)"
+                 panicking (spec §17.3)"
             } else {
                 "a benchmark is `#[bench] fn name() { … }`; the runner times its body over \
                  many iterations (spec §19 M15)"
@@ -950,7 +951,9 @@ impl<'a> Ctx<'a> {
             );
             return;
         }
-        if which == "test" {
+        if which == "test" && !sig.params.is_empty() {
+            self.table.value_tests.push(sym);
+        } else if which == "test" {
             self.table.tests.push(sym);
         } else {
             self.table.benches.push(sym);

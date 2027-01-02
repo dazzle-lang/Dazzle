@@ -960,10 +960,30 @@ fn base_call_on_an_unrelated_type(u: &Unrelated) -> i32 {
     return Abstract::label(u)
 }
 
-// A `#[test]` is a function the runner calls with nothing and reads nothing back
-// from: it passes by returning and fails by panicking (spec §19 M14).
+// A `#[test]` is a function the runner reads nothing back from: it passes by returning and fails by
+// panicking. What it takes is made by the runner, so it is of a type it can make (spec §17.3).
 #[test]
-fn a_test_that_takes_an_argument(n: i32) {}
+fn a_test_that_takes_a_pointer(n: ^i32) {}
+
+struct HoldsAFile {
+    pub name: String
+    pub files: List<File>
+}
+
+#[test]
+fn a_test_that_takes_what_holds_a_file(h: &HoldsAFile) {}
+
+struct HasNoWay {
+    pub n: i32
+
+    HasNoWay(n: i32) { self.n = n }
+}
+
+#[test]
+fn a_test_that_takes_what_it_cannot_construct(n: HasNoWay) {}
+
+#[bench]
+fn a_bench_that_takes_an_argument(n: i32) {}
 
 #[test]
 fn a_test_that_returns_a_value() -> i32 {

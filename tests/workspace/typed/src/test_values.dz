@@ -1,0 +1,22 @@
+// What a `#[test]` may take (spec §17.3, T-1636): `dz test` makes many values of each. The other half
+// is in `typeerrors`.
+
+struct TestedPlayer {
+    pub hp:    u32 = 100
+    pub armor: u32 = 0
+    m_log: List<String>
+}
+
+struct TestedRange {
+    pub low: i32
+
+    pub(module) TestedRange(a: i32, b: i32) {
+        low = if a < b { a } else { b }
+    }
+}
+
+#[test]
+fn tested_with_values(mut player: TestedPlayer, r: &TestedRange, names: &[]String, by: u32?) {
+    player.hp = by or player.armor
+    assert(r.low == 0 || names.len() < 2)
+}

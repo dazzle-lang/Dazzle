@@ -493,7 +493,7 @@ macro may not be called `file`, `line`, `column`, `function`, `module`, `locatio
 
 | Attribute | On | Meaning |
 |---|---|---|
-| `#[test]` | a function at module level | a test `dz test` runs (§17.3) |
+| `#[test]` | a function at module level | a test `dz test` runs, with many values of each of its parameters, if it has some (§17.3) |
 | `#[bench]` | a function at module level | a benchmark `dz bench` times |
 | `#[thread_local]` | a `static` | one variable per thread (§7.7) |
 | `#[inline]` | a function or a method with a body | its body is visible to every module that calls it, and an optimised build inlines every call to it (§16.5) |

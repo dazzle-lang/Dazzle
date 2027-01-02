@@ -33,6 +33,7 @@ mod query;
 mod reuse;
 mod shared;
 mod std_pieces;
+mod test_values;
 mod toolchain;
 mod web;
 mod words;
@@ -110,6 +111,9 @@ With `--format=json` they print one document: `tests` (or `benchmarks`), `passed
 contains `name`. Both are functions written beside the code they cover — a
 `#[test]` passes by returning and fails by panicking, a `#[bench]` is timed over
 as many iterations as it takes to measure — and a normal build leaves both out.
+A test with parameters, `fn damage(mut player: Player, amount: u32)`, is run with
+many values of each, and the smallest it fails with are printed. They are the same
+every time; `dz test --seed N` gives others.
 `bench` builds `--release` unless told otherwise, since timing `-O0` measures
 nothing anyone ships.
 
@@ -1014,10 +1018,18 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     let mut build_flags = dz_driver::BuildOptions::default();
     let mut line_directives = true;
     let mut json = false;
+    let mut seed = 0;
     let mut positional = 0;
     let mut rest = args[1..].iter();
     while let Some(a) = rest.next() {
         match a.as_str() {
+            "--seed" if !benching => match rest.next().and_then(|n| n.parse::<u64>().ok()) {
+                Some(n) => seed = n,
+                None => {
+                    eprintln!("error: `--seed` needs a whole number\n{HELP}");
+                    return ExitCode::FAILURE;
+                }
+            },
             "--backend" => {
                 if let Err(code) = backend(rest.next(), false) {
                     return code;
@@ -1105,7 +1117,32 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         Some(r) => r,
         None => &dz_driver::Everything,
     };
-    let analysis = analyse_selecting_for_build(path, &build_flags, compilers, select);
+    let mut analysis = analyse_selecting_for_build(path, &build_flags, compilers, select);
+    // What was said of the program as it is written: what is added for a test with parameters has
+    // warnings that are nobody's.
+    let mut of_the_program = None;
+    if let (Some(ws), Some(res), Some(table), false) = (
+        &analysis.ws,
+        &analysis.resolution,
+        &analysis.table,
+        analysis.diags.has_errors() || benching,
+    ) {
+        let (map, files) = (&analysis.map, &analysis.files);
+        let added = dz_check::test_values::sources(
+            ws,
+            res,
+            table,
+            |m| files.get(&m).map_or(&[], Vec::as_slice),
+            |f| map.get(f).text(),
+        );
+        if !added.is_empty() {
+            let added: std::collections::HashMap<PathBuf, String> =
+                added.into_iter().map(|(f, text)| (map.get(f).path().to_owned(), text)).collect();
+            let overlay = |p: &Path| added.get(p).cloned();
+            let again = analyse_overlaid(path, &overlay, &build_flags, compilers, select);
+            of_the_program = Some(std::mem::replace(&mut analysis, again));
+        }
+    }
     // With `--format=json` standard output is one document and nothing else: the results,
     // or, for a project that does not compile, what `dz check --format=json` prints. Its
     // exit code says which as well: 1 for that, 2 for tests that ran and failed.
@@ -1121,8 +1158,9 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     if analysis.diags.has_errors() {
         return not_built(&analysis.diags);
     }
-    if !analysis.diags.is_empty() {
-        dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
+    let said = of_the_program.as_ref().unwrap_or(&analysis);
+    if !said.diags.is_empty() {
+        dz_diag::emit_to_stderr(&said.map, &said.diags);
     }
     let key = if benching { "benchmarks" } else { "tests" };
     let report = |rows: Vec<serde_json::Value>, failed: usize| {
@@ -1223,12 +1261,24 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         }
     };
 
-    let names: Vec<&str> = listed
+    // What each is called, and the name to start it with: a test with parameters is called by one
+    // that `dz` wrote.
+    let of_values = |l: &str| l.contains(dz_check::test_values::PREFIX);
+    let names: Vec<(String, &str)> = listed
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
-        .filter(|l| filter.is_none_or(|f| l.contains(f)))
+        .map(|l| (l.replacen(dz_check::test_values::PREFIX, "", 1), l))
+        .filter(|(shown, _)| filter.is_none_or(|f| shown.contains(f)))
         .collect();
+    let with_values = |name: &str, run: usize| {
+        let start = |given: &[&str], looking: bool| {
+            let mut c = command(name, if looking { 0 } else { run });
+            c.args(given);
+            c
+        };
+        test_values::run(&start, seed)
+    };
     if names.is_empty() {
         if json {
             report(Vec::new(), 0);
@@ -1241,8 +1291,33 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     if json {
         let mut rows = Vec::new();
         let mut failed = 0;
-        for (i, name) in names.iter().enumerate() {
+        for (i, (shown, name)) in names.iter().enumerate() {
             let started = std::time::Instant::now();
+            if of_values(name) {
+                let Some(ran) = with_values(name, i + 1) else {
+                    failed += 1;
+                    rows.push(serde_json::json!({"name": shown, "ok": false, "stderr": "it did not start"}));
+                    continue;
+                };
+                failed += usize::from(!ran.ok);
+                let ms = started.elapsed().as_millis() as u64;
+                let mut row = serde_json::json!({
+                    "name": shown, "ok": ran.ok, "stdout": ran.stdout, "stderr": ran.stderr, "ms": ms,
+                });
+                if ran.ok {
+                    row["runs"] = serde_json::json!(ran.runs);
+                    row["returned_early"] = serde_json::json!(ran.early);
+                }
+                for (key, said) in
+                    [("values", ran.values), ("note", ran.note), ("crashed", ran.crashed)]
+                {
+                    if let Some(said) = said {
+                        row[key] = serde_json::json!(said);
+                    }
+                }
+                rows.push(row);
+                continue;
+            }
             let ran = command(name, i + 1).output();
             let ms = started.elapsed().as_millis() as u64;
             let ok = ran.as_ref().is_ok_and(|o| o.status.success());
@@ -1254,7 +1329,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
                 ),
                 Err(e) => (String::new(), e.to_string()),
             };
-            let mut row = serde_json::json!({"name": name, "ok": ok, "stderr": stderr});
+            let mut row = serde_json::json!({"name": shown, "ok": ok, "stderr": stderr});
             if let Some(what) = ran.as_ref().ok().and_then(|o| build::crash(o.status)) {
                 row["crashed"] = serde_json::json!(what);
             }
@@ -1278,7 +1353,35 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
 
     println!("running {} {what}{}", names.len(), if names.len() == 1 { "" } else { "s" });
     let mut failed = Vec::new();
-    for (i, name) in names.iter().enumerate() {
+    for (i, (shown, name)) in names.iter().enumerate() {
+        if of_values(name) {
+            let Some(ran) = with_values(name, i + 1) else {
+                println!("  ERROR {shown}: it did not start");
+                failed.push(shown);
+                continue;
+            };
+            if ran.ok {
+                let early = match ran.early {
+                    0 => String::new(),
+                    n => format!(", {n} returned early"),
+                };
+                println!("  {:<6}{shown}  ({} values{early})", "ok", ran.runs);
+                continue;
+            }
+            println!("  {:<6}{shown}", "FAIL");
+            for line in ran.values.iter().chain(&ran.note) {
+                println!("          {line}");
+            }
+            for line in ran.stdout.lines().chain(ran.stderr.lines()) {
+                println!("          {line}");
+            }
+            if let Some(what) = ran.crashed {
+                println!("          crashed: {what}");
+            }
+            failed.push(shown);
+            continue;
+        }
+        let name = shown;
         match command(name, i + 1).output() {
             Ok(o) if o.status.success() => {
                 if benching {
@@ -1309,11 +1412,11 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
                 if let Some(what) = build::crash(o.status) {
                     println!("          crashed: {what}");
                 }
-                failed.push(*name);
+                failed.push(name);
             }
             Err(e) => {
                 println!("  ERROR {name}: {e}");
-                failed.push(*name);
+                failed.push(name);
             }
         }
     }
@@ -1616,10 +1719,21 @@ fn analyse_selecting_for_build(
     compilers: cbuild::Compilers<'_>,
     select: &dyn dz_driver::Selector,
 ) -> build::Analysis {
+    analyse_overlaid(entry, &|_| None, options, compilers, select)
+}
+
+/// [`analyse_selecting_for_build`], of a program with other text in the files `overlay` has.
+fn analyse_overlaid(
+    entry: &str,
+    overlay: &dyn Fn(&Path) -> Option<String>,
+    options: &dz_driver::BuildOptions,
+    compilers: cbuild::Compilers<'_>,
+    select: &dyn dz_driver::Selector,
+) -> build::Analysis {
     let analyse = |options: &dz_driver::BuildOptions| {
         dz_driver::analyse_selecting(
             Path::new(entry),
-            &|_| None,
+            overlay,
             dz_driver::Mode::Build,
             options,
             &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),

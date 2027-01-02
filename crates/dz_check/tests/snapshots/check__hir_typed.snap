@@ -56594,6 +56594,56 @@ body fn any_left -> bool
         call-method Index::index: &String?
           local _0 slots: &List<String?>
           int 0: usize
+body field-default TestedPlayer.0 -> void
+  block
+    int 100: u32
+body field-default TestedPlayer.1 -> void
+  block
+    int 0: u32
+body field-default TestedPlayer.2 -> void
+  block
+    call-ctor List#0: List<String>
+body ctor TestedRange#0 -> void
+  param _0 self: TestedRange
+  param _1 a: i32
+  param _2 b: i32
+  block
+    assign =
+      field #0: i32
+        local _0 self: TestedRange
+      if: i32
+        binary <: bool
+          local _1 a: i32
+          local _2 b: i32
+        block
+          local _1 a: i32
+        block
+          block-value: i32
+            block
+              local _2 b: i32
+body fn tested_with_values -> void
+  param _0 player: TestedPlayer
+  param _1 r: &TestedRange
+  param _2 names: &[]String
+  param _3 by: u32?
+  block
+    assign =
+      field #0: u32
+        local _0 player: TestedPlayer
+      or: u32
+        local _3 by: u32?
+        field #1: u32
+          local _0 player: TestedPlayer
+    call assert: void
+      binary ||: bool
+        binary ==: bool
+          field #0: i32
+            local _1 r: &TestedRange
+          int 0: i32
+        binary <: bool
+          call-method Elements::len: usize
+            local _2 names: &[]String
+          int 2: usize
 body const MAX -> void
   block
     int 4096: i32

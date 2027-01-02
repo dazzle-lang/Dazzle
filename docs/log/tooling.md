@@ -5444,3 +5444,15 @@ the engine it stands on was no help to the owner.
 
 Windows' C holds what goes to standard error in a pipe or a file, as it does standard output's, so a program that ran on, or was stopped, had said nothing. `dz_write_stream`
 sends it out at each write there. It was found by a test whose program never ended: what it had been given was not to be read.
+
+## A test with parameters is run with many values (T-1636, D-0290; 2027-01-02)
+
+`#[test] fn damage(mut player: Player, amount: u32)` was refused; now `dz test` makes many players and amounts. What makes them is Dazzle text, added to the file the test is in for a second analysis.
+Three other ways were looked at. `std`'s reflection needs an `impl` for each type, which is a thing added to the struct. Making the typed tree by hand skips the checker, which is what says whether the test
+may write a field. Making bytes from outside knows nothing of a `String`. Text has the checker's own rules for nothing, and a mistake in it is an ordinary error.
+
+Each value is made from whole numbers, and the search for a smaller failure works on those alone: items out of lists, each number to 0, then by halves, then two at once by the same amount, for what must
+be equal or apart. It knows no type, so it needed nothing for each, and an array of structs of optionals gets smaller like a number. A try is a run of the program, 12 ms on Windows, so a failure is
+made small in half a second to one.
+
+A run that ends the program cannot say after what it was given, so each says it before. That found T-1655.

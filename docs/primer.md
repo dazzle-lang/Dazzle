@@ -592,6 +592,15 @@ fn doubles() {
     assert(double(2) == 4)
 }
 
+// Run with many values, the biggest and the smallest first. A failure prints the smallest it has.
+#[test]
+fn halves_back(n: i32) {
+    if n > 1000 || n < -1000 {
+        return
+    }
+    assert(double(n) / 2 == n)
+}
+
 on start() {}
 ```
 

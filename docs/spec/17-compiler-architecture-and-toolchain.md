@@ -87,7 +87,8 @@ dz run [path] [-- args]    build the project and execute it, giving it `args`
 dz run <file.dz> [-- args] the same of one file that is in no project (§3.1)
 dz build [path]            build a project
 dz c [path]                generate C only, no compilation
-dz test [path] [filter]    build the project's #[test] functions and run them
+dz test [path] [filter]    build the project's #[test] functions and run them; one with parameters,
+                           with many values of each (--seed N for others)
 dz bench [path] [filter]   build the project's #[bench] functions and time them (--release)
 dz fetch [path]            fetch the dependencies and build their C and C++ libraries (§3.2)
 dz check [path]            check the project without generating code (what the editor runs)
@@ -127,6 +128,52 @@ dz lsp                     the language server, on standard input and output
   With `--format=json` they print one document: the tests or benchmarks, how many passed and
   failed, or the diagnostics as `check --format=json` gives them. A filter runs only the
   ones whose name contains it.
+- **A test with parameters is run with many values of each.** It calls what the program calls, and fails as any test does, by
+  stopping: at an `assert`, or at a sum that does not fit (§5.1).
+
+  ```dz
+  pub struct Player {
+      pub hp:    u32 = 100
+      pub armor: u32 = 0
+
+      pub fn take_damage(&mut self, amount: u32) {
+          if amount > armor {
+              hp -= amount - armor
+          }
+      }
+  }
+
+  #[test]
+  fn damage(mut player: Player, amount: u32) {
+      player.take_damage(amount)
+  }
+
+  on start() {}
+  ```
+
+  When one fails, smaller values are tried until none that is smaller fails, and those are what it prints, as a program
+  writes them:
+
+  ```text
+    FAIL  game::damage
+            player = Player{ hp: 0, armor: 0 }, amount = 1
+            panic: 0 - 1 does not fit in `u32`
+              at src/main.dz:7:13
+  ```
+
+  - **The edges come first**: 0, 1, -1, the smallest and the biggest of a number, each variant, an empty list and one of one
+    and of two. Every combination of them is tried while that is under 1,000, and 1,000 of them otherwise; then 1,000
+    others. It stops after a second. A float is never a NaN nor an infinity.
+  - **The values are the same in every run and on every machine.** `dz test --seed N` gives others.
+  - **What is made**: every number, `bool`, `char`, `String`, `&str`, `List<T>`, `&[]T`, `[N]T`, `T?`, tuples, enums, unions,
+    and the structs whose fields are made, `std`'s plain ones such as `Vec2` with them. A `&T` or a `&mut T` of one is lent to
+    the test. Another type is an error at the parameter, which names the field that is in the way (`DZ0546`).
+  - **A struct is made as the test could write it.** By its constructor if it has one, each in turn if it has several; and by
+    its literal otherwise, where a private field is left to its default.
+  - **A value that makes no sense for the test is for the test to leave**, `if player.armor > 1000 { return }`. The run says how
+    many of its values returned before the end: `ok    game::damage  (1027 values, 716 returned early)`.
+  - **A run of more than ten seconds is stopped**, and fails with the values it had.
+  - With `--format=json`, `runs` and `returned_early` say how many, and `values` what it failed with. (D-0290)
 - **The project's tests and benchmarks are its root's, and those of the modules it reaches by
   `path` inside its folder.** A library's, fetched with `git` or beside the project, are run
   in the library's own folder, where the files they read are. (T-0940)
