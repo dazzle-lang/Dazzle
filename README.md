@@ -6,7 +6,10 @@ Working on the compiler? CLAUDE.md applies, not that guide.
 -->
 
 <p align="center">
-  <img src=".github/logo.png" alt="Dazzle" width="480">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/logo-dark.svg">
+    <img src=".github/logo-light.svg" alt="Dazzle" width="420">
+  </picture>
 </p>
 
 <p align="center">

@@ -4,6 +4,7 @@
   "description": "Dazzle language support: highlighting, diagnostics as you type, hover, go to definition, references, rename, completion, and running the project.",
   "version": "0.6.0",
   "publisher": "dazzle-lang",
+  "icon": "icons/dazzle.png",
   "license": "MIT",
   "private": true,
   "repository": {
@@ -35,7 +36,11 @@
         "extensions": [
           ".dz"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/dazzle.svg",
+          "dark": "./icons/dazzle.svg"
+        }
       }
     ],
     "grammars": [

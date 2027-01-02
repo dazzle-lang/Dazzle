@@ -31,7 +31,7 @@ on:
       - "tools/**"
       - "install/**"
       - ".claude/**"
-      - ".github/logo.png"
+      - ".github/logo-*.svg"
   push:
     branches: [master]
     paths-ignore:
@@ -41,7 +41,7 @@ on:
       - "tools/**"
       - "install/**"
       - ".claude/**"
-      - ".github/logo.png"
+      - ".github/logo-*.svg"
   workflow_dispatch:
 
 # Two pushes in quick succession, to master or to one PR, test only the second: it contains
