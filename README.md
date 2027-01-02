@@ -344,7 +344,7 @@ instead, not that guide.
 - **Modules and dependencies.** Project manifests define modules and library
   imports; Git dependencies can be pinned in `dazzle.lock`.
 - **Compiler and editor tools.** `dz fmt`, `dz test`, `dz check`, `dz explain`,
-  `dz fix`, and a language server with a VS Code extension: hover, go to definition,
+  `dz fix`, and a language server with a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=dazzle-lang.dazzle-lang): hover, go to definition,
   implementations, call hierarchy, and what each body kills.
 - **Built to work with coding agents.** `dz doc` reads the specification offline,
   `dz api` prints signatures, `dz query` follows a name to its uses, `dz rename`

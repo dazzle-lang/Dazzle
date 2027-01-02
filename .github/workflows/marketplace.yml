@@ -1,0 +1,43 @@
+name: Marketplace
+
+# Publishes the VS Code extension, `dazzle-lang.dazzle-lang`, to the Visual Studio Marketplace
+# (T-1666). release.yml starts it once a release is out. For a fix to the extension between two
+# releases, raise the last number of its version in editors/vscode/package.json, push, and run
+# it by hand:
+#
+#     gh workflow run marketplace.yml
+#
+# A version is published once: with one that is there already, this does nothing.
+#
+# No token is stored. The Marketplace trusts this repository and this file by name, by a policy
+# on the publisher's Trusted Publishing tab (https://marketplace.visualstudio.com/manage), so
+# renaming the file stops it until the policy is changed too.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: marketplace
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Package
+        working-directory: editors/vscode
+        run: |
+          npm ci
+          npm run package
+
+      - name: Publish
+        working-directory: editors/vscode
+        run: npx --no-install vsce publish --oidc --skip-duplicate --packagePath dazzle.vsix

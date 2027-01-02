@@ -202,6 +202,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write # to start marketplace.yml
     steps:
       - uses: actions/checkout@v7
 
@@ -239,10 +240,16 @@ jobs:
 
           Each archive holds \`dz\`, the libclang it reads C and C++ headers with (LLVM ${LLVM_VERSION}), and, on Linux and Windows, TCC, which builds a debug build with no compiler of your own (Linux needs the C library's headers, \`libc6-dev\` or your system's equivalent). An optimised build uses clang, GCC or MSVC; on macOS, Xcode's command line tools give what every build needs, and \`dz\` reads the Mac's own headers with their libclang, the archive's being for a web build's. More: [installing Dazzle](https://dazzle-lang.github.io/start/install/).
 
-          **VS Code:** download \`dazzle.vsix\` below and run \`code --install-extension dazzle.vsix\`. It uses the \`dz\` on your PATH.
+          **VS Code:** install [Dazzle Language](https://marketplace.visualstudio.com/items?itemName=dazzle-lang.dazzle-lang), or \`dazzle.vsix\` below with \`code --install-extension dazzle.vsix\`. It uses the \`dz\` on your PATH.
           EOF
           # What the release brings, written by hand for it, when there is a file for it.
           if [ -f "docs/releases/$tag.md" ]; then
             { echo; cat "docs/releases/$tag.md"; } >> notes.md
           fi
           gh release create "$tag" dist/* --title "Dazzle ${tag#v}" --notes-file notes.md --verify-tag --latest
+
+      # Last, so a Marketplace that is down costs the release nothing.
+      - name: Publish the VS Code extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run marketplace.yml --ref "$GITHUB_REF_NAME"
