@@ -14,6 +14,9 @@ const { LanguageClient, TransportKind } = require('vscode-languageclient/node');
 
 const EXE = process.platform === 'win32' ? 'dz.exe' : 'dz';
 
+/** This extension until it was on the Marketplace, where another has the name `dazzle`. */
+const OLD_ID = 'dazzle-lang.dazzle';
+
 let client;
 let output;
 let rebuildWatcher;
@@ -126,12 +129,42 @@ async function start(context) {
     await client.start();
   } catch (e) {
     client = undefined;
-    vscode.window.showErrorMessage(
-      `Dazzle: could not start the language server "${source}": ${e.message ?? e}. ` +
-        'Build the compiler with `cargo build`, or set "dazzle.server.path".',
-    );
+    if (source === 'dz' && !onPath('dz')) {
+      askToInstall();
+    } else {
+      vscode.window.showErrorMessage(`Dazzle: could not start the language server "${source}": ${e.message ?? e}.`);
+    }
   }
   watchForRebuild(context, source);
+}
+
+/** Nothing named a `dz` and none is on `PATH`: whoever has only the extension needs Dazzle too. */
+async function askToInstall() {
+  const install = 'Install Dazzle';
+  const settings = 'Set Its Path';
+  const chosen = await vscode.window.showErrorMessage(
+    'Dazzle is not installed, or `dz` is not on your PATH. Errors, completion and running need it. ' +
+      'Once it is installed, restart VS Code.',
+    install,
+    settings,
+  );
+  if (chosen === install) vscode.env.openExternal(vscode.Uri.parse('https://dazzle-lang.github.io/start/install/'));
+  if (chosen === settings) vscode.commands.executeCommand('workbench.action.openSettings', 'dazzle.server.path');
+}
+
+/**
+ * The old extension and this one have the same commands, which VS Code registers once, so one of
+ * the two would fail. This one leaves the work to the old one until it is gone.
+ */
+async function askToRemoveOld() {
+  const remove = 'Uninstall the Old One';
+  const chosen = await vscode.window.showWarningMessage(
+    'Two Dazzle extensions are installed. "Dazzle Language" takes the place of "Dazzle".',
+    remove,
+  );
+  if (chosen !== remove) return;
+  await vscode.commands.executeCommand('workbench.extensions.uninstallExtension', OLD_ID);
+  await vscode.commands.executeCommand('workbench.action.reloadWindow');
 }
 
 async function restart(context) {
@@ -480,6 +513,10 @@ async function debugProject() {
 }
 
 function activate(context) {
+  if (vscode.extensions.getExtension(OLD_ID)) {
+    askToRemoveOld();
+    return undefined;
+  }
   output = vscode.window.createOutputChannel('Dazzle');
   context.subscriptions.push(
     output,

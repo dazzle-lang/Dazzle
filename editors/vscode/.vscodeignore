@@ -1,2 +1,5 @@
 *.vsix
 .gitignore
+CLAUDE.md
+node_modules/**/*.map
+node_modules/**/*.ts

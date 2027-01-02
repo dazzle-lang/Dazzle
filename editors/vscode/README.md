@@ -1,7 +1,20 @@
 # Dazzle for VS Code
 
-Language support for [Dazzle](../../docs/spec/README.md). The extension only starts the compiler's
-own language server, `dz lsp` (spec §17.4), so everything it knows comes from the compiler.
+Language support for [Dazzle](https://dazzle-lang.github.io/), a safe systems language for games,
+engines and tools. What the extension knows comes from the compiler itself, through its language
+server, `dz lsp`.
+
+## Getting started
+
+1. [Install Dazzle](https://dazzle-lang.github.io/start/install/). The extension runs the `dz` on
+   your `PATH`.
+2. In a terminal, run `dz new hello`, then open the `hello` folder in VS Code.
+3. Open `src/main.dz` and press ▷ in the editor's title bar.
+
+[The tour](https://dazzle-lang.github.io/tour/overview/) shows the language, and the
+[playground](https://dazzle-lang.github.io/playground/) runs it in your browser.
+
+## Features
 
 - **Highlighting**: a TextMate grammar, refined by the compiler's semantic tokens. Parameters,
   locals, fields, methods, variants and constants are coloured by what they resolve to, so
@@ -52,7 +65,7 @@ and types the code around it.
 ## Debugging
 
 There is no Dazzle debugger, and none is needed. Every generated C statement carries a
-`#line` pointing back at its `.dz` file and line (spec §16.3), so the debug information the
+`#line` pointing back at its `.dz` file and line, so the debug information the
 C compiler writes already talks about Dazzle source. A `dazzle` launch configuration runs
 `dz build` and then starts a native debugger on the result:
 
@@ -93,20 +106,7 @@ What still shows through:
 - Step Into on a line that indexes or calls a small runtime helper can land in
   `build/c/dz_rt.h`; Step Out returns.
 
-## Setup
-
-Build the compiler, then build and install the extension:
-
-```bash
-cargo build -p dz
-cd editors/vscode
-npm install
-npm run deploy
-```
-
-`deploy` packages `dazzle.vsix` and installs it with `--force`. The version stays 0.6.0, and
-without `--force` VS Code keeps the build it already has. Then run **Developer: Reload
-Window**.
+## Which `dz` it runs
 
 The extension looks for `dz` in this order:
 
@@ -115,21 +115,32 @@ The extension looks for `dz` in this order:
    built last,
 3. `dz` on `PATH`.
 
-A release build analyses several times faster than a debug one, which the editor feels on a
-large project: `cargo build --release -p dz` and the server switches to it.
-
-When you work on a Dazzle project outside this repository, point `dazzle.server.path` at the
-compiler build, for example `C:/path/to/dazzle/target/release/dz.exe`.
-
-The extension runs a copy of `dz`, so `cargo build` can replace the binary while the editor is
-open. When the binary changes, the server restarts on its own (turn this off with
-`dazzle.server.restartOnRebuild`). **Dazzle: Restart Language Server** restarts it by hand.
-Server output, including any compiler panic, is in the **Dazzle** output channel.
+**Dazzle: Restart Language Server** restarts the server by hand. What it prints is in the
+**Dazzle** output channel.
 
 ## Limits
-
-These are open tasks in the backlog, `docs/tasks.md`, under M9:
 
 - Rename waits until the project parses, because code that doesn't parse could hide uses
   of the name.
 - Not yet available: code actions where there is no error, such as adding an `impl Drop`.
+
+## Working on the compiler
+
+Build the compiler, then build and install the extension from
+[its folder](https://github.com/dazzle-lang/Dazzle/tree/master/editors/vscode):
+
+```bash
+cargo build --release -p dz
+cd editors/vscode
+npm install
+npm run deploy
+```
+
+`deploy` packages `dazzle.vsix` and installs it with `--force`, since without it VS Code keeps a
+build of the same version. Then run **Developer: Reload Window**.
+
+A release build of `dz` analyses several times faster than a debug one. For a project outside the
+repository, point `dazzle.server.path` at the build, for example
+`C:/path/to/dazzle/target/release/dz.exe`. The extension runs a copy of it, so `cargo build` can
+replace the binary while the editor is open, and the server restarts when it does (turn this off
+with `dazzle.server.restartOnRebuild`).

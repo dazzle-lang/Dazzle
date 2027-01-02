@@ -1,7 +1,7 @@
 {
-  "name": "dazzle",
-  "displayName": "Dazzle",
-  "description": "Dazzle language support: highlighting, diagnostics as you type, hover, go to definition, references, rename, completion, and running the project.",
+  "name": "dazzle-lang",
+  "displayName": "Dazzle Language",
+  "description": "Support for the Dazzle programming language: highlighting, diagnostics as you type, hover, go to definition, references, rename, completion, and running the project.",
   "version": "0.6.0",
   "publisher": "dazzle-lang",
   "icon": "icons/dazzle.png",
@@ -9,14 +9,31 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/dazzle-lang/Dazzle"
+    "url": "https://github.com/dazzle-lang/Dazzle",
+    "directory": "editors/vscode"
+  },
+  "homepage": "https://dazzle-lang.github.io/",
+  "bugs": {
+    "url": "https://github.com/dazzle-lang/Dazzle/issues"
+  },
+  "keywords": [
+    "dazzle",
+    "dz",
+    "systems programming",
+    "language server",
+    "gamedev"
+  ],
+  "galleryBanner": {
+    "color": "#121217",
+    "theme": "dark"
   },
   "engines": {
     "vscode": "^1.82.0"
   },
   "categories": [
     "Programming Languages",
-    "Formatters"
+    "Formatters",
+    "Debuggers"
   ],
   "main": "./extension.js",
   "activationEvents": [
@@ -249,8 +266,8 @@
     }
   },
   "scripts": {
-    "package": "vsce package --skip-license --out dazzle.vsix",
-    "deploy": "vsce package --skip-license --out dazzle.vsix && code --install-extension dazzle.vsix --force"
+    "package": "vsce package --out dazzle.vsix",
+    "deploy": "vsce package --out dazzle.vsix && code --install-extension dazzle.vsix --force"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
